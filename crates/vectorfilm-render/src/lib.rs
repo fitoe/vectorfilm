@@ -309,54 +309,44 @@ impl VectorRenderer for ResvgRenderer {
                     .pre_concat(effective_cam)
                     .pre_concat(layer_local);
 
-                // Optional arbitrary Bézier vector clipping mask
+                // Optional arbitrary Bézier vector clipping mask (supports Flash Mask Layer world transform & compound subpaths!)
                 let mut vec_mask = None;
                 if let Some(cm) = &layer.clip_mask {
                     if let Some(mut m) = resvg::tiny_skia::Mask::new(width, height) {
-                        let mut mpb = resvg::tiny_skia::PathBuilder::new();
-                        mpb.move_to(cm.start[0], cm.start[1]);
-                        for seg in &cm.segments {
-                            mpb.cubic_to(
-                                seg.ctrl1[0],
-                                seg.ctrl1[1],
-                                seg.ctrl2[0],
-                                seg.ctrl2[1],
-                                seg.to[0],
-                                seg.to[1],
-                            );
-                        }
-                        if cm.closed {
-                            mpb.close();
-                        }
-                        if let Some(mpath) = mpb.finish() {
-                            m.fill_path(
-                                &mpath,
-                                resvg::tiny_skia::FillRule::Winding,
-                                true,
-                                final_tf,
-                            );
+                        let mask_local = SkiaTransform::from_translate(
+                            cm.transform.position[0],
+                            cm.transform.position[1],
+                        )
+                        .pre_rotate(cm.transform.rotation)
+                        .pre_scale(cm.transform.scale[0], cm.transform.scale[1]);
+                        let mask_tf = canvas_scale
+                            .pre_concat(effective_cam)
+                            .pre_concat(mask_local);
+                        if let Some(mpath) = build_skia_bezier_path(&cm.path) {
+                            let rule = match cm.path.fill_rule {
+                                vectorfilm_core::vector::FillRule::EvenOdd => {
+                                    resvg::tiny_skia::FillRule::EvenOdd
+                                }
+                                vectorfilm_core::vector::FillRule::NonZero => {
+                                    resvg::tiny_skia::FillRule::Winding
+                                }
+                            };
+                            m.fill_path(&mpath, rule, true, mask_tf);
                             vec_mask = Some(m);
                         }
                     }
                 }
 
                 if let Some(fill) = &vs.fill {
-                    let mut pb = resvg::tiny_skia::PathBuilder::new();
-                    pb.move_to(vs.path.start[0], vs.path.start[1]);
-                    for seg in &vs.path.segments {
-                        pb.cubic_to(
-                            seg.ctrl1[0],
-                            seg.ctrl1[1],
-                            seg.ctrl2[0],
-                            seg.ctrl2[1],
-                            seg.to[0],
-                            seg.to[1],
-                        );
-                    }
-                    if vs.path.closed {
-                        pb.close();
-                    }
-                    if let Some(path) = pb.finish() {
+                    if let Some(path) = build_skia_bezier_path(&vs.path) {
+                        let skia_rule = match vs.path.fill_rule {
+                            vectorfilm_core::vector::FillRule::EvenOdd => {
+                                resvg::tiny_skia::FillRule::EvenOdd
+                            }
+                            vectorfilm_core::vector::FillRule::NonZero => {
+                                resvg::tiny_skia::FillRule::Winding
+                            }
+                        };
                         let mut paint = resvg::tiny_skia::Paint::default();
                         paint.anti_alias = true;
                         paint.blend_mode = map_blend_mode(layer.blend_mode);
@@ -379,28 +369,46 @@ impl VectorRenderer for ResvgRenderer {
                                 end,
                                 color_start,
                                 color_end,
+                                stops,
                             } => {
-                                let c0 = Color::from_rgba(
-                                    color_start[0] as f32 / 255.0,
-                                    color_start[1] as f32 / 255.0,
-                                    color_start[2] as f32 / 255.0,
-                                    (color_start[3] as f32 / 255.0) * layer.transform.opacity,
-                                )
-                                .unwrap_or(Color::TRANSPARENT);
-                                let c1 = Color::from_rgba(
-                                    color_end[0] as f32 / 255.0,
-                                    color_end[1] as f32 / 255.0,
-                                    color_end[2] as f32 / 255.0,
-                                    (color_end[3] as f32 / 255.0) * layer.transform.opacity,
-                                )
-                                .unwrap_or(Color::TRANSPARENT);
-                                if let Some(sh) = resvg::tiny_skia::LinearGradient::new(
-                                    resvg::tiny_skia::Point::from_xy(start[0], start[1]),
-                                    resvg::tiny_skia::Point::from_xy(end[0], end[1]),
+                                let skia_stops: Vec<resvg::tiny_skia::GradientStop> = if stops.len() >= 2 {
+                                    stops
+                                        .iter()
+                                        .map(|s| {
+                                            let c = Color::from_rgba(
+                                                s.color[0] as f32 / 255.0,
+                                                s.color[1] as f32 / 255.0,
+                                                s.color[2] as f32 / 255.0,
+                                                (s.color[3] as f32 / 255.0) * layer.transform.opacity,
+                                            )
+                                            .unwrap_or(Color::TRANSPARENT);
+                                            resvg::tiny_skia::GradientStop::new(s.offset, c)
+                                        })
+                                        .collect()
+                                } else {
+                                    let c0 = Color::from_rgba(
+                                        color_start[0] as f32 / 255.0,
+                                        color_start[1] as f32 / 255.0,
+                                        color_start[2] as f32 / 255.0,
+                                        (color_start[3] as f32 / 255.0) * layer.transform.opacity,
+                                    )
+                                    .unwrap_or(Color::TRANSPARENT);
+                                    let c1 = Color::from_rgba(
+                                        color_end[0] as f32 / 255.0,
+                                        color_end[1] as f32 / 255.0,
+                                        color_end[2] as f32 / 255.0,
+                                        (color_end[3] as f32 / 255.0) * layer.transform.opacity,
+                                    )
+                                    .unwrap_or(Color::TRANSPARENT);
                                     vec![
                                         resvg::tiny_skia::GradientStop::new(0.0, c0),
                                         resvg::tiny_skia::GradientStop::new(1.0, c1),
-                                    ],
+                                    ]
+                                };
+                                if let Some(sh) = resvg::tiny_skia::LinearGradient::new(
+                                    resvg::tiny_skia::Point::from_xy(start[0], start[1]),
+                                    resvg::tiny_skia::Point::from_xy(end[0], end[1]),
+                                    skia_stops,
                                     resvg::tiny_skia::SpreadMode::Pad,
                                     SkiaTransform::identity(),
                                 ) {
@@ -412,29 +420,47 @@ impl VectorRenderer for ResvgRenderer {
                                 radius,
                                 color_inner,
                                 color_outer,
+                                stops,
                             } => {
-                                let c0 = Color::from_rgba(
-                                    color_inner[0] as f32 / 255.0,
-                                    color_inner[1] as f32 / 255.0,
-                                    color_inner[2] as f32 / 255.0,
-                                    (color_inner[3] as f32 / 255.0) * layer.transform.opacity,
-                                )
-                                .unwrap_or(Color::TRANSPARENT);
-                                let c1 = Color::from_rgba(
-                                    color_outer[0] as f32 / 255.0,
-                                    color_outer[1] as f32 / 255.0,
-                                    color_outer[2] as f32 / 255.0,
-                                    (color_outer[3] as f32 / 255.0) * layer.transform.opacity,
-                                )
-                                .unwrap_or(Color::TRANSPARENT);
+                                let skia_stops: Vec<resvg::tiny_skia::GradientStop> = if stops.len() >= 2 {
+                                    stops
+                                        .iter()
+                                        .map(|s| {
+                                            let c = Color::from_rgba(
+                                                s.color[0] as f32 / 255.0,
+                                                s.color[1] as f32 / 255.0,
+                                                s.color[2] as f32 / 255.0,
+                                                (s.color[3] as f32 / 255.0) * layer.transform.opacity,
+                                            )
+                                            .unwrap_or(Color::TRANSPARENT);
+                                            resvg::tiny_skia::GradientStop::new(s.offset, c)
+                                        })
+                                        .collect()
+                                } else {
+                                    let c0 = Color::from_rgba(
+                                        color_inner[0] as f32 / 255.0,
+                                        color_inner[1] as f32 / 255.0,
+                                        color_inner[2] as f32 / 255.0,
+                                        (color_inner[3] as f32 / 255.0) * layer.transform.opacity,
+                                    )
+                                    .unwrap_or(Color::TRANSPARENT);
+                                    let c1 = Color::from_rgba(
+                                        color_outer[0] as f32 / 255.0,
+                                        color_outer[1] as f32 / 255.0,
+                                        color_outer[2] as f32 / 255.0,
+                                        (color_outer[3] as f32 / 255.0) * layer.transform.opacity,
+                                    )
+                                    .unwrap_or(Color::TRANSPARENT);
+                                    vec![
+                                        resvg::tiny_skia::GradientStop::new(0.0, c0),
+                                        resvg::tiny_skia::GradientStop::new(1.0, c1),
+                                    ]
+                                };
                                 if let Some(sh) = resvg::tiny_skia::RadialGradient::new(
                                     resvg::tiny_skia::Point::from_xy(center[0], center[1]),
                                     resvg::tiny_skia::Point::from_xy(center[0], center[1]),
                                     (*radius).max(1.0),
-                                    vec![
-                                        resvg::tiny_skia::GradientStop::new(0.0, c0),
-                                        resvg::tiny_skia::GradientStop::new(1.0, c1),
-                                    ],
+                                    skia_stops,
                                     resvg::tiny_skia::SpreadMode::Pad,
                                     SkiaTransform::identity(),
                                 ) {
@@ -445,7 +471,7 @@ impl VectorRenderer for ResvgRenderer {
                         pixmap.fill_path(
                             &path,
                             &paint,
-                            resvg::tiny_skia::FillRule::Winding,
+                            skia_rule,
                             final_tf,
                             vec_mask.as_ref(),
                         );
@@ -657,6 +683,43 @@ impl VectorRenderer for ResvgRenderer {
 
         Ok(pixmap)
     }
+}
+
+fn build_skia_bezier_path(
+    bp: &vectorfilm_core::vector::BezierPath,
+) -> Option<resvg::tiny_skia::Path> {
+    let mut pb = resvg::tiny_skia::PathBuilder::new();
+    pb.move_to(bp.start[0], bp.start[1]);
+    for seg in &bp.segments {
+        pb.cubic_to(
+            seg.ctrl1[0],
+            seg.ctrl1[1],
+            seg.ctrl2[0],
+            seg.ctrl2[1],
+            seg.to[0],
+            seg.to[1],
+        );
+    }
+    if bp.closed {
+        pb.close();
+    }
+    for sub in &bp.subpaths {
+        pb.move_to(sub.start[0], sub.start[1]);
+        for seg in &sub.segments {
+            pb.cubic_to(
+                seg.ctrl1[0],
+                seg.ctrl1[1],
+                seg.ctrl2[0],
+                seg.ctrl2[1],
+                seg.to[0],
+                seg.to[1],
+            );
+        }
+        if sub.closed {
+            pb.close();
+        }
+    }
+    pb.finish()
 }
 
 fn map_blend_mode(mode: BlendMode) -> SkiaBlendMode {

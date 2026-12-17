@@ -10,13 +10,27 @@ pub struct CubicSegment {
     pub to: [f32; 2],
 }
 
-/// Native cubic Bézier vector path (open or closed).
+/// Winding / fill rule for compound vector paths (supports EvenOdd holes like Adobe Flash).
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum FillRule {
+    #[default]
+    NonZero,
+    EvenOdd,
+}
+
+/// Native cubic Bézier vector path (supports single or multi-subpath compound shapes with holes).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 pub struct BezierPath {
     pub start: [f32; 2],
     pub segments: Vec<CubicSegment>,
     #[serde(default = "default_closed")]
     pub closed: bool,
+    /// Additional subpaths for compound shapes (e.g. `M ... Z M ... Z` holes or disjoint islands).
+    #[serde(default)]
+    pub subpaths: Vec<BezierPath>,
+    #[serde(default)]
+    pub fill_rule: FillRule,
 }
 
 fn default_closed() -> bool {
@@ -35,6 +49,7 @@ impl BezierPath {
         let mut segments = Vec::new();
         let mut closed = false;
         let mut has_start = false;
+        let mut finished_subpaths: Vec<BezierPath> = Vec::new();
 
         let next_f32 = |tokens: &[String], idx: &mut usize| -> Result<f32, String> {
             let s = tokens
@@ -66,10 +81,18 @@ impl BezierPath {
                     } else {
                         [x, y]
                     };
-                    if !has_start {
-                        start = pt;
-                        has_start = true;
+                    if has_start && !segments.is_empty() {
+                        finished_subpaths.push(BezierPath {
+                            start,
+                            segments: std::mem::take(&mut segments),
+                            closed,
+                            subpaths: Vec::new(),
+                            fill_rule: FillRule::NonZero,
+                        });
+                        closed = false;
                     }
+                    start = pt;
+                    has_start = true;
                     cur = pt;
                     last_ctrl = None;
                     // Subsequent coordinate pairs after M/m are treated as implicit L/l
@@ -171,11 +194,29 @@ impl BezierPath {
             }
         }
 
-        Ok(Self {
-            start,
-            segments,
-            closed,
-        })
+        if finished_subpaths.is_empty() {
+            Ok(Self {
+                start,
+                segments,
+                closed,
+                subpaths: Vec::new(),
+                fill_rule: FillRule::NonZero,
+            })
+        } else {
+            if !segments.is_empty() {
+                finished_subpaths.push(BezierPath {
+                    start,
+                    segments,
+                    closed,
+                    subpaths: Vec::new(),
+                    fill_rule: FillRule::NonZero,
+                });
+            }
+            let mut primary = finished_subpaths.remove(0);
+            primary.subpaths = finished_subpaths;
+            primary.fill_rule = FillRule::EvenOdd;
+            Ok(primary)
+        }
     }
 
     /// Builds a smooth closed or open cubic Bézier path from control points using Catmull-Rom tangents.
@@ -185,6 +226,8 @@ impl BezierPath {
                 start: points.first().copied().unwrap_or([0.0, 0.0]),
                 segments: Vec::new(),
                 closed,
+                subpaths: Vec::new(),
+                fill_rule: FillRule::NonZero,
             };
         }
         let n = points.len();
@@ -217,6 +260,8 @@ impl BezierPath {
             start: points[0],
             segments,
             closed,
+            subpaths: Vec::new(),
+            fill_rule: FillRule::NonZero,
         }
     }
 
@@ -352,10 +397,28 @@ pub fn morph_bezier_paths(a: &BezierPath, b: &BezierPath, alpha: f32) -> BezierP
         })
         .collect();
 
+    let subpaths = if !pa.subpaths.is_empty() && pa.subpaths.len() == pb.subpaths.len() {
+        pa.subpaths
+            .iter()
+            .zip(pb.subpaths.iter())
+            .map(|(sa, sb)| morph_bezier_paths(sa, sb, t))
+            .collect()
+    } else if !pa.subpaths.is_empty() {
+        pa.subpaths.clone()
+    } else {
+        pb.subpaths.clone()
+    };
+
     BezierPath {
         start,
         segments,
         closed: pa.closed || pb.closed,
+        subpaths,
+        fill_rule: if pa.fill_rule == FillRule::EvenOdd || pb.fill_rule == FillRule::EvenOdd {
+            FillRule::EvenOdd
+        } else {
+            FillRule::NonZero
+        },
     }
 }
 
@@ -391,7 +454,20 @@ impl VectorPathKeyframe {
     }
 }
 
-/// Vector fill style with animated color morphing support!
+/// Multi-stop gradient color stop (0.0..=1.0).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct GradientStop {
+    pub offset: f32,
+    pub color: Animated<[u8; 4]>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+pub struct EvaluatedGradientStop {
+    pub offset: f32,
+    pub color: [u8; 4],
+}
+
+/// Vector fill style with animated color morphing & multi-stop gradient support!
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum VectorFill {
@@ -401,18 +477,30 @@ pub enum VectorFill {
     LinearGradient {
         start: [f32; 2],
         end: [f32; 2],
+        #[serde(default = "default_white_animated")]
         color_start: Animated<[u8; 4]>,
+        #[serde(default = "default_white_animated")]
         color_end: Animated<[u8; 4]>,
+        #[serde(default)]
+        stops: Vec<GradientStop>,
     },
     RadialGradient {
         center: [f32; 2],
         radius: f32,
+        #[serde(default = "default_white_animated")]
         color_inner: Animated<[u8; 4]>,
+        #[serde(default = "default_white_animated")]
         color_outer: Animated<[u8; 4]>,
+        #[serde(default)]
+        stops: Vec<GradientStop>,
     },
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+fn default_white_animated() -> Animated<[u8; 4]> {
+    Animated::Static([255, 255, 255, 255])
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum EvaluatedVectorFill {
     Solid {
@@ -423,13 +511,50 @@ pub enum EvaluatedVectorFill {
         end: [f32; 2],
         color_start: [u8; 4],
         color_end: [u8; 4],
+        #[serde(default)]
+        stops: Vec<EvaluatedGradientStop>,
     },
     RadialGradient {
         center: [f32; 2],
         radius: f32,
         color_inner: [u8; 4],
         color_outer: [u8; 4],
+        #[serde(default)]
+        stops: Vec<EvaluatedGradientStop>,
     },
+}
+
+impl EvaluatedVectorFill {
+    /// Samples the gradient color at normalized parameter `t` in `[0.0, 1.0]`, supporting multi-stop gradients.
+    pub fn sample_stops(stops: &[EvaluatedGradientStop], fallback_a: [u8; 4], fallback_b: [u8; 4], t: f32) -> [u8; 4] {
+        let u = t.clamp(0.0, 1.0);
+        if stops.len() < 2 {
+            return [
+                (fallback_a[0] as f32 + (fallback_b[0] as f32 - fallback_a[0] as f32) * u) as u8,
+                (fallback_a[1] as f32 + (fallback_b[1] as f32 - fallback_a[1] as f32) * u) as u8,
+                (fallback_a[2] as f32 + (fallback_b[2] as f32 - fallback_a[2] as f32) * u) as u8,
+                (fallback_a[3] as f32 + (fallback_b[3] as f32 - fallback_a[3] as f32) * u) as u8,
+            ];
+        }
+        if u <= stops[0].offset {
+            return stops[0].color;
+        }
+        for pair in stops.windows(2) {
+            let s0 = pair[0];
+            let s1 = pair[1];
+            if u <= s1.offset {
+                let span = (s1.offset - s0.offset).max(1e-5);
+                let a = ((u - s0.offset) / span).clamp(0.0, 1.0);
+                return [
+                    (s0.color[0] as f32 + (s1.color[0] as f32 - s0.color[0] as f32) * a) as u8,
+                    (s0.color[1] as f32 + (s1.color[1] as f32 - s0.color[1] as f32) * a) as u8,
+                    (s0.color[2] as f32 + (s1.color[2] as f32 - s0.color[2] as f32) * a) as u8,
+                    (s0.color[3] as f32 + (s1.color[3] as f32 - s0.color[3] as f32) * a) as u8,
+                ];
+            }
+        }
+        stops.last().map(|s| s.color).unwrap_or(fallback_b)
+    }
 }
 
 impl VectorFill {
@@ -443,23 +568,63 @@ impl VectorFill {
                 end,
                 color_start,
                 color_end,
-            } => EvaluatedVectorFill::LinearGradient {
-                start: *start,
-                end: *end,
-                color_start: color_start.sample(t).unwrap_or([255, 255, 255, 255]),
-                color_end: color_end.sample(t).unwrap_or([255, 255, 255, 255]),
-            },
+                stops,
+            } => {
+                let mut eval_stops: Vec<EvaluatedGradientStop> = stops
+                    .iter()
+                    .map(|s| EvaluatedGradientStop {
+                        offset: s.offset.clamp(0.0, 1.0),
+                        color: s.color.sample(t).unwrap_or([255, 255, 255, 255]),
+                    })
+                    .collect();
+                eval_stops.sort_by(|a, b| a.offset.partial_cmp(&b.offset).unwrap_or(std::cmp::Ordering::Equal));
+                let cs = eval_stops
+                    .first()
+                    .map(|s| s.color)
+                    .unwrap_or_else(|| color_start.sample(t).unwrap_or([255, 255, 255, 255]));
+                let ce = eval_stops
+                    .last()
+                    .map(|s| s.color)
+                    .unwrap_or_else(|| color_end.sample(t).unwrap_or([255, 255, 255, 255]));
+                EvaluatedVectorFill::LinearGradient {
+                    start: *start,
+                    end: *end,
+                    color_start: cs,
+                    color_end: ce,
+                    stops: eval_stops,
+                }
+            }
             VectorFill::RadialGradient {
                 center,
                 radius,
                 color_inner,
                 color_outer,
-            } => EvaluatedVectorFill::RadialGradient {
-                center: *center,
-                radius: *radius,
-                color_inner: color_inner.sample(t).unwrap_or([255, 255, 255, 255]),
-                color_outer: color_outer.sample(t).unwrap_or([255, 255, 255, 255]),
-            },
+                stops,
+            } => {
+                let mut eval_stops: Vec<EvaluatedGradientStop> = stops
+                    .iter()
+                    .map(|s| EvaluatedGradientStop {
+                        offset: s.offset.clamp(0.0, 1.0),
+                        color: s.color.sample(t).unwrap_or([255, 255, 255, 255]),
+                    })
+                    .collect();
+                eval_stops.sort_by(|a, b| a.offset.partial_cmp(&b.offset).unwrap_or(std::cmp::Ordering::Equal));
+                let ci = eval_stops
+                    .first()
+                    .map(|s| s.color)
+                    .unwrap_or_else(|| color_inner.sample(t).unwrap_or([255, 255, 255, 255]));
+                let co = eval_stops
+                    .last()
+                    .map(|s| s.color)
+                    .unwrap_or_else(|| color_outer.sample(t).unwrap_or([255, 255, 255, 255]));
+                EvaluatedVectorFill::RadialGradient {
+                    center: *center,
+                    radius: *radius,
+                    color_inner: ci,
+                    color_outer: co,
+                    stops: eval_stops,
+                }
+            }
         }
     }
 
@@ -478,6 +643,7 @@ impl VectorFill {
                     (color[2] as f32 * 0.68) as u8,
                     color[3],
                 ]),
+                stops: Vec::new(),
             },
             VectorFill::RadialGradient { center, radius, .. } => VectorFill::RadialGradient {
                 center: *center,
@@ -489,6 +655,7 @@ impl VectorFill {
                     (color[2] as f32 * 0.72) as u8,
                     color[3],
                 ]),
+                stops: Vec::new(),
             },
         }
     }
@@ -638,6 +805,106 @@ impl FollowPath {
     }
 }
 
+/// Playback mode for Flash MovieClip / Graphic Symbol instances.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum SymbolPlayMode {
+    /// Loop the symbol's internal timeline continuously (Flash MovieClip / Graphic Loop).
+    #[default]
+    Loop,
+    /// Play the symbol's internal timeline once and hold the final frame (Flash Play Once).
+    PlayOnce,
+    /// Display a specific frame time (static or keyframed) from the symbol (Flash Graphic Frame Picker!).
+    SingleFrame,
+}
+
+/// Per-layer Adobe Flash style vector filters (DropShadow, Glow, Blur).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum LayerFilter {
+    DropShadow {
+        #[serde(default = "default_shadow_offset")]
+        offset: [f32; 2],
+        #[serde(default = "default_filter_blur")]
+        blur: f32,
+        #[serde(default = "default_shadow_color")]
+        color: Animated<[u8; 4]>,
+    },
+    Glow {
+        #[serde(default = "default_filter_blur")]
+        blur: f32,
+        #[serde(default = "default_glow_color")]
+        color: Animated<[u8; 4]>,
+        #[serde(default = "default_glow_strength")]
+        strength: f32,
+    },
+    Blur {
+        #[serde(default = "default_filter_blur")]
+        radius: f32,
+    },
+}
+
+fn default_shadow_offset() -> [f32; 2] {
+    [6.0, 8.0]
+}
+fn default_filter_blur() -> f32 {
+    8.0
+}
+fn default_shadow_color() -> Animated<[u8; 4]> {
+    Animated::Static([10, 14, 28, 120])
+}
+fn default_glow_color() -> Animated<[u8; 4]> {
+    Animated::Static([255, 240, 160, 160])
+}
+fn default_glow_strength() -> f32 {
+    1.0
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum EvaluatedLayerFilter {
+    DropShadow {
+        offset: [f32; 2],
+        blur: f32,
+        color: [u8; 4],
+    },
+    Glow {
+        blur: f32,
+        color: [u8; 4],
+        strength: f32,
+    },
+    Blur {
+        radius: f32,
+    },
+}
+
+impl LayerFilter {
+    pub fn evaluate(&self, t: f32) -> EvaluatedLayerFilter {
+        match self {
+            LayerFilter::DropShadow { offset, blur, color } => EvaluatedLayerFilter::DropShadow {
+                offset: *offset,
+                blur: blur.max(0.0),
+                color: color.sample(t).unwrap_or([10, 14, 28, 120]),
+            },
+            LayerFilter::Glow { blur, color, strength } => EvaluatedLayerFilter::Glow {
+                blur: blur.max(0.0),
+                color: color.sample(t).unwrap_or([255, 240, 160, 160]),
+                strength: strength.clamp(0.1, 3.0),
+            },
+            LayerFilter::Blur { radius } => EvaluatedLayerFilter::Blur {
+                radius: radius.max(0.0),
+            },
+        }
+    }
+}
+
+/// Evaluated hardware/software clipping mask (path + world-space transform of the mask).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct EvaluatedClipMask {
+    pub path: BezierPath,
+    pub transform: crate::EvaluatedTransform,
+}
+
 /// Reusable vector prefab/symbol part (e.g. "hat", "body", "beard" inside a "dwarf" symbol).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct SymbolPart {
@@ -647,19 +914,74 @@ pub struct SymbolPart {
     pub shape: VectorShape,
 }
 
-/// Project-level reusable vector symbol/prefab definition.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+/// Project-level reusable Adobe Flash MovieClip / Graphic Symbol definition!
+/// Supports both shorthand `parts` AND full nested `layers` with their own independent `duration` timeline!
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct VectorSymbol {
     pub id: String,
+    /// Independent timeline duration in seconds (for Flash MovieClip looping / Graphic frame picking).
+    #[serde(default)]
+    pub duration: f32,
+    #[serde(default)]
     pub parts: Vec<SymbolPart>,
+    /// Full Flash MovieClip internal layers (keyframes, hierarchy, masks, filters, nested symbols!).
+    #[serde(default)]
+    pub layers: Vec<crate::Layer>,
 }
 
-/// Instantiates a reusable `VectorSymbol` on a layer with optional per-part color overrides!
+/// Instantiates a reusable `VectorSymbol` (MovieClip / Graphic) on a layer!
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct SymbolInstance {
     pub symbol: String,
     #[serde(default)]
     pub color_overrides: HashMap<String, [u8; 4]>,
+    #[serde(default)]
+    pub play_mode: SymbolPlayMode,
+    #[serde(default)]
+    pub time_offset: f32,
+    #[serde(default = "default_symbol_speed")]
+    pub speed: f32,
+    #[serde(default)]
+    pub frame_time: Option<Animated<f32>>,
+}
+
+fn default_symbol_speed() -> f32 {
+    1.0
+}
+
+impl SymbolInstance {
+    pub fn resolve_internal_time(&self, parent_time: f32, symbol_duration: f32) -> f32 {
+        match self.play_mode {
+            SymbolPlayMode::SingleFrame => {
+                let t = self
+                    .frame_time
+                    .as_ref()
+                    .and_then(|ft| ft.sample(parent_time))
+                    .unwrap_or(self.time_offset);
+                if symbol_duration > 0.0 {
+                    t.clamp(0.0, symbol_duration)
+                } else {
+                    t.max(0.0)
+                }
+            }
+            SymbolPlayMode::Loop => {
+                let raw = parent_time * self.speed + self.time_offset;
+                if symbol_duration > 0.0 {
+                    raw.rem_euclid(symbol_duration)
+                } else {
+                    raw.max(0.0)
+                }
+            }
+            SymbolPlayMode::PlayOnce => {
+                let raw = parent_time * self.speed + self.time_offset;
+                if symbol_duration > 0.0 {
+                    raw.clamp(0.0, symbol_duration)
+                } else {
+                    raw.max(0.0)
+                }
+            }
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
@@ -829,6 +1151,9 @@ fn apply_deform_to_path(path: &mut BezierPath, deform: &VectorDeform, local_time
         seg.ctrl2 = deform_pt(seg.ctrl2);
         seg.to = deform_pt(seg.to);
     }
+    for sub in &mut path.subpaths {
+        apply_deform_to_path(sub, deform, local_time);
+    }
 }
 
 /// Trims a flattened polyline by normalized arc-length `[trim_start, trim_end]` with cyclic `trim_offset`.
@@ -962,16 +1287,18 @@ pub fn sample_vector_fill_color(fill: &EvaluatedVectorFill, pos: [f32; 2]) -> [f
             end,
             color_start,
             color_end,
+            stops,
         } => {
             let dx = end[0] - start[0];
             let dy = end[1] - start[1];
             let len2 = (dx * dx + dy * dy).max(1e-4);
             let t = (((pos[0] - start[0]) * dx + (pos[1] - start[1]) * dy) / len2).clamp(0.0, 1.0);
+            let c = EvaluatedVectorFill::sample_stops(stops, *color_start, *color_end, t);
             [
-                (color_start[0] as f32 + (color_end[0] as f32 - color_start[0] as f32) * t) / 255.0,
-                (color_start[1] as f32 + (color_end[1] as f32 - color_start[1] as f32) * t) / 255.0,
-                (color_start[2] as f32 + (color_end[2] as f32 - color_start[2] as f32) * t) / 255.0,
-                (color_start[3] as f32 + (color_end[3] as f32 - color_start[3] as f32) * t) / 255.0,
+                c[0] as f32 / 255.0,
+                c[1] as f32 / 255.0,
+                c[2] as f32 / 255.0,
+                c[3] as f32 / 255.0,
             ]
         }
         EvaluatedVectorFill::RadialGradient {
@@ -979,14 +1306,16 @@ pub fn sample_vector_fill_color(fill: &EvaluatedVectorFill, pos: [f32; 2]) -> [f
             radius,
             color_inner,
             color_outer,
+            stops,
         } => {
             let dist = (pos[0] - center[0]).hypot(pos[1] - center[1]);
             let t = (dist / radius.max(1e-3)).clamp(0.0, 1.0);
+            let c = EvaluatedVectorFill::sample_stops(stops, *color_inner, *color_outer, t);
             [
-                (color_inner[0] as f32 + (color_outer[0] as f32 - color_inner[0] as f32) * t) / 255.0,
-                (color_inner[1] as f32 + (color_outer[1] as f32 - color_inner[1] as f32) * t) / 255.0,
-                (color_inner[2] as f32 + (color_outer[2] as f32 - color_inner[2] as f32) * t) / 255.0,
-                (color_inner[3] as f32 + (color_outer[3] as f32 - color_inner[3] as f32) * t) / 255.0,
+                c[0] as f32 / 255.0,
+                c[1] as f32 / 255.0,
+                c[2] as f32 / 255.0,
+                c[3] as f32 / 255.0,
             ]
         }
     }
@@ -1054,5 +1383,41 @@ mod tests {
         let (pos, _) = fp.evaluate(0.5).expect("follow path");
         assert!((pos[0] - 100.0).abs() < 4.0);
         assert!(pos[1] < -20.0);
+
+        // Compound path with hole (EvenOdd)
+        let donut = BezierPath::from_svg_d("M -50 -50 L 50 -50 L 50 50 L -50 50 Z M -20 -20 L 20 -20 L 20 20 L -20 20 Z")
+            .expect("compound path");
+        assert_eq!(donut.subpaths.len(), 1);
+        assert_eq!(donut.fill_rule, FillRule::EvenOdd);
+
+        // Multi-stop gradient sampling
+        let stops = vec![
+            EvaluatedGradientStop { offset: 0.0, color: [255, 0, 0, 255] },
+            EvaluatedGradientStop { offset: 0.5, color: [0, 255, 0, 255] },
+            EvaluatedGradientStop { offset: 1.0, color: [0, 0, 255, 255] },
+        ];
+        let mid = EvaluatedVectorFill::sample_stops(&stops, [0; 4], [0; 4], 0.5);
+        assert_eq!(mid, [0, 255, 0, 255]);
+
+        // Flash MovieClip / Graphic Symbol playback modes
+        let inst_loop = SymbolInstance {
+            symbol: "walk".to_string(),
+            color_overrides: HashMap::new(),
+            play_mode: SymbolPlayMode::Loop,
+            time_offset: 0.25,
+            speed: 2.0,
+            frame_time: None,
+        };
+        assert!((inst_loop.resolve_internal_time(1.0, 1.0) - 0.25).abs() < 1e-4);
+
+        let inst_single = SymbolInstance {
+            symbol: "mouth".to_string(),
+            color_overrides: HashMap::new(),
+            play_mode: SymbolPlayMode::SingleFrame,
+            time_offset: 0.0,
+            speed: 1.0,
+            frame_time: Some(Animated::Static(0.6)),
+        };
+        assert!((inst_single.resolve_internal_time(3.5, 1.0) - 0.6).abs() < 1e-4);
     }
 }

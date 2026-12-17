@@ -60,6 +60,7 @@ enum BatchTarget {
     DynamicMesh(usize),
     DynamicLocalMesh(usize),
     DynamicTexturedMesh(usize, String),
+    MaskWrite(usize, u32),
 }
 
 const WGSL_SHADER: &str = r#"
@@ -137,6 +138,8 @@ pub struct WgpuRenderer {
     device: wgpu::Device,
     queue: wgpu::Queue,
     pipeline: wgpu::RenderPipeline,
+    mask_write_pipeline: wgpu::RenderPipeline,
+    masked_pipeline: wgpu::RenderPipeline,
     tex_pipeline: wgpu::RenderPipeline,
     tex_bgl: wgpu::BindGroupLayout,
     tex_sampler: wgpu::Sampler,
@@ -147,6 +150,8 @@ pub struct WgpuRenderer {
     target_cache: Option<(
         u32,
         u32,
+        wgpu::Texture,
+        wgpu::TextureView,
         wgpu::Texture,
         wgpu::TextureView,
         wgpu::Texture,
@@ -187,83 +192,129 @@ impl WgpuRenderer {
             push_constant_ranges: &[],
         });
 
-        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("vectorfilm_instanced_pipeline"),
-            layout: Some(&pipeline_layout),
-            vertex: wgpu::VertexState {
-                module: &shader,
-                entry_point: Some("vs_main"),
-                buffers: &[
-                    wgpu::VertexBufferLayout {
-                        array_stride: std::mem::size_of::<Vertex>() as wgpu::BufferAddress,
-                        step_mode: wgpu::VertexStepMode::Vertex,
-                        attributes: &[
-                            wgpu::VertexAttribute {
-                                offset: 0,
-                                shader_location: 0,
-                                format: wgpu::VertexFormat::Float32x2,
-                            },
-                            wgpu::VertexAttribute {
-                                offset: std::mem::size_of::<[f32; 2]>() as wgpu::BufferAddress,
-                                shader_location: 1,
-                                format: wgpu::VertexFormat::Float32x4,
-                            },
-                        ],
-                    },
-                    wgpu::VertexBufferLayout {
-                        array_stride: std::mem::size_of::<InstanceData>() as wgpu::BufferAddress,
-                        step_mode: wgpu::VertexStepMode::Instance,
-                        attributes: &[
-                            wgpu::VertexAttribute {
-                                offset: 0,
-                                shader_location: 2,
-                                format: wgpu::VertexFormat::Float32x4,
-                            },
-                            wgpu::VertexAttribute {
-                                offset: 16,
-                                shader_location: 3,
-                                format: wgpu::VertexFormat::Float32x4,
-                            },
-                            wgpu::VertexAttribute {
-                                offset: 32,
-                                shader_location: 4,
-                                format: wgpu::VertexFormat::Float32x4,
-                            },
-                            wgpu::VertexAttribute {
-                                offset: 48,
-                                shader_location: 5,
-                                format: wgpu::VertexFormat::Float32x4,
-                            },
-                            wgpu::VertexAttribute {
-                                offset: 64,
-                                shader_location: 6,
-                                format: wgpu::VertexFormat::Float32x4,
-                            },
-                        ],
-                    },
-                ],
-                compilation_options: wgpu::PipelineCompilationOptions::default(),
-            },
-            fragment: Some(wgpu::FragmentState {
-                module: &shader,
-                entry_point: Some("fs_main"),
-                targets: &[Some(wgpu::ColorTargetState {
-                    format: wgpu::TextureFormat::Rgba8Unorm,
-                    blend: Some(wgpu::BlendState::ALPHA_BLENDING),
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-                compilation_options: wgpu::PipelineCompilationOptions::default(),
-            }),
-            primitive: wgpu::PrimitiveState::default(),
-            depth_stencil: None,
-            multisample: wgpu::MultisampleState {
-                count: 4,
-                mask: !0,
-                alpha_to_coverage_enabled: false,
-            },
-            multiview: None,
-            cache: None,
-        });
+        let make_depth_stencil = |compare: wgpu::CompareFunction, pass_op: wgpu::StencilOperation| {
+            let face = wgpu::StencilFaceState {
+                compare,
+                fail_op: wgpu::StencilOperation::Keep,
+                depth_fail_op: wgpu::StencilOperation::Keep,
+                pass_op,
+            };
+            Some(wgpu::DepthStencilState {
+                format: wgpu::TextureFormat::Depth24PlusStencil8,
+                depth_write_enabled: false,
+                depth_compare: wgpu::CompareFunction::Always,
+                stencil: wgpu::StencilState {
+                    front: face,
+                    back: face,
+                    read_mask: 0xFF,
+                    write_mask: 0xFF,
+                },
+                bias: wgpu::DepthBiasState::default(),
+            })
+        };
+
+        let make_vector_pipeline = |label: &str,
+                                    write_mask: wgpu::ColorWrites,
+                                    compare: wgpu::CompareFunction,
+                                    pass_op: wgpu::StencilOperation| {
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some(label),
+                layout: Some(&pipeline_layout),
+                vertex: wgpu::VertexState {
+                    module: &shader,
+                    entry_point: Some("vs_main"),
+                    buffers: &[
+                        wgpu::VertexBufferLayout {
+                            array_stride: std::mem::size_of::<Vertex>() as wgpu::BufferAddress,
+                            step_mode: wgpu::VertexStepMode::Vertex,
+                            attributes: &[
+                                wgpu::VertexAttribute {
+                                    offset: 0,
+                                    shader_location: 0,
+                                    format: wgpu::VertexFormat::Float32x2,
+                                },
+                                wgpu::VertexAttribute {
+                                    offset: std::mem::size_of::<[f32; 2]>() as wgpu::BufferAddress,
+                                    shader_location: 1,
+                                    format: wgpu::VertexFormat::Float32x4,
+                                },
+                            ],
+                        },
+                        wgpu::VertexBufferLayout {
+                            array_stride: std::mem::size_of::<InstanceData>()
+                                as wgpu::BufferAddress,
+                            step_mode: wgpu::VertexStepMode::Instance,
+                            attributes: &[
+                                wgpu::VertexAttribute {
+                                    offset: 0,
+                                    shader_location: 2,
+                                    format: wgpu::VertexFormat::Float32x4,
+                                },
+                                wgpu::VertexAttribute {
+                                    offset: 16,
+                                    shader_location: 3,
+                                    format: wgpu::VertexFormat::Float32x4,
+                                },
+                                wgpu::VertexAttribute {
+                                    offset: 32,
+                                    shader_location: 4,
+                                    format: wgpu::VertexFormat::Float32x4,
+                                },
+                                wgpu::VertexAttribute {
+                                    offset: 48,
+                                    shader_location: 5,
+                                    format: wgpu::VertexFormat::Float32x4,
+                                },
+                                wgpu::VertexAttribute {
+                                    offset: 64,
+                                    shader_location: 6,
+                                    format: wgpu::VertexFormat::Float32x4,
+                                },
+                            ],
+                        },
+                    ],
+                    compilation_options: wgpu::PipelineCompilationOptions::default(),
+                },
+                fragment: Some(wgpu::FragmentState {
+                    module: &shader,
+                    entry_point: Some("fs_main"),
+                    targets: &[Some(wgpu::ColorTargetState {
+                        format: wgpu::TextureFormat::Rgba8Unorm,
+                        blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                        write_mask,
+                    })],
+                    compilation_options: wgpu::PipelineCompilationOptions::default(),
+                }),
+                primitive: wgpu::PrimitiveState::default(),
+                depth_stencil: make_depth_stencil(compare, pass_op),
+                multisample: wgpu::MultisampleState {
+                    count: 4,
+                    mask: !0,
+                    alpha_to_coverage_enabled: false,
+                },
+                multiview: None,
+                cache: None,
+            })
+        };
+
+        let pipeline = make_vector_pipeline(
+            "vectorfilm_instanced_pipeline",
+            wgpu::ColorWrites::ALL,
+            wgpu::CompareFunction::Always,
+            wgpu::StencilOperation::Keep,
+        );
+        let mask_write_pipeline = make_vector_pipeline(
+            "vectorfilm_stencil_mask_write",
+            wgpu::ColorWrites::empty(),
+            wgpu::CompareFunction::Always,
+            wgpu::StencilOperation::Replace,
+        );
+        let masked_pipeline = make_vector_pipeline(
+            "vectorfilm_stencil_masked_pipeline",
+            wgpu::ColorWrites::ALL,
+            wgpu::CompareFunction::Equal,
+            wgpu::StencilOperation::Keep,
+        );
 
         let tex_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("vectorfilm_tex_shader"),
@@ -343,7 +394,10 @@ impl WgpuRenderer {
                 compilation_options: wgpu::PipelineCompilationOptions::default(),
             }),
             primitive: wgpu::PrimitiveState::default(),
-            depth_stencil: None,
+            depth_stencil: make_depth_stencil(
+                wgpu::CompareFunction::Always,
+                wgpu::StencilOperation::Keep,
+            ),
             multisample: wgpu::MultisampleState {
                 count: 4,
                 mask: !0,
@@ -383,6 +437,8 @@ impl WgpuRenderer {
             device,
             queue,
             pipeline,
+            mask_write_pipeline,
+            masked_pipeline,
             tex_pipeline,
             tex_bgl,
             tex_sampler,
@@ -397,7 +453,7 @@ impl WgpuRenderer {
 
     fn ensure_target(&mut self, width: u32, height: u32) -> u32 {
         let needs_alloc = match &self.target_cache {
-            Some((w, h, _, _, _, _, _, _)) => *w != width || *h != height,
+            Some((w, h, _, _, _, _, _, _, _, _)) => *w != width || *h != height,
             None => true,
         };
         if needs_alloc {
@@ -431,6 +487,21 @@ impl WgpuRenderer {
                 view_formats: &[],
             });
             let msaa_view = msaa_texture.create_view(&wgpu::TextureViewDescriptor::default());
+            let stencil_texture = self.device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("offscreen_stencil_4x"),
+                size: wgpu::Extent3d {
+                    width,
+                    height,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 4,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Depth24PlusStencil8,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+                view_formats: &[],
+            });
+            let stencil_view = stencil_texture.create_view(&wgpu::TextureViewDescriptor::default());
             let unpadded_bytes_per_row = width * 4;
             let align = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
             let padded_bytes_per_row = unpadded_bytes_per_row.div_ceil(align) * align;
@@ -447,11 +518,13 @@ impl WgpuRenderer {
                 view,
                 msaa_texture,
                 msaa_view,
+                stencil_texture,
+                stencil_view,
                 readback,
                 padded_bytes_per_row,
             ));
         }
-        self.target_cache.as_ref().unwrap().7
+        self.target_cache.as_ref().unwrap().9
     }
 
     fn ensure_instance_buffer(&mut self, instances: &[InstanceData]) {
@@ -693,7 +766,7 @@ impl WgpuRenderer {
         self.ensure_instance_buffer(&visible_instances);
         let _ = self.ensure_target(width, height);
 
-        let (_, _, _, view, _, msaa_view, _, _) = self.target_cache.as_ref().unwrap();
+        let (_, _, _, view, _, msaa_view, _, stencil_view, _, _) = self.target_cache.as_ref().unwrap();
         let (_, inst_buf) = self.instance_buffer.as_ref().unwrap();
         let mesh = self.mesh_cache.get(asset_path).unwrap();
 
@@ -713,7 +786,17 @@ impl WgpuRenderer {
                         store: wgpu::StoreOp::Discard,
                     },
                 })],
-                depth_stencil_attachment: None,
+                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                    view: stencil_view,
+                    depth_ops: Some(wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(1.0),
+                        store: wgpu::StoreOp::Discard,
+                    }),
+                    stencil_ops: Some(wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(0),
+                        store: wgpu::StoreOp::Discard,
+                    }),
+                }),
                 occlusion_query_set: None,
                 timestamp_writes: None,
             });
@@ -818,7 +901,7 @@ impl VectorRenderer for WgpuRenderer {
                         layer_targets.push(Some(BatchTarget::DynamicMesh(dyn_idx)));
                     }
                 } else if let Some(vs) = &layer.vector_shape {
-                    let (verts, indices) = tessellate_vector_shape(vs);
+                    let (verts, indices) = tessellate_vector_shape_with_filters(vs, &layer.filters);
                     if indices.is_empty() {
                         layer_targets.push(None);
                     } else {
@@ -871,9 +954,10 @@ impl VectorRenderer for WgpuRenderer {
             SkiaTransform::identity()
         };
 
-        // Build contiguous instanced batches + viewport culling.
-        let mut instances: Vec<InstanceData> = Vec::with_capacity(scene.layers.len());
-        let mut batches: Vec<(BatchTarget, u32, u32, Option<[u32; 4]>)> = Vec::new();
+        // Build contiguous instanced batches + hardware stencil masks + viewport culling.
+        let mut instances: Vec<InstanceData> = Vec::with_capacity(scene.layers.len() * 2);
+        let mut batches: Vec<(BatchTarget, u32, u32, Option<[u32; 4]>, Option<u32>)> = Vec::new();
+        let mut next_stencil_ref: u32 = 1;
 
         for (layer, maybe_target) in scene.layers.iter().zip(layer_targets.into_iter()) {
             let Some(target) = maybe_target else {
@@ -894,7 +978,7 @@ impl VectorRenderer for WgpuRenderer {
                 BatchTarget::DynamicMesh(_) | BatchTarget::DynamicTexturedMesh(_, _) => {
                     ([1.0, 1.0], [0.0, 0.0, 1.0, 1.0], false, true)
                 }
-                BatchTarget::DynamicLocalMesh(_) => {
+                BatchTarget::DynamicLocalMesh(_) | BatchTarget::MaskWrite(_, _) => {
                     ([0.0, 0.0], [-1e6, -1e6, 1e6, 1e6], false, false)
                 }
             };
@@ -943,6 +1027,53 @@ impl VectorRenderer for WgpuRenderer {
                 [sx, sy, sw, sh]
             });
 
+            // Hardware GPU Stencil Mask (Flash Mask Layer / clip_mask_d)
+            let mut active_stencil: Option<u32> = None;
+            if let Some(mask) = &layer.clip_mask {
+                let (m_verts, m_indices) = tessellate_bezier_mask_path(&mask.path);
+                if !m_indices.is_empty() && next_stencil_ref <= 255 {
+                    let sref = next_stencil_ref;
+                    next_stencil_ref += 1;
+                    let vb = self
+                        .device
+                        .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                            label: Some("stencil_mask_vb"),
+                            contents: bytemuck::cast_slice(&m_verts),
+                            usage: wgpu::BufferUsages::VERTEX,
+                        });
+                    let ib = self
+                        .device
+                        .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                            label: Some("stencil_mask_ib"),
+                            contents: bytemuck::cast_slice(&m_indices),
+                            usage: wgpu::BufferUsages::INDEX,
+                        });
+                    let mask_dyn_idx = dynamic_meshes.len();
+                    dynamic_meshes.push((vb, ib, m_indices.len() as u32));
+
+                    let mask_local = SkiaTransform::from_translate(
+                        mask.transform.position[0],
+                        mask.transform.position[1],
+                    )
+                    .pre_rotate(mask.transform.rotation)
+                    .pre_scale(mask.transform.scale[0], mask.transform.scale[1]);
+                    let mask_t = canvas_scale
+                        .pre_concat(effective_cam)
+                        .pre_concat(mask_local);
+                    let mask_ndc = to_ndc_matrix(mask_t, width as f32, height as f32);
+                    let mask_inst_idx = instances.len() as u32;
+                    instances.push(InstanceData {
+                        col0: mask_ndc[0],
+                        col1: mask_ndc[1],
+                        col2: mask_ndc[2],
+                        col3: mask_ndc[3],
+                        opacity: [1.0, 0.0, 0.0, 0.0],
+                    });
+                    batches.push((BatchTarget::MaskWrite(mask_dyn_idx, sref), mask_inst_idx, 1, scissor, None));
+                    active_stencil = Some(sref);
+                }
+            }
+
             let idx = instances.len() as u32;
             instances.push(InstanceData {
                 col0: ndc[0],
@@ -952,18 +1083,19 @@ impl VectorRenderer for WgpuRenderer {
                 opacity: [layer.transform.opacity * scene.shot_fade, 0.0, 0.0, 0.0],
             });
 
-            if let Some((last_target, _, count, last_scissor)) = batches.last_mut() {
-                if *last_target == target && *last_scissor == scissor {
+            if let Some((last_target, _, count, last_scissor, last_stencil)) = batches.last_mut() {
+                if *last_target == target && *last_scissor == scissor && *last_stencil == active_stencil {
                     *count += 1;
                     continue;
                 }
             }
-            batches.push((target, idx, 1, scissor));
+            batches.push((target, idx, 1, scissor, active_stencil));
         }
 
         self.ensure_instance_buffer(&instances);
         let padded_bytes_per_row = self.ensure_target(width, height);
-        let (_, _, tex, view, _, msaa_view, readback, _) = self.target_cache.as_ref().unwrap();
+        let (_, _, tex, view, _, msaa_view, _, stencil_view, readback, _) =
+            self.target_cache.as_ref().unwrap();
         let (_, inst_buf) = self.instance_buffer.as_ref().unwrap();
 
         let [r, g, b, a] = scene.background;
@@ -991,13 +1123,23 @@ impl VectorRenderer for WgpuRenderer {
                         store: wgpu::StoreOp::Discard,
                     },
                 })],
-                depth_stencil_attachment: None,
+                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                    view: stencil_view,
+                    depth_ops: Some(wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(1.0),
+                        store: wgpu::StoreOp::Discard,
+                    }),
+                    stencil_ops: Some(wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(0),
+                        store: wgpu::StoreOp::Discard,
+                    }),
+                }),
                 occlusion_query_set: None,
                 timestamp_writes: None,
             });
             if !batches.is_empty() {
                 pass.set_vertex_buffer(1, inst_buf.slice(..));
-                for (target, start_inst, count, scissor) in &batches {
+                for (target, start_inst, count, scissor, stencil_ref) in &batches {
                     if let Some([sx, sy, sw, sh]) = *scissor {
                         if sw == 0 || sh == 0 {
                             continue;
@@ -1007,9 +1149,22 @@ impl VectorRenderer for WgpuRenderer {
                         pass.set_scissor_rect(0, 0, width, height);
                     }
                     match target {
+                        BatchTarget::MaskWrite(dyn_idx, sref) => {
+                            let (vb, ib, idx_count) = &dynamic_meshes[*dyn_idx];
+                            pass.set_pipeline(&self.mask_write_pipeline);
+                            pass.set_stencil_reference(*sref);
+                            pass.set_vertex_buffer(0, vb.slice(..));
+                            pass.set_index_buffer(ib.slice(..), wgpu::IndexFormat::Uint32);
+                            pass.draw_indexed(0..*idx_count, 0, *start_inst..(*start_inst + *count));
+                        }
                         BatchTarget::Mesh(mesh_key) => {
                             let mesh = self.mesh_cache.get(mesh_key).unwrap();
-                            pass.set_pipeline(&self.pipeline);
+                            if let Some(sref) = *stencil_ref {
+                                pass.set_pipeline(&self.masked_pipeline);
+                                pass.set_stencil_reference(sref);
+                            } else {
+                                pass.set_pipeline(&self.pipeline);
+                            }
                             pass.set_vertex_buffer(0, mesh.vertex_buffer.slice(..));
                             pass.set_index_buffer(
                                 mesh.index_buffer.slice(..),
@@ -1035,7 +1190,12 @@ impl VectorRenderer for WgpuRenderer {
                         BatchTarget::DynamicMesh(dyn_idx)
                         | BatchTarget::DynamicLocalMesh(dyn_idx) => {
                             let (vb, ib, idx_count) = &dynamic_meshes[*dyn_idx];
-                            pass.set_pipeline(&self.pipeline);
+                            if let Some(sref) = *stencil_ref {
+                                pass.set_pipeline(&self.masked_pipeline);
+                                pass.set_stencil_reference(sref);
+                            } else {
+                                pass.set_pipeline(&self.pipeline);
+                            }
                             pass.set_vertex_buffer(0, vb.slice(..));
                             pass.set_index_buffer(ib.slice(..), wgpu::IndexFormat::Uint32);
                             pass.draw_indexed(0..*idx_count, 0, *start_inst..(*start_inst + *count));
@@ -1135,6 +1295,191 @@ fn is_visible_in_ndc(m: &[[f32; 4]; 4], bounds: [f32; 4]) -> bool {
     max_x >= -1.0 && min_x <= 1.0 && max_y >= -1.0 && min_y <= 1.0
 }
 
+fn build_lyon_bezier_path(path: &vectorfilm_core::vector::BezierPath) -> LyonPath {
+    let mut builder = LyonPath::builder();
+    builder.begin(point(path.start[0], path.start[1]));
+    for seg in &path.segments {
+        builder.cubic_bezier_to(
+            point(seg.ctrl1[0], seg.ctrl1[1]),
+            point(seg.ctrl2[0], seg.ctrl2[1]),
+            point(seg.to[0], seg.to[1]),
+        );
+    }
+    builder.end(path.closed);
+    for sub in &path.subpaths {
+        builder.begin(point(sub.start[0], sub.start[1]));
+        for seg in &sub.segments {
+            builder.cubic_bezier_to(
+                point(seg.ctrl1[0], seg.ctrl1[1]),
+                point(seg.ctrl2[0], seg.ctrl2[1]),
+                point(seg.to[0], seg.to[1]),
+            );
+        }
+        builder.end(sub.closed);
+    }
+    builder.build()
+}
+
+fn fill_options_for(path: &vectorfilm_core::vector::BezierPath) -> FillOptions {
+    let rule = match path.fill_rule {
+        vectorfilm_core::vector::FillRule::EvenOdd => lyon_tessellation::FillRule::EvenOdd,
+        vectorfilm_core::vector::FillRule::NonZero => lyon_tessellation::FillRule::NonZero,
+    };
+    FillOptions::tolerance(0.35).with_fill_rule(rule)
+}
+
+fn tessellate_bezier_mask_path(path: &vectorfilm_core::vector::BezierPath) -> (Vec<Vertex>, Vec<u32>) {
+    let mut buffers: VertexBuffers<Vertex, u32> = VertexBuffers::new();
+    let mut fill_tess = FillTessellator::new();
+    let lyon_path = build_lyon_bezier_path(path);
+    let _ = fill_tess.tessellate_path(
+        &lyon_path,
+        &fill_options_for(path),
+        &mut BuffersBuilder::new(&mut buffers, |v: FillVertex| {
+            let p = v.position();
+            Vertex {
+                position: [p.x, p.y],
+                color: [1.0, 1.0, 1.0, 1.0],
+            }
+        }),
+    );
+    (buffers.vertices, buffers.indices)
+}
+
+fn append_shifted_solid(
+    dst_verts: &mut Vec<Vertex>,
+    dst_indices: &mut Vec<u32>,
+    src_verts: &[Vertex],
+    src_indices: &[u32],
+    offset: [f32; 2],
+    color: [f32; 4],
+) {
+    let base = dst_verts.len() as u32;
+    for v in src_verts {
+        dst_verts.push(Vertex {
+            position: [v.position[0] + offset[0], v.position[1] + offset[1]],
+            color,
+        });
+    }
+    for &idx in src_indices {
+        dst_indices.push(base + idx);
+    }
+}
+
+fn tessellate_vector_shape_with_filters(
+    vs: &vectorfilm_core::vector::EvaluatedVectorShape,
+    filters: &[vectorfilm_core::vector::EvaluatedLayerFilter],
+) -> (Vec<Vertex>, Vec<u32>) {
+    let (main_verts, main_indices) = tessellate_vector_shape(vs);
+    if filters.is_empty() || main_indices.is_empty() {
+        return (main_verts, main_indices);
+    }
+
+    let mut out_verts: Vec<Vertex> = Vec::with_capacity(main_verts.len() * 4);
+    let mut out_indices: Vec<u32> = Vec::with_capacity(main_indices.len() * 4);
+    let mut blur_radius = 0.0_f32;
+
+    for f in filters {
+        match *f {
+            vectorfilm_core::vector::EvaluatedLayerFilter::DropShadow { offset, blur, color } => {
+                let base_a = color[3] as f32 / 255.0;
+                let rgb = [color[0] as f32 / 255.0, color[1] as f32 / 255.0, color[2] as f32 / 255.0];
+                if blur <= 0.5 {
+                    append_shifted_solid(
+                        &mut out_verts,
+                        &mut out_indices,
+                        &main_verts,
+                        &main_indices,
+                        offset,
+                        [rgb[0], rgb[1], rgb[2], base_a],
+                    );
+                } else {
+                    let taps = 8usize;
+                    let per_a = (base_a / 4.2).clamp(0.01, 0.45);
+                    for ring in [0.45_f32, 0.95_f32] {
+                        let r = blur * ring;
+                        let ring_a = if ring < 0.6 { per_a } else { per_a * 0.55 };
+                        for i in 0..taps {
+                            let ang = (i as f32 / taps as f32) * std::f32::consts::TAU;
+                            append_shifted_solid(
+                                &mut out_verts,
+                                &mut out_indices,
+                                &main_verts,
+                                &main_indices,
+                                [offset[0] + ang.cos() * r, offset[1] + ang.sin() * r],
+                                [rgb[0], rgb[1], rgb[2], ring_a],
+                            );
+                        }
+                    }
+                }
+            }
+            vectorfilm_core::vector::EvaluatedLayerFilter::Glow { blur, color, strength } => {
+                let base_a = (color[3] as f32 / 255.0 * strength).clamp(0.0, 1.0);
+                let rgb = [color[0] as f32 / 255.0, color[1] as f32 / 255.0, color[2] as f32 / 255.0];
+                let taps = 8usize;
+                for ring in [0.45_f32, 0.95_f32] {
+                    let r = blur.max(2.0) * ring;
+                    let ring_a = ((base_a / 4.0) * if ring < 0.6 { 1.0 } else { 0.5 }).clamp(0.01, 0.5);
+                    for i in 0..taps {
+                        let ang = (i as f32 / taps as f32) * std::f32::consts::TAU;
+                        append_shifted_solid(
+                            &mut out_verts,
+                            &mut out_indices,
+                            &main_verts,
+                            &main_indices,
+                            [ang.cos() * r, ang.sin() * r],
+                            [rgb[0], rgb[1], rgb[2], ring_a],
+                        );
+                    }
+                }
+            }
+            vectorfilm_core::vector::EvaluatedLayerFilter::Blur { radius } => {
+                blur_radius = blur_radius.max(radius);
+            }
+        }
+    }
+
+    if blur_radius > 0.5 {
+        let taps = 6usize;
+        let w = 1.0 / (taps as f32 + 1.0);
+        // Center tap
+        let base = out_verts.len() as u32;
+        for v in &main_verts {
+            out_verts.push(Vertex {
+                position: v.position,
+                color: [v.color[0], v.color[1], v.color[2], v.color[3] * w],
+            });
+        }
+        for &idx in &main_indices {
+            out_indices.push(base + idx);
+        }
+        // Hexagonal soft-focus ring
+        for i in 0..taps {
+            let ang = (i as f32 / taps as f32) * std::f32::consts::TAU;
+            let dx = ang.cos() * blur_radius * 0.65;
+            let dy = ang.sin() * blur_radius * 0.65;
+            let b = out_verts.len() as u32;
+            for v in &main_verts {
+                out_verts.push(Vertex {
+                    position: [v.position[0] + dx, v.position[1] + dy],
+                    color: [v.color[0], v.color[1], v.color[2], v.color[3] * w],
+                });
+            }
+            for &idx in &main_indices {
+                out_indices.push(b + idx);
+            }
+        }
+    } else {
+        let base = out_verts.len() as u32;
+        out_verts.extend_from_slice(&main_verts);
+        for &idx in &main_indices {
+            out_indices.push(base + idx);
+        }
+    }
+
+    (out_verts, out_indices)
+}
+
 fn tessellate_vector_shape(
     vs: &vectorfilm_core::vector::EvaluatedVectorShape,
 ) -> (Vec<Vertex>, Vec<u32>) {
@@ -1142,22 +1487,12 @@ fn tessellate_vector_shape(
     let mut fill_tess = FillTessellator::new();
     let mut stroke_tess = StrokeTessellator::new();
 
-    // 1. Fill tessellation (direct cubic Bézier -> GPU triangles with gradient vertex colors)
+    // 1. Fill tessellation (compound multi-subpath cubic Bézier -> GPU triangles with multi-stop gradient vertex colors)
     if let Some(fill) = &vs.fill {
-        let mut builder = LyonPath::builder();
-        builder.begin(point(vs.path.start[0], vs.path.start[1]));
-        for seg in &vs.path.segments {
-            builder.cubic_bezier_to(
-                point(seg.ctrl1[0], seg.ctrl1[1]),
-                point(seg.ctrl2[0], seg.ctrl2[1]),
-                point(seg.to[0], seg.to[1]),
-            );
-        }
-        builder.end(vs.path.closed);
-        let lyon_path = builder.build();
+        let lyon_path = build_lyon_bezier_path(&vs.path);
         let _ = fill_tess.tessellate_path(
             &lyon_path,
-            &FillOptions::tolerance(0.35),
+            &fill_options_for(&vs.path),
             &mut BuffersBuilder::new(&mut buffers, |v: FillVertex| {
                 let p = v.position();
                 let color =

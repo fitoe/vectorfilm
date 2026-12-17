@@ -309,6 +309,15 @@ pub struct Layer {
     /// Optional SVG `d` vector clipping mask path (clips this layer inside an arbitrary Bézier silhouette).
     #[serde(default)]
     pub clip_mask_d: Option<String>,
+    /// Flash Mask Layer flag: if true, this layer's vector_shape is not rendered directly, but acts as a hardware mask for layers referencing it via `masked_by`.
+    #[serde(default)]
+    pub is_mask: bool,
+    /// References a mask layer's `id` in the same shot or symbol (Flash multi-layer Mask Layer!).
+    #[serde(default)]
+    pub masked_by: Option<String>,
+    /// Per-layer Flash vector filters (DropShadow, Glow, Blur).
+    #[serde(default)]
+    pub filters: Vec<vector::LayerFilter>,
     /// When true, layer is rendered in screen space (unaffected by camera pan, zoom, or shake).
     #[serde(default)]
     pub screen_space: bool,
@@ -615,7 +624,8 @@ pub struct EvaluatedLayer {
     pub blend_mode: BlendMode,
     pub active_viseme: Option<Viseme>,
     pub clip_rect: Option<[f32; 4]>,
-    pub clip_mask: Option<vector::BezierPath>,
+    pub clip_mask: Option<vector::EvaluatedClipMask>,
+    pub filters: Vec<vector::EvaluatedLayerFilter>,
     pub anchor: Anchor,
     pub screen_space: bool,
     pub deformed_mesh: Option<rig::DeformedMesh>,
@@ -1008,8 +1018,31 @@ impl Project {
                 world_map.insert(layer.id.as_str(), wt);
             }
 
+            // Pre-evaluate Flash Mask Layers (`is_mask: true`) so any layer referencing `masked_by` gets its world-space clip mask!
+            let mut shot_masks: HashMap<&str, vector::EvaluatedClipMask> = HashMap::new();
             for layer in &shot.layers {
-                if !layer.visibility.is_visible_at(local_time) {
+                if layer.is_mask && layer.visibility.is_visible_at(local_time) {
+                    if let Some(vs) = &layer.vector_shape {
+                        if let Some(ev) = vector::evaluate_vector_shape(vs, local_time) {
+                            let mask_tf = resolve_world_transform(
+                                layer.id.as_str(),
+                                &local_evals,
+                                &parent_map,
+                            );
+                            shot_masks.insert(
+                                layer.id.as_str(),
+                                vector::EvaluatedClipMask {
+                                    path: ev.path,
+                                    transform: mask_tf,
+                                },
+                            );
+                        }
+                    }
+                }
+            }
+
+            for layer in &shot.layers {
+                if layer.is_mask || !layer.visibility.is_visible_at(local_time) {
                     continue;
                 }
                 let active_viseme = layer
@@ -1136,51 +1169,40 @@ impl Project {
                     .vector_shape
                     .as_ref()
                     .and_then(|vs| vector::evaluate_vector_shape(vs, local_time));
-                let evaluated_clip_mask = layer
-                    .clip_mask_d
-                    .as_deref()
-                    .and_then(|d| vector::BezierPath::from_svg_d(d).ok());
+                let evaluated_clip_mask = if let Some(mask_id) = &layer.masked_by {
+                    shot_masks.get(mask_id.as_str()).cloned()
+                } else {
+                    layer
+                        .clip_mask_d
+                        .as_deref()
+                        .and_then(|d| vector::BezierPath::from_svg_d(d).ok())
+                        .map(|path| vector::EvaluatedClipMask {
+                            path,
+                            transform: world_transform,
+                        })
+                };
+                let evaluated_filters: Vec<vector::EvaluatedLayerFilter> = layer
+                    .filters
+                    .iter()
+                    .map(|f| f.evaluate(local_time))
+                    .collect();
 
                 if let Some(inst) = &layer.symbol_instance {
-                    if let Some(sym) = self.symbols.iter().find(|s| s.id == inst.symbol) {
-                        for part in &sym.parts {
-                            let mut part_shape = part.shape.clone();
-                            if let Some(&ov_col) = inst.color_overrides.get(&part.id) {
-                                if let Some(fill) = &part_shape.fill {
-                                    part_shape.fill = Some(fill.with_color_override(ov_col));
-                                }
-                            }
-                            if let Some(ev_part) =
-                                vector::evaluate_vector_shape(&part_shape, local_time)
-                            {
-                                let rad = world_transform.rotation.to_radians();
-                                let (s, c) = rad.sin_cos();
-                                let ox = part.offset[0] * world_transform.scale[0];
-                                let oy = part.offset[1] * world_transform.scale[1];
-                                let mut part_tf = world_transform;
-                                part_tf.position = [
-                                    world_transform.position[0] + ox * c - oy * s,
-                                    world_transform.position[1] + ox * s + oy * c,
-                                ];
-                                evaluated_layers.push(EvaluatedLayer {
-                                    shot_id: shot.id.clone(),
-                                    layer_id: format!("{}_{}", layer.id, part.id),
-                                    asset_id: String::new(),
-                                    asset_source: String::new(),
-                                    text: None,
-                                    blend_mode: layer.blend_mode,
-                                    active_viseme: None,
-                                    clip_rect: layer.clip_rect,
-                                    clip_mask: evaluated_clip_mask.clone(),
-                                    anchor: layer.anchor,
-                                    screen_space: layer.screen_space,
-                                    deformed_mesh: None,
-                                    vector_shape: Some(ev_part),
-                                    transform: part_tf,
-                                });
-                            }
-                        }
-                    }
+                    self.expand_symbol_instance(
+                        inst,
+                        &shot.id,
+                        &layer.id,
+                        local_time,
+                        world_transform,
+                        layer.blend_mode,
+                        layer.clip_rect,
+                        evaluated_clip_mask.as_ref(),
+                        &evaluated_filters,
+                        layer.anchor,
+                        layer.screen_space,
+                        0,
+                        &mut evaluated_layers,
+                    );
                 } else if let Some(emitter) = &layer.particles {
                     let emit_start = layer.visibility.from;
                     let emit_local_t = (local_time - emit_start).max(0.0);
@@ -1241,6 +1263,7 @@ impl Project {
                             active_viseme,
                             clip_rect: layer.clip_rect,
                             clip_mask: evaluated_clip_mask.clone(),
+                            filters: evaluated_filters.clone(),
                             anchor: layer.anchor,
                             screen_space: layer.screen_space,
                             deformed_mesh: None,
@@ -1269,6 +1292,7 @@ impl Project {
                         active_viseme,
                         clip_rect: layer.clip_rect,
                         clip_mask: evaluated_clip_mask,
+                        filters: evaluated_filters,
                         anchor: layer.anchor,
                         screen_space: layer.screen_space,
                         deformed_mesh,
@@ -1289,6 +1313,210 @@ impl Project {
             debug_bones,
             layers: evaluated_layers,
         }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn expand_symbol_instance(
+        &self,
+        inst: &vector::SymbolInstance,
+        shot_id: &str,
+        prefix_id: &str,
+        parent_time: f32,
+        parent_world: EvaluatedTransform,
+        parent_blend: BlendMode,
+        parent_clip_rect: Option<[f32; 4]>,
+        parent_clip_mask: Option<&vector::EvaluatedClipMask>,
+        parent_filters: &[vector::EvaluatedLayerFilter],
+        parent_anchor: Anchor,
+        parent_screen_space: bool,
+        depth: usize,
+        out: &mut Vec<EvaluatedLayer>,
+    ) {
+        if depth > 8 {
+            return;
+        }
+        let Some(sym) = self.symbols.iter().find(|s| s.id == inst.symbol) else {
+            return;
+        };
+        let internal_time = inst.resolve_internal_time(parent_time, sym.duration);
+
+        // 1. Expand shorthand `parts` (backward-compatible static/deforming parts)
+        for part in &sym.parts {
+            let mut part_shape = part.shape.clone();
+            if let Some(&ov_col) = inst.color_overrides.get(&part.id) {
+                if let Some(fill) = &part_shape.fill {
+                    part_shape.fill = Some(fill.with_color_override(ov_col));
+                }
+            }
+            if let Some(ev_part) = vector::evaluate_vector_shape(&part_shape, internal_time) {
+                let rad = parent_world.rotation.to_radians();
+                let (s, c) = rad.sin_cos();
+                let ox = part.offset[0] * parent_world.scale[0];
+                let oy = part.offset[1] * parent_world.scale[1];
+                let mut part_tf = parent_world;
+                part_tf.position = [
+                    parent_world.position[0] + ox * c - oy * s,
+                    parent_world.position[1] + ox * s + oy * c,
+                ];
+                out.push(EvaluatedLayer {
+                    shot_id: shot_id.to_string(),
+                    layer_id: format!("{prefix_id}_{}", part.id),
+                    asset_id: String::new(),
+                    asset_source: String::new(),
+                    text: None,
+                    blend_mode: parent_blend,
+                    active_viseme: None,
+                    clip_rect: parent_clip_rect,
+                    clip_mask: parent_clip_mask.cloned(),
+                    filters: parent_filters.to_vec(),
+                    anchor: parent_anchor,
+                    screen_space: parent_screen_space,
+                    deformed_mesh: None,
+                    vector_shape: Some(ev_part),
+                    transform: part_tf,
+                });
+            }
+        }
+
+        // 2. Expand full Flash MovieClip nested `layers` (with independent timeline, internal hierarchy, masks, filters, and recursive nested symbols!)
+        if sym.layers.is_empty() {
+            return;
+        }
+
+        let mut local_evals: HashMap<&str, EvaluatedTransform> =
+            HashMap::with_capacity(sym.layers.len());
+        let mut parent_map: HashMap<&str, Option<&str>> =
+            HashMap::with_capacity(sym.layers.len());
+        for child in &sym.layers {
+            let mut eval = evaluate_transform(&child.transform, internal_time);
+            if let Some(fp) = &child.follow_path {
+                if let Some((pt, ang)) = fp.evaluate(internal_time) {
+                    eval.position = pt;
+                    if fp.orient_to_path {
+                        eval.rotation += ang;
+                    }
+                }
+            }
+            apply_behaviors(&mut eval, &child.behaviors, internal_time);
+            local_evals.insert(child.id.as_str(), eval);
+            parent_map.insert(child.id.as_str(), child.parent.as_deref());
+        }
+
+        let mut sym_masks: HashMap<&str, vector::EvaluatedClipMask> = HashMap::new();
+        for child in &sym.layers {
+            if child.is_mask && child.visibility.is_visible_at(internal_time) {
+                if let Some(vs) = &child.vector_shape {
+                    if let Some(ev) = vector::evaluate_vector_shape(vs, internal_time) {
+                        let child_local_world =
+                            resolve_world_transform(child.id.as_str(), &local_evals, &parent_map);
+                        let combined_tf = compose_transform(parent_world, child_local_world);
+                        sym_masks.insert(
+                            child.id.as_str(),
+                            vector::EvaluatedClipMask {
+                                path: ev.path,
+                                transform: combined_tf,
+                            },
+                        );
+                    }
+                }
+            }
+        }
+
+        for child in &sym.layers {
+            if child.is_mask || !child.visibility.is_visible_at(internal_time) {
+                continue;
+            }
+            let child_local_world =
+                resolve_world_transform(child.id.as_str(), &local_evals, &parent_map);
+            let combined_tf = compose_transform(parent_world, child_local_world);
+
+            let child_clip_mask = if let Some(mid) = &child.masked_by {
+                sym_masks.get(mid.as_str()).cloned().or_else(|| parent_clip_mask.cloned())
+            } else if let Some(d) = &child.clip_mask_d {
+                vector::BezierPath::from_svg_d(d)
+                    .ok()
+                    .map(|path| vector::EvaluatedClipMask {
+                        path,
+                        transform: combined_tf,
+                    })
+                    .or_else(|| parent_clip_mask.cloned())
+            } else {
+                parent_clip_mask.cloned()
+            };
+
+            let mut combined_filters = parent_filters.to_vec();
+            for f in &child.filters {
+                combined_filters.push(f.evaluate(internal_time));
+            }
+
+            let child_prefix = format!("{prefix_id}_{}", child.id);
+            if let Some(nested_inst) = &child.symbol_instance {
+                let mut merged_inst = nested_inst.clone();
+                for (k, v) in &inst.color_overrides {
+                    merged_inst.color_overrides.entry(k.clone()).or_insert(*v);
+                }
+                self.expand_symbol_instance(
+                    &merged_inst,
+                    shot_id,
+                    &child_prefix,
+                    internal_time,
+                    combined_tf,
+                    child.blend_mode,
+                    child.clip_rect.or(parent_clip_rect),
+                    child_clip_mask.as_ref(),
+                    &combined_filters,
+                    child.anchor,
+                    child.screen_space || parent_screen_space,
+                    depth + 1,
+                    out,
+                );
+            } else if let Some(vs) = &child.vector_shape {
+                let mut vs_cloned = vs.clone();
+                if let Some(&ov_col) = inst.color_overrides.get(&child.id) {
+                    if let Some(fill) = &vs_cloned.fill {
+                        vs_cloned.fill = Some(fill.with_color_override(ov_col));
+                    }
+                }
+                if let Some(ev_vs) = vector::evaluate_vector_shape(&vs_cloned, internal_time) {
+                    out.push(EvaluatedLayer {
+                        shot_id: shot_id.to_string(),
+                        layer_id: child_prefix,
+                        asset_id: String::new(),
+                        asset_source: String::new(),
+                        text: child.text.clone(),
+                        blend_mode: child.blend_mode,
+                        active_viseme: None,
+                        clip_rect: child.clip_rect.or(parent_clip_rect),
+                        clip_mask: child_clip_mask,
+                        filters: combined_filters,
+                        anchor: child.anchor,
+                        screen_space: child.screen_space || parent_screen_space,
+                        deformed_mesh: None,
+                        vector_shape: Some(ev_vs),
+                        transform: combined_tf,
+                    });
+                }
+            }
+        }
+    }
+}
+
+fn compose_transform(parent: EvaluatedTransform, child: EvaluatedTransform) -> EvaluatedTransform {
+    let rad = parent.rotation.to_radians();
+    let (sin_r, cos_r) = rad.sin_cos();
+    let sx = child.position[0] * parent.scale[0];
+    let sy = child.position[1] * parent.scale[1];
+    EvaluatedTransform {
+        position: [
+            parent.position[0] + sx * cos_r - sy * sin_r,
+            parent.position[1] + sx * sin_r + sy * cos_r,
+        ],
+        scale: [
+            parent.scale[0] * child.scale[0],
+            parent.scale[1] * child.scale[1],
+        ],
+        rotation: parent.rotation + child.rotation,
+        opacity: (parent.opacity * child.opacity).clamp(0.0, 1.0),
     }
 }
 
@@ -1493,6 +1721,9 @@ mod tests {
                     symbol_instance: None,
                     follow_path: None,
                     clip_mask_d: None,
+                    is_mask: false,
+                    masked_by: None,
+                    filters: Vec::new(),
                     screen_space: false,
                     asset: "fox".to_string(),
                     anchor: Anchor::TopLeft,
@@ -1641,6 +1872,9 @@ mod tests {
             symbol_instance: None,
             follow_path: None,
             clip_mask_d: None,
+            is_mask: false,
+            masked_by: None,
+            filters: Vec::new(),
             screen_space: false,
             asset: "fox".to_string(),
             text: None,
@@ -1696,6 +1930,9 @@ mod tests {
             symbol_instance: None,
             follow_path: None,
             clip_mask_d: None,
+            is_mask: false,
+            masked_by: None,
+            filters: Vec::new(),
             screen_space: false,
             asset: "fox".to_string(),
             text: None,
