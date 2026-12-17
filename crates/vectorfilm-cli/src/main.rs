@@ -165,6 +165,39 @@ enum Command {
         #[arg(long)]
         out: PathBuf,
     },
+    /// Trace a raster PNG image into a 100% pure-vector deformable VectorSymbol JSON (K-means + EvenOdd + smooth cubics).
+    TraceImage {
+        input: PathBuf,
+        #[arg(long, default_value = "traced_symbol")]
+        id: String,
+        #[arg(long, default_value_t = 12)]
+        colors: usize,
+        /// Strip uniform corner background color (chroma-key / white screen).
+        #[arg(long)]
+        chroma_key: bool,
+        #[arg(long)]
+        bottom_pivot: bool,
+        #[arg(long)]
+        out: PathBuf,
+    },
+    /// One-sentence autonomous 4-stage AI Director: Prompt -> 2.5D Sets + Acting + Semantic VFX + Audio/Lip-Sync + Contact Sheet.
+    Create {
+        /// Single-sentence film prompt (Chinese or English, e.g. "赛博朋克猫武士在雨夜屋顶挥剑决斗").
+        prompt: String,
+        #[arg(long)]
+        out: PathBuf,
+        /// Synthesize BGM + multi-voice TTS + procedural Foley SFX + Audio-Driven Lip-Sync.
+        #[arg(long)]
+        with_audio: bool,
+        /// Optional PNG image to auto-trace into a pure-vector lead character symbol.
+        #[arg(long)]
+        trace_png: Option<PathBuf>,
+        /// Optional output path to render a multi-shot keyframe Contact Sheet PNG (and run VLM critic if configured).
+        #[arg(long)]
+        contact_sheet: Option<PathBuf>,
+        #[arg(long, default_value = "gpu")]
+        backend: String,
+    },
     /// Compile a structured multi-act Screenplay/Storyboard JSON (or built-in Snow White 3-act story) into a pure-vector Flash 2.5D film.
     Story {
         /// Optional Screenplay JSON file path (omit to compile the built-in 3-act 8-shot Snow White story).
@@ -681,6 +714,116 @@ fn run(args: Args) -> Result<(), String> {
                 sym.parts.len(),
                 out.display()
             );
+            Ok(())
+        }
+        Command::TraceImage {
+            input,
+            id,
+            colors,
+            chroma_key,
+            bottom_pivot,
+            out,
+        } => {
+            let mut opts = vectorfilm_render::trace_image::TraceOptions::default();
+            opts.max_colors = colors.clamp(2, 32);
+            opts.chroma_key_bg = chroma_key;
+            opts.pivot_bottom_center = bottom_pivot;
+            let sym = vectorfilm_render::trace_image::trace_png_file_as_symbol(&input, &id, &opts)
+                .map_err(|e| e.to_string())?;
+            if let Some(parent) = out.parent() {
+                if !parent.as_os_str().is_empty() {
+                    fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+                }
+            }
+            let json = serde_json::to_string_pretty(&sym).map_err(|e| e.to_string())?;
+            fs::write(&out, json).map_err(|e| e.to_string())?;
+            println!(
+                "traced PNG '{}' -> pure-vector VectorSymbol '{}' ({} color regions) -> {}",
+                input.display(),
+                sym.id,
+                sym.parts.len(),
+                out.display()
+            );
+            Ok(())
+        }
+        Command::Create {
+            prompt,
+            out,
+            with_audio,
+            trace_png,
+            contact_sheet,
+            backend,
+        } => {
+            let mut opts = vectorfilm_ai::create_pipeline::CreateFilmOptions::new(&prompt);
+            opts.with_audio = with_audio;
+            if let Some(parent) = out.parent() {
+                if !parent.as_os_str().is_empty() {
+                    fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+                }
+                opts.audio_dir = Some(parent.join("assets").join("story_audio"));
+            }
+            if let Some(png_path) = trace_png {
+                let mut t_opts = vectorfilm_render::trace_image::TraceOptions::default();
+                t_opts.chroma_key_bg = true;
+                t_opts.pivot_bottom_center = true;
+                let sym = vectorfilm_render::trace_image::trace_png_file_as_symbol(
+                    &png_path,
+                    "custom_lead",
+                    &t_opts,
+                )
+                .map_err(|e| e.to_string())?;
+                opts.custom_symbols.push(sym);
+            }
+
+            let res = vectorfilm_ai::create_pipeline::create_film_from_prompt(&opts)
+                .map_err(|e| e.to_string())?;
+            let json = serde_json::to_string_pretty(&res.project).map_err(|e| e.to_string())?;
+            fs::write(&out, json).map_err(|e| e.to_string())?;
+
+            println!(
+                "created {:?} 2.5D film '{}' -> {} ({} shots, {:.1}s, VFX: {:?}, audio: {} files, critic score: {}/100)",
+                res.genre,
+                res.screenplay.title,
+                out.display(),
+                res.project.shots.len(),
+                res.project.duration,
+                res.vfx_bound,
+                res.generated_audio.len(),
+                res.critic_score
+            );
+
+            if let Some(sheet_path) = contact_sheet {
+                let base_dir = out.parent().unwrap_or_else(|| Path::new("."));
+                let rb = if backend.eq_ignore_ascii_case("cpu") {
+                    RenderBackend::Cpu
+                } else {
+                    RenderBackend::Gpu
+                };
+                let mut renderer = create_renderer(rb, base_dir)?;
+                let times: Vec<f32> = res
+                    .project
+                    .shots
+                    .iter()
+                    .map(|s| s.start + s.duration * 0.5)
+                    .collect();
+                renderer
+                    .render_contact_sheet_png(&res.project, &times, 2, (480, 270), &sheet_path)
+                    .map_err(|e| e.to_string())?;
+                println!(
+                    "rendered {}x keyframe contact sheet ({}) -> {}",
+                    times.len(),
+                    renderer.backend_name(),
+                    sheet_path.display()
+                );
+                if let Ok(Some(vlm_feedback)) =
+                    vectorfilm_ai::create_pipeline::critique_contact_sheet_with_vlm(
+                        &sheet_path,
+                        &prompt,
+                    )
+                {
+                    println!("VLM Director Critique:\n{vlm_feedback}");
+                }
+            }
             Ok(())
         }
         Command::Story {

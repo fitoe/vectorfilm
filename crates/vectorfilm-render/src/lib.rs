@@ -14,6 +14,7 @@ use vectorfilm_core::{BlendMode, EvaluatedScene, Project, TextStyle};
 
 pub mod gpu;
 pub mod svg_import;
+pub mod trace_image;
 
 #[derive(Debug, Error)]
 pub enum RenderError {
@@ -109,6 +110,56 @@ pub trait VectorRenderer {
         }
 
         Ok(paths)
+    }
+
+    /// Renders a multi-frame film contact sheet (grid of keyframes) for Vision LLM / director review.
+    fn render_contact_sheet_png(
+        &mut self,
+        project: &Project,
+        times: &[f32],
+        cols: u32,
+        cell_size: (u32, u32),
+        output_path: &Path,
+    ) -> Result<(), RenderError> {
+        let count = times.len().max(1) as u32;
+        let cols = cols.max(1).min(count);
+        let rows = (count + cols - 1) / cols;
+        let pad = 8u32;
+        let sheet_w = cols * cell_size.0 + (cols + 1) * pad;
+        let sheet_h = rows * cell_size.1 + (rows + 1) * pad;
+        let mut sheet = Pixmap::new(sheet_w, sheet_h).ok_or(RenderError::PixmapAlloc {
+            width: sheet_w,
+            height: sheet_h,
+        })?;
+        sheet.fill(Color::from_rgba8(12, 16, 28, 255));
+
+        for (i, &t) in times.iter().enumerate() {
+            let scene = project.evaluate_at(t.clamp(0.0, project.duration));
+            let cell = self.render_scene(&scene, Some(cell_size))?;
+            let col = (i as u32) % cols;
+            let row = (i as u32) / cols;
+            let ox = (pad + col * (cell_size.0 + pad)) as f32;
+            let oy = (pad + row * (cell_size.1 + pad)) as f32;
+            sheet.draw_pixmap(
+                0,
+                0,
+                cell.as_ref(),
+                &PixmapPaint::default(),
+                SkiaTransform::from_translate(ox, oy),
+                None,
+            );
+        }
+
+        if let Some(parent) = output_path.parent() {
+            if !parent.as_os_str().is_empty() {
+                fs::create_dir_all(parent)?;
+            }
+        }
+        sheet.save_png(output_path).map_err(|e| RenderError::PngSave {
+            path: output_path.to_path_buf(),
+            message: e.to_string(),
+        })?;
+        Ok(())
     }
 }
 

@@ -228,6 +228,37 @@ fn tool_definitions() -> Value {
                 },
                 "required": ["input", "out"]
             }
+        },
+        {
+            "name": "vectorfilm_trace_image",
+            "description": "Trace a raster PNG image into a 100% pure-vector deformable VectorSymbol JSON (K-means color clustering, EvenOdd holes, RDP simplification, smooth cubic Bézier fitting, optional chroma-key background removal).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "input": { "type": "string" },
+                    "id": { "type": "string" },
+                    "colors": { "type": "integer" },
+                    "chroma_key": { "type": "boolean" },
+                    "bottom_pivot": { "type": "boolean" },
+                    "out": { "type": "string" }
+                },
+                "required": ["input", "out"]
+            }
+        },
+        {
+            "name": "vectorfilm_create",
+            "description": "End-to-end 4-stage one-sentence AI Director: turns a single sentence into a complete 2.5D pure-vector film with genre-matched multiplane sets, Disney-12-principles acting, semantic VFX (Rain/Snow/Water/GodRays/CameraShake), optional multi-voice TTS + Foley SFX + Audio-Driven Lip-Sync, and optional GPU Contact Sheet + VLM critic.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "prompt": { "type": "string" },
+                    "out": { "type": "string" },
+                    "with_audio": { "type": "boolean" },
+                    "trace_png": { "type": "string" },
+                    "contact_sheet": { "type": "string" }
+                },
+                "required": ["prompt", "out"]
+            }
         }
     ])
 }
@@ -462,6 +493,124 @@ fn call_tool(name: &str, args: &Value) -> Result<String, String> {
             }))
             .map_err(|e| e.to_string())
         }
+        "vectorfilm_trace_image" => {
+            let input = Path::new(
+                args.get("input")
+                    .and_then(|v| v.as_str())
+                    .ok_or("missing required argument: input")?,
+            );
+            let out = Path::new(
+                args.get("out")
+                    .and_then(|v| v.as_str())
+                    .ok_or("missing required argument: out")?,
+            );
+            let id = args
+                .get("id")
+                .and_then(|v| v.as_str())
+                .unwrap_or("traced_symbol");
+            let mut opts = vectorfilm_render::trace_image::TraceOptions::default();
+            if let Some(c) = args.get("colors").and_then(|v| v.as_u64()) {
+                opts.max_colors = (c as usize).clamp(2, 32);
+            }
+            opts.chroma_key_bg = args
+                .get("chroma_key")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            opts.pivot_bottom_center = args
+                .get("bottom_pivot")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(true);
+            let sym = vectorfilm_render::trace_image::trace_png_file_as_symbol(input, id, &opts)
+                .map_err(|e| e.to_string())?;
+            if let Some(parent) = out.parent() {
+                if !parent.as_os_str().is_empty() {
+                    fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+                }
+            }
+            let json_str = serde_json::to_string_pretty(&sym).map_err(|e| e.to_string())?;
+            fs::write(out, json_str).map_err(|e| e.to_string())?;
+            serde_json::to_string_pretty(&json!({
+                "id": sym.id,
+                "parts": sym.parts.len(),
+                "out": out.display().to_string()
+            }))
+            .map_err(|e| e.to_string())
+        }
+        "vectorfilm_create" => {
+            let prompt = args
+                .get("prompt")
+                .and_then(|v| v.as_str())
+                .ok_or("missing required argument: prompt")?;
+            let out = Path::new(
+                args.get("out")
+                    .and_then(|v| v.as_str())
+                    .ok_or("missing required argument: out")?,
+            );
+            let mut opts = vectorfilm_ai::create_pipeline::CreateFilmOptions::new(prompt);
+            opts.with_audio = args
+                .get("with_audio")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            if let Some(parent) = out.parent() {
+                if !parent.as_os_str().is_empty() {
+                    fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+                }
+                opts.audio_dir = Some(parent.join("assets").join("story_audio"));
+            }
+            if let Some(png_str) = args.get("trace_png").and_then(|v| v.as_str()) {
+                let mut t_opts = vectorfilm_render::trace_image::TraceOptions::default();
+                t_opts.chroma_key_bg = true;
+                t_opts.pivot_bottom_center = true;
+                let sym = vectorfilm_render::trace_image::trace_png_file_as_symbol(
+                    Path::new(png_str),
+                    "custom_lead",
+                    &t_opts,
+                )
+                .map_err(|e| e.to_string())?;
+                opts.custom_symbols.push(sym);
+            }
+            let res = vectorfilm_ai::create_pipeline::create_film_from_prompt(&opts)
+                .map_err(|e| e.to_string())?;
+            let json_str = serde_json::to_string_pretty(&res.project).map_err(|e| e.to_string())?;
+            fs::write(out, json_str).map_err(|e| e.to_string())?;
+
+            let mut vlm_critique: Option<String> = None;
+            let mut sheet_out: Option<String> = None;
+            if let Some(sheet_str) = args.get("contact_sheet").and_then(|v| v.as_str()) {
+                let sheet_path = Path::new(sheet_str);
+                let base_dir = out.parent().unwrap_or_else(|| Path::new("."));
+                let mut renderer = ResvgRenderer::new(base_dir);
+                let times: Vec<f32> = res
+                    .project
+                    .shots
+                    .iter()
+                    .map(|s| s.start + s.duration * 0.5)
+                    .collect();
+                renderer
+                    .render_contact_sheet_png(&res.project, &times, 2, (480, 270), sheet_path)
+                    .map_err(|e| e.to_string())?;
+                sheet_out = Some(sheet_str.to_string());
+                vlm_critique = vectorfilm_ai::create_pipeline::critique_contact_sheet_with_vlm(
+                    sheet_path, prompt,
+                )
+                .ok()
+                .flatten();
+            }
+
+            serde_json::to_string_pretty(&json!({
+                "genre": res.genre,
+                "title": res.screenplay.title,
+                "shots": res.project.shots.len(),
+                "duration": res.project.duration,
+                "vfx_bound": res.vfx_bound,
+                "audio_files": res.generated_audio,
+                "critic_score": res.critic_score,
+                "contact_sheet": sheet_out,
+                "vlm_critique": vlm_critique,
+                "out": out.display().to_string()
+            }))
+            .map_err(|e| e.to_string())
+        }
         "vectorfilm_story" => {
             let out = Path::new(
                 args.get("out")
@@ -571,7 +720,7 @@ mod tests {
         }))
         .unwrap();
         let tools = list["result"]["tools"].as_array().unwrap();
-        assert_eq!(tools.len(), 9);
+        assert_eq!(tools.len(), 11);
 
         let schema = handle_request(&json!({
             "jsonrpc": "2.0",

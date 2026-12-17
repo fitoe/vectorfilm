@@ -1,9 +1,11 @@
 pub mod audio_gen;
+pub mod create_pipeline;
 pub mod critic;
 pub mod director;
 pub mod patch;
 pub mod screenplay;
 pub mod svg_gen;
+pub mod vfx_binder;
 
 use serde::{Deserialize, Serialize};
 use std::fs;

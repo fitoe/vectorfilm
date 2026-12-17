@@ -53,9 +53,173 @@ pub fn synthesize_ambient_bgm_wav(duration_secs: f32, out_path: &Path) -> Result
     write_wav_16bit(out_path, sample_rate, 2, &pcm)
 }
 
-/// Synthesizes spoken dialogue WAV using Windows native `System.Speech.Synthesis` (offline, zero API keys).
-/// Returns the exact WAV duration in seconds if synthesis succeeded.
-pub fn synthesize_tts_wav(text: &str, out_path: &Path) -> Result<Option<f32>, AiError> {
+/// Character vocal archetype for multi-voice TTS synthesis.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VoiceRole {
+    Narrator,
+    Heroine,
+    Hero,
+    Villain,
+    Companion,
+}
+
+impl VoiceRole {
+    pub fn from_speaker(speaker: &str) -> Self {
+        let s = speaker.to_lowercase();
+        if s.contains("queen") || s.contains("villain") || s.contains("dark") || s.contains("皇后") || s.contains("魔") || s.contains("反派") {
+            Self::Villain
+        } else if s.contains("snow") || s.contains("princess") || s.contains("girl") || s.contains("白雪") || s.contains("公主") || s.contains("少女") || s.contains("嫦娥") {
+            Self::Heroine
+        } else if s.contains("dwarf") || s.contains("elf") || s.contains("cat") || s.contains("矮人") || s.contains("精灵") || s.contains("猫") {
+            Self::Companion
+        } else if s.contains("prince") || s.contains("hero") || s.contains("knight") || s.contains("samurai") || s.contains("王子") || s.contains("武士") || s.contains("悟空") {
+            Self::Hero
+        } else {
+            Self::Narrator
+        }
+    }
+
+    fn edge_voice(self) -> &'static str {
+        match self {
+            Self::Narrator => "zh-CN-YunyangNeural",
+            Self::Heroine => "zh-CN-XiaoxiaoNeural",
+            Self::Hero => "zh-CN-YunxiNeural",
+            Self::Villain => "zh-CN-YunjianNeural",
+            Self::Companion => "zh-CN-XiaoyiNeural",
+        }
+    }
+
+    fn sapi_rate(self) -> i32 {
+        match self {
+            Self::Narrator => 0,
+            Self::Heroine => 1,
+            Self::Hero => 0,
+            Self::Villain => -2,
+            Self::Companion => 2,
+        }
+    }
+}
+
+/// Procedural Foley SFX types synthesized in pure Rust (zero external samples required).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SfxKind {
+    Whoosh,
+    SwordClang,
+    MagicChime,
+    ImpactBoom,
+    Sparkle,
+    RainDrop,
+}
+
+impl SfxKind {
+    pub fn infer_from_text(text: &str) -> Option<Self> {
+        let s = text.to_lowercase();
+        if s.contains("剑") || s.contains("斩") || s.contains("决斗") || s.contains("sword") || s.contains("slash") {
+            Some(Self::SwordClang)
+        } else if s.contains("魔法") || s.contains("魔镜") || s.contains("施法") || s.contains("星") || s.contains("magic") || s.contains("spell") {
+            Some(Self::MagicChime)
+        } else if s.contains("雷") || s.contains("爆") || s.contains("撞") || s.contains("thunder") || s.contains("impact") {
+            Some(Self::ImpactBoom)
+        } else if s.contains("风") || s.contains("飞") || s.contains("冲") || s.contains("dash") || s.contains("wind") {
+            Some(Self::Whoosh)
+        } else if s.contains("雨") || s.contains("水") || s.contains("rain") || s.contains("water") {
+            Some(Self::RainDrop)
+        } else if s.contains("光") || s.contains("醒") || s.contains("喜") || s.contains("sparkle") {
+            Some(Self::Sparkle)
+        } else {
+            None
+        }
+    }
+}
+
+/// Synthesizes a procedural 16-bit stereo Foley SFX WAV in pure Rust.
+pub fn synthesize_sfx_wav(kind: SfxKind, out_path: &Path) -> Result<f32, AiError> {
+    if let Some(parent) = out_path.parent() {
+        if !parent.as_os_str().is_empty() {
+            fs::create_dir_all(parent)?;
+        }
+    }
+    let sample_rate: u32 = 22_050;
+    let duration = match kind {
+        SfxKind::Whoosh => 0.75,
+        SfxKind::SwordClang => 0.90,
+        SfxKind::MagicChime => 1.30,
+        SfxKind::ImpactBoom => 0.95,
+        SfxKind::Sparkle => 0.85,
+        SfxKind::RainDrop => 0.65,
+    };
+    let total = (duration * sample_rate as f32) as usize;
+    let mut pcm = Vec::with_capacity(total * 2);
+    let mut rng: u32 = 0x5EED_F01E;
+    let mut next_noise = || -> f32 {
+        rng = rng.wrapping_mul(1664525).wrapping_add(1013904223);
+        ((rng >> 8) as f32 / 8_388_608.0) - 1.0
+    };
+
+    for i in 0..total {
+        let t = i as f32 / sample_rate as f32;
+        let u = t / duration;
+        let sample = match kind {
+            SfxKind::Whoosh => {
+                let env = (u * std::f32::consts::PI).sin().powf(1.4);
+                let sweep = (t * (160.0 + u * 520.0) * std::f32::consts::TAU).sin() * 0.28;
+                (next_noise() * 0.55 + sweep) * env
+            }
+            SfxKind::SwordClang => {
+                let env = (-t * 5.2).exp();
+                let ring = (t * 1420.0 * std::f32::consts::TAU).sin() * 0.40
+                    + (t * 2185.0 * std::f32::consts::TAU).sin() * 0.30
+                    + (t * 3640.0 * std::f32::consts::TAU).sin() * 0.22;
+                let transient = (-t * 45.0).exp() * next_noise() * 0.65;
+                (ring + transient) * env
+            }
+            SfxKind::MagicChime => {
+                let notes = [523.25_f32, 659.25, 783.99, 1046.50, 1318.51];
+                let mut acc = 0.0_f32;
+                for (k, &f) in notes.iter().enumerate() {
+                    let dt = t - k as f32 * 0.14;
+                    if dt >= 0.0 {
+                        acc += (-dt * 4.2).exp() * (dt * f * std::f32::consts::TAU).sin() * 0.28;
+                    }
+                }
+                acc
+            }
+            SfxKind::ImpactBoom => {
+                let env = (-t * 4.8).exp();
+                let freq = 135.0 * (-t * 6.0).exp() + 38.0;
+                let sub = (t * freq * std::f32::consts::TAU).sin() * 0.78;
+                let crack = (-t * 28.0).exp() * next_noise() * 0.55;
+                (sub + crack) * env
+            }
+            SfxKind::Sparkle => {
+                let env = (-t * 4.0).exp();
+                let fm = (t * 18.0 * std::f32::consts::TAU).sin() * 140.0;
+                ((t * (1180.0 + fm) * std::f32::consts::TAU).sin() * 0.45
+                    + (t * 1760.0 * std::f32::consts::TAU).sin() * 0.30)
+                    * env
+            }
+            SfxKind::RainDrop => {
+                let env = (-t * 8.5).exp();
+                let f = 680.0 + u * 520.0;
+                (t * f * std::f32::consts::TAU).sin() * 0.55 * env
+            }
+        };
+        let v = (sample * 22_000.0).clamp(-32_000.0, 32_000.0) as i16;
+        pcm.push(v);
+        pcm.push(v);
+    }
+
+    write_wav_16bit(out_path, sample_rate, 2, &pcm)?;
+    Ok(duration)
+}
+
+/// Synthesizes spoken dialogue WAV using Edge-TTS neural voices (if installed) with automatic
+/// fallback to role-differentiated Windows native `System.Speech.Synthesis` (100% offline).
+pub fn synthesize_tts_with_role(
+    text: &str,
+    role: VoiceRole,
+    out_path: &Path,
+) -> Result<Option<f32>, AiError> {
     if let Some(parent) = out_path.parent() {
         if !parent.as_os_str().is_empty() {
             fs::create_dir_all(parent)?;
@@ -67,13 +231,55 @@ pub fn synthesize_tts_wav(text: &str, out_path: &Path) -> Result<Option<f32>, Ai
         .replace('「', "")
         .replace('」', "")
         .replace('—', " ");
+
+    // Optional Tier 1: Edge-TTS neural voice + ffmpeg -> WAV (if both are present on PATH)
+    let tmp_mp3 = out_path.with_extension("tmp.mp3");
+    if let Ok(st) = Command::new("edge-tts")
+        .args([
+            "--voice",
+            role.edge_voice(),
+            "--text",
+            &clean_text,
+            "--write-media",
+            &tmp_mp3.to_string_lossy(),
+        ])
+        .status()
+    {
+        if st.success() && tmp_mp3.exists() {
+            let conv = Command::new("ffmpeg")
+                .args([
+                    "-y",
+                    "-loglevel",
+                    "error",
+                    "-i",
+                    &tmp_mp3.to_string_lossy(),
+                    "-ar",
+                    "22050",
+                    "-ac",
+                    "1",
+                    "-sample_fmt",
+                    "s16",
+                    &out_path.to_string_lossy(),
+                ])
+                .status();
+            let _ = fs::remove_file(&tmp_mp3);
+            if matches!(conv, Ok(c) if c.success()) && out_path.exists() {
+                if let Some(dur) = read_wav_duration_secs(out_path) {
+                    return Ok(Some(dur));
+                }
+            }
+        }
+    }
+
+    // Tier 2: Offline Windows SAPI with role-specific speaking rate
     let abs_out = out_path
         .canonicalize()
         .unwrap_or_else(|_| out_path.to_path_buf());
     let path_str = abs_out.to_string_lossy().replace('\'', "''");
+    let rate = role.sapi_rate();
 
     let ps_script = format!(
-        "Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; $s.Rate = 0; $s.SetOutputToWaveFile('{path_str}'); $s.Speak('{clean_text}'); $s.Dispose()"
+        "Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; $s.Rate = {rate}; $s.SetOutputToWaveFile('{path_str}'); $s.Speak('{clean_text}'); $s.Dispose()"
     );
     let status = Command::new("powershell")
         .args(["-NoProfile", "-Command", &ps_script])
@@ -89,8 +295,13 @@ pub fn synthesize_tts_wav(text: &str, out_path: &Path) -> Result<Option<f32>, Ai
     Ok(None)
 }
 
-/// Generates ambient BGM + spoken TTS dialogue tracks for a compiled screenplay `Project`,
-/// returning the list of generated WAV filenames.
+/// Backwards-compatible helper defaulting to `VoiceRole::Narrator`.
+pub fn synthesize_tts_wav(text: &str, out_path: &Path) -> Result<Option<f32>, AiError> {
+    synthesize_tts_with_role(text, VoiceRole::Narrator, out_path)
+}
+
+/// Generates ambient BGM + multi-voice TTS dialogue + procedural Foley SFX + Audio-Driven Lip-Sync
+/// for a compiled screenplay `Project`, returning the list of generated WAV filenames.
 pub fn attach_story_audio(
     screenplay: &Screenplay,
     project: &mut Project,
@@ -100,7 +311,7 @@ pub fn attach_story_audio(
     fs::create_dir_all(audio_dir)?;
     let mut generated = Vec::new();
 
-    // 1. Ambient fairy-tale BGM track spanning full project duration
+    // 1. Ambient BGM track spanning full project duration
     let bgm_name = "story_bgm.wav".to_string();
     let bgm_path = audio_dir.join(&bgm_name);
     synthesize_ambient_bgm_wav(project.duration, &bgm_path)?;
@@ -109,19 +320,42 @@ pub fn attach_story_audio(
         id: "bgm_main".to_string(),
         source: format!("{audio_prefix}/{bgm_name}"),
         start: 0.0,
-        volume: 0.28,
+        volume: 0.26,
         kind: "bgm".to_string(),
     });
 
-    // 2. Spoken TTS voice clips for every timed dialogue cue across all shots
+    // 2. Multi-voice TTS dialogue + Audio-Driven Lip-Sync + Foley SFX per shot
     for (s_idx, sb) in screenplay.shots.iter().enumerate() {
-        let Some(shot) = project.shots.get(s_idx) else {
+        let Some(shot) = project.shots.get_mut(s_idx) else {
             continue;
         };
+        // Procedural Foley SFX inferred from shot title/mood/dialogue
+        let combined_hint = format!(
+            "{} {:?} {:?}",
+            sb.title,
+            sb.mood,
+            sb.dialogue.iter().map(|d| d.text.as_str()).collect::<Vec<_>>().join(" ")
+        );
+        if let Some(sfx_kind) = SfxKind::infer_from_text(&combined_hint) {
+            let sfx_name = format!("sfx_{}.wav", sb.id);
+            let sfx_path = audio_dir.join(&sfx_name);
+            if synthesize_sfx_wav(sfx_kind, &sfx_path).is_ok() {
+                generated.push(sfx_name.clone());
+                project.audio.push(AudioTrack {
+                    id: format!("sfx_{}", sb.id),
+                    source: format!("{audio_prefix}/{sfx_name}"),
+                    start: shot.start + (shot.duration * 0.25).min(0.8),
+                    volume: 0.55,
+                    kind: "sfx".to_string(),
+                });
+            }
+        }
+
         for (c_idx, cue) in sb.dialogue.iter().enumerate() {
             let wav_name = format!("voice_{}_{}.wav", sb.id, c_idx);
             let wav_path = audio_dir.join(&wav_name);
-            if let Ok(Some(_dur)) = synthesize_tts_wav(&cue.text, &wav_path) {
+            let role = VoiceRole::from_speaker(&cue.speaker);
+            if let Ok(Some(_dur)) = synthesize_tts_with_role(&cue.text, role, &wav_path) {
                 generated.push(wav_name.clone());
                 project.audio.push(AudioTrack {
                     id: format!("voice_{}_{}", sb.id, c_idx),
@@ -130,6 +364,22 @@ pub fn attach_story_audio(
                     volume: 1.0,
                     kind: "voice".to_string(),
                 });
+
+                // Audio-Driven Lip-Sync: analyze WAV envelope and bind LipSyncTrack to speaker layer!
+                if let Ok(analysis) = vectorfilm_core::acting::analyze_wav_lipsync(&wav_path, 20.0) {
+                    let sp_lower = cue.speaker.to_lowercase();
+                    if let Some(target_layer) = shot.layers.iter_mut().find(|l| {
+                        l.symbol_instance.is_some()
+                            && (l.id.to_lowercase().contains(&sp_lower)
+                                || !sp_lower.is_empty())
+                    }) {
+                        let mut track = analysis.track;
+                        for c in &mut track.cues {
+                            c.time += cue.from.max(0.0);
+                        }
+                        target_layer.lip_sync = Some(track);
+                    }
+                }
             }
         }
     }

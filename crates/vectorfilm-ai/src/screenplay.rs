@@ -1919,7 +1919,7 @@ fn append_dialogue_and_titles(
     let mut title = blank_layer(format!("{}_title", sb.id), sb.duration);
     title.screen_space = true;
     title.text = Some(TextStyle {
-        content: if is_first {
+        content: if is_first && sb.title.contains("魔镜") {
             format!("{} · {}", sb.title, "白雪公主与七个小矮人")
         } else {
             sb.title.clone()

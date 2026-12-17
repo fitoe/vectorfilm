@@ -7,6 +7,7 @@ use std::marker::PhantomData;
 use std::path::{Path, PathBuf};
 use thiserror::Error;
 
+pub mod acting;
 pub mod physics;
 pub mod rig;
 pub mod vector;
