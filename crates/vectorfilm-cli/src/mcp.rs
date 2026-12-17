@@ -4,7 +4,9 @@ use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
 use vectorfilm_ai::patch::{apply_patch_atomic, ScenePatch, VersionStore};
 use vectorfilm_ai::{
-    compile_with_repair, discover_svg_assets, scene_dsl_contract, IntentRequest, RuleBasedPlanner,
+    compile_with_repair, discover_svg_assets, scene_dsl_contract,
+    svg_gen::{generate_rigged_character, generate_svg_from_prompt, save_generated_svg},
+    IntentRequest, RuleBasedPlanner,
 };
 use vectorfilm_core::Project;
 use vectorfilm_export::export_gif;
@@ -167,6 +169,21 @@ fn tool_definitions() -> Value {
                 },
                 "required": ["file", "out"]
             }
+        },
+        {
+            "name": "vectorfilm_generate_asset",
+            "description": "Generate an SVG asset (or multi-part rigged character when rigged=true) from a prompt and save to disk.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "prompt": { "type": "string" },
+                    "id": { "type": "string" },
+                    "out_dir": { "type": "string" },
+                    "rigged": { "type": "boolean" },
+                    "duration": { "type": "number" }
+                },
+                "required": ["prompt", "id", "out_dir"]
+            }
         }
     ])
 }
@@ -320,6 +337,48 @@ fn call_tool(name: &str, args: &Value) -> Result<String, String> {
                 ))
             }
         }
+        "vectorfilm_generate_asset" => {
+            let prompt = args
+                .get("prompt")
+                .and_then(|v| v.as_str())
+                .ok_or("missing required argument: prompt")?;
+            let id = args
+                .get("id")
+                .and_then(|v| v.as_str())
+                .ok_or("missing required argument: id")?;
+            let out_dir = Path::new(
+                args.get("out_dir")
+                    .and_then(|v| v.as_str())
+                    .ok_or("missing required argument: out_dir")?,
+            );
+            let rigged = args.get("rigged").and_then(|v| v.as_bool()).unwrap_or(false);
+            if rigged {
+                let duration = args
+                    .get("duration")
+                    .and_then(|v| v.as_f64())
+                    .unwrap_or(4.0) as f32;
+                let (assets, layers) = generate_rigged_character(id, duration);
+                for a in &assets {
+                    save_generated_svg(a, &out_dir.join(format!("{}.svg", a.id)))
+                        .map_err(|e| e.to_string())?;
+                }
+                serde_json::to_string_pretty(&json!({
+                    "assets": assets.iter().map(|a| json!({ "id": a.id, "kind": a.kind, "file": format!("{}.svg", a.id) })).collect::<Vec<_>>(),
+                    "layers": layers
+                }))
+                .map_err(|e| e.to_string())
+            } else {
+                let asset = generate_svg_from_prompt(prompt, id);
+                let out_path = out_dir.join(format!("{id}.svg"));
+                save_generated_svg(&asset, &out_path).map_err(|e| e.to_string())?;
+                serde_json::to_string_pretty(&json!({
+                    "id": asset.id,
+                    "kind": asset.kind,
+                    "path": out_path.display().to_string()
+                }))
+                .map_err(|e| e.to_string())
+            }
+        }
         _ => Err(format!("unknown tool: {name}")),
     }
 }
@@ -346,7 +405,7 @@ mod tests {
         }))
         .unwrap();
         let tools = list["result"]["tools"].as_array().unwrap();
-        assert_eq!(tools.len(), 5);
+        assert_eq!(tools.len(), 6);
 
         let schema = handle_request(&json!({
             "jsonrpc": "2.0",

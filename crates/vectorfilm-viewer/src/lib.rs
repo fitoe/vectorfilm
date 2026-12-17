@@ -250,8 +250,6 @@ const VIEWER_HTML: &str = r#"<!doctype html>
       <span id="projTitle" class="proj-meta">加载中...</span>
     </div>
     <div class="header-actions">
-      <button id="compareBtn" class="btn" disabled>对比上一版</button>
-      <button id="undoBtn" class="btn" disabled>撤销上一版</button>
       <button id="exportFrameBtn" class="btn">导出当前帧</button>
     </div>
   </header>
@@ -263,10 +261,6 @@ const VIEWER_HTML: &str = r#"<!doctype html>
     </div>
     <div class="search-wrap">
       <input id="assetSearch" type="text" placeholder="搜索素材..." />
-      <div style="display:flex;gap:6px;">
-        <input id="genAssetInput" type="text" placeholder="生成新素材 (如: 灰猫/月亮)" />
-        <button id="genAssetBtn" class="btn primary" style="white-space:nowrap;">生成</button>
-      </div>
     </div>
     <div id="assetGrid" class="asset-grid"></div>
   </aside>
@@ -292,13 +286,6 @@ const VIEWER_HTML: &str = r#"<!doctype html>
     <div class="panel-title">
       <span>当前画面</span>
       <span id="activeShotName" style="color:#93c5fd;">-</span>
-    </div>
-    <div class="ai-box">
-      <div class="ai-row">
-        <input id="aiEditInput" type="text" placeholder="一句话调整 (如: 放大镜头 / 夜晚背景)" />
-        <button id="aiEditBtn" class="btn primary" style="white-space:nowrap;">应用</button>
-      </div>
-      <div id="aiStatus" class="ai-status"></div>
     </div>
     <div id="inspectorBody" class="inspector-body"></div>
   </aside>
@@ -342,17 +329,11 @@ const VIEWER_HTML: &str = r#"<!doctype html>
     const nextBtn = document.getElementById('nextBtn');
     const loopBtn = document.getElementById('loopBtn');
     const speedBtn = document.getElementById('speedBtn');
-    const undoBtn = document.getElementById('undoBtn');
     const exportFrameBtn = document.getElementById('exportFrameBtn');
     const timeLabel = document.getElementById('timeLabel');
     const projectSelect = document.getElementById('projectSelect');
     const assetGrid = document.getElementById('assetGrid');
     const assetSearch = document.getElementById('assetSearch');
-    const genAssetInput = document.getElementById('genAssetInput');
-    const genAssetBtn = document.getElementById('genAssetBtn');
-    const aiEditInput = document.getElementById('aiEditInput');
-    const aiEditBtn = document.getElementById('aiEditBtn');
-    const aiStatus = document.getElementById('aiStatus');
     const assetCount = document.getElementById('assetCount');
     const inspectorBody = document.getElementById('inspectorBody');
     const activeShotName = document.getElementById('activeShotName');
@@ -477,14 +458,6 @@ const VIEWER_HTML: &str = r#"<!doctype html>
     function applyProjectMeta(data) {
       meta = data.project;
       if (typeof data.revision === 'number') revision = data.revision;
-      undoBtn.disabled = !data.can_undo;
-      compareBtn.disabled = !data.can_undo;
-      if (!data.can_undo && compareMode) {
-        compareMode = false;
-        compareBtn.classList.remove('active');
-        stageFrame.classList.remove('compare-mode');
-        stagePrev.classList.add('hidden');
-      }
       audioPlayers.forEach(p => p.el.pause());
       audioPlayers = (meta.audio || []).map(tr => {
         const el = new Audio(`/api/audio?id=${encodeURIComponent(tr.id)}`);
@@ -522,7 +495,6 @@ const VIEWER_HTML: &str = r#"<!doctype html>
       });
       const data = await res.json();
       if (data.ok) {
-        aiStatus.textContent = '';
         applyProjectMeta(data);
       }
     };
@@ -580,60 +552,6 @@ const VIEWER_HTML: &str = r#"<!doctype html>
       }
     }
 
-    genAssetBtn.onclick = async () => {
-      const prompt = genAssetInput.value.trim();
-      if (!prompt) return;
-      genAssetBtn.disabled = true;
-      try {
-        const res = await fetch('/api/generate_asset', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ prompt })
-        });
-        const data = await res.json();
-        if (data.project) {
-          applyProjectMeta(data);
-          genAssetInput.value = '';
-          if (data.created_asset) openAssetModal(data.created_asset);
-        }
-      } finally {
-        genAssetBtn.disabled = false;
-      }
-    };
-
-    aiEditBtn.onclick = async () => {
-      const prompt = aiEditInput.value.trim();
-      if (!prompt) return;
-      aiEditBtn.disabled = true;
-      aiStatus.textContent = '正在应用修改...';
-      try {
-        const res = await fetch('/api/ai_edit', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ prompt, time: currentTime })
-        });
-        const data = await res.json();
-        if (data.ok) {
-          aiStatus.textContent = data.message;
-          aiEditInput.value = '';
-          applyProjectMeta(data);
-        } else {
-          aiStatus.textContent = data.error || '未能识别的修改指令';
-        }
-      } finally {
-        aiEditBtn.disabled = false;
-      }
-    };
-
-    undoBtn.onclick = async () => {
-      const res = await fetch('/api/undo', { method: 'POST' });
-      const data = await res.json();
-      if (data.ok) {
-        aiStatus.textContent = '已恢复上一版本';
-        applyProjectMeta(data);
-      }
-    };
-
     function scrubFromMouse(e) {
       const rect = timelineWrap.getBoundingClientRect();
       const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
@@ -659,13 +577,6 @@ const VIEWER_HTML: &str = r#"<!doctype html>
     }
 
     assetSearch.oninput = (e) => renderAssets(e.target.value);
-    compareBtn.onclick = () => {
-      compareMode = !compareMode;
-      compareBtn.classList.toggle('active', compareMode);
-      stageFrame.classList.toggle('compare-mode', compareMode);
-      stagePrev.classList.toggle('hidden', !compareMode);
-      renderAt(currentTime);
-    };
     playBtn.onclick = () => {
       playing = !playing;
       playBtn.textContent = playing ? '暂停' : '播放';
@@ -686,11 +597,7 @@ const VIEWER_HTML: &str = r#"<!doctype html>
     };
     window.addEventListener('keydown', (e) => {
       if (e.code === 'Escape') assetModal.classList.remove('open');
-      if (document.activeElement.tagName === 'INPUT') {
-        if (e.code === 'Enter' && document.activeElement === aiEditInput) aiEditBtn.click();
-        if (e.code === 'Enter' && document.activeElement === genAssetInput) genAssetBtn.click();
-        return;
-      }
+      if (document.activeElement === assetSearch) return;
       if (e.code === 'Space') { e.preventDefault(); playBtn.click(); }
       if (e.code === 'ArrowLeft') { e.preventDefault(); prevBtn.click(); }
       if (e.code === 'ArrowRight') { e.preventDefault(); nextBtn.click(); }
