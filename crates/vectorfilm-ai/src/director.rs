@@ -8,7 +8,7 @@ use vectorfilm_core::physics::{
     PostProcess, RigidBodyShape, RigidBodySpec, WaterRipple, WaterSurface, WeatherEffect,
     WeatherKind,
 };
-use vectorfilm_core::rig::{Bone, IkConstraint, Skeleton, SkinnedRibbon};
+use vectorfilm_core::rig::{ActionClip, ActionKind, Bone, IkConstraint, Skeleton, SkinnedRibbon};
 use vectorfilm_core::{
     Anchor, Animated, Asset, Behavior, BehaviorKind, BlendMode, BoneBinding, Camera, Canvas,
     Easing, Keyframe, Keyframes, Layer, ParticleEmitter, Project, Shot, TextStyle, Transform,
@@ -768,6 +768,7 @@ pub fn direct_film(
                 vignette: 0.36,
                 warmth: beat.warmth,
                 letterbox: 0.105,
+                dof_blur: if beat.framing == ShotFraming::CloseUp { 0.42 } else { 0.18 },
             }),
             camera_shake,
             transition_in: if idx == 0 {
@@ -801,8 +802,12 @@ pub fn direct_film(
         shots,
     };
 
-    // Stage 5: Critic & Auto-Repair
-    let adjustments = auto_repair_project(&mut project);
+    // Stage 5: Visual & Structural Critic + Auto-Repair
+    let mut adjustments = auto_repair_project(&mut project);
+    let visual_report = crate::critic::critique_and_repair_project(&mut project, true);
+    for issue in &visual_report.issues {
+        adjustments.push(format!("[visual-critic] {}: {}", issue.shot_id, issue.message));
+    }
     if let Err(errs) = project.validate() {
         let diag: Vec<String> = errs.into_iter().map(|e| e.to_string()).collect();
         return Err(AiError::ValidationFailed {
@@ -810,7 +815,11 @@ pub fn direct_film(
             diagnostics: diag,
         });
     }
-    stages.push(format!("Critic: validated cleanly ({} adjustments)", adjustments.len()));
+    stages.push(format!(
+        "Critic: validated cleanly (score={}/100, {} adjustments)",
+        visual_report.score,
+        adjustments.len()
+    ));
 
     Ok(DirectorReport {
         stages_completed: stages,
@@ -1015,6 +1024,20 @@ fn build_hero_skeleton(
                 seed: 99,
             },
         ],
+        actions: vec![
+            ActionClip {
+                kind: ActionKind::IdleCurious,
+                start: 0.0,
+                end: dur * 0.45,
+                intensity: 0.9,
+            },
+            ActionClip {
+                kind: ActionKind::ReachGentle,
+                start: dur * 0.4,
+                end: dur,
+                intensity: 1.0,
+            },
+        ],
     }
 }
 
@@ -1045,6 +1068,7 @@ fn append_rigged_hero_layers(
         hem_wave: 10.0,
         flare_curve: 0.82,
         pleat_count: 5,
+        texture_asset: None,
     });
     layers.push(cape);
 
@@ -1067,6 +1091,7 @@ fn append_rigged_hero_layers(
             hem_wave: 0.0,
             flare_curve: 1.0,
             pleat_count: 3,
+            texture_asset: None,
         });
         layers.push(arm);
         if let Some(hid) = hand_id {
@@ -1106,6 +1131,7 @@ fn append_rigged_hero_layers(
         hem_wave: 12.0,
         flare_curve: 0.62,
         pleat_count: 7,
+        texture_asset: None,
     });
     layers.push(skirt);
 
@@ -1178,6 +1204,7 @@ fn base_layer(id: String, asset: String, transform: Transform, dur: f32) -> Laye
         rigid_body: None,
         spring: None,
         look_at: None,
+        face_rig: None,
         skinned_ribbon: None,
         water: None,
         sph_fluid: None,

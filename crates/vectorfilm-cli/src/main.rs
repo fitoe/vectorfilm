@@ -172,8 +172,20 @@ enum Command {
         /// Comma-separated output part names from left to right (e.g. "sw_head_hd,sw_torso_hd,apple_hd").
         #[arg(long)]
         parts: String,
+        /// When set, uses connected-component auto-detection instead of fixed horizontal columns.
+        #[arg(long)]
+        auto: bool,
         #[arg(long, default_value = "examples/assets")]
         out_dir: PathBuf,
+    },
+    /// Run automated Visual & Structural Critic on a project (renders shot midpoints + optional auto-fix).
+    Critic {
+        file: PathBuf,
+        /// Automatically apply safe fixes (screen_space subtitles, letterbox safe zone, cloth folds).
+        #[arg(long)]
+        fix: bool,
+        #[arg(long, value_enum, default_value_t = RenderBackend::Gpu)]
+        backend: RenderBackend,
     },
     /// Run a JSON-RPC 2.0 MCP server over stdio for AI agents.
     Mcp,
@@ -647,6 +659,7 @@ fn run(args: Args) -> Result<(), String> {
         Command::SliceSheet {
             sheet,
             parts,
+            auto,
             out_dir,
         } => {
             let names: Vec<&str> = parts
@@ -662,69 +675,148 @@ fn run(args: Args) -> Result<(), String> {
             fs::create_dir_all(&out_dir).map_err(|e| e.to_string())?;
             let w = src.width() as usize;
             let h = src.height() as usize;
-            let col_w = (w / names.len()).max(1);
             let data = src.data();
 
-            for (idx, name) in names.iter().enumerate() {
-                let x0 = idx * col_w;
-                let x1 = if idx + 1 == names.len() { w } else { (idx + 1) * col_w };
-                let mut min_x = x1;
-                let mut min_y = h;
-                let mut max_x = x0;
-                let mut max_y = 0usize;
-                let cw = x1 - x0;
-                let mut keyed = vec![0u8; cw * h * 4];
+            // Key entire sheet first
+            let mut full_keyed = vec![0u8; w * h * 4];
+            for i in 0..(w * h) {
+                let sidx = i * 4;
+                let r = data[sidx] as i32;
+                let g = data[sidx + 1] as i32;
+                let b = data[sidx + 2] as i32;
+                let a = data[sidx + 3] as i32;
+                let rb_max = r.max(b);
+                let diff = g - rb_max;
+                let (nr, ng, nb, na) = if a < 10 || (diff > 55 && g > 110) {
+                    (0u8, 0u8, 0u8, 0u8)
+                } else if diff > 20 && g > 90 {
+                    let alpha = ((55 - diff) * 255 / 35).clamp(0, 255) as u8;
+                    let ng = g.min(rb_max + 15).clamp(0, 255) as u8;
+                    (r as u8, ng, b as u8, alpha)
+                } else {
+                    (r as u8, g as u8, b as u8, a as u8)
+                };
+                full_keyed[sidx] = nr;
+                full_keyed[sidx + 1] = ng;
+                full_keyed[sidx + 2] = nb;
+                full_keyed[sidx + 3] = na;
+            }
 
+            let boxes: Vec<(usize, usize, usize, usize)> = if auto {
+                // Connected-component bounding boxes sorted left-to-right
+                let mut vis = vec![false; w * h];
+                let mut comps: Vec<(usize, usize, usize, usize, usize)> = Vec::new();
+                let mut stack = Vec::new();
                 for y in 0..h {
-                    for x in x0..x1 {
-                        let sidx = (y * w + x) * 4;
-                        let r = data[sidx] as i32;
-                        let g = data[sidx + 1] as i32;
-                        let b = data[sidx + 2] as i32;
-                        let a = data[sidx + 3] as i32;
-                        let rb_max = r.max(b);
-                        let diff = g - rb_max;
-                        let (nr, ng, nb, na) = if a < 10 || (diff > 55 && g > 110) {
-                            (0u8, 0u8, 0u8, 0u8)
-                        } else if diff > 20 && g > 90 {
-                            let alpha = ((55 - diff) * 255 / 35).clamp(0, 255) as u8;
-                            let ng = g.min(rb_max + 15).clamp(0, 255) as u8;
-                            (r as u8, ng, b as u8, alpha)
-                        } else {
-                            (r as u8, g as u8, b as u8, a as u8)
-                        };
-                        let didx = (y * cw + (x - x0)) * 4;
-                        keyed[didx] = nr;
-                        keyed[didx + 1] = ng;
-                        keyed[didx + 2] = nb;
-                        keyed[didx + 3] = na;
-                        if na > 20 {
-                            min_x = min_x.min(x);
-                            min_y = min_y.min(y);
-                            max_x = max_x.max(x);
-                            max_y = max_y.max(y);
+                    for x in 0..w {
+                        let idx = y * w + x;
+                        if vis[idx] || full_keyed[idx * 4 + 3] <= 20 {
+                            continue;
                         }
-                    }
-                }
-                if min_x <= max_x && min_y <= max_y {
-                    let tw = (max_x - min_x + 1) as u32;
-                    let th = (max_y - min_y + 1) as u32;
-                    if let Some(mut out_pm) =
-                        vectorfilm_render::resvg::tiny_skia::Pixmap::new(tw, th)
-                    {
-                        let dst = out_pm.data_mut();
-                        for yy in 0..th as usize {
-                            for xx in 0..tw as usize {
-                                let src_i = ((min_y + yy) * cw + (min_x - x0 + xx)) * 4;
-                                let dst_i = (yy * tw as usize + xx) * 4;
-                                dst[dst_i..dst_i + 4].copy_from_slice(&keyed[src_i..src_i + 4]);
+                        vis[idx] = true;
+                        stack.push((x, y));
+                        let (mut bx0, mut by0, mut bx1, mut by1, mut cnt) = (x, y, x, y, 0usize);
+                        while let Some((cx, cy)) = stack.pop() {
+                            cnt += 1;
+                            bx0 = bx0.min(cx);
+                            by0 = by0.min(cy);
+                            bx1 = bx1.max(cx);
+                            by1 = by1.max(cy);
+                            for (dx, dy) in [(1isize, 0), (-1, 0), (0, 1), (0, -1)] {
+                                let nx = cx as isize + dx;
+                                let ny = cy as isize + dy;
+                                if nx >= 0 && nx < w as isize && ny >= 0 && ny < h as isize {
+                                    let ni = ny as usize * w + nx as usize;
+                                    if !vis[ni] && full_keyed[ni * 4 + 3] > 20 {
+                                        vis[ni] = true;
+                                        stack.push((nx as usize, ny as usize));
+                                    }
+                                }
                             }
                         }
-                        let out_path = out_dir.join(format!("{name}.png"));
-                        out_pm.save_png(&out_path).map_err(|e| e.to_string())?;
-                        println!("sliced '{}' ({tw}x{th}) -> {}", name, out_path.display());
+                        if cnt >= 120 {
+                            comps.push((bx0, by0, bx1, by1, cnt));
+                        }
                     }
                 }
+                comps.sort_by(|a, b| b.4.cmp(&a.4));
+                comps.truncate(names.len());
+                comps.sort_by_key(|c| c.0);
+                comps.into_iter().map(|(x0, y0, x1, y1, _)| (x0, y0, x1, y1)).collect()
+            } else {
+                let col_w = (w / names.len()).max(1);
+                (0..names.len())
+                    .filter_map(|idx| {
+                        let x0 = idx * col_w;
+                        let x1 = if idx + 1 == names.len() { w } else { (idx + 1) * col_w };
+                        let (mut bx0, mut by0, mut bx1, mut by1) = (x1, h, x0, 0usize);
+                        for y in 0..h {
+                            for x in x0..x1 {
+                                if full_keyed[(y * w + x) * 4 + 3] > 20 {
+                                    bx0 = bx0.min(x);
+                                    by0 = by0.min(y);
+                                    bx1 = bx1.max(x);
+                                    by1 = by1.max(y);
+                                }
+                            }
+                        }
+                        if bx0 <= bx1 && by0 <= by1 { Some((bx0, by0, bx1, by1)) } else { None }
+                    })
+                    .collect()
+            };
+
+            for (name, (bx0, by0, bx1, by1)) in names.iter().zip(boxes.into_iter()) {
+                let tw = (bx1 - bx0 + 1) as u32;
+                let th = (by1 - by0 + 1) as u32;
+                if let Some(mut out_pm) = vectorfilm_render::resvg::tiny_skia::Pixmap::new(tw, th) {
+                    let dst = out_pm.data_mut();
+                    for yy in 0..th as usize {
+                        for xx in 0..tw as usize {
+                            let src_i = ((by0 + yy) * w + (bx0 + xx)) * 4;
+                            let dst_i = (yy * tw as usize + xx) * 4;
+                            dst[dst_i..dst_i + 4].copy_from_slice(&full_keyed[src_i..src_i + 4]);
+                        }
+                    }
+                    let out_path = out_dir.join(format!("{name}.png"));
+                    out_pm.save_png(&out_path).map_err(|e| e.to_string())?;
+                    println!("sliced '{}' ({tw}x{th}) -> {}", name, out_path.display());
+                }
+            }
+            Ok(())
+        }
+        Command::Critic { file, fix, backend } => {
+            let mut project = read_project(&file)?;
+            validate_project(&project)?;
+            let mut report = vectorfilm_ai::critic::critique_and_repair_project(&mut project, fix);
+            if fix && report.auto_fixes_applied > 0 {
+                let updated = serde_json::to_string_pretty(&project).map_err(|e| e.to_string())?;
+                fs::write(&file, updated).map_err(|e| e.to_string())?;
+            }
+            let base_dir = project_base_dir(&file);
+            let mut renderer = create_renderer(backend, base_dir)?;
+            for shot in &project.shots {
+                let mid = shot.start + shot.duration * 0.5;
+                let scene = project.evaluate_at(mid);
+                if let Ok(pm) = renderer.render_scene(&scene, Some((320, 180))) {
+                    report
+                        .issues
+                        .extend(vectorfilm_ai::critic::critique_rendered_frame(&shot.id, pm.data()));
+                }
+            }
+            println!(
+                "visual critic score: {}/100 ({} issues, {} auto-fixed)",
+                report.score,
+                report.issues.len(),
+                report.auto_fixes_applied
+            );
+            for issue in &report.issues {
+                println!(
+                    "  [{:?}] {} ({}): {}",
+                    issue.severity,
+                    issue.shot_id,
+                    issue.layer_id.as_deref().unwrap_or("frame"),
+                    issue.message
+                );
             }
             Ok(())
         }

@@ -43,6 +43,52 @@ fn default_origin() -> Animated<[f32; 2]> {
     Animated::Static([0.0, 0.0])
 }
 
+/// Parametric character acting clip for reusable, lifelike skeletal choreography.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ActionKind {
+    WalkGraceful,
+    IdleCurious,
+    ReachGentle,
+    ReactSurprised,
+    TalkGesture,
+    WaveHello,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ActionClip {
+    pub kind: ActionKind,
+    pub start: f32,
+    pub end: f32,
+    #[serde(default = "default_action_intensity")]
+    pub intensity: f32,
+}
+
+fn default_action_intensity() -> f32 {
+    1.0
+}
+
+/// Procedural facial micro-expression controller (natural blinking + gentle smile/talk pulse).
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+pub struct FaceRig {
+    /// Average seconds between blinks (default 3.2s).
+    #[serde(default = "default_blink_interval")]
+    pub blink_interval: f32,
+    /// Blink close-open duration in seconds (default 0.14s).
+    #[serde(default = "default_blink_duration")]
+    pub blink_duration: f32,
+    /// Subtle expressive head/cheek scale pulse (0.0..0.1).
+    #[serde(default)]
+    pub smile_pulse: f32,
+}
+
+fn default_blink_interval() -> f32 {
+    3.2
+}
+fn default_blink_duration() -> f32 {
+    0.14
+}
+
 /// A 2D skeleton attached to a shot.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Skeleton {
@@ -54,6 +100,8 @@ pub struct Skeleton {
     pub ik_constraints: Vec<IkConstraint>,
     #[serde(default)]
     pub physics_chains: Vec<crate::physics::PhysicsChain>,
+    #[serde(default)]
+    pub actions: Vec<ActionClip>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
@@ -105,8 +153,63 @@ fn evaluate_skeleton_fk_ik(skeleton: &Skeleton, local_time: f32) -> HashMap<Stri
         pose_angles.insert(bone.id.clone(), delta);
     }
 
+    // Apply parametric ActionClip library with smooth 0.25s pose-blending envelopes
+    let mut origin_offset = [0.0_f32; 2];
+    for clip in &skeleton.actions {
+        if local_time < clip.start || local_time > clip.end || clip.end <= clip.start {
+            continue;
+        }
+        let dur = clip.end - clip.start;
+        let t = local_time - clip.start;
+        let fade = 0.25_f32.min(dur * 0.25);
+        let w_in = if fade > 0.0 { (t / fade).clamp(0.0, 1.0) } else { 1.0 };
+        let w_out = if fade > 0.0 { ((dur - t) / fade).clamp(0.0, 1.0) } else { 1.0 };
+        let w = w_in.min(w_out) * clip.intensity.clamp(0.0, 2.0);
+        let phase = t * std::f32::consts::TAU;
+
+        match clip.kind {
+            ActionKind::WalkGraceful => {
+                origin_offset[1] -= (phase * 1.4).sin().abs() * 6.5 * w;
+                *pose_angles.entry("spine".to_string()).or_insert(0.0) += (phase * 0.7).sin() * 3.5 * w;
+                *pose_angles.entry("arm_l_upper".to_string()).or_insert(0.0) += (phase * 0.7).sin() * 16.0 * w;
+                *pose_angles.entry("arm_r_upper".to_string()).or_insert(0.0) -= (phase * 0.7).sin() * 14.0 * w;
+            }
+            ActionKind::IdleCurious => {
+                origin_offset[1] += (phase * 0.45).sin() * 2.5 * w;
+                *pose_angles.entry("spine".to_string()).or_insert(0.0) += (phase * 0.45).sin() * 2.2 * w;
+                *pose_angles.entry("neck".to_string()).or_insert(0.0) += (phase * 0.35).cos() * 5.0 * w;
+            }
+            ActionKind::ReachGentle => {
+                // Anticipation pullback (0..0.25) -> graceful curved-elbow reach (0.25..1.0)
+                let u = (t / dur).clamp(0.0, 1.0);
+                let lean = if u < 0.25 { -2.5 * (u / 0.25) } else { 6.5 * ((u - 0.25) / 0.75) };
+                *pose_angles.entry("spine".to_string()).or_insert(0.0) += lean * w;
+                *pose_angles.entry("arm_l_upper".to_string()).or_insert(0.0) -= lean * 1.6 * w;
+            }
+            ActionKind::ReactSurprised => {
+                let u = (t / dur).clamp(0.0, 1.0);
+                let recoil = (u * std::f32::consts::PI).sin();
+                origin_offset[0] -= recoil * 12.0 * w;
+                origin_offset[1] -= recoil * 5.0 * w;
+                *pose_angles.entry("spine".to_string()).or_insert(0.0) -= recoil * 8.5 * w;
+                *pose_angles.entry("neck".to_string()).or_insert(0.0) -= recoil * 7.0 * w;
+            }
+            ActionKind::TalkGesture => {
+                *pose_angles.entry("neck".to_string()).or_insert(0.0) += (phase * 1.1).sin() * 6.0 * w;
+                *pose_angles.entry("arm_l_upper".to_string()).or_insert(0.0) += (phase * 0.9).sin() * 14.0 * w;
+                *pose_angles.entry("arm_l_lower".to_string()).or_insert(0.0) -= (phase * 0.9).cos().abs() * 18.0 * w;
+            }
+            ActionKind::WaveHello => {
+                *pose_angles.entry("arm_r_upper".to_string()).or_insert(0.0) -= 48.0 * w;
+                *pose_angles.entry("arm_r_lower".to_string()).or_insert(0.0) += (phase * 2.2).sin() * 24.0 * w;
+                *pose_angles.entry("neck".to_string()).or_insert(0.0) += 5.0 * w;
+            }
+        }
+    }
+    let effective_origin = [origin[0] + origin_offset[0], origin[1] + origin_offset[1]];
+
     // First FK pass
-    let mut world = compute_fk(skeleton, origin, &pose_angles, &rest_map);
+    let mut world = compute_fk(skeleton, effective_origin, &pose_angles, &rest_map);
 
     // Apply 2-bone IK constraints
     if !skeleton.ik_constraints.is_empty() {
@@ -137,7 +240,7 @@ fn evaluate_skeleton_fk_ik(skeleton: &Skeleton, local_time: f32) -> HashMap<Stri
             );
             pose_angles.insert(ik.lower_bone.clone(), lower_rel_deg - l_bone.rest_angle);
         }
-        world = compute_fk(skeleton, origin, &pose_angles, &rest_map);
+        world = compute_fk(skeleton, effective_origin, &pose_angles, &rest_map);
     }
 
     world
@@ -215,6 +318,9 @@ pub struct SkinnedRibbon {
     /// Number of vertical cloth pleats/folds across the ribbon width (default 5).
     #[serde(default = "default_pleat_count")]
     pub pleat_count: u32,
+    /// Optional PNG texture asset ID for UV-mapped textured LBS cloth/hair deformation!
+    #[serde(default)]
+    pub texture_asset: Option<String>,
 }
 
 fn default_outline_width() -> f32 {
@@ -235,12 +341,15 @@ fn default_ribbon_segments() -> u32 {
 pub struct DeformedVertex {
     pub position: [f32; 2],
     pub color: [f32; 4],
+    pub uv: [f32; 2],
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct DeformedMesh {
     pub vertices: Vec<DeformedVertex>,
     pub indices: Vec<u32>,
+    #[serde(default)]
+    pub texture_source: Option<String>,
 }
 
 /// Builds and LBS-deforms a smooth skinned ribbon/cape/skirt mesh along the evaluated bone chain.
@@ -336,6 +445,7 @@ pub fn evaluate_skinned_ribbon(
                         (base_col[2] * shade).clamp(0.0, 1.0),
                         base_col[3],
                     ],
+                    uv: [v, u],
                 });
             }
             if i < segs {
@@ -356,10 +466,12 @@ pub fn evaluate_skinned_ribbon(
             vertices.push(DeformedVertex {
                 position: [cx + nx * half_w, cy + ny * half_w],
                 color: base_col,
+                uv: [0.0, u],
             });
             vertices.push(DeformedVertex {
                 position: [cx - nx * half_w, cy - ny * half_w],
                 color: base_col,
+                uv: [1.0, u],
             });
 
             if i < segs {
@@ -394,10 +506,12 @@ pub fn evaluate_skinned_ribbon(
                 vertices.push(DeformedVertex {
                     position: [p[0] - onx * (ow * 0.35), p[1] - ony * (ow * 0.35)],
                     color: ocol,
+                    uv: [0.0, 0.0],
                 });
                 vertices.push(DeformedVertex {
                     position: [p[0] + onx * ow, p[1] + ony * ow],
                     color: ocol,
+                    uv: [0.0, 0.0],
                 });
             }
             for i in 0..segs as u32 {
@@ -420,10 +534,12 @@ pub fn evaluate_skinned_ribbon(
             vertices.push(DeformedVertex {
                 position: [p[0] - onx * (ow * 0.4), p[1] - ony * (ow * 0.4)],
                 color: ocol,
+                uv: [0.0, 0.0],
             });
             vertices.push(DeformedVertex {
                 position: [p[0] + onx * ow, p[1] + ony * ow],
                 color: ocol,
+                uv: [0.0, 0.0],
             });
         }
         for c in 0..(cols - 1) as u32 {
@@ -432,7 +548,11 @@ pub fn evaluate_skinned_ribbon(
         }
     }
 
-    Some(DeformedMesh { vertices, indices })
+    Some(DeformedMesh {
+        vertices,
+        indices,
+        texture_source: None,
+    })
 }
 
 fn lerp_angle_deg(a: f32, b: f32, t: f32) -> f32 {
@@ -591,6 +711,12 @@ mod tests {
                 bend_sign: 1.0,
             }],
             physics_chains: Vec::new(),
+            actions: vec![ActionClip {
+                kind: ActionKind::IdleCurious,
+                start: 0.0,
+                end: 2.0,
+                intensity: 1.0,
+            }],
         };
 
         let eval = evaluate_skeleton(&skel, 0.0);
@@ -612,6 +738,7 @@ mod tests {
             hem_wave: 0.0,
             flare_curve: 1.0,
             pleat_count: 5,
+            texture_asset: None,
         };
         let mesh = evaluate_skinned_ribbon(&ribbon, &eval).unwrap();
         assert_eq!(mesh.vertices.len(), 18);

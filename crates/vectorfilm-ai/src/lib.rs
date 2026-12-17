@@ -1,3 +1,4 @@
+pub mod critic;
 pub mod director;
 pub mod patch;
 pub mod svg_gen;
@@ -133,6 +134,7 @@ impl ScenePlanner for RuleBasedPlanner {
                     rigid_body: None,
                     spring: None,
                     look_at: None,
+                    face_rig: None,
                     skinned_ribbon: None,
                     water: None,
                     sph_fluid: None,
@@ -163,6 +165,7 @@ impl ScenePlanner for RuleBasedPlanner {
                 rigid_body: None,
                 spring: None,
                 look_at: None,
+                face_rig: None,
                 skinned_ribbon: None,
                 water: None,
                 sph_fluid: None,
@@ -231,6 +234,7 @@ impl ScenePlanner for RuleBasedPlanner {
                     rigid_body: None,
                     spring: None,
                     look_at: None,
+                    face_rig: None,
                     skinned_ribbon: None,
                     water: None,
                     sph_fluid: None,
@@ -271,6 +275,7 @@ impl ScenePlanner for RuleBasedPlanner {
                 rigid_body: None,
                 spring: None,
                 look_at: None,
+                face_rig: None,
                 skinned_ribbon: None,
                 water: None,
                 sph_fluid: None,
@@ -335,6 +340,7 @@ impl ScenePlanner for RuleBasedPlanner {
                         rigid_body: None,
                         spring: None,
                         look_at: None,
+                        face_rig: None,
                         skinned_ribbon: None,
                         water: None,
                         sph_fluid: None,
@@ -368,6 +374,7 @@ impl ScenePlanner for RuleBasedPlanner {
                         rigid_body: None,
                         spring: None,
                         look_at: None,
+                        face_rig: None,
                         skinned_ribbon: None,
                         water: None,
                         sph_fluid: None,
@@ -399,6 +406,7 @@ impl ScenePlanner for RuleBasedPlanner {
                 rigid_body: None,
                 spring: None,
                 look_at: None,
+                face_rig: None,
                 skinned_ribbon: None,
                 water: None,
                 sph_fluid: None,

@@ -345,12 +345,10 @@ pub fn evaluate_water_surface(
         let y_bot = origin[1] + water.height;
         vertices.push(DeformedVertex {
             position: [x, y_top],
-            color: c_top,
-        });
+            color: c_top, uv: [0.0, 0.0] });
         vertices.push(DeformedVertex {
             position: [x, y_bot],
-            color: c_bot,
-        });
+            color: c_bot, uv: [0.0, 0.0] });
     }
     for i in 0..cols as u32 {
         let base = i * 2;
@@ -365,19 +363,17 @@ pub fn evaluate_water_surface(
         let y_top = origin[1] + heights[i];
         vertices.push(DeformedVertex {
             position: [x, y_top - 1.5],
-            color: c_foam,
-        });
+            color: c_foam, uv: [0.0, 0.0] });
         vertices.push(DeformedVertex {
             position: [x, y_top + foam_thickness],
-            color: [c_foam[0], c_foam[1], c_foam[2], 0.0],
-        });
+            color: [c_foam[0], c_foam[1], c_foam[2], 0.0], uv: [0.0, 0.0] });
     }
     for i in 0..cols as u32 {
         let base = foam_base + i * 2;
         indices.extend_from_slice(&[base, base + 1, base + 2, base + 2, base + 1, base + 3]);
     }
 
-    DeformedMesh { vertices, indices }
+    DeformedMesh { vertices, indices, texture_source: None }
 }
 
 // ============================================================================
@@ -550,15 +546,13 @@ pub fn evaluate_sph_fluid(fluid: &SphFluid, local_time: f32) -> DeformedMesh {
         ];
         vertices.push(DeformedVertex {
             position: [cx, cy],
-            color: center_col,
-        });
+            color: center_col, uv: [0.0, 0.0] });
         let draw_r = r * 1.28;
         for s in 0..segs {
             let ang = (s as f32 / segs as f32) * std::f32::consts::TAU;
             vertices.push(DeformedVertex {
                 position: [cx + draw_r * ang.cos(), cy + draw_r * ang.sin()],
-                color: c_edge,
-            });
+                color: c_edge, uv: [0.0, 0.0] });
         }
         for s in 0..segs {
             let next = (s + 1) % segs;
@@ -566,7 +560,7 @@ pub fn evaluate_sph_fluid(fluid: &SphFluid, local_time: f32) -> DeformedMesh {
         }
     }
 
-    DeformedMesh { vertices, indices }
+    DeformedMesh { vertices, indices, texture_source: None }
 }
 
 // ============================================================================
@@ -658,14 +652,14 @@ pub fn evaluate_god_rays(rays: &GodRays, local_time: f32) -> DeformedMesh {
         let col_far = [c_base[0], c_base[1], c_base[2], 0.0];
 
         let base = vertices.len() as u32;
-        vertices.push(DeformedVertex { position: p0, color: col_near });
-        vertices.push(DeformedVertex { position: p1, color: col_near });
-        vertices.push(DeformedVertex { position: p2, color: col_far });
-        vertices.push(DeformedVertex { position: p3, color: col_far });
+        vertices.push(DeformedVertex { position: p0, color: col_near, uv: [0.0, 0.0] });
+        vertices.push(DeformedVertex { position: p1, color: col_near, uv: [0.0, 0.0] });
+        vertices.push(DeformedVertex { position: p2, color: col_far, uv: [0.0, 0.0] });
+        vertices.push(DeformedVertex { position: p3, color: col_far, uv: [0.0, 0.0] });
         indices.extend_from_slice(&[base, base + 1, base + 2, base + 2, base + 1, base + 3]);
     }
 
-    DeformedMesh { vertices, indices }
+    DeformedMesh { vertices, indices, texture_source: None }
 }
 
 // ============================================================================
@@ -1009,12 +1003,10 @@ pub fn evaluate_motion_trail(trail: &MotionTrail, points: &[[f32; 2]]) -> Option
         ];
         vertices.push(DeformedVertex {
             position: [points[i][0] + nx * half_w, points[i][1] + ny * half_w],
-            color: col,
-        });
+            color: col, uv: [0.0, 0.0] });
         vertices.push(DeformedVertex {
             position: [points[i][0] - nx * half_w, points[i][1] - ny * half_w],
-            color: col,
-        });
+            color: col, uv: [0.0, 0.0] });
     }
 
     for i in 0..(n as u32 - 1) {
@@ -1022,7 +1014,7 @@ pub fn evaluate_motion_trail(trail: &MotionTrail, points: &[[f32; 2]]) -> Option
         indices.extend_from_slice(&[base, base + 1, base + 2, base + 2, base + 1, base + 3]);
     }
 
-    Some(DeformedMesh { vertices, indices })
+    Some(DeformedMesh { vertices, indices, texture_source: None })
 }
 
 // ============================================================================
@@ -1074,18 +1066,14 @@ pub fn evaluate_point_light(
     let mut vertices = Vec::with_capacity(1 + segs as usize * 3);
     let mut indices = Vec::with_capacity(segs as usize * 15);
 
-    vertices.push(DeformedVertex {
-        position: center,
-        color: [rgb[0], rgb[1], rgb[2], rings[0].1],
-    });
+    vertices.push(DeformedVertex { position: center, color: [rgb[0], rgb[1], rgb[2], rings[0].1], uv: [0.0, 0.0] });
 
     for &(rf, af) in &rings[1..] {
         for s in 0..segs {
             let ang = (s as f32 / segs as f32) * std::f32::consts::TAU;
             vertices.push(DeformedVertex {
                 position: [center[0] + r * rf * ang.cos(), center[1] + r * rf * ang.sin()],
-                color: [rgb[0], rgb[1], rgb[2], af],
-            });
+                color: [rgb[0], rgb[1], rgb[2], af], uv: [0.0, 0.0] });
         }
     }
 
@@ -1104,7 +1092,7 @@ pub fn evaluate_point_light(
         }
     }
 
-    DeformedMesh { vertices, indices }
+    DeformedMesh { vertices, indices, texture_source: None }
 }
 
 // ============================================================================
@@ -1184,10 +1172,10 @@ pub fn evaluate_weather(
 
                 let base = vertices.len() as u32;
                 let c_top = [col[0], col[1], col[2], col[3] * 0.15];
-                vertices.push(DeformedVertex { position: [x - half_w, y], color: c_top });
-                vertices.push(DeformedVertex { position: [x + half_w, y], color: c_top });
-                vertices.push(DeformedVertex { position: [x + dx - half_w, y + dy], color: col });
-                vertices.push(DeformedVertex { position: [x + dx + half_w, y + dy], color: col });
+                vertices.push(DeformedVertex { position: [x - half_w, y], color: c_top, uv: [0.0, 0.0] });
+                vertices.push(DeformedVertex { position: [x + half_w, y], color: c_top, uv: [0.0, 0.0] });
+                vertices.push(DeformedVertex { position: [x + dx - half_w, y + dy], color: col, uv: [0.0, 0.0] });
+                vertices.push(DeformedVertex { position: [x + dx + half_w, y + dy], color: col, uv: [0.0, 0.0] });
                 indices.extend_from_slice(&[base, base + 1, base + 2, base + 2, base + 1, base + 3]);
             }
 
@@ -1204,14 +1192,12 @@ pub fn evaluate_weather(
                 let base = vertices.len() as u32;
                 vertices.push(DeformedVertex {
                     position: [sx, sy],
-                    color: [col[0], col[1], col[2], sa * 0.1],
-                });
+                    color: [col[0], col[1], col[2], sa * 0.1], uv: [0.0, 0.0] });
                 for s in 0..segs {
                     let ang = (s as f32 / segs as f32) * std::f32::consts::TAU;
                     vertices.push(DeformedVertex {
                         position: [sx + rx * ang.cos(), sy + ry * ang.sin()],
-                        color: [col[0], col[1], col[2], sa],
-                    });
+                        color: [col[0], col[1], col[2], sa], uv: [0.0, 0.0] });
                 }
                 for s in 0..segs {
                     let next = (s + 1) % segs;
@@ -1232,13 +1218,12 @@ pub fn evaluate_weather(
                 let y = (ry * canvas_h + speed * local_time).rem_euclid(canvas_h);
                 let segs = 6_u32;
                 let base = vertices.len() as u32;
-                vertices.push(DeformedVertex { position: [x, y], color: col });
+                vertices.push(DeformedVertex { position: [x, y], color: col, uv: [0.0, 0.0] });
                 for s in 0..segs {
                     let ang = (s as f32 / segs as f32) * std::f32::consts::TAU;
                     vertices.push(DeformedVertex {
                         position: [x + sz * ang.cos(), y + sz * ang.sin()],
-                        color: [col[0], col[1], col[2], col[3] * 0.2],
-                    });
+                        color: [col[0], col[1], col[2], col[3] * 0.2], uv: [0.0, 0.0] });
                 }
                 for s in 0..segs {
                     let next = (s + 1) % segs;
@@ -1262,16 +1247,13 @@ pub fn evaluate_weather(
                     let a_mid = col[3] * intensity * 0.32;
                     vertices.push(DeformedVertex {
                         position: [x, y_mid + wave - band_h * 0.5],
-                        color: [col[0], col[1], col[2], 0.0],
-                    });
+                        color: [col[0], col[1], col[2], 0.0], uv: [0.0, 0.0] });
                     vertices.push(DeformedVertex {
                         position: [x, y_mid + wave],
-                        color: [col[0], col[1], col[2], a_mid],
-                    });
+                        color: [col[0], col[1], col[2], a_mid], uv: [0.0, 0.0] });
                     vertices.push(DeformedVertex {
                         position: [x, y_mid + wave + band_h * 0.5],
-                        color: [col[0], col[1], col[2], 0.0],
-                    });
+                        color: [col[0], col[1], col[2], 0.0], uv: [0.0, 0.0] });
                 }
                 for i in 0..cols as u32 {
                     let c0 = base + i * 3;
@@ -1293,16 +1275,16 @@ pub fn evaluate_weather(
             };
             if flash > 0.01 {
                 let fc = [col[0], col[1], col[2], flash.clamp(0.0, 0.85)];
-                vertices.push(DeformedVertex { position: [0.0, 0.0], color: fc });
-                vertices.push(DeformedVertex { position: [canvas_w, 0.0], color: fc });
-                vertices.push(DeformedVertex { position: [0.0, canvas_h], color: fc });
-                vertices.push(DeformedVertex { position: [canvas_w, canvas_h], color: fc });
+                vertices.push(DeformedVertex { position: [0.0, 0.0], color: fc, uv: [0.0, 0.0] });
+                vertices.push(DeformedVertex { position: [canvas_w, 0.0], color: fc, uv: [0.0, 0.0] });
+                vertices.push(DeformedVertex { position: [0.0, canvas_h], color: fc, uv: [0.0, 0.0] });
+                vertices.push(DeformedVertex { position: [canvas_w, canvas_h], color: fc, uv: [0.0, 0.0] });
                 indices.extend_from_slice(&[0, 1, 2, 2, 1, 3]);
             }
         }
     }
 
-    DeformedMesh { vertices, indices }
+    DeformedMesh { vertices, indices, texture_source: None }
 }
 
 // ============================================================================
@@ -1431,6 +1413,9 @@ pub struct PostProcess {
     /// Cinematic widescreen letterbox bar height ratio per edge (0.0 = off, 0.11 = 2.39:1 scope).
     #[serde(default)]
     pub letterbox: f32,
+    /// Radial depth-of-field edge blur intensity (0.0 = off, typical 0.35..0.85 keeps center razor-sharp).
+    #[serde(default)]
+    pub dof_blur: f32,
 }
 
 fn default_bloom_threshold() -> f32 {
@@ -1483,6 +1468,7 @@ mod tests {
                 damping: 0.94,
                 seed: 7,
             }],
+            actions: Vec::new(),
         };
         let eval_a = evaluate_skeleton(&skel, 1.0);
         let eval_b = evaluate_skeleton(&skel, 1.0);

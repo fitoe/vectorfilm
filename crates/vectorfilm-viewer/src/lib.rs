@@ -250,6 +250,7 @@ const VIEWER_HTML: &str = r#"<!doctype html>
       <span id="projTitle" class="proj-meta">加载中...</span>
     </div>
     <div class="header-actions">
+      <button id="debugBonesBtn" class="btn" title="切换 2D 骨骼调试线框">骨骼视图</button>
       <button id="exportFrameBtn" class="btn">导出当前帧</button>
     </div>
   </header>
@@ -354,6 +355,14 @@ const VIEWER_HTML: &str = r#"<!doctype html>
     let playing = false;
     let looping = true;
     let compareMode = false;
+    let debugBones = false;
+    const debugBonesBtn = document.getElementById('debugBonesBtn');
+    debugBonesBtn.onclick = () => {
+      debugBones = !debugBones;
+      debugBonesBtn.style.borderColor = debugBones ? '#38bdf8' : '';
+      debugBonesBtn.style.color = debugBones ? '#38bdf8' : '';
+      renderAt(currentTime);
+    };
     let audioPlayers = [];
     let speed = 1.0;
     let inFlight = false;
@@ -528,8 +537,9 @@ const VIEWER_HTML: &str = r#"<!doctype html>
       if (inFlight) return;
       inFlight = true;
       try {
+        const dbg = debugBones ? '&debug=1' : '';
         const reqs = [
-          fetch(`/api/frame?t=${t.toFixed(3)}`),
+          fetch(`/api/frame?t=${t.toFixed(3)}${dbg}`),
           fetch(`/api/evaluate?t=${t.toFixed(3)}`)
         ];
         if (compareMode) reqs.push(fetch(`/api/frame?t=${t.toFixed(3)}&ver=prev`));
@@ -904,7 +914,16 @@ fn handle_client<R: VectorRenderer + ?Sized>(
         } else {
             project
         };
-        let png = renderer.render_frame_to_png_bytes(target_proj, t, override_size)?;
+        let debug_bones = parse_query_param(query, "debug").as_deref() == Some("1");
+        let png = if debug_bones {
+            let scene = target_proj.evaluate_at(t);
+            let mut pm = renderer.render_scene(&scene, override_size)?;
+            vectorfilm_render::draw_debug_bones_overlay(&mut pm, &scene);
+            pm.encode_png()
+                .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))?
+        } else {
+            renderer.render_frame_to_png_bytes(target_proj, t, override_size)?
+        };
         write_response(&mut stream, "200 OK", "image/png", &png)?;
     } else {
         write_response(&mut stream, "404 Not Found", "text/plain", b"not found")?;

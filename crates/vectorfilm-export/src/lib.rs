@@ -66,6 +66,7 @@ pub fn export_gif<R: VectorRenderer + ?Sized>(
     Ok(total_frames)
 }
 
+
 pub fn export_video_ffmpeg<R: VectorRenderer + ?Sized>(
     project: &Project,
     renderer: &mut R,
@@ -87,7 +88,7 @@ pub fn export_video_ffmpeg<R: VectorRenderer + ?Sized>(
     let (width, height) = override_size.unwrap_or((project.canvas.width, project.canvas.height));
     let bin = ffmpeg_bin
         .map(|p| p.to_path_buf())
-        .unwrap_or_else(|| PathBuf::from("ffmpeg"));
+        .unwrap_or_else(discover_ffmpeg_binary);
 
     let mut cmd = Command::new(&bin);
     cmd.args([
@@ -186,6 +187,7 @@ pub fn export_video_ffmpeg<R: VectorRenderer + ?Sized>(
 
     Ok(total_frames)
 }
+
 
 fn pixmap_to_unpremul_rgba(pixmap: &Pixmap) -> Vec<u8> {
     let src = pixmap.data();
@@ -288,6 +290,7 @@ pub fn export_lottie(
     )?;
     Ok(total_frames)
 }
+
 
 /// Export a self-contained standalone HTML5 player embedding all evaluated frames and SVG assets.
 pub fn export_web_bundle(
@@ -407,6 +410,28 @@ draw(0);
     Ok(total_frames)
 }
 
+
+
+fn discover_ffmpeg_binary() -> PathBuf {
+    let candidates = [
+        PathBuf::from("bin/ffmpeg.exe"),
+        PathBuf::from("bin/ffmpeg"),
+        PathBuf::from(r"C:\ffmpeg\bin\ffmpeg.exe"),
+    ];
+    for c in candidates {
+        if c.exists() {
+            return c;
+        }
+    }
+    if let Ok(local) = std::env::var("LOCALAPPDATA") {
+        let winget = PathBuf::from(local).join(r"Microsoft\WinGet\Links\ffmpeg.exe");
+        if winget.exists() {
+            return winget;
+        }
+    }
+    PathBuf::from("ffmpeg")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -451,6 +476,7 @@ mod tests {
                     rigid_body: None,
                     spring: None,
                     look_at: None,
+                    face_rig: None,
                     skinned_ribbon: None,
                     water: None,
                     sph_fluid: None,

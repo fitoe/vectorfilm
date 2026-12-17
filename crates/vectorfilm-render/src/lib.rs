@@ -557,9 +557,71 @@ pub(crate) fn apply_post_process(pixmap: &mut Pixmap, pp: vectorfilm_core::physi
         }
     }
 
+    // 2.5 Optional Radial Depth-of-Field edge blur (keeps center subject razor-sharp)
+    let dof = pp.dof_blur.clamp(0.0, 1.0);
+    if dof > 0.01 {
+        let bw = (w / 2).max(1);
+        let bh = (h / 2).max(1);
+        let src = pixmap.data();
+        let mut half = vec![[0.0_f32; 3]; bw * bh];
+        for by in 0..bh {
+            let sy = (by * 2).min(h - 1);
+            for bx in 0..bw {
+                let sx = (bx * 2).min(w - 1);
+                let idx = (sy * w + sx) * 4;
+                half[by * bw + bx] = [
+                    src[idx] as f32 / 255.0,
+                    src[idx + 1] as f32 / 255.0,
+                    src[idx + 2] as f32 / 255.0,
+                ];
+            }
+        }
+        let mut blurred = vec![[0.0_f32; 3]; bw * bh];
+        for y in 0..bh {
+            for x in 0..bw {
+                let mut acc = [0.0_f32; 3];
+                let mut cnt = 0.0_f32;
+                for dy in -2isize..=2 {
+                    let ny = (y as isize + dy).clamp(0, bh as isize - 1) as usize;
+                    for dx in -2isize..=2 {
+                        let nx = (x as isize + dx).clamp(0, bw as isize - 1) as usize;
+                        let p = half[ny * bw + nx];
+                        acc[0] += p[0];
+                        acc[1] += p[1];
+                        acc[2] += p[2];
+                        cnt += 1.0;
+                    }
+                }
+                blurred[y * bw + x] = [acc[0] / cnt, acc[1] / cnt, acc[2] / cnt];
+            }
+        }
+        let dst = pixmap.data_mut();
+        for y in 0..h {
+            let ny = y as f32 * inv_h * 2.0 - 1.0;
+            for x in 0..w {
+                let nx = x as f32 * inv_w * 2.0 - 1.0;
+                let r2 = (nx * nx + ny * ny).sqrt();
+                let mix = ((r2 - 0.45) / 0.75).clamp(0.0, 1.0) * dof;
+                if mix > 0.01 {
+                    let bx = (x / 2).min(bw - 1);
+                    let by = (y / 2).min(bh - 1);
+                    let bl = blurred[by * bw + bx];
+                    let idx = (y * w + x) * 4;
+                    let r = dst[idx] as f32 / 255.0;
+                    let g = dst[idx + 1] as f32 / 255.0;
+                    let b = dst[idx + 2] as f32 / 255.0;
+                    dst[idx] = ((r + (bl[0] - r) * mix).clamp(0.0, 1.0) * 255.0).round() as u8;
+                    dst[idx + 1] = ((g + (bl[1] - g) * mix).clamp(0.0, 1.0) * 255.0).round() as u8;
+                    dst[idx + 2] = ((b + (bl[2] - b) * mix).clamp(0.0, 1.0) * 255.0).round() as u8;
+                }
+            }
+        }
+    }
+
     // 3. Cinematic widescreen letterbox bars (e.g. 0.11 = 2.39:1 anamorphic scope)
     let lb = pp.letterbox.clamp(0.0, 0.25);
     if lb > 0.005 {
+        let data = pixmap.data_mut();
         let bar_h = ((h as f32) * lb).round() as usize;
         for y in 0..bar_h.min(h) {
             let row_start = y * w * 4;
@@ -580,6 +642,53 @@ pub(crate) fn apply_post_process(pixmap: &mut Pixmap, pp: vectorfilm_core::physi
                 data[idx + 2] = 15;
                 data[idx + 3] = 255;
             }
+        }
+    }
+}
+
+/// Draws a non-destructive 2D skeleton bone & joint debug overlay onto a rendered Pixmap.
+pub fn draw_debug_bones_overlay(pixmap: &mut Pixmap, scene: &EvaluatedScene) {
+    if scene.debug_bones.is_empty() {
+        return;
+    }
+    let width = pixmap.width();
+    let height = pixmap.height();
+    let scale_x = width as f32 / scene.canvas.width.max(1) as f32;
+    let scale_y = height as f32 / scene.canvas.height.max(1) as f32;
+    let canvas_scale = SkiaTransform::from_scale(scale_x, scale_y);
+    let camera_transform = if let Some(cam) = scene.camera {
+        let cx = scene.canvas.width as f32 * 0.5;
+        let cy = scene.canvas.height as f32 * 0.5;
+        SkiaTransform::from_translate(cx, cy)
+            .pre_scale(cam.zoom, cam.zoom)
+            .pre_translate(-cx - cam.position[0], -cy - cam.position[1])
+    } else {
+        SkiaTransform::identity()
+    };
+    let tf = canvas_scale.pre_concat(camera_transform);
+
+    let mut line_paint = Paint::default();
+    line_paint.anti_alias = true;
+    line_paint.set_color_rgba8(56, 189, 248, 225);
+    let mut stroke = resvg::tiny_skia::Stroke::default();
+    stroke.width = 2.4;
+
+    let mut joint_paint = Paint::default();
+    joint_paint.anti_alias = true;
+    joint_paint.set_color_rgba8(250, 204, 21, 240);
+
+    for &[x0, y0, x1, y1] in &scene.debug_bones {
+        let mut pb = resvg::tiny_skia::PathBuilder::new();
+        pb.move_to(x0, y0);
+        pb.line_to(x1, y1);
+        if let Some(path) = pb.finish() {
+            pixmap.stroke_path(&path, &line_paint, &stroke, tf, None);
+        }
+        if let Some(circle) = resvg::tiny_skia::PathBuilder::from_circle(x0, y0, 4.0) {
+            pixmap.fill_path(&circle, &joint_paint, resvg::tiny_skia::FillRule::Winding, tf, None);
+        }
+        if let Some(circle) = resvg::tiny_skia::PathBuilder::from_circle(x1, y1, 3.0) {
+            pixmap.fill_path(&circle, &joint_paint, resvg::tiny_skia::FillRule::Winding, tf, None);
         }
     }
 }

@@ -58,6 +58,7 @@ enum BatchTarget {
     Mesh(String),
     Texture(String),
     DynamicMesh(usize),
+    DynamicTexturedMesh(usize, String),
 }
 
 const WGSL_SHADER: &str = r#"
@@ -754,6 +755,40 @@ impl VectorRenderer for WgpuRenderer {
                 if let Some(dm) = &layer.deformed_mesh {
                     if dm.indices.is_empty() {
                         layer_targets.push(None);
+                    } else if let Some(tex_src) = dm
+                        .texture_source
+                        .as_deref()
+                        .filter(|s| s.to_ascii_lowercase().ends_with(".png"))
+                    {
+                        let _ = self.load_texture(tex_src)?;
+                        let tverts: Vec<TexVertex> = dm
+                            .vertices
+                            .iter()
+                            .map(|v| TexVertex {
+                                position: v.position,
+                                uv: v.uv,
+                            })
+                            .collect();
+                        let vb = self
+                            .device
+                            .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                                label: Some("skinned_tex_vb"),
+                                contents: bytemuck::cast_slice(&tverts),
+                                usage: wgpu::BufferUsages::VERTEX,
+                            });
+                        let ib = self
+                            .device
+                            .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                                label: Some("skinned_tex_ib"),
+                                contents: bytemuck::cast_slice(&dm.indices),
+                                usage: wgpu::BufferUsages::INDEX,
+                            });
+                        let dyn_idx = dynamic_meshes.len();
+                        dynamic_meshes.push((vb, ib, dm.indices.len() as u32));
+                        layer_targets.push(Some(BatchTarget::DynamicTexturedMesh(
+                            dyn_idx,
+                            tex_src.to_string(),
+                        )));
                     } else {
                         let verts: Vec<Vertex> = dm
                             .vertices
@@ -829,7 +864,9 @@ impl VectorRenderer for WgpuRenderer {
                     let t = self.tex_cache.get(k).unwrap();
                     (t.size, [0.0, 0.0, 1.0, 1.0], true, false)
                 }
-                BatchTarget::DynamicMesh(_) => ([1.0, 1.0], [0.0, 0.0, 1.0, 1.0], false, true),
+                BatchTarget::DynamicMesh(_) | BatchTarget::DynamicTexturedMesh(_, _) => {
+                    ([1.0, 1.0], [0.0, 0.0, 1.0, 1.0], false, true)
+                }
             };
 
             let effective_cam = if layer.screen_space {
@@ -968,6 +1005,15 @@ impl VectorRenderer for WgpuRenderer {
                         BatchTarget::DynamicMesh(dyn_idx) => {
                             let (vb, ib, idx_count) = &dynamic_meshes[*dyn_idx];
                             pass.set_pipeline(&self.pipeline);
+                            pass.set_vertex_buffer(0, vb.slice(..));
+                            pass.set_index_buffer(ib.slice(..), wgpu::IndexFormat::Uint32);
+                            pass.draw_indexed(0..*idx_count, 0, *start_inst..(*start_inst + *count));
+                        }
+                        BatchTarget::DynamicTexturedMesh(dyn_idx, tex_key) => {
+                            let (vb, ib, idx_count) = &dynamic_meshes[*dyn_idx];
+                            let tex = self.tex_cache.get(tex_key).unwrap();
+                            pass.set_pipeline(&self.tex_pipeline);
+                            pass.set_bind_group(0, &tex.bind_group, &[]);
                             pass.set_vertex_buffer(0, vb.slice(..));
                             pass.set_index_buffer(ib.slice(..), wgpu::IndexFormat::Uint32);
                             pass.draw_indexed(0..*idx_count, 0, *start_inst..(*start_inst + *count));

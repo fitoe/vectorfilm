@@ -278,6 +278,8 @@ pub struct Layer {
     #[serde(default)]
     pub look_at: Option<physics::LookAt>,
     #[serde(default)]
+    pub face_rig: Option<rig::FaceRig>,
+    #[serde(default)]
     pub skinned_ribbon: Option<rig::SkinnedRibbon>,
     #[serde(default)]
     pub water: Option<physics::WaterSurface>,
@@ -599,6 +601,9 @@ pub struct EvaluatedScene {
     pub shot_fade: f32,
     pub camera: Option<EvaluatedCamera>,
     pub post_process: Option<physics::PostProcess>,
+    /// Evaluated world-space 2D bone segments `[start_x, start_y, end_x, end_y]` for Studio debug overlay.
+    #[serde(default)]
+    pub debug_bones: Vec<[f32; 4]>,
     pub layers: Vec<EvaluatedLayer>,
 }
 
@@ -844,6 +849,7 @@ impl Project {
         let time = global_time.clamp(0.0, self.duration);
         let mut active_camera = None;
         let mut active_post_process = None;
+        let mut debug_bones: Vec<[f32; 4]> = Vec::new();
         let mut background = self.canvas.background;
         let mut shot_fade = 1.0_f32;
         let mut evaluated_layers = Vec::new();
@@ -886,7 +892,11 @@ impl Project {
             let mut evaluated_skeletons: HashMap<&str, HashMap<String, rig::EvaluatedBone>> =
                 HashMap::with_capacity(shot.skeletons.len());
             for skel in &shot.skeletons {
-                evaluated_skeletons.insert(skel.id.as_str(), rig::evaluate_skeleton(skel, local_time));
+                let eval_bones = rig::evaluate_skeleton(skel, local_time);
+                for b in eval_bones.values() {
+                    debug_bones.push([b.start[0], b.start[1], b.end[0], b.end[1]]);
+                }
+                evaluated_skeletons.insert(skel.id.as_str(), eval_bones);
             }
 
             let evaluated_bodies = shot
@@ -907,6 +917,19 @@ impl Project {
                     });
                 }
                 apply_behaviors(&mut eval, &layer.behaviors, local_time);
+                if let Some(face) = &layer.face_rig {
+                    let period = face.blink_interval.max(0.8);
+                    let blink_dur = face.blink_duration.clamp(0.05, 0.35);
+                    let ph = local_time % period;
+                    if ph < blink_dur {
+                        let close = ((ph / blink_dur) * std::f32::consts::PI).sin();
+                        eval.scale[1] *= (1.0 - close * 0.90).max(0.1);
+                    }
+                    if face.smile_pulse.abs() > 1e-4 {
+                        let sp = 1.0 + (local_time * 1.8).sin() * face.smile_pulse.clamp(0.0, 0.12);
+                        eval.scale[0] *= sp;
+                    }
+                }
                 if let Some(body_id) = &layer.rigid_body {
                     if let Some(body) = evaluated_bodies.get(body_id) {
                         eval.position = body.position;
@@ -1006,6 +1029,16 @@ impl Project {
                     evaluated_skeletons
                         .get(ribbon.skeleton.as_str())
                         .and_then(|bones| rig::evaluate_skinned_ribbon(ribbon, bones))
+                        .map(|mut m| {
+                            if let Some(tex_id) = &ribbon.texture_asset {
+                                m.texture_source = self
+                                    .assets
+                                    .iter()
+                                    .find(|a| a.id == *tex_id)
+                                    .map(|a| a.source.clone());
+                            }
+                            m
+                        })
                 } else if let Some(water) = &layer.water {
                     Some(physics::evaluate_water_surface(
                         water,
@@ -1160,6 +1193,7 @@ impl Project {
             shot_fade,
             camera: active_camera,
             post_process: active_post_process,
+            debug_bones,
             layers: evaluated_layers,
         }
     }
@@ -1353,6 +1387,7 @@ mod tests {
                     rigid_body: None,
                     spring: None,
                     look_at: None,
+                    face_rig: None,
                     skinned_ribbon: None,
                     water: None,
                     sph_fluid: None,
@@ -1496,6 +1531,7 @@ mod tests {
             rigid_body: None,
             spring: None,
             look_at: None,
+            face_rig: None,
             skinned_ribbon: None,
             water: None,
             sph_fluid: None,
@@ -1546,6 +1582,7 @@ mod tests {
             rigid_body: None,
             spring: None,
             look_at: None,
+            face_rig: None,
             skinned_ribbon: None,
             water: None,
             sph_fluid: None,
