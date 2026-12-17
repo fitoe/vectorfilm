@@ -1485,6 +1485,7 @@ dependencies = [
  "thiserror 2.0.21",
  "vectorfilm-ai",
  "vectorfilm-core",
+ "vectorfilm-export",
  "vectorfilm-render",
 ]
 

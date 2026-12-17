@@ -651,6 +651,7 @@ pub fn direct_film(
             font_size: 23.0,
             color: [248, 250, 252, 240],
             font_family: None,
+            ..Default::default()
         });
         cap.transform = Transform {
             position: Animated::Static([72.0, 594.0]),

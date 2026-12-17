@@ -23,3 +23,7 @@ examples/assets/forest_cinema.svg
 examples/assets/forest_far.svg
 examples/assets/forest_mid.svg
 examples/assets/gen-*.svg
+
+# Generated local story audio clips
+examples/assets/story_audio/
+*.wav

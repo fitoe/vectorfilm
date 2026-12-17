@@ -133,14 +133,99 @@ pub(crate) fn parse_text_svg(text: &TextStyle) -> Result<usvg::Tree, RenderError
         .font_family
         .as_deref()
         .unwrap_or("Microsoft YaHei, Segoe UI, Arial, sans-serif");
-    let width = (text.content.chars().count() as f32 * text.font_size * 0.9).max(text.font_size * 2.0);
-    let height = text.font_size * 1.5;
+    let line_h = text.font_size * text.line_height.max(1.0);
+    let max_w = text.max_width.filter(|&w| w > text.font_size);
+
+    // Smart CJK + Latin line wrapping
+    let mut lines: Vec<String> = Vec::new();
+    for raw_line in text.content.lines() {
+        if let Some(limit) = max_w {
+            let mut cur = String::new();
+            let mut cur_w = 0.0_f32;
+            for ch in raw_line.chars() {
+                let cw = if ch.is_ascii() {
+                    text.font_size * 0.56
+                } else {
+                    text.font_size * 1.02
+                };
+                if cur_w + cw > limit && !cur.is_empty() {
+                    lines.push(cur);
+                    cur = String::new();
+                    cur_w = 0.0;
+                }
+                cur.push(ch);
+                cur_w += cw;
+            }
+            if !cur.is_empty() {
+                lines.push(cur);
+            }
+        } else {
+            lines.push(raw_line.to_string());
+        }
+    }
+    if lines.is_empty() {
+        lines.push(String::new());
+    }
+
+    let est_max_line_w = lines
+        .iter()
+        .map(|l| {
+            l.chars()
+                .map(|ch| {
+                    if ch.is_ascii() {
+                        text.font_size * 0.6
+                    } else {
+                        text.font_size * 1.05
+                    }
+                })
+                .sum::<f32>()
+        })
+        .fold(0.0_f32, f32::max);
+    let pad = text.stroke_width.max(0.0) * 2.0 + 12.0;
+    let width = max_w
+        .unwrap_or(est_max_line_w)
+        .max(est_max_line_w)
+        .max(text.font_size * 2.0)
+        + pad * 2.0;
+    let height = (lines.len() as f32 * line_h + text.font_size * 0.4 + pad).max(text.font_size * 1.5);
+
+    let (anchor_attr, x_pos) = match text.align {
+        vectorfilm_core::TextAlign::Left => ("start", pad),
+        vectorfilm_core::TextAlign::Center => ("middle", width * 0.5),
+        vectorfilm_core::TextAlign::Right => ("end", width - pad),
+    };
+
+    let stroke_attr = if let Some([sr, sg, sb, sa]) = text.stroke_color {
+        if text.stroke_width > 0.1 {
+            let s_alpha = sa as f32 / 255.0;
+            format!(
+                r#" stroke="rgb({sr},{sg},{sb})" stroke-opacity="{s_alpha}" stroke-width="{}" stroke-linejoin="round" paint-order="stroke fill""#,
+                text.stroke_width
+            )
+        } else {
+            String::new()
+        }
+    } else {
+        String::new()
+    };
+
+    let mut tspans = String::new();
+    for (i, line) in lines.iter().enumerate() {
+        let esc = line
+            .replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;");
+        let y = pad * 0.5 + text.font_size * 1.02 + i as f32 * line_h;
+        tspans.push_str(&format!(
+            r#"  <text x="{x_pos}" y="{y}" text-anchor="{anchor_attr}" font-family="{family}" font-size="{}" fill="rgb({r},{g},{b})" fill-opacity="{alpha}"{stroke_attr}>{esc}</text>
+"#,
+            text.font_size
+        ));
+    }
+    let _ = escaped;
     let svg = format!(
         r#"<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}">
-  <text x="0" y="{}" font-family="{family}" font-size="{}" fill="rgb({r},{g},{b})" fill-opacity="{alpha}">{escaped}</text>
-</svg>"#,
-        text.font_size * 1.05,
-        text.font_size
+{tspans}</svg>"#
     );
     let mut options = usvg::Options::default();
     options.fontdb = shared_fontdb();
@@ -182,8 +267,15 @@ impl ResvgRenderer {
 
     fn load_text(&mut self, text: &TextStyle) -> Result<&usvg::Tree, RenderError> {
         let key = format!(
-            "{}|{}|{:?}|{:?}",
-            text.content, text.font_size, text.color, text.font_family
+            "{}|{}|{:?}|{:?}|{:?}|{:?}|{:?}|{}",
+            text.content,
+            text.font_size,
+            text.color,
+            text.font_family,
+            text.align,
+            text.max_width,
+            text.stroke_color,
+            text.stroke_width
         );
         if !self.text_cache.contains_key(&key) {
             let tree = parse_text_svg(text)?;
@@ -727,6 +819,7 @@ fn map_blend_mode(mode: BlendMode) -> SkiaBlendMode {
         BlendMode::Normal => SkiaBlendMode::SourceOver,
         BlendMode::Multiply => SkiaBlendMode::Multiply,
         BlendMode::Screen => SkiaBlendMode::Screen,
+        BlendMode::Add => SkiaBlendMode::Plus,
         BlendMode::Overlay => SkiaBlendMode::Overlay,
         BlendMode::Darken => SkiaBlendMode::Darken,
         BlendMode::Lighten => SkiaBlendMode::Lighten,

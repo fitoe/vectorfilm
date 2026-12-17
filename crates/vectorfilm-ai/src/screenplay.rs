@@ -1169,6 +1169,7 @@ fn append_location_layers(layers: &mut Vec<Layer>, loc: LocationKind, mood: Mood
                         color: Animated::Static([255, 236, 134, 180]),
                         strength: 1.1,
                     });
+                    sp.blend_mode = BlendMode::Add;
                     sp.transform.z = Animated::Static(35.0);
                     layers.push(sp);
                 }
@@ -1920,8 +1921,10 @@ fn append_dialogue_and_titles(
             sb.title.clone()
         },
         font_size: 22.0,
-        color: [248, 244, 232, 215],
-        font_family: None,
+        color: [248, 244, 232, 225],
+        stroke_color: Some([8, 12, 24, 200]),
+        stroke_width: 2.5,
+        ..Default::default()
     });
     title.transform.position = Animated::Static([38.0, 28.0]);
     title.transform.opacity = Animated::Keyframes(Keyframes {
@@ -1958,9 +1961,14 @@ fn append_dialogue_and_titles(
             },
             font_size: 26.0,
             color: [255, 250, 236, 255],
-            font_family: None,
+            align: vectorfilm_core::TextAlign::Center,
+            max_width: Some(820.0),
+            stroke_color: Some([8, 12, 26, 225]),
+            stroke_width: 3.2,
+            ..Default::default()
         });
-        sub.transform.position = Animated::Static([245.0, 648.0]);
+        sub.anchor = Anchor::Center;
+        sub.transform.position = Animated::Static([640.0, 665.0]);
         sub.visibility = Visibility {
             from: cue.from.max(0.0),
             to: cue.to.min(sb.duration),

@@ -161,6 +161,9 @@ enum Command {
         screenplay: Option<PathBuf>,
         #[arg(long)]
         out: PathBuf,
+        /// Synthesize ambient fairy-tale BGM + Windows TTS spoken dialogue WAV tracks and attach them to the project.
+        #[arg(long)]
+        with_audio: bool,
     },
     /// Run the 4-stage AI Director Pipeline (Storyboard -> Art -> Animate -> Critic).
     Direct {
@@ -641,7 +644,11 @@ fn run(args: Args) -> Result<(), String> {
             println!("generated {} SVG asset '{}' -> {}", asset.kind, asset.id, out.display());
             Ok(())
         }
-        Command::Story { screenplay, out } => {
+        Command::Story {
+            screenplay,
+            out,
+            with_audio,
+        } => {
             let sp = if let Some(sp_path) = screenplay {
                 let raw = fs::read_to_string(&sp_path)
                     .map_err(|e| format!("read {}: {e}", sp_path.display()))?;
@@ -650,20 +657,33 @@ fn run(args: Args) -> Result<(), String> {
             } else {
                 vectorfilm_ai::screenplay::build_snow_white_3act_screenplay()
             };
-            let project = vectorfilm_ai::screenplay::compile_screenplay_to_project(&sp);
-            validate_project(&project)?;
+            let mut project = vectorfilm_ai::screenplay::compile_screenplay_to_project(&sp);
             if let Some(parent) = out.parent() {
                 if !parent.as_os_str().is_empty() {
                     fs::create_dir_all(parent).map_err(|e| e.to_string())?;
                 }
             }
+            if with_audio {
+                let base_dir = out.parent().unwrap_or_else(|| Path::new("."));
+                let audio_sub = "assets/story_audio";
+                let wavs = vectorfilm_ai::audio_gen::attach_story_audio(
+                    &sp,
+                    &mut project,
+                    &base_dir.join(audio_sub),
+                    audio_sub,
+                )
+                .map_err(|e| e.to_string())?;
+                println!("  [audio] synthesized {} WAV track(s) (BGM + spoken TTS)", wavs.len());
+            }
+            validate_project(&project)?;
             let json = serde_json::to_string_pretty(&project).map_err(|e| e.to_string())?;
             fs::write(&out, json).map_err(|e| e.to_string())?;
             println!(
-                "compiled pure-vector 2.5D story '{}' ({} shots, {:.1}s) -> {}",
+                "compiled pure-vector 2.5D story '{}' ({} shots, {:.1}s, {} audio tracks) -> {}",
                 sp.title,
                 project.shots.len(),
                 project.duration,
+                project.audio.len(),
                 out.display()
             );
             Ok(())

@@ -209,7 +209,8 @@ fn tool_definitions() -> Value {
                 "type": "object",
                 "properties": {
                     "screenplay": { "type": "object" },
-                    "out": { "type": "string" }
+                    "out": { "type": "string" },
+                    "with_audio": { "type": "boolean" }
                 },
                 "required": ["out"]
             }
@@ -420,19 +421,29 @@ fn call_tool(name: &str, args: &Value) -> Result<String, String> {
             } else {
                 vectorfilm_ai::screenplay::build_snow_white_3act_screenplay()
             };
-            let project = vectorfilm_ai::screenplay::compile_screenplay_to_project(&sp);
-            project.validate().map_err(|errs| format!("{errs:?}"))?;
+            let mut project = vectorfilm_ai::screenplay::compile_screenplay_to_project(&sp);
             if let Some(parent) = out.parent() {
                 if !parent.as_os_str().is_empty() {
                     fs::create_dir_all(parent).map_err(|e| e.to_string())?;
                 }
             }
+            if args.get("with_audio").and_then(|v| v.as_bool()).unwrap_or(false) {
+                let base_dir = out.parent().unwrap_or_else(|| Path::new("."));
+                let _ = vectorfilm_ai::audio_gen::attach_story_audio(
+                    &sp,
+                    &mut project,
+                    &base_dir.join("assets/story_audio"),
+                    "assets/story_audio",
+                );
+            }
+            project.validate().map_err(|errs| format!("{errs:?}"))?;
             let json_str = serde_json::to_string_pretty(&project).map_err(|e| e.to_string())?;
             fs::write(out, json_str).map_err(|e| e.to_string())?;
             serde_json::to_string_pretty(&json!({
                 "title": sp.title,
                 "shots": project.shots.len(),
                 "duration": project.duration,
+                "audio_tracks": project.audio.len(),
                 "out": out.display().to_string()
             }))
             .map_err(|e| e.to_string())

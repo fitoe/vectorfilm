@@ -1,3 +1,4 @@
+pub mod audio_gen;
 pub mod critic;
 pub mod director;
 pub mod patch;

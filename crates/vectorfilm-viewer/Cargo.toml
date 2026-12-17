@@ -9,4 +9,5 @@ serde_json = "1"
 thiserror = "2"
 vectorfilm-ai = { path = "../vectorfilm-ai" }
 vectorfilm-core = { path = "../vectorfilm-core" }
+vectorfilm-export = { path = "../vectorfilm-export" }
 vectorfilm-render = { path = "../vectorfilm-render" }

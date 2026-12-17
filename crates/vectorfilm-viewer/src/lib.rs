@@ -69,6 +69,7 @@ const VIEWER_HTML: &str = r#"<!doctype html>
     }
     .proj-meta { font-size: 12px; color: var(--muted); }
     .header-actions { display: flex; align-items: center; gap: 8px; }
+    .clip.active-shot { outline: 2px solid #facc15; filter: brightness(1.22); }
     .btn {
       background: var(--surface-2); color: var(--text); border: 1px solid var(--border);
       padding: 6px 12px; border-radius: 8px; cursor: pointer; font-size: 12px; font-weight: 500;
@@ -252,6 +253,12 @@ const VIEWER_HTML: &str = r#"<!doctype html>
     <div class="header-actions">
       <button id="debugBonesBtn" class="btn" title="切换 2D 骨骼调试线框">骨骼视图</button>
       <button id="exportFrameBtn" class="btn">导出当前帧</button>
+      <select id="exportFormatSelect" class="proj-select" title="选择成片导出格式">
+        <option value="mp4">导出 MP4</option>
+        <option value="gif">导出 GIF</option>
+        <option value="lottie">导出 Lottie</option>
+      </select>
+      <button id="exportFilmBtn" class="btn primary">导出成片</button>
     </div>
   </header>
 
@@ -605,6 +612,30 @@ const VIEWER_HTML: &str = r#"<!doctype html>
       a.download = `${meta.project}_${currentTime.toFixed(2)}s.png`;
       a.click();
     };
+    const exportFormatSelect = document.getElementById('exportFormatSelect');
+    const exportFilmBtn = document.getElementById('exportFilmBtn');
+    exportFilmBtn.onclick = async () => {
+      const fmt = exportFormatSelect.value || 'mp4';
+      const orig = exportFilmBtn.textContent;
+      exportFilmBtn.disabled = true;
+      exportFilmBtn.textContent = '导出中...';
+      try {
+        const res = await fetch(`/api/export?format=${encodeURIComponent(fmt)}`);
+        if (!res.ok) throw new Error(await res.text());
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${meta.project}.${fmt === 'lottie' ? 'lottie.json' : fmt}`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+      } catch (e) {
+        alert('导出失败: ' + e.message);
+      } finally {
+        exportFilmBtn.disabled = false;
+        exportFilmBtn.textContent = orig;
+      }
+    };
     window.addEventListener('keydown', (e) => {
       if (e.code === 'Escape') assetModal.classList.remove('open');
       if (document.activeElement === assetSearch) return;
@@ -768,6 +799,47 @@ fn handle_client<R: VectorRenderer + ?Sized>(
             "text/html; charset=utf-8",
             VIEWER_HTML.as_bytes(),
         )?;
+    } else if path.starts_with("/api/export") {
+        let fmt = path
+            .split_once('?')
+            .and_then(|(_, q)| parse_query_param(q, "format"))
+            .unwrap_or_else(|| "mp4".to_string());
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis())
+            .unwrap_or(0);
+        let (ext, mime) = match fmt.as_str() {
+            "gif" => ("gif", "image/gif"),
+            "lottie" => ("lottie.json", "application/json"),
+            _ => ("mp4", "video/mp4"),
+        };
+        let tmp_path = std::env::temp_dir().join(format!("vectorfilm_studio_{stamp}.{ext}"));
+        let export_res = match fmt.as_str() {
+            "gif" => vectorfilm_export::export_gif(project, renderer, 12.0, &tmp_path, override_size)
+                .map_err(|e| e.to_string()),
+            "lottie" => vectorfilm_export::export_lottie(project, 24.0, &tmp_path)
+                .map_err(|e| e.to_string()),
+            _ => vectorfilm_export::export_video_ffmpeg(
+                project,
+                renderer,
+                24.0,
+                &tmp_path,
+                override_size,
+                None,
+                Some(base_dir),
+            )
+            .map_err(|e| e.to_string()),
+        };
+        match export_res.and_then(|_| fs::read(&tmp_path).map_err(|e| e.to_string())) {
+            Ok(bytes) => {
+                let _ = fs::remove_file(&tmp_path);
+                write_response(&mut stream, "200 OK", mime, &bytes)?;
+            }
+            Err(err) => {
+                let _ = fs::remove_file(&tmp_path);
+                write_response(&mut stream, "500 Internal Server Error", "text/plain", err.as_bytes())?;
+            }
+        }
     } else if path == "/api/version" {
         let payload = serde_json::json!({ "revision": *revision });
         let json = serde_json::to_vec(&payload).unwrap_or_else(|_| b"{}".to_vec());

@@ -151,6 +151,7 @@ pub enum BlendMode {
     Normal,
     Multiply,
     Screen,
+    Add,
     Overlay,
     Darken,
     Lighten,
@@ -196,6 +197,15 @@ impl LipSyncTrack {
     }
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum TextAlign {
+    #[default]
+    Left,
+    Center,
+    Right,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct TextStyle {
     pub content: String,
@@ -205,6 +215,36 @@ pub struct TextStyle {
     pub color: [u8; 4],
     #[serde(default)]
     pub font_family: Option<String>,
+    #[serde(default)]
+    pub align: TextAlign,
+    #[serde(default)]
+    pub max_width: Option<f32>,
+    #[serde(default)]
+    pub stroke_color: Option<[u8; 4]>,
+    #[serde(default)]
+    pub stroke_width: f32,
+    #[serde(default = "default_line_height")]
+    pub line_height: f32,
+}
+
+impl Default for TextStyle {
+    fn default() -> Self {
+        Self {
+            content: String::new(),
+            font_size: default_font_size(),
+            color: default_text_color(),
+            font_family: None,
+            align: TextAlign::Left,
+            max_width: None,
+            stroke_color: None,
+            stroke_width: 0.0,
+            line_height: default_line_height(),
+        }
+    }
+}
+
+fn default_line_height() -> f32 {
+    1.35
 }
 
 fn default_font_size() -> f32 {

@@ -239,6 +239,9 @@ pub struct WgpuRenderer {
     device: wgpu::Device,
     queue: wgpu::Queue,
     pipeline: wgpu::RenderPipeline,
+    pipeline_add: wgpu::RenderPipeline,
+    pipeline_screen: wgpu::RenderPipeline,
+    pipeline_multiply: wgpu::RenderPipeline,
     pipeline_1x: wgpu::RenderPipeline,
     mask_write_pipeline: wgpu::RenderPipeline,
     masked_pipeline: wgpu::RenderPipeline,
@@ -322,6 +325,7 @@ impl WgpuRenderer {
 
         let make_vector_pipeline = |label: &str,
                                     write_mask: wgpu::ColorWrites,
+                                    blend: wgpu::BlendState,
                                     compare: wgpu::CompareFunction,
                                     pass_op: wgpu::StencilOperation| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -387,7 +391,7 @@ impl WgpuRenderer {
                     entry_point: Some("fs_main"),
                     targets: &[Some(wgpu::ColorTargetState {
                         format: wgpu::TextureFormat::Rgba8Unorm,
-                        blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                        blend: Some(blend),
                         write_mask,
                     })],
                     compilation_options: wgpu::PipelineCompilationOptions::default(),
@@ -404,9 +408,56 @@ impl WgpuRenderer {
             })
         };
 
+        let blend_add = wgpu::BlendState {
+            color: wgpu::BlendComponent {
+                src_factor: wgpu::BlendFactor::SrcAlpha,
+                dst_factor: wgpu::BlendFactor::One,
+                operation: wgpu::BlendOperation::Add,
+            },
+            alpha: wgpu::BlendComponent::OVER,
+        };
+        let blend_screen = wgpu::BlendState {
+            color: wgpu::BlendComponent {
+                src_factor: wgpu::BlendFactor::SrcAlpha,
+                dst_factor: wgpu::BlendFactor::OneMinusSrc,
+                operation: wgpu::BlendOperation::Add,
+            },
+            alpha: wgpu::BlendComponent::OVER,
+        };
+        let blend_multiply = wgpu::BlendState {
+            color: wgpu::BlendComponent {
+                src_factor: wgpu::BlendFactor::Dst,
+                dst_factor: wgpu::BlendFactor::OneMinusSrcAlpha,
+                operation: wgpu::BlendOperation::Add,
+            },
+            alpha: wgpu::BlendComponent::OVER,
+        };
+
         let pipeline = make_vector_pipeline(
             "vectorfilm_instanced_pipeline",
             wgpu::ColorWrites::ALL,
+            wgpu::BlendState::ALPHA_BLENDING,
+            wgpu::CompareFunction::Always,
+            wgpu::StencilOperation::Keep,
+        );
+        let pipeline_add = make_vector_pipeline(
+            "vectorfilm_pipeline_add",
+            wgpu::ColorWrites::ALL,
+            blend_add,
+            wgpu::CompareFunction::Always,
+            wgpu::StencilOperation::Keep,
+        );
+        let pipeline_screen = make_vector_pipeline(
+            "vectorfilm_pipeline_screen",
+            wgpu::ColorWrites::ALL,
+            blend_screen,
+            wgpu::CompareFunction::Always,
+            wgpu::StencilOperation::Keep,
+        );
+        let pipeline_multiply = make_vector_pipeline(
+            "vectorfilm_pipeline_multiply",
+            wgpu::ColorWrites::ALL,
+            blend_multiply,
             wgpu::CompareFunction::Always,
             wgpu::StencilOperation::Keep,
         );
@@ -470,12 +521,14 @@ impl WgpuRenderer {
         let mask_write_pipeline = make_vector_pipeline(
             "vectorfilm_stencil_mask_write",
             wgpu::ColorWrites::empty(),
+            wgpu::BlendState::ALPHA_BLENDING,
             wgpu::CompareFunction::Always,
             wgpu::StencilOperation::Replace,
         );
         let masked_pipeline = make_vector_pipeline(
             "vectorfilm_stencil_masked_pipeline",
             wgpu::ColorWrites::ALL,
+            wgpu::BlendState::ALPHA_BLENDING,
             wgpu::CompareFunction::Equal,
             wgpu::StencilOperation::Keep,
         );
@@ -697,6 +750,9 @@ impl WgpuRenderer {
             device,
             queue,
             pipeline,
+            pipeline_add,
+            pipeline_screen,
+            pipeline_multiply,
             pipeline_1x,
             mask_write_pipeline,
             masked_pipeline,
@@ -896,8 +952,15 @@ impl WgpuRenderer {
 
     fn load_text_mesh(&mut self, text: &TextStyle) -> Result<String, RenderError> {
         let key = format!(
-            "__text__:{}|{}|{:?}|{:?}",
-            text.content, text.font_size, text.color, text.font_family
+            "__text__:{}|{}|{:?}|{:?}|{:?}|{:?}|{:?}|{}",
+            text.content,
+            text.font_size,
+            text.color,
+            text.font_family,
+            text.align,
+            text.max_width,
+            text.stroke_color,
+            text.stroke_width
         );
         if !self.mesh_cache.contains_key(&key) {
             let tree = parse_text_svg(text)?;
@@ -1260,7 +1323,14 @@ impl VectorRenderer for WgpuRenderer {
 
         // Build contiguous instanced batches + hardware stencil masks + GPU Gaussian filter jobs.
         let mut instances: Vec<InstanceData> = Vec::with_capacity(scene.layers.len() * 2);
-        let mut batches: Vec<(BatchTarget, u32, u32, Option<[u32; 4]>, Option<u32>)> = Vec::new();
+        let mut batches: Vec<(
+            BatchTarget,
+            u32,
+            u32,
+            Option<[u32; 4]>,
+            Option<u32>,
+            vectorfilm_core::BlendMode,
+        )> = Vec::new();
         let mut filter_jobs: Vec<GpuFilterJob> = Vec::new();
         let mut next_stencil_ref: u32 = 1;
 
@@ -1421,7 +1491,14 @@ impl VectorRenderer for WgpuRenderer {
                         col3: mask_ndc[3],
                         opacity: [1.0, 0.0, 0.0, 0.0],
                     });
-                    batches.push((BatchTarget::MaskWrite(mask_dyn_idx, sref), mask_inst_idx, 1, scissor, None));
+                    batches.push((
+                        BatchTarget::MaskWrite(mask_dyn_idx, sref),
+                        mask_inst_idx,
+                        1,
+                        scissor,
+                        None,
+                        vectorfilm_core::BlendMode::Normal,
+                    ));
                     active_stencil = Some(sref);
                 }
             }
@@ -1465,6 +1542,7 @@ impl VectorRenderer for WgpuRenderer {
                                     1,
                                     scissor,
                                     active_stencil,
+                                    layer.blend_mode,
                                 ));
                             }
                             vectorfilm_core::vector::EvaluatedLayerFilter::Glow {
@@ -1491,6 +1569,7 @@ impl VectorRenderer for WgpuRenderer {
                                     1,
                                     scissor,
                                     active_stencil,
+                                    layer.blend_mode,
                                 ));
                             }
                             vectorfilm_core::vector::EvaluatedLayerFilter::Blur { radius } => {
@@ -1509,6 +1588,7 @@ impl VectorRenderer for WgpuRenderer {
                                         1,
                                         scissor,
                                         active_stencil,
+                                        layer.blend_mode,
                                     ));
                                     suppress_crisp_draw = true;
                                 }
@@ -1519,17 +1599,19 @@ impl VectorRenderer for WgpuRenderer {
             }
 
             if !suppress_crisp_draw {
-                if let Some((last_target, _, count, last_scissor, last_stencil)) = batches.last_mut()
+                if let Some((last_target, _, count, last_scissor, last_stencil, last_blend)) =
+                    batches.last_mut()
                 {
                     if *last_target == target
                         && *last_scissor == scissor
                         && *last_stencil == active_stencil
+                        && *last_blend == layer.blend_mode
                     {
                         *count += 1;
                         continue;
                     }
                 }
-                batches.push((target, idx, 1, scissor, active_stencil));
+                batches.push((target, idx, 1, scissor, active_stencil, layer.blend_mode));
             }
         }
 
@@ -1615,7 +1697,7 @@ impl VectorRenderer for WgpuRenderer {
                 });
                 if cursor < seg_end {
                     pass.set_vertex_buffer(1, inst_buf.slice(..));
-                    for (target, start_inst, count, scissor, stencil_ref) in
+                    for (target, start_inst, count, scissor, stencil_ref, blend_mode) in
                         &batches[cursor..seg_end]
                     {
                         if let Some([sx, sy, sw, sh]) = *scissor {
@@ -1645,7 +1727,13 @@ impl VectorRenderer for WgpuRenderer {
                                     pass.set_pipeline(&self.masked_pipeline);
                                     pass.set_stencil_reference(sref);
                                 } else {
-                                    pass.set_pipeline(&self.pipeline);
+                                    let p = match blend_mode {
+                                        vectorfilm_core::BlendMode::Add => &self.pipeline_add,
+                                        vectorfilm_core::BlendMode::Screen => &self.pipeline_screen,
+                                        vectorfilm_core::BlendMode::Multiply => &self.pipeline_multiply,
+                                        _ => &self.pipeline,
+                                    };
+                                    pass.set_pipeline(p);
                                 }
                                 pass.set_vertex_buffer(0, mesh.vertex_buffer.slice(..));
                                 pass.set_index_buffer(
@@ -1676,7 +1764,13 @@ impl VectorRenderer for WgpuRenderer {
                                     pass.set_pipeline(&self.masked_pipeline);
                                     pass.set_stencil_reference(sref);
                                 } else {
-                                    pass.set_pipeline(&self.pipeline);
+                                    let p = match blend_mode {
+                                        vectorfilm_core::BlendMode::Add => &self.pipeline_add,
+                                        vectorfilm_core::BlendMode::Screen => &self.pipeline_screen,
+                                        vectorfilm_core::BlendMode::Multiply => &self.pipeline_multiply,
+                                        _ => &self.pipeline,
+                                    };
+                                    pass.set_pipeline(p);
                                 }
                                 pass.set_vertex_buffer(0, vb.slice(..));
                                 pass.set_index_buffer(ib.slice(..), wgpu::IndexFormat::Uint32);
@@ -1708,7 +1802,7 @@ impl VectorRenderer for WgpuRenderer {
             let Some(f_idx) = next_filter else {
                 break;
             };
-            let (target, start_inst, count, scissor, stencil_ref) = &batches[f_idx];
+            let (target, start_inst, count, scissor, stencil_ref, _) = &batches[f_idx];
             if let BatchTarget::GpuFilter(dyn_idx, job_idx) = *target {
                 let job = &filter_jobs[job_idx];
                 let (vb, ib, idx_count) = &dynamic_meshes[dyn_idx];
