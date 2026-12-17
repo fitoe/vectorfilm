@@ -98,6 +98,10 @@ pub struct Shot {
     pub camera: Camera,
     #[serde(default)]
     pub skeletons: Vec<rig::Skeleton>,
+    #[serde(default)]
+    pub physics_world: Option<physics::PhysicsWorld>,
+    #[serde(default)]
+    pub post_process: Option<physics::PostProcess>,
     pub layers: Vec<Layer>,
 }
 
@@ -230,6 +234,7 @@ pub enum BehaviorKind {
     Pulse,
     WindSway,
     SpringBounce,
+    AutoBlink,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
@@ -265,6 +270,12 @@ pub struct Layer {
     #[serde(default)]
     pub bone: Option<BoneBinding>,
     #[serde(default)]
+    pub rigid_body: Option<String>,
+    #[serde(default)]
+    pub spring: Option<physics::SpringDynamics>,
+    #[serde(default)]
+    pub look_at: Option<physics::LookAt>,
+    #[serde(default)]
     pub skinned_ribbon: Option<rig::SkinnedRibbon>,
     #[serde(default)]
     pub water: Option<physics::WaterSurface>,
@@ -272,6 +283,12 @@ pub struct Layer {
     pub sph_fluid: Option<physics::SphFluid>,
     #[serde(default)]
     pub god_rays: Option<physics::GodRays>,
+    #[serde(default)]
+    pub trail: Option<physics::MotionTrail>,
+    #[serde(default)]
+    pub light: Option<physics::PointLight2D>,
+    #[serde(default)]
+    pub weather: Option<physics::WeatherEffect>,
     #[serde(default)]
     pub asset: String,
     #[serde(default)]
@@ -575,6 +592,7 @@ pub struct EvaluatedScene {
     pub background: [u8; 4],
     pub shot_fade: f32,
     pub camera: Option<EvaluatedCamera>,
+    pub post_process: Option<physics::PostProcess>,
     pub layers: Vec<EvaluatedLayer>,
 }
 
@@ -697,8 +715,11 @@ impl Project {
                     || layer.water.is_some()
                     || layer.sph_fluid.is_some()
                     || layer.god_rays.is_some()
+                    || layer.trail.is_some()
+                    || layer.light.is_some()
+                    || layer.weather.is_some()
                 {
-                    // Procedural meshes (LBS ribbon, water, SPH fluid, god rays) do not require an external SVG asset.
+                    // Procedural meshes (LBS ribbon, water, SPH fluid, god rays, trails, lights, weather) do not require an external SVG asset.
                 } else if !assets.contains(&layer.asset) {
                     errors.push(ValidationError::MissingAsset(layer.asset.clone()));
                 }
@@ -816,6 +837,7 @@ impl Project {
     pub fn evaluate_at(&self, global_time: f32) -> EvaluatedScene {
         let time = global_time.clamp(0.0, self.duration);
         let mut active_camera = None;
+        let mut active_post_process = None;
         let mut background = self.canvas.background;
         let mut shot_fade = 1.0_f32;
         let mut evaluated_layers = Vec::new();
@@ -831,6 +853,7 @@ impl Project {
             if let Some(bg) = shot.background {
                 background = bg;
             }
+            active_post_process = shot.post_process;
             active_camera = Some(EvaluatedCamera {
                 position: shot.camera.position.sample(local_time).unwrap_or([0.0, 0.0]),
                 zoom: shot.camera.zoom.sample(local_time).unwrap_or(1.0).max(0.01),
@@ -854,13 +877,30 @@ impl Project {
                 evaluated_skeletons.insert(skel.id.as_str(), rig::evaluate_skeleton(skel, local_time));
             }
 
+            let evaluated_bodies = shot
+                .physics_world
+                .as_ref()
+                .map(|w| physics::evaluate_physics_world(w, local_time))
+                .unwrap_or_default();
+
             let mut local_evals: HashMap<&str, EvaluatedTransform> =
                 HashMap::with_capacity(shot.layers.len());
             let mut parent_map: HashMap<&str, Option<&str>> =
                 HashMap::with_capacity(shot.layers.len());
             for layer in &shot.layers {
                 let mut eval = evaluate_transform(&layer.transform, local_time);
+                if let Some(spring) = &layer.spring {
+                    eval.position = physics::evaluate_spring_vec2(spring, local_time, |t| {
+                        layer.transform.position.sample(t).unwrap_or([0.0, 0.0])
+                    });
+                }
                 apply_behaviors(&mut eval, &layer.behaviors, local_time);
+                if let Some(body_id) = &layer.rigid_body {
+                    if let Some(body) = evaluated_bodies.get(body_id) {
+                        eval.position = body.position;
+                        eval.rotation += body.rotation;
+                    }
+                }
                 if let Some(binding) = &layer.bone {
                     if let Some(bone) = evaluated_skeletons
                         .get(binding.skeleton.as_str())
@@ -884,6 +924,13 @@ impl Project {
                 }
                 local_evals.insert(layer.id.as_str(), eval);
                 parent_map.insert(layer.id.as_str(), layer.parent.as_deref());
+            }
+
+            let mut world_map: HashMap<&str, EvaluatedTransform> =
+                HashMap::with_capacity(shot.layers.len());
+            for layer in &shot.layers {
+                let wt = resolve_world_transform(layer.id.as_str(), &local_evals, &parent_map);
+                world_map.insert(layer.id.as_str(), wt);
             }
 
             for layer in &shot.layers {
@@ -911,8 +958,37 @@ impl Project {
                     .map(|a| a.source.clone())
                     .unwrap_or_default();
 
-                let world_transform =
-                    resolve_world_transform(layer.id.as_str(), &local_evals, &parent_map);
+                let mut world_transform = world_map
+                    .get(layer.id.as_str())
+                    .copied()
+                    .unwrap_or_else(|| {
+                        resolve_world_transform(layer.id.as_str(), &local_evals, &parent_map)
+                    });
+
+                if let Some(look) = &layer.look_at {
+                    let target_pt = look
+                        .target_layer
+                        .as_deref()
+                        .and_then(|tid| {
+                            world_map
+                                .get(tid)
+                                .map(|wt| wt.position)
+                                .or_else(|| evaluated_bodies.get(tid).map(|b| b.position))
+                        })
+                        .or(look.point);
+                    if let Some(tp) = target_pt {
+                        let dx = tp[0] - world_transform.position[0];
+                        let dy = tp[1] - world_transform.position[1];
+                        let dist = dx.hypot(dy).max(1e-3);
+                        let raw_deg = dy.atan2(dx).to_degrees();
+                        let clamped_deg = raw_deg.clamp(-look.max_angle_deg, look.max_angle_deg);
+                        world_transform.rotation += clamped_deg * 0.5;
+                        if look.max_shift > 0.0 {
+                            world_transform.position[0] += (dx / dist) * look.max_shift;
+                            world_transform.position[1] += (dy / dist) * look.max_shift;
+                        }
+                    }
+                }
 
                 let deformed_mesh = if let Some(ribbon) = &layer.skinned_ribbon {
                     evaluated_skeletons
@@ -928,6 +1004,45 @@ impl Project {
                     Some(physics::evaluate_sph_fluid(sph, local_time))
                 } else if let Some(rays) = &layer.god_rays {
                     Some(physics::evaluate_god_rays(rays, local_time))
+                } else if let Some(light) = &layer.light {
+                    Some(physics::evaluate_point_light(
+                        light,
+                        world_transform.position,
+                        local_time,
+                    ))
+                } else if let Some(weather) = &layer.weather {
+                    Some(physics::evaluate_weather(
+                        weather,
+                        self.canvas.width as f32,
+                        self.canvas.height as f32,
+                        local_time,
+                    ))
+                } else if let Some(trail) = &layer.trail {
+                    let samples = trail.samples.clamp(3, 64) as usize;
+                    let mut pts = Vec::with_capacity(samples);
+                    let target_layer = shot.layers.iter().find(|l| l.id == trail.target);
+                    for s in 0..samples {
+                        let frac = s as f32 / (samples - 1) as f32;
+                        let st = (local_time - trail.duration * (1.0 - frac)).max(0.0);
+                        if let Some(tl) = target_layer {
+                            if let Some(bid) = &tl.rigid_body {
+                                if let Some(pw) = &shot.physics_world {
+                                    if let Some(b) = physics::evaluate_physics_world(pw, st).get(bid) {
+                                        pts.push(b.position);
+                                        continue;
+                                    }
+                                }
+                            }
+                            let mut te = evaluate_transform(&tl.transform, st);
+                            apply_behaviors(&mut te, &tl.behaviors, st);
+                            pts.push(te.position);
+                        } else if let Some(pw) = &shot.physics_world {
+                            if let Some(b) = physics::evaluate_physics_world(pw, st).get(&trail.target) {
+                                pts.push(b.position);
+                            }
+                        }
+                    }
+                    physics::evaluate_motion_trail(trail, &pts)
                 } else {
                     None
                 };
@@ -1030,6 +1145,7 @@ impl Project {
             background,
             shot_fade,
             camera: active_camera,
+            post_process: active_post_process,
             layers: evaluated_layers,
         }
     }
@@ -1129,6 +1245,16 @@ fn apply_behaviors(eval: &mut EvaluatedTransform, behaviors: &[Behavior], local_
                 eval.scale[0] *= 1.0 + squash;
                 eval.scale[1] *= (1.0 - squash).max(0.5);
             }
+            BehaviorKind::AutoBlink => {
+                // Natural periodic eye blink (closes quickly for ~0.14s every ~3.2s).
+                let period = (3.2 / b.speed.max(0.2)).max(0.8);
+                let phase_t = local_time % period;
+                let blink_dur = 0.14;
+                if phase_t < blink_dur {
+                    let close = ((phase_t / blink_dur) * std::f32::consts::PI).sin();
+                    eval.scale[1] *= (1.0 - close * 0.92 * b.amplitude.clamp(0.2, 1.0)).max(0.08);
+                }
+            }
         }
     }
 }
@@ -1203,14 +1329,22 @@ mod tests {
                     zoom: Animated::Static(1.0),
                 },
                 skeletons: Vec::new(),
+                physics_world: None,
+                post_process: None,
                 layers: vec![Layer {
                     id: "fox-main".to_string(),
                     parent: None,
                     bone: None,
+                    rigid_body: None,
+                    spring: None,
+                    look_at: None,
                     skinned_ribbon: None,
                     water: None,
                     sph_fluid: None,
                     god_rays: None,
+                    trail: None,
+                    light: None,
+                    weather: None,
                     asset: "fox".to_string(),
                     anchor: Anchor::TopLeft,
                     behaviors: Vec::new(),
@@ -1343,10 +1477,16 @@ mod tests {
             id: "fox-hat".to_string(),
             parent: Some("fox-main".to_string()),
             bone: None,
+            rigid_body: None,
+            spring: None,
+            look_at: None,
             skinned_ribbon: None,
             water: None,
             sph_fluid: None,
             god_rays: None,
+            trail: None,
+            light: None,
+            weather: None,
             asset: "fox".to_string(),
             text: None,
             particles: None,
@@ -1386,10 +1526,16 @@ mod tests {
             id: "stardust".to_string(),
             parent: None,
             bone: None,
+            rigid_body: None,
+            spring: None,
+            look_at: None,
             skinned_ribbon: None,
             water: None,
             sph_fluid: None,
             god_rays: None,
+            trail: None,
+            light: None,
+            weather: None,
             asset: "fox".to_string(),
             text: None,
             particles: Some(ParticleEmitter {

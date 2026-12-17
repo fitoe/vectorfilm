@@ -1,0 +1,361 @@
+{
+  "schema": "vectorfilm.scene/v0",
+  "project": "cinema-physics-engine",
+  "duration": 6.0,
+  "canvas": {
+    "width": 1280,
+    "height": 720,
+    "background": [14, 24, 46, 255]
+  },
+  "assets": [
+    { "id": "forest_far", "kind": "background", "source": "assets/forest_far.svg" },
+    { "id": "forest_mid", "kind": "background", "source": "assets/forest_mid.svg" },
+    { "id": "cottage_rich", "kind": "background", "source": "assets/cottage_rich.svg" },
+    { "id": "sw_head", "kind": "character_part", "source": "assets/sw_head.svg" },
+    { "id": "sw_torso", "kind": "character_part", "source": "assets/sw_torso.svg" },
+    { "id": "sw_hand", "kind": "character_part", "source": "assets/sw_hand.svg" },
+    { "id": "apple_glow", "kind": "prop", "source": "assets/apple_glow.svg" },
+    { "id": "star", "kind": "prop", "source": "assets/star.svg" }
+  ],
+  "shots": [
+    {
+      "id": "shot-cinema-physics",
+      "start": 0.0,
+      "duration": 6.0,
+      "background": [15, 23, 42, 255],
+      "transition_in": { "kind": "fade", "duration": 0.35 },
+      "transition_out": { "kind": "fade", "duration": 0.45 },
+      "camera": {
+        "position": [0.0, 0.0],
+        "zoom": {
+          "keyframes": [
+            [0.0, 1.0],
+            [6.0, 1.05, "ease_in_out"]
+          ]
+        }
+      },
+      "post_process": {
+        "bloom_threshold": 0.7,
+        "bloom_intensity": 0.48,
+        "vignette": 0.35,
+        "warmth": 0.16
+      },
+      "physics_world": {
+        "gravity": [0.0, 760.0],
+        "bounds": [40.0, 0.0, 1240.0, 562.0],
+        "bodies": [
+          {
+            "id": "falling_apple_1",
+            "shape": { "kind": "circle", "radius": 32.0 },
+            "position": [630.0, 90.0],
+            "velocity": [95.0, -40.0],
+            "mass": 1.0,
+            "restitution": 0.68,
+            "friction": 0.94
+          },
+          {
+            "id": "falling_apple_2",
+            "shape": { "kind": "circle", "radius": 28.0 },
+            "position": [770.0, 180.0],
+            "velocity": [-65.0, -20.0],
+            "mass": 1.0,
+            "restitution": 0.72,
+            "friction": 0.93
+          }
+        ]
+      },
+      "skeletons": [
+        {
+          "id": "sw_rig",
+          "origin": {
+            "keyframes": [
+              [0.0, [290.0, 415.0]],
+              [1.5, [395.0, 408.0], "ease_in_out"],
+              [3.0, [485.0, 415.0], "ease_in_out"],
+              [4.5, [525.0, 410.0], "ease_in_out"],
+              [6.0, [535.0, 414.0], "ease_in_out"]
+            ]
+          },
+          "bones": [
+            { "id": "spine", "rest_pos": [0.0, 0.0], "length": 78.0, "rest_angle": -90.0, "pose_angle": 3.0 },
+            { "id": "neck", "parent": "spine", "rest_pos": [0.0, 0.0], "length": 8.0, "rest_angle": 0.0, "pose_angle": 0.0 },
+            { "id": "cape_1", "parent": "spine", "rest_pos": [-10.0, -8.0], "length": 70.0, "rest_angle": 205.0, "pose_angle": 0.0 },
+            { "id": "cape_2", "parent": "cape_1", "rest_pos": [0.0, 0.0], "length": 72.0, "rest_angle": 8.0, "pose_angle": 0.0 },
+            { "id": "cape_3", "parent": "cape_2", "rest_pos": [0.0, 0.0], "length": 68.0, "rest_angle": 8.0, "pose_angle": 0.0 },
+            { "id": "skirt_1", "rest_pos": [0.0, -4.0], "length": 68.0, "rest_angle": 90.0, "pose_angle": 0.0 },
+            { "id": "skirt_2", "parent": "skirt_1", "rest_pos": [0.0, 0.0], "length": 72.0, "rest_angle": 0.0, "pose_angle": 0.0 },
+            { "id": "arm_l_upper", "parent": "spine", "rest_pos": [-12.0, -24.0], "length": 52.0, "rest_angle": 195.0, "pose_angle": 8.0 },
+            { "id": "arm_l_lower", "parent": "arm_l_upper", "rest_pos": [0.0, 0.0], "length": 46.0, "rest_angle": -22.0, "pose_angle": -14.0 },
+            { "id": "arm_r_upper", "parent": "spine", "rest_pos": [-12.0, 24.0], "length": 56.0, "rest_angle": 150.0, "pose_angle": 0.0 },
+            { "id": "arm_r_lower", "parent": "arm_r_upper", "rest_pos": [0.0, 0.0], "length": 52.0, "rest_angle": -25.0, "pose_angle": 0.0 }
+          ],
+          "ik_constraints": [
+            {
+              "upper_bone": "arm_r_upper",
+              "lower_bone": "arm_r_lower",
+              "bend_sign": 1.0,
+              "target": {
+                "keyframes": [
+                  [0.0, [410.0, 390.0]],
+                  [2.5, [600.0, 365.0], "ease_in_out"],
+                  [5.0, [650.0, 385.0], "ease_in_out"],
+                  [6.0, [640.0, 390.0], "ease_in_out"]
+                ]
+              }
+            }
+          ],
+          "physics_chains": [
+            {
+              "bones": ["cape_1", "cape_2", "cape_3"],
+              "gravity": 460.0,
+              "wind": [-295.0, -40.0],
+              "turbulence": 0.85,
+              "stiffness": 0.12,
+              "damping": 0.94,
+              "seed": 42
+            },
+            {
+              "bones": ["skirt_1", "skirt_2"],
+              "gravity": 620.0,
+              "wind": [-70.0, 0.0],
+              "turbulence": 0.32,
+              "stiffness": 0.45,
+              "damping": 0.93,
+              "seed": 99
+            }
+          ]
+        }
+      ],
+      "layers": [
+        {
+          "id": "bg-far",
+          "asset": "forest_far",
+          "transform": { "position": [0.0, 0.0], "scale": [1.05, 1.05], "rotation": 0.0, "opacity": 0.9 },
+          "visibility": { "from": 0.0, "to": 6.0 }
+        },
+        {
+          "id": "bg-mid",
+          "asset": "forest_mid",
+          "transform": { "position": [0.0, 0.0], "scale": [1.06, 1.06], "rotation": 0.0, "opacity": 0.95 },
+          "visibility": { "from": 0.0, "to": 6.0 }
+        },
+        {
+          "id": "forest-fog",
+          "weather": {
+            "kind": "fog",
+            "intensity": 0.75,
+            "wind_x": -35.0,
+            "color": [226, 232, 240, 145],
+            "seed": 11
+          },
+          "transform": { "position": [0.0, 0.0], "scale": [1.0, 1.0], "rotation": 0.0, "opacity": 1.0 },
+          "visibility": { "from": 0.0, "to": 6.0 }
+        },
+        {
+          "id": "sun-god-rays",
+          "god_rays": {
+            "origin": [1015.0, 115.0],
+            "count": 6,
+            "angle_range": [112.0, 152.0],
+            "length": 780.0,
+            "color": [254, 249, 195, 76],
+            "shimmer_speed": 1.2
+          },
+          "transform": { "position": [0.0, 0.0], "scale": [1.0, 1.0], "rotation": 0.0, "opacity": 1.0 },
+          "visibility": { "from": 0.0, "to": 6.0 }
+        },
+        {
+          "id": "cottage",
+          "asset": "cottage_rich",
+          "anchor": "bottom_center",
+          "transform": { "position": [1005.0, 565.0], "scale": [0.76, 0.76], "rotation": 0.0, "opacity": 0.96 },
+          "visibility": { "from": 0.0, "to": 6.0 }
+        },
+        {
+          "id": "cottage-lamp-light",
+          "light": {
+            "radius": 230.0,
+            "color": [253, 224, 71, 160],
+            "intensity": 0.85,
+            "flicker_speed": 2.4,
+            "flicker_amount": 0.06
+          },
+          "transform": { "position": [1005.0, 470.0], "scale": [1.0, 1.0], "rotation": 0.0, "opacity": 1.0 },
+          "visibility": { "from": 0.0, "to": 6.0 }
+        },
+        {
+          "id": "sw-cape-lbs",
+          "skinned_ribbon": {
+            "skeleton": "sw_rig",
+            "bones": ["cape_1", "cape_2", "cape_3"],
+            "width_top": 56.0,
+            "width_bottom": 148.0,
+            "segments": 24,
+            "color_top": [220, 38, 38, 250],
+            "color_bottom": [127, 29, 29, 255]
+          },
+          "transform": { "position": [0.0, 0.0], "scale": [1.0, 1.0], "rotation": 0.0, "opacity": 1.0 },
+          "visibility": { "from": 0.0, "to": 6.0 }
+        },
+        {
+          "id": "sw-arm-l-lbs",
+          "skinned_ribbon": {
+            "skeleton": "sw_rig",
+            "bones": ["arm_l_upper", "arm_l_lower"],
+            "width_top": 18.0,
+            "width_bottom": 12.0,
+            "segments": 14,
+            "color_top": [254, 243, 199, 255],
+            "color_bottom": [252, 211, 77, 255]
+          },
+          "transform": { "position": [0.0, 0.0], "scale": [1.0, 1.0], "rotation": 0.0, "opacity": 1.0 },
+          "visibility": { "from": 0.0, "to": 6.0 }
+        },
+        {
+          "id": "sw-hand-l",
+          "asset": "sw_hand",
+          "anchor": "center",
+          "bone": { "skeleton": "sw_rig", "bone": "arm_l_lower", "attach_to_end": true },
+          "transform": { "position": [0.0, 0.0], "scale": [0.85, 0.85], "rotation": 0.0, "opacity": 1.0 },
+          "visibility": { "from": 0.0, "to": 6.0 }
+        },
+        {
+          "id": "sw-arm-r-lbs",
+          "skinned_ribbon": {
+            "skeleton": "sw_rig",
+            "bones": ["arm_r_upper", "arm_r_lower"],
+            "width_top": 18.0,
+            "width_bottom": 12.0,
+            "segments": 14,
+            "color_top": [254, 243, 199, 255],
+            "color_bottom": [252, 211, 77, 255]
+          },
+          "transform": { "position": [0.0, 0.0], "scale": [1.0, 1.0], "rotation": 0.0, "opacity": 1.0 },
+          "visibility": { "from": 0.0, "to": 6.0 }
+        },
+        {
+          "id": "sw-hand-r",
+          "asset": "sw_hand",
+          "anchor": "center",
+          "bone": { "skeleton": "sw_rig", "bone": "arm_r_lower", "attach_to_end": true },
+          "transform": { "position": [0.0, 0.0], "scale": [0.85, 0.85], "rotation": 0.0, "opacity": 1.0 },
+          "visibility": { "from": 0.0, "to": 6.0 }
+        },
+        {
+          "id": "sw-skirt-lbs",
+          "skinned_ribbon": {
+            "skeleton": "sw_rig",
+            "bones": ["skirt_1", "skirt_2"],
+            "width_top": 62.0,
+            "width_bottom": 146.0,
+            "segments": 20,
+            "color_top": [253, 224, 71, 255],
+            "color_bottom": [202, 138, 4, 255]
+          },
+          "transform": { "position": [0.0, 0.0], "scale": [1.0, 1.0], "rotation": 0.0, "opacity": 1.0 },
+          "visibility": { "from": 0.0, "to": 6.0 }
+        },
+        {
+          "id": "sw-torso",
+          "asset": "sw_torso",
+          "anchor": "bottom_center",
+          "bone": { "skeleton": "sw_rig", "bone": "spine", "attach_to_end": false },
+          "transform": { "position": [-12.0, 0.0], "scale": [1.0, 1.0], "rotation": 90.0, "opacity": 1.0 },
+          "visibility": { "from": 0.0, "to": 6.0 }
+        },
+        {
+          "id": "sw-head",
+          "asset": "sw_head",
+          "anchor": "bottom_center",
+          "bone": { "skeleton": "sw_rig", "bone": "neck", "attach_to_end": true },
+          "look_at": { "target_layer": "rigid-apple-1", "max_angle_deg": 20.0, "max_shift": 0.0 },
+          "transform": { "position": [-26.0, 0.0], "scale": [0.95, 0.95], "rotation": 90.0, "opacity": 1.0 },
+          "visibility": { "from": 0.0, "to": 6.0 }
+        },
+        {
+          "id": "apple-1-trail",
+          "trail": {
+            "target": "rigid-apple-1",
+            "duration": 0.5,
+            "samples": 20,
+            "width": 30.0,
+            "color_head": [254, 240, 138, 225],
+            "color_tail": [239, 68, 68, 0]
+          },
+          "transform": { "position": [0.0, 0.0], "scale": [1.0, 1.0], "rotation": 0.0, "opacity": 1.0 },
+          "visibility": { "from": 0.0, "to": 6.0 }
+        },
+        {
+          "id": "rigid-apple-1",
+          "asset": "apple_glow",
+          "anchor": "center",
+          "rigid_body": "falling_apple_1",
+          "transform": { "position": [0.0, 0.0], "scale": [0.68, 0.68], "rotation": 0.0, "opacity": 1.0 },
+          "visibility": { "from": 0.0, "to": 6.0 }
+        },
+        {
+          "id": "apple-2-trail",
+          "trail": {
+            "target": "rigid-apple-2",
+            "duration": 0.45,
+            "samples": 18,
+            "width": 22.0,
+            "color_head": [125, 211, 252, 210],
+            "color_tail": [56, 189, 248, 0]
+          },
+          "transform": { "position": [0.0, 0.0], "scale": [1.0, 1.0], "rotation": 0.0, "opacity": 1.0 },
+          "visibility": { "from": 0.0, "to": 6.0 }
+        },
+        {
+          "id": "rigid-apple-2",
+          "asset": "apple_glow",
+          "anchor": "center",
+          "rigid_body": "falling_apple_2",
+          "transform": { "position": [0.0, 0.0], "scale": [0.58, 0.58], "rotation": 0.0, "opacity": 1.0 },
+          "visibility": { "from": 0.0, "to": 6.0 }
+        },
+        {
+          "id": "forest-lake-water",
+          "water": {
+            "width": 1340.0,
+            "height": 175.0,
+            "columns": 80,
+            "wave_amplitude": 7.0,
+            "wave_speed": 2.3,
+            "color_top": [56, 189, 248, 200],
+            "color_bottom": [12, 74, 110, 245],
+            "foam_color": [240, 249, 255, 230],
+            "ripples": [
+              { "time": 1.1, "x_ratio": 0.54, "strength": 18.0 },
+              { "time": 2.5, "x_ratio": 0.68, "strength": 20.0 }
+            ]
+          },
+          "transform": { "position": [-30.0, 565.0], "scale": [1.0, 1.0], "rotation": 0.0, "opacity": 1.0 },
+          "visibility": { "from": 0.0, "to": 6.0 }
+        },
+        {
+          "id": "gentle-snow",
+          "weather": {
+            "kind": "snow",
+            "intensity": 0.65,
+            "wind_x": -55.0,
+            "color": [248, 250, 252, 190],
+            "seed": 2026
+          },
+          "transform": { "position": [0.0, 0.0], "scale": [1.0, 1.0], "rotation": 0.0, "opacity": 1.0 },
+          "visibility": { "from": 0.0, "to": 6.0 }
+        },
+        {
+          "id": "caption",
+          "text": {
+            "content": "完整 2D 刚体碰撞引擎 · 流光拖尾 · 眼神追踪 · 2D 点光源 · 天气雾雪 · Bloom 辉光 + 胶片暗角",
+            "font_size": 21.0,
+            "color": [248, 250, 252, 240]
+          },
+          "transform": { "position": [68.0, 646.0], "scale": [1.0, 1.0], "rotation": 0.0, "opacity": 0.95 },
+          "visibility": { "from": 0.0, "to": 6.0 }
+        }
+      ]
+    }
+  ]
+}

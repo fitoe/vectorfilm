@@ -1023,6 +1023,10 @@ impl VectorRenderer for WgpuRenderer {
         drop(mapped);
         readback.unmap();
 
+        if let Some(pp) = scene.post_process {
+            crate::apply_post_process(&mut pixmap, pp);
+        }
+
         Ok(pixmap)
     }
 }

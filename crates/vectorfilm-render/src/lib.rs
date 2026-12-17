@@ -406,6 +406,10 @@ impl VectorRenderer for ResvgRenderer {
             }
         }
 
+        if let Some(pp) = scene.post_process {
+            apply_post_process(&mut pixmap, pp);
+        }
+
         if scene.shot_fade < 1.0 - f32::EPSILON {
             let fade_alpha = ((1.0 - scene.shot_fade).clamp(0.0, 1.0) * 255.0).round() as u8;
             if let Some(rect) = Rect::from_xywh(0.0, 0.0, width as f32, height as f32) {
@@ -427,6 +431,124 @@ fn map_blend_mode(mode: BlendMode) -> SkiaBlendMode {
         BlendMode::Overlay => SkiaBlendMode::Overlay,
         BlendMode::Darken => SkiaBlendMode::Darken,
         BlendMode::Lighten => SkiaBlendMode::Lighten,
+    }
+}
+
+/// Applies commercial post-processing filters (Bloom glow, film vignette, warmth grading)
+/// to a rendered RGBA8 premultiplied Pixmap in-place.
+pub(crate) fn apply_post_process(pixmap: &mut Pixmap, pp: vectorfilm_core::physics::PostProcess) {
+    let w = pixmap.width() as usize;
+    let h = pixmap.height() as usize;
+    if w < 4 || h < 4 {
+        return;
+    }
+
+    // 1. Fast 4x downsampled separable Bloom glow
+    let bloom_intensity = pp.bloom_intensity.clamp(0.0, 2.0);
+    let mut bloom_buf: Option<(usize, usize, Vec<[f32; 3]>)> = None;
+    if bloom_intensity > 0.005 {
+        let bw = (w / 4).max(1);
+        let bh = (h / 4).max(1);
+        let thresh = pp.bloom_threshold.clamp(0.1, 0.99);
+        let data = pixmap.data();
+        let mut bright = vec![[0.0_f32; 3]; bw * bh];
+
+        for by in 0..bh {
+            let sy = (by * 4).min(h - 1);
+            for bx in 0..bw {
+                let sx = (bx * 4).min(w - 1);
+                let idx = (sy * w + sx) * 4;
+                let r = data[idx] as f32 / 255.0;
+                let g = data[idx + 1] as f32 / 255.0;
+                let b = data[idx + 2] as f32 / 255.0;
+                let lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+                if lum > thresh {
+                    let boost = ((lum - thresh) / (1.0 - thresh).max(0.01)).min(1.5);
+                    bright[by * bw + bx] = [r * boost, g * boost, b * boost];
+                }
+            }
+        }
+
+        // Two-pass separable box blur (radius 4 in quarter-res = ~16px glow)
+        let mut tmp = vec![[0.0_f32; 3]; bw * bh];
+        let rad: isize = 4;
+        for _ in 0..2 {
+            for y in 0..bh {
+                for x in 0..bw {
+                    let mut acc = [0.0_f32; 3];
+                    let mut cnt = 0.0_f32;
+                    for dx in -rad..=rad {
+                        let nx = (x as isize + dx).clamp(0, bw as isize - 1) as usize;
+                        let p = bright[y * bw + nx];
+                        acc[0] += p[0];
+                        acc[1] += p[1];
+                        acc[2] += p[2];
+                        cnt += 1.0;
+                    }
+                    tmp[y * bw + x] = [acc[0] / cnt, acc[1] / cnt, acc[2] / cnt];
+                }
+            }
+            for y in 0..bh {
+                for x in 0..bw {
+                    let mut acc = [0.0_f32; 3];
+                    let mut cnt = 0.0_f32;
+                    for dy in -rad..=rad {
+                        let ny = (y as isize + dy).clamp(0, bh as isize - 1) as usize;
+                        let p = tmp[ny * bw + x];
+                        acc[0] += p[0];
+                        acc[1] += p[1];
+                        acc[2] += p[2];
+                        cnt += 1.0;
+                    }
+                    bright[y * bw + x] = [acc[0] / cnt, acc[1] / cnt, acc[2] / cnt];
+                }
+            }
+        }
+        bloom_buf = Some((bw, bh, bright));
+    }
+
+    // 2. Composite Bloom + Film Vignette + Warmth grading
+    let vignette = pp.vignette.clamp(0.0, 0.9);
+    let warmth = pp.warmth.clamp(-0.5, 0.5);
+    let data = pixmap.data_mut();
+    let inv_w = 1.0 / (w as f32);
+    let inv_h = 1.0 / (h as f32);
+
+    for y in 0..h {
+        let ny = y as f32 * inv_h * 2.0 - 1.0;
+        for x in 0..w {
+            let nx = x as f32 * inv_w * 2.0 - 1.0;
+            let idx = (y * w + x) * 4;
+            let mut r = data[idx] as f32 / 255.0;
+            let mut g = data[idx + 1] as f32 / 255.0;
+            let mut b = data[idx + 2] as f32 / 255.0;
+
+            if let Some((bw, bh, ref bdata)) = bloom_buf {
+                let bx = (x / 4).min(bw - 1);
+                let by = (y / 4).min(bh - 1);
+                let gl = bdata[by * bw + bx];
+                r += gl[0] * bloom_intensity;
+                g += gl[1] * bloom_intensity;
+                b += gl[2] * bloom_intensity;
+            }
+
+            if warmth.abs() > 0.001 {
+                r *= 1.0 + warmth * 0.16;
+                b *= 1.0 - warmth * 0.16;
+            }
+
+            if vignette > 0.001 {
+                let dist2 = (nx * nx + ny * ny) * 0.5;
+                let vig = (1.0 - dist2 * vignette).clamp(0.25, 1.0);
+                r *= vig;
+                g *= vig;
+                b *= vig;
+            }
+
+            data[idx] = (r.clamp(0.0, 1.0) * 255.0).round() as u8;
+            data[idx + 1] = (g.clamp(0.0, 1.0) * 255.0).round() as u8;
+            data[idx + 2] = (b.clamp(0.0, 1.0) * 255.0).round() as u8;
+        }
     }
 }
 
