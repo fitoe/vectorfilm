@@ -247,6 +247,33 @@ pub fn export_lottie(
                 }
             }
 
+            if let Some(inst) = &layer.symbol_instance {
+                lottie_layers.push(serde_json::json!({
+                    "ddd": 0,
+                    "ind": ind,
+                    "ty": 0,
+                    "nm": format!("{}/{}", shot.id, layer.id),
+                    "refId": format!("comp_{}", inst.symbol),
+                    "w": project.canvas.width,
+                    "h": project.canvas.height,
+                    "sr": inst.speed.max(0.01),
+                    "ks": {
+                        "o": { "a": 1, "k": op_kfs },
+                        "r": { "a": 1, "k": rot_kfs },
+                        "p": { "a": 1, "k": pos_kfs },
+                        "a": { "a": 0, "k": [0, 0, 0] },
+                        "s": { "a": 1, "k": scale_kfs }
+                    },
+                    "ao": 0,
+                    "ip": shot_in,
+                    "op": shot_out,
+                    "st": shot_in - inst.time_offset * fps,
+                    "bm": 0
+                }));
+                ind += 1;
+                continue;
+            }
+
             let shapes = if let Some(vs) = &layer.vector_shape {
                 build_lottie_vector_shapes(vs, shot_in, shot.duration, fps)
             } else {
@@ -277,6 +304,75 @@ pub fn export_lottie(
         }
     }
 
+    // Export reusable Flash VectorSymbols as native Lottie Precomp assets (`id: "comp_<symbol>"`)
+    let mut lottie_assets = Vec::new();
+    for sym in &project.symbols {
+        let sym_dur = if sym.duration > 0.05 { sym.duration } else { project.duration };
+        let sym_op = (sym_dur * fps).round().max(1.0);
+        let mut comp_layers = Vec::new();
+        let mut c_ind = 1u32;
+        for part in &sym.parts {
+            let shapes = build_lottie_vector_shapes(&part.shape, 0.0, sym_dur, fps);
+            comp_layers.push(serde_json::json!({
+                "ddd": 0,
+                "ind": c_ind,
+                "ty": 4,
+                "nm": part.id,
+                "sr": 1,
+                "ks": {
+                    "o": { "a": 0, "k": 100 },
+                    "r": { "a": 0, "k": 0 },
+                    "p": { "a": 0, "k": [part.offset[0], part.offset[1], 0] },
+                    "a": { "a": 0, "k": [0, 0, 0] },
+                    "s": { "a": 0, "k": [100, 100, 100] }
+                },
+                "ao": 0,
+                "shapes": shapes,
+                "ip": 0,
+                "op": sym_op,
+                "st": 0,
+                "bm": 0
+            }));
+            c_ind += 1;
+        }
+        for sub in &sym.layers {
+            let shapes = sub
+                .vector_shape
+                .as_ref()
+                .map(|vs| build_lottie_vector_shapes(vs, 0.0, sym_dur, fps))
+                .unwrap_or_default();
+            let p0 = sub.transform.position.sample(0.0).unwrap_or([0.0, 0.0]);
+            let r0 = sub.transform.rotation.sample(0.0).unwrap_or(0.0);
+            let s0 = sub.transform.scale.sample(0.0).unwrap_or([1.0, 1.0]);
+            comp_layers.push(serde_json::json!({
+                "ddd": 0,
+                "ind": c_ind,
+                "ty": 4,
+                "nm": sub.id,
+                "sr": 1,
+                "ks": {
+                    "o": { "a": 0, "k": 100 },
+                    "r": { "a": 0, "k": r0 },
+                    "p": { "a": 0, "k": [p0[0], p0[1], 0] },
+                    "a": { "a": 0, "k": [0, 0, 0] },
+                    "s": { "a": 0, "k": [s0[0] * 100.0, s0[1] * 100.0, 100] }
+                },
+                "ao": 0,
+                "shapes": shapes,
+                "ip": 0,
+                "op": sym_op,
+                "st": 0,
+                "bm": 0
+            }));
+            c_ind += 1;
+        }
+        lottie_assets.push(serde_json::json!({
+            "id": format!("comp_{}", sym.id),
+            "nm": sym.id,
+            "layers": comp_layers
+        }));
+    }
+
     let lottie = serde_json::json!({
         "v": "5.7.4",
         "fr": fps,
@@ -286,7 +382,7 @@ pub fn export_lottie(
         "h": project.canvas.height,
         "nm": project.project,
         "ddd": 0,
-        "assets": [],
+        "assets": lottie_assets,
         "layers": lottie_layers
     });
 
@@ -527,6 +623,7 @@ function applyTransform25D(ctx, tf, cam, screenSpace) {{
     const pScale = persp > 0 ? Math.max(0.12, persp / Math.max(80, persp - zRel)) : 1.0;
     ctx.translate(cx, cy);
     ctx.scale(cam.zoom * pScale, cam.zoom * pScale);
+    if (cam.roll) ctx.rotate(-cam.roll * Math.PI / 180);
     ctx.translate(-cx - cam.position[0], -cy - cam.position[1]);
   }}
   ctx.translate(tf.position[0], tf.position[1]);
@@ -630,6 +727,24 @@ function drawFrame(i) {{
         ctx.lineJoin = 'round';
         ctx.stroke();
       }}
+    }} else if (l.mesh && l.mesh.vertices && l.mesh.indices) {{
+      const vs = l.mesh.vertices, idxs = l.mesh.indices;
+      for (let k = 0; k + 2 < idxs.length; k += 3) {{
+        const a = vs[idxs[k]], b = vs[idxs[k + 1]], c = vs[idxs[k + 2]];
+        if (!a || !b || !c) continue;
+        const r = Math.round(((a.color[0] + b.color[0] + c.color[0]) / 3) * 255);
+        const g = Math.round(((a.color[1] + b.color[1] + c.color[1]) / 3) * 255);
+        const bl = Math.round(((a.color[2] + b.color[2] + c.color[2]) / 3) * 255);
+        const al = (a.color[3] + b.color[3] + c.color[3]) / 3;
+        if (al <= 0.004) continue;
+        ctx.fillStyle = `rgba(${{r}},${{g}},${{bl}},${{al}})`;
+        ctx.beginPath();
+        ctx.moveTo(a.position[0], a.position[1]);
+        ctx.lineTo(b.position[0], b.position[1]);
+        ctx.lineTo(c.position[0], c.position[1]);
+        ctx.closePath();
+        ctx.fill();
+      }}
     }} else if (l.text) {{
       const tx = l.text;
       ctx.font = `${{tx.font_size}}px ${{tx.font_family || '"Microsoft YaHei", system-ui, sans-serif'}}`;
@@ -645,6 +760,22 @@ function drawFrame(i) {{
       ctx.fillText(tx.content, 0, 0);
     }}
     ctx.restore();
+  }}
+  if (f.post_process) {{
+    const pp = f.post_process;
+    if (pp.vignette > 0.01) {{
+      const vg = ctx.createRadialGradient(W * 0.5, H * 0.5, Math.min(W, H) * 0.28, W * 0.5, H * 0.5, Math.hypot(W, H) * 0.56);
+      vg.addColorStop(0, 'rgba(0,0,0,0)');
+      vg.addColorStop(1, `rgba(0,0,0,${{Math.min(0.85, pp.vignette * 1.15)}})`);
+      ctx.fillStyle = vg;
+      ctx.fillRect(0, 0, W, H);
+    }}
+    if (pp.letterbox > 0.005) {{
+      const bh = H * Math.min(0.25, pp.letterbox);
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, W, bh);
+      ctx.fillRect(0, H - bh, W, bh);
+    }}
   }}
   ctx.restore();
 }}
@@ -822,5 +953,116 @@ mod tests {
         assert!(items.iter().any(|it| it["ty"] == "st"));
         assert!(items.iter().any(|it| it["ty"] == "tm"));
         let _ = fs::remove_file(temp);
+    }
+
+    #[test]
+    fn exports_lottie_precomp_for_symbol_and_web_bundle_with_roll() {
+        let mut project = Project {
+            schema: "vectorfilm.scene/v0".to_string(),
+            project: "precomp-test".to_string(),
+            duration: 1.0,
+            canvas: Canvas {
+                width: 640,
+                height: 360,
+                background: [10, 12, 24, 255],
+            },
+            assets: Vec::new(),
+            audio: Vec::new(),
+            symbols: vec![vectorfilm_core::vector::VectorSymbol {
+                id: "hero_clip".to_string(),
+                duration: 1.0,
+                parts: vec![vectorfilm_core::vector::SymbolPart {
+                    id: "body".to_string(),
+                    offset: [0.0, 0.0],
+                    shape: vectorfilm_core::vector::VectorShape {
+                        d: Some("M -20 -40 L 20 -40 L 20 0 L -20 0 Z".to_string()),
+                        path_keyframes: Vec::new(),
+                        loop_mode: Default::default(),
+                        fill: Some(vectorfilm_core::vector::VectorFill::Solid {
+                            color: Animated::Static([99, 102, 241, 255]),
+                        }),
+                        stroke: None,
+                        deforms: Vec::new(),
+                    },
+                }],
+                layers: Vec::new(),
+            }],
+            shots: vec![Shot {
+                id: "s1".to_string(),
+                start: 0.0,
+                duration: 1.0,
+                background: None,
+                transition_in: None,
+                transition_out: None,
+                camera: Camera {
+                    roll: Animated::Static(6.5),
+                    ..Default::default()
+                },
+                skeletons: Vec::new(),
+                physics_world: None,
+                post_process: None,
+                camera_shake: None,
+                layers: vec![Layer {
+                    id: "hero_inst".to_string(),
+                    parent: None,
+                    bone: None,
+                    rigid_body: None,
+                    spring: None,
+                    look_at: None,
+                    face_rig: None,
+                    skinned_ribbon: None,
+                    water: None,
+                    sph_fluid: None,
+                    god_rays: None,
+                    trail: None,
+                    light: None,
+                    weather: None,
+                    vector_shape: None,
+                    symbol_instance: Some(vectorfilm_core::vector::SymbolInstance {
+                        symbol: "hero_clip".to_string(),
+                        color_overrides: Default::default(),
+                        time_offset: 0.0,
+                        speed: 1.0,
+                        play_mode: Default::default(),
+                        frame_time: None,
+                    }),
+                    follow_path: None,
+                    clip_mask_d: None,
+                    is_mask: false,
+                    masked_by: None,
+                    filters: Vec::new(),
+                    screen_space: false,
+                    asset: String::new(),
+                    text: None,
+                    particles: None,
+                    clip_rect: None,
+                    anchor: Default::default(),
+                    behaviors: Vec::new(),
+                    transform: Transform::default(),
+                    visibility: Visibility { from: 0.0, to: 1.0 },
+                    blend_mode: Default::default(),
+                    lip_sync: None,
+                }],
+            }],
+        };
+
+        let lottie_out = std::env::temp_dir().join("vectorfilm_precomp_lottie.json");
+        export_lottie(&project, 12.0, &lottie_out).expect("export precomp lottie");
+        let parsed: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(&lottie_out).unwrap()).unwrap();
+        assert_eq!(parsed["assets"].as_array().unwrap().len(), 1);
+        assert_eq!(parsed["assets"][0]["id"], "comp_hero_clip");
+        assert_eq!(parsed["layers"][0]["ty"], 0);
+        assert_eq!(parsed["layers"][0]["refId"], "comp_hero_clip");
+
+        let html_out = std::env::temp_dir().join("vectorfilm_roll_web.html");
+        project.shots[0].camera.roll = Animated::Static(6.5);
+        export_web_bundle(&project, Path::new("."), 12.0, &html_out).expect("export web bundle");
+        let html = fs::read_to_string(&html_out).unwrap();
+        assert!(html.contains("cam.roll"));
+        assert!(html.contains("l.mesh"));
+
+        let _ = fs::remove_file(lottie_out);
+        let _ = fs::remove_file(html_out);
     }
 }

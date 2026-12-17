@@ -51,14 +51,68 @@ fn default_duration() -> f32 {
 pub fn scene_dsl_contract() -> serde_json::Value {
     serde_json::json!({
         "schema": "vectorfilm.scene/v0",
-        "description": "Structured AI-editable vector film DSL",
+        "description": "Self-describing AI-native pure-vector 2.5D physics & Flash MovieClip animation engine DSL.",
+        "root_fields": {
+            "schema": "vectorfilm.scene/v0",
+            "project": "string",
+            "duration": "f32 (> 0)",
+            "canvas": "{ width: u32, height: u32, background: [r, g, b, a] }",
+            "symbols": "Vec<VectorSymbol> (reusable Flash MovieClips & Graphics with parts and/or nested animated layers)",
+            "audio": "Vec<{ id, source, start, volume, kind: 'bgm'|'voice'|'sfx' }>",
+            "shots": "Vec<Shot>"
+        },
+        "camera_25d": {
+            "position": "Animated<[x, y]>",
+            "zoom": "Animated<f32> (> 0)",
+            "z": "Animated<f32> (dolly offset)",
+            "perspective": "f32 (0 = 2D ortho; e.g. 880 = cinematic 2.5D multiplane)",
+            "yaw": "Animated<f32> (degrees)",
+            "pitch": "Animated<f32> (degrees)",
+            "roll": "Animated<f32> (Dutch-angle camera tilt in degrees)"
+        },
+        "vector_symbol_movieclip": {
+            "id": "string",
+            "duration": "f32 (independent nested timeline duration)",
+            "parts": "Vec<{ id, offset, shape: VectorShape }>",
+            "layers": "Vec<Layer> (full Flash MovieClip nested layers with parent hierarchy, keyframes, masks & filters)",
+            "symbol_instance": "{ symbol, color_overrides, time_offset, speed, play_mode: 'loop'|'play_once'|'single_frame', frame_time }"
+        },
+        "vector_shape": {
+            "d": "SVG path string (M/L/H/V/C/S/Q/A/Z; supports EvenOdd compound holes)",
+            "path_keyframes": "Vec<{ time, d, easing }> (automatic anti-twist Bézier shape morphing)",
+            "shape_hints": "Vec<[from_seg_idx, to_seg_idx]> (Adobe Flash-style morph anchor correspondence hints)",
+            "fill": "Solid { color } | LinearGradient { start, end, color_start, color_end, stops }",
+            "stroke": "{ color, width, trim_start, trim_end, trim_offset, taper_start, taper_end }",
+            "deforms": "Vec<Wave { amplitude, frequency, speed, vertical } | Bend { angle_deg, pivot, span } | SquashStretch { amount, pivot }>"
+        },
+        "layer_vfx_and_physics": {
+            "masking": "is_mask: bool, masked_by: Option<mask_layer_id> (GPU 4x MSAA Stencil Buffer)",
+            "filters": "Vec<DropShadow { color, offset, blur } | Glow { color, blur, strength } | Blur { radius }>",
+            "blend_mode": "normal | multiply | screen | add | overlay | darken | lighten",
+            "screen_space": "bool (locks subtitles/HUD against camera zoom, shake, and Dutch roll)",
+            "physics_and_vfx": "god_rays | water (WaterSurface) | sph_fluid | weather (rain/snow/fog/lightning) | skinned_ribbon | rigid_body | lip_sync",
+            "shot_effects": "camera_shake | post_process { bloom_threshold, bloom_intensity, vignette, warmth, letterbox, dof_blur } | physics_world | skeletons"
+        },
         "constraints": [
-            "All asset, shot, and layer IDs must be globally unique.",
-            "Shot start >= 0, duration > 0, and start + duration <= project.duration.",
-            "Camera zoom > 0.0; both position and zoom may be static or keyframed.",
+            "All asset, symbol, shot, and layer IDs must be globally unique.",
+            "Shot start >= 0, duration >= 0.35, and start + duration <= project.duration.",
+            "Camera zoom > 0.0; animated fields accept static value or { keyframes: [{ time, value, easing }] }.",
             "Keyframe times must be monotonically non-decreasing within [0.0, shot.duration].",
-            "Supported easings: linear, ease_in, ease_out, ease_in_out, step.",
-            "Layer opacity must be within [0.0, 1.0]."
+            "Supported easings: linear, ease_in, ease_out, ease_in_out, step, cubic_bezier.",
+            "Layer opacity must be within [0.0, 1.0]; lip_sync cues must lie within [0.0, shot.duration]."
+        ],
+        "mcp_tools": [
+            "vectorfilm_schema",
+            "vectorfilm_validate",
+            "vectorfilm_plan",
+            "vectorfilm_patch",
+            "vectorfilm_render",
+            "vectorfilm_generate_asset",
+            "vectorfilm_direct",
+            "vectorfilm_story",
+            "vectorfilm_import_svg",
+            "vectorfilm_trace_image",
+            "vectorfilm_create"
         ],
         "patch_operations": [
             "set_duration",

@@ -377,12 +377,79 @@ fn tokenize_svg_d(d: &str) -> Vec<String> {
     out
 }
 
-/// Morphs between two arbitrary cubic Bézier paths (automatically aligning segment counts!).
-pub fn morph_bezier_paths(a: &BezierPath, b: &BezierPath, alpha: f32) -> BezierPath {
+/// Rotates the starting segment of a closed Bézier path by `shift` segments (anti-twist / Shape Hints).
+pub fn rotate_closed_bezier(path: &BezierPath, shift: usize) -> BezierPath {
+    let n = path.segments.len();
+    if !path.closed || n <= 1 {
+        return path.clone();
+    }
+    let s = shift % n;
+    if s == 0 {
+        return path.clone();
+    }
+    let new_start = path.segments[s - 1].to;
+    let mut new_segs = Vec::with_capacity(n);
+    new_segs.extend_from_slice(&path.segments[s..]);
+    new_segs.extend_from_slice(&path.segments[..s]);
+    BezierPath {
+        start: new_start,
+        segments: new_segs,
+        closed: true,
+        subpaths: path.subpaths.clone(),
+        fill_rule: path.fill_rule,
+    }
+}
+
+/// Finds the cyclic segment shift of closed path `b` that minimizes total squared anchor travel distance
+/// from `a` (automatic anti-twist alignment for smooth Adobe Flash-style shape morphing).
+fn best_anti_twist_shift(a: &BezierPath, b: &BezierPath) -> usize {
+    let n = a.segments.len();
+    if !a.closed || !b.closed || n <= 1 || b.segments.len() != n {
+        return 0;
+    }
+    let mut best_shift = 0usize;
+    let mut best_cost = f32::MAX;
+    for shift in 0..n {
+        let mut cost = 0.0f32;
+        for i in 0..n {
+            let pa = a.segments[i].to;
+            let pb = b.segments[(i + shift) % n].to;
+            let dx = pa[0] - pb[0];
+            let dy = pa[1] - pb[1];
+            cost += dx * dx + dy * dy;
+        }
+        if cost < best_cost {
+            best_cost = cost;
+            best_shift = shift;
+        }
+    }
+    best_shift
+}
+
+/// Morphs between two arbitrary cubic Bézier paths with optional Flash-style `shape_hints`
+/// (`[from_seg_idx, to_seg_idx]`) and automatic anti-twist cyclic alignment for closed contours!
+pub fn morph_bezier_paths_with_hints(
+    a: &BezierPath,
+    b: &BezierPath,
+    alpha: f32,
+    shape_hints: &[[usize; 2]],
+) -> BezierPath {
     let t = alpha.clamp(0.0, 1.0);
     let target = a.segments.len().max(b.segments.len());
     let pa = a.resample_to_segment_count(target);
-    let pb = b.resample_to_segment_count(target);
+    let mut pb = b.resample_to_segment_count(target);
+
+    if pa.closed && pb.closed && target > 1 {
+        let shift = if let Some(&[from_idx, to_idx]) = shape_hints.first() {
+            (to_idx + target - (from_idx % target)) % target
+        } else {
+            best_anti_twist_shift(&pa, &pb)
+        };
+        if shift > 0 {
+            pb = rotate_closed_bezier(&pb, shift);
+        }
+    }
+
     let lerp2 = |u: [f32; 2], v: [f32; 2]| [u[0] + (v[0] - u[0]) * t, u[1] + (v[1] - u[1]) * t];
 
     let start = lerp2(pa.start, pb.start);
@@ -420,6 +487,11 @@ pub fn morph_bezier_paths(a: &BezierPath, b: &BezierPath, alpha: f32) -> BezierP
             FillRule::NonZero
         },
     }
+}
+
+/// Morphs between two arbitrary cubic Bézier paths (automatically aligning segment counts & preventing closed-contour twist!).
+pub fn morph_bezier_paths(a: &BezierPath, b: &BezierPath, alpha: f32) -> BezierPath {
+    morph_bezier_paths_with_hints(a, b, alpha, &[])
 }
 
 /// Loop mode for shape-morphing keyframe tracks.
@@ -1419,5 +1491,22 @@ mod tests {
             frame_time: Some(Animated::Static(0.6)),
         };
         assert!((inst_single.resolve_internal_time(3.5, 1.0) - 0.6).abs() < 1e-4);
+    }
+
+    #[test]
+    fn anti_twist_morph_and_shape_hints_align_closed_contours() {
+        // Two identical squares where square B starts 2 vertices shifted around the loop!
+        let sq_a = BezierPath::from_svg_d("M 0 0 L 100 0 L 100 100 L 0 100 Z").unwrap();
+        let sq_b = BezierPath::from_svg_d("M 100 100 L 0 100 L 0 0 L 100 0 Z").unwrap();
+        // Without anti-twist, midpoint t=0.5 would collapse to center (50, 50); with anti-twist it stays the full square!
+        let mid = morph_bezier_paths(&sq_a, &sq_b, 0.5);
+        assert!(
+            (mid.start[0] - 0.0).abs() < 1.0 && (mid.start[1] - 0.0).abs() < 1.0,
+            "expected anti-twist alignment to keep start near (0,0), got {:?}",
+            mid.start
+        );
+        // Explicit shape hint [0, 0] forces zero shift
+        let hinted = morph_bezier_paths_with_hints(&sq_a, &sq_b, 0.5, &[[0, 0]]);
+        assert!((hinted.start[0] - 50.0).abs() < 1.0);
     }
 }
