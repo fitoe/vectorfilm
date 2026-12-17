@@ -84,6 +84,7 @@ impl Default for Camera {
             perspective: 0.0,
             yaw: Animated::Static(0.0),
             pitch: Animated::Static(0.0),
+            roll: Animated::Static(0.0),
         }
     }
 }
@@ -141,6 +142,9 @@ pub struct Camera {
     /// Optional 2.5D camera vertical tilt rotation (degrees).
     #[serde(default = "default_rotation_animated")]
     pub pitch: Animated<f32>,
+    /// Optional cinema Dutch-angle camera roll rotation (degrees).
+    #[serde(default = "default_rotation_animated")]
+    pub roll: Animated<f32>,
 }
 
 
@@ -701,6 +705,7 @@ pub struct EvaluatedCamera {
     pub perspective: f32,
     pub yaw: f32,
     pub pitch: f32,
+    pub roll: f32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
@@ -1021,6 +1026,7 @@ impl Project {
                 perspective: shot.camera.perspective.max(0.0),
                 yaw: shot.camera.yaw.sample(local_time).unwrap_or(0.0),
                 pitch: shot.camera.pitch.sample(local_time).unwrap_or(0.0),
+                roll: shot.camera.roll.sample(local_time).unwrap_or(0.0),
             });
 
             if let Some(t_in) = shot.transition_in {

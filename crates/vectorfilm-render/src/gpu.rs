@@ -1316,6 +1316,7 @@ impl VectorRenderer for WgpuRenderer {
             let cy = scene.canvas.height as f32 * 0.5;
             SkiaTransform::from_translate(cx, cy)
                 .pre_scale(cam.zoom, cam.zoom)
+                .pre_rotate(-cam.roll)
                 .pre_translate(-cx - cam.position[0], -cy - cam.position[1])
         } else {
             SkiaTransform::identity()
@@ -2301,12 +2302,13 @@ fn build_25d_ndc_matrix(
     // View matrix: center canvas at origin, apply camera pan/dolly/yaw/pitch/zoom
     let cx = canvas_w * 0.5;
     let cy = canvas_h * 0.5;
-    let (cam_x, cam_y, cam_z, cam_zoom, cam_yaw, cam_pitch, persp) = if let Some(c) = cam {
-        (c.position[0], c.position[1], c.z, c.zoom, c.yaw, c.pitch, c.perspective)
+    let (cam_x, cam_y, cam_z, cam_zoom, cam_yaw, cam_pitch, cam_roll, persp) = if let Some(c) = cam {
+        (c.position[0], c.position[1], c.z, c.zoom, c.yaw, c.pitch, c.roll, c.perspective)
     } else {
-        (0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0)
+        (0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0)
     };
     let mut view = mat4_scale(cam_zoom, cam_zoom, 1.0);
+    view = mat4_mul(view, mat4_rot_z(-cam_roll));
     view = mat4_mul(view, mat4_rot_x(-cam_pitch));
     view = mat4_mul(view, mat4_rot_y(-cam_yaw));
     view = mat4_mul(view, mat4_translate(-cx - cam_x, -cy - cam_y, -cam_z));

@@ -298,6 +298,37 @@ pub fn bind_semantic_vfx(shot: &mut Shot, context_text: &str, mood: &str) -> Bou
         ));
         report.tags.push("slash_arc".to_string());
         report.tags.push("clash_sparks".to_string());
+        // 2-frame anime high-contrast Impact Flash right at the clash apex!
+        let flash_t = dur * 0.42;
+        vfx_layers.push(make_vfx_layer(
+            format!("{}_vfx_impact_flash", shot.id),
+            dur,
+            [0.0, 0.0],
+            120.0,
+            BlendMode::Screen,
+            |l| {
+                l.screen_space = true;
+                l.vector_shape = Some(VectorShape {
+                    d: Some("M 0 0 L 1280 0 L 1280 720 L 0 720 Z".to_string()),
+                    path_keyframes: Vec::new(),
+                    loop_mode: LoopMode::None,
+                    fill: Some(vectorfilm_core::vector::VectorFill::Solid {
+                        color: Animated::Static([224, 242, 254, 185]),
+                    }),
+                    stroke: None,
+                    deforms: Vec::new(),
+                });
+                l.transform.opacity = Animated::Keyframes(Keyframes {
+                    keyframes: vec![
+                        Keyframe { time: 0.0, value: 0.0, easing: Easing::Step },
+                        Keyframe { time: (flash_t - 0.05).max(0.0), value: 0.0, easing: Easing::Linear },
+                        Keyframe { time: flash_t, value: 0.65, easing: Easing::EaseOut },
+                        Keyframe { time: (flash_t + 0.14).min(dur), value: 0.0, easing: Easing::Linear },
+                    ],
+                });
+            },
+        ));
+        report.tags.push("impact_flash".to_string());
     }
 
     if !vfx_layers.is_empty() {

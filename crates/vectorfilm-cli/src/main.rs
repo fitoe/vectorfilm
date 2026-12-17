@@ -192,6 +192,9 @@ enum Command {
         /// Optional PNG image to auto-trace into a pure-vector lead character symbol.
         #[arg(long)]
         trace_png: Option<PathBuf>,
+        /// Optional second PNG image to auto-trace into a pure-vector rival/co-star symbol.
+        #[arg(long)]
+        trace_rival: Option<PathBuf>,
         /// Optional output path to render a multi-shot keyframe Contact Sheet PNG (and run VLM critic if configured).
         #[arg(long)]
         contact_sheet: Option<PathBuf>,
@@ -751,6 +754,7 @@ fn run(args: Args) -> Result<(), String> {
             out,
             with_audio,
             trace_png,
+            trace_rival,
             contact_sheet,
             backend,
         } => {
@@ -762,17 +766,19 @@ fn run(args: Args) -> Result<(), String> {
                 }
                 opts.audio_dir = Some(parent.join("assets").join("story_audio"));
             }
-            if let Some(png_path) = trace_png {
-                let mut t_opts = vectorfilm_render::trace_image::TraceOptions::default();
-                t_opts.chroma_key_bg = true;
-                t_opts.pivot_bottom_center = true;
-                let sym = vectorfilm_render::trace_image::trace_png_file_as_symbol(
-                    &png_path,
-                    "custom_lead",
-                    &t_opts,
-                )
-                .map_err(|e| e.to_string())?;
-                opts.custom_symbols.push(sym);
+            for (slot_id, maybe_png) in [("custom_lead", trace_png), ("custom_rival", trace_rival)] {
+                if let Some(png_path) = maybe_png {
+                    let mut t_opts = vectorfilm_render::trace_image::TraceOptions::default();
+                    t_opts.chroma_key_bg = true;
+                    t_opts.pivot_bottom_center = true;
+                    t_opts.max_colors = 16;
+                    t_opts.target_height = Some(285.0);
+                    let sym = vectorfilm_render::trace_image::trace_png_file_as_symbol(
+                        &png_path, slot_id, &t_opts,
+                    )
+                    .map_err(|e| e.to_string())?;
+                    opts.custom_symbols.push(sym);
+                }
             }
 
             let res = vectorfilm_ai::create_pipeline::create_film_from_prompt(&opts)

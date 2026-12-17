@@ -390,6 +390,7 @@ impl VectorRenderer for ResvgRenderer {
             let cy = scene.canvas.height as f32 * 0.5;
             SkiaTransform::from_translate(cx, cy)
                 .pre_scale(cam.zoom, cam.zoom)
+                .pre_rotate(-cam.roll)
                 .pre_translate(-cx - cam.position[0], -cy - cam.position[1])
         } else {
             SkiaTransform::identity()
@@ -1102,6 +1103,7 @@ pub fn draw_debug_bones_overlay(pixmap: &mut Pixmap, scene: &EvaluatedScene) {
         let cy = scene.canvas.height as f32 * 0.5;
         SkiaTransform::from_translate(cx, cy)
             .pre_scale(cam.zoom, cam.zoom)
+            .pre_rotate(-cam.roll)
             .pre_translate(-cx - cam.position[0], -cy - cam.position[1])
     } else {
         SkiaTransform::identity()

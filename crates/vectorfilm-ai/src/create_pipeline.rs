@@ -99,25 +99,61 @@ pub fn create_film_from_prompt(opts: &CreateFilmOptions) -> Result<CreateFilmRes
     let mut vfx_bound = Vec::new();
     for (s_idx, shot) in project.shots.iter_mut().enumerate() {
         if let Some(sb) = screenplay.shots.get(s_idx) {
-            // Keep global atmosphere from prompt (rain/snow/cyber), but drive combat VFX per-shot from shot title/mood/dialogue!
+            // Keep global atmosphere from genre, and drive combat VFX strictly from shot title + mood (never narrator intro text!)
             let atmos_hint = match genre {
                 DetectedGenre::Cyberpunk => "cyber rain night",
                 DetectedGenre::InkWashMyth => "ink mist moon",
                 DetectedGenre::SciFiSpace => "space nebula",
                 DetectedGenre::FairyTale => "magic forest",
             };
-            let shot_context = format!(
-                "{} {} {:?} {}",
-                atmos_hint,
-                sb.title,
-                sb.mood,
-                sb.dialogue.iter().map(|d| d.text.as_str()).collect::<Vec<_>>().join(" ")
-            );
+            let shot_context = format!("{} {} {:?}", atmos_hint, sb.title, sb.mood);
             let rep = bind_semantic_vfx(shot, &shot_context, &format!("{:?}", sb.mood));
             for tag in rep.tags {
                 if !vfx_bound.contains(&tag) {
                     vfx_bound.push(tag);
                 }
+            }
+
+            // Cinema Framing Choreography: distinct camera roll (Dutch angle), zoom, and focus per shot!
+            match sb.shot_type {
+                ShotType::ExtremeCloseUp | ShotType::CloseUp => {
+                    // Tight ECU locked on lead character with dramatic Dutch roll!
+                    let focus = sb.actors.first().map(|a| a.start_pos).unwrap_or([500.0, 440.0]);
+                    let cam_dx = (focus[0] - 640.0) * 0.72;
+                    let cam_dy = (focus[1] - 150.0 - 360.0) * 0.65;
+                    shot.camera.position = Animated::Static([cam_dx, cam_dy]);
+                    shot.camera.zoom = Animated::Keyframes(vectorfilm_core::Keyframes {
+                        keyframes: vec![
+                            vectorfilm_core::Keyframe::new(0.0, 1.75),
+                            vectorfilm_core::Keyframe::with_easing(shot.duration, 2.08, vectorfilm_core::Easing::EaseInOut),
+                        ],
+                    });
+                    shot.camera.roll = Animated::Keyframes(vectorfilm_core::Keyframes {
+                        keyframes: vec![
+                            vectorfilm_core::Keyframe::new(0.0, 4.5),
+                            vectorfilm_core::Keyframe::with_easing(shot.duration, 7.5, vectorfilm_core::Easing::EaseInOut),
+                        ],
+                    });
+                }
+                ShotType::DollyThrough25D => {
+                    // Dynamic counter-Dutch tilt for high-energy clash / lunge + 2-frame anime Impact Flash!
+                    shot.camera.roll = Animated::Keyframes(vectorfilm_core::Keyframes {
+                        keyframes: vec![
+                            vectorfilm_core::Keyframe::new(0.0, -3.5),
+                            vectorfilm_core::Keyframe::with_easing(shot.duration * 0.45, -7.0, vectorfilm_core::Easing::EaseOut),
+                            vectorfilm_core::Keyframe::with_easing(shot.duration, -1.5, vectorfilm_core::Easing::EaseInOut),
+                        ],
+                    });
+                }
+                ShotType::WideEstablishing => {
+                    shot.camera.zoom = Animated::Keyframes(vectorfilm_core::Keyframes {
+                        keyframes: vec![
+                            vectorfilm_core::Keyframe::new(0.0, 0.94),
+                            vectorfilm_core::Keyframe::with_easing(shot.duration, 1.02, vectorfilm_core::Easing::EaseInOut),
+                        ],
+                    });
+                }
+                _ => {}
             }
 
             // Apply procedural squash-and-stretch acting to custom actor layers
@@ -174,12 +210,14 @@ pub fn expand_prompt_to_screenplay(
     custom_symbols: &[VectorSymbol],
 ) -> Screenplay {
     let lead_custom = custom_symbols.first().map(|s| s.id.clone());
+    let rival_custom = custom_symbols.get(1).map(|s| s.id.clone());
 
     match genre {
         DetectedGenre::Cyberpunk => {
             let mut custom_sets = HashMap::new();
             custom_sets.insert("cyber_rooftop".to_string(), build_cyber_rooftop_set());
             let hero_id = lead_custom.unwrap_or_else(|| "cyber_samurai".to_string());
+            let rival_id = rival_custom.unwrap_or_else(|| "shadow_ronin".to_string());
             let mut syms = vec![build_cyber_samurai_symbol(), build_shadow_ronin_symbol()];
             syms.extend(custom_symbols.iter().cloned());
 
@@ -201,10 +239,10 @@ pub fn expand_prompt_to_screenplay(
                         actors: vec![ActorBeat {
                             id: "hero_intro".to_string(),
                             role: hero_id.clone(),
-                            start_pos: [280.0, 560.0],
-                            end_pos: [430.0, 560.0],
+                            start_pos: [300.0, 575.0],
+                            end_pos: [430.0, 575.0],
                             z: 20.0,
-                            scale: 1.05,
+                            scale: 1.0,
                             acting: Some(ActingPreset::StandRegal),
                             color_overrides: HashMap::new(),
                             time_offset: 0.0,
@@ -219,31 +257,31 @@ pub fn expand_prompt_to_screenplay(
                     StoryboardShot {
                         id: "act2_confrontation".to_string(),
                         act: 2,
-                        title: "双雄对峙拔剑".to_string(),
+                        title: "极近特写 · 护目镜寒光".to_string(),
                         location: LocationKind::DarkForest,
                         custom_location: Some("cyber_rooftop".to_string()),
                         mood: Mood::JealousCrimson,
-                        shot_type: ShotType::MediumTwoShot,
+                        shot_type: ShotType::ExtremeCloseUp,
                         duration: 4.5,
                         actors: vec![
                             ActorBeat {
                                 id: "hero_standoff".to_string(),
                                 role: hero_id.clone(),
-                                start_pos: [350.0, 565.0],
-                                end_pos: [440.0, 565.0],
+                                start_pos: [430.0, 575.0],
+                                end_pos: [460.0, 575.0],
                                 z: 30.0,
-                                scale: 1.1,
+                                scale: 1.08,
                                 acting: Some(ActingPreset::StandRegal),
                                 color_overrides: HashMap::new(),
                                 time_offset: 0.0,
                             },
                             ActorBeat {
                                 id: "rival_standoff".to_string(),
-                                role: "shadow_ronin".to_string(),
-                                start_pos: [960.0, 565.0],
-                                end_pos: [850.0, 565.0],
-                                z: 25.0,
-                                scale: 1.1,
+                                role: rival_id.clone(),
+                                start_pos: [940.0, 575.0],
+                                end_pos: [850.0, 575.0],
+                                z: 15.0,
+                                scale: 1.05,
                                 acting: Some(ActingPreset::StandRegal),
                                 color_overrides: HashMap::new(),
                                 time_offset: 0.2,
@@ -269,19 +307,19 @@ pub fn expand_prompt_to_screenplay(
                             ActorBeat {
                                 id: "hero_slash".to_string(),
                                 role: hero_id.clone(),
-                                start_pos: [300.0, 555.0],
-                                end_pos: [760.0, 545.0],
+                                start_pos: [320.0, 570.0],
+                                end_pos: [690.0, 555.0],
                                 z: 50.0,
-                                scale: 1.15,
+                                scale: 1.12,
                                 acting: Some(ActingPreset::FleeRight),
                                 color_overrides: HashMap::new(),
                                 time_offset: 0.0,
                             },
                             ActorBeat {
                                 id: "rival_recoil".to_string(),
-                                role: "shadow_ronin".to_string(),
-                                start_pos: [820.0, 555.0],
-                                end_pos: [990.0, 565.0],
+                                role: rival_id,
+                                start_pos: [840.0, 570.0],
+                                end_pos: [980.0, 575.0],
                                 z: 10.0,
                                 scale: 1.05,
                                 acting: Some(ActingPreset::StandRegal),

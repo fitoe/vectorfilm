@@ -2005,6 +2005,7 @@ fn build_cinematic_camera(shot_type: ShotType, dur: f32) -> Camera {
                 ],
             }),
             pitch: Animated::Static(0.0),
+            roll: Animated::Static(0.0),
         },
         ShotType::DollyThrough25D => Camera {
             position: Animated::Keyframes(Keyframes {
@@ -2028,6 +2029,7 @@ fn build_cinematic_camera(shot_type: ShotType, dur: f32) -> Camera {
                 ],
             }),
             pitch: Animated::Static(1.5),
+            roll: Animated::Static(0.0),
         },
         ShotType::MediumTwoShot => Camera {
             position: Animated::Keyframes(Keyframes {
@@ -2046,6 +2048,7 @@ fn build_cinematic_camera(shot_type: ShotType, dur: f32) -> Camera {
             perspective: 950.0,
             yaw: Animated::Static(0.0),
             pitch: Animated::Static(0.0),
+            roll: Animated::Static(0.0),
         },
         ShotType::CloseUp => Camera {
             position: Animated::Static([0.0, -15.0]),
@@ -2064,6 +2067,7 @@ fn build_cinematic_camera(shot_type: ShotType, dur: f32) -> Camera {
             perspective: 900.0,
             yaw: Animated::Static(0.0),
             pitch: Animated::Static(0.0),
+            roll: Animated::Static(0.0),
         },
         ShotType::ExtremeCloseUp => Camera {
             position: Animated::Static([0.0, 0.0]),
@@ -2082,6 +2086,7 @@ fn build_cinematic_camera(shot_type: ShotType, dur: f32) -> Camera {
             perspective: 820.0,
             yaw: Animated::Static(0.0),
             pitch: Animated::Static(0.0),
+            roll: Animated::Static(0.0),
         },
         ShotType::PullBackFinale => Camera {
             position: Animated::Static([0.0, -10.0]),
@@ -2100,6 +2105,7 @@ fn build_cinematic_camera(shot_type: ShotType, dur: f32) -> Camera {
                     Keyframe::with_easing(dur, -3.5, Easing::EaseInOut),
                 ],
             }),
+            roll: Animated::Static(0.0),
         },
     }
 }

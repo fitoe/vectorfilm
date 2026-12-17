@@ -27,19 +27,23 @@ pub struct TraceOptions {
     pub pivot_bottom_center: bool,
     /// Downscale images larger than this dimension before tracing (preserves original scale in output).
     pub max_dimension: u32,
+    /// Optional target height in canvas pixels (e.g. `Some(270.0)` for standing characters).
+    /// When set, tightly crops empty margins and scales the traced symbol to this exact height!
+    pub target_height: Option<f32>,
 }
 
 impl Default for TraceOptions {
     fn default() -> Self {
         Self {
-            max_colors: 12,
-            min_region_area: 14,
-            simplify_epsilon: 1.4,
-            smoothness: 0.32,
+            max_colors: 14,
+            min_region_area: 12,
+            simplify_epsilon: 1.2,
+            smoothness: 0.34,
             chroma_key_bg: false,
-            chroma_tolerance: 26,
+            chroma_tolerance: 32,
             pivot_bottom_center: true,
-            max_dimension: 256,
+            max_dimension: 280,
+            target_height: None,
         }
     }
 }
@@ -183,10 +187,36 @@ pub fn trace_pixmap_as_symbol(
     // Painter's order: largest background/body regions first, finer details on top
     regions.sort_by(|a, b| b.pixels.len().cmp(&a.pixels.len()));
 
-    let pivot = if options.pivot_bottom_center {
-        [orig_w as f32 * 0.5, orig_h as f32]
+    // Compute tight opaque bounding box in traced grid space for exact character sizing & grounding!
+    let (mut min_x, mut max_x, mut min_y, mut max_y) = (w as f32, 0.0f32, h as f32, 0.0f32);
+    for reg in &regions {
+        for &(px, py) in &reg.pixels {
+            min_x = min_x.min(px as f32);
+            max_x = max_x.max((px + 1) as f32);
+            min_y = min_y.min(py as f32);
+            max_y = max_y.max((py + 1) as f32);
+        }
+    }
+    let (out_sx, out_sy, pivot) = if let Some(th) = options.target_height {
+        if max_y > min_y {
+            let s = th / (max_y - min_y);
+            let cx = (min_x + max_x) * 0.5 * s;
+            let py = if options.pivot_bottom_center {
+                max_y * s
+            } else {
+                (min_y + max_y) * 0.5 * s
+            };
+            (s, s, [cx, py])
+        } else {
+            (inv_scale_x, inv_scale_y, [orig_w as f32 * 0.5, orig_h as f32])
+        }
     } else {
-        [orig_w as f32 * 0.5, orig_h as f32 * 0.5]
+        let p = if options.pivot_bottom_center {
+            [orig_w as f32 * 0.5, orig_h as f32]
+        } else {
+            [orig_w as f32 * 0.5, orig_h as f32 * 0.5]
+        };
+        (inv_scale_x, inv_scale_y, p)
     };
 
     // 5. Trace exact boundary loops (outer + holes) -> RDP simplify -> smooth cubic Bézier
@@ -205,14 +235,9 @@ pub fn trace_pixmap_as_symbol(
         for poly in loops {
             let scaled: Vec<[f32; 2]> = poly
                 .into_iter()
-                .map(|[gx, gy]| {
-                    [
-                        gx as f32 * inv_scale_x - pivot[0],
-                        gy as f32 * inv_scale_y - pivot[1],
-                    ]
-                })
+                .map(|[gx, gy]| [gx as f32 * out_sx - pivot[0], gy as f32 * out_sy - pivot[1]])
                 .collect();
-            let simplified = rdp_closed(&scaled, options.simplify_epsilon * inv_scale_x.max(inv_scale_y));
+            let simplified = rdp_closed(&scaled, options.simplify_epsilon * out_sx.max(out_sy));
             if simplified.len() >= 3 {
                 bezier_loops.push(BezierPath {
                     start: simplified[0],
