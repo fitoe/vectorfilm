@@ -4,5 +4,22 @@
 *.mp4
 *.webm
 *.png
-!examples/assets/*.png
 .vectorfilm/
+
+# Local experimental / showcase projects & test assets
+examples/snow-white*.json
+examples/hero-*.json
+examples/rigged-*.json
+examples/physics-showcase.json
+examples/cinema-physics-engine.json
+examples/particles-showcase.json
+examples/assets/sw_*
+examples/assets/snow_white.svg
+examples/assets/apple*
+examples/assets/cottage*
+examples/assets/dwarf*
+examples/assets/fg_foliage.svg
+examples/assets/forest_cinema.svg
+examples/assets/forest_far.svg
+examples/assets/forest_mid.svg
+examples/assets/gen-*.svg
