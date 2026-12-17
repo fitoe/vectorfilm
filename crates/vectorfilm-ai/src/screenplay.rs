@@ -187,10 +187,10 @@ pub fn compile_screenplay_to_project(screenplay: &Screenplay) -> Project {
             append_location_layers(&mut layers, sb.location, sb.mood, dur);
         }
 
-        // 2. Actors with automatic subtitle safe-zone composition guard!
+        // 2. Actors with automatic camera-zoom-aware subtitle safe-zone composition guard!
         let has_dialogue = !sb.dialogue.is_empty();
         for actor in &sb.actors {
-            let safe_actor = enforce_subtitle_safe_zone(actor, has_dialogue);
+            let safe_actor = enforce_subtitle_safe_zone(actor, has_dialogue, sb.shot_type);
             append_actor_layers(&mut layers, &safe_actor, dur, has_dialogue, &custom_symbol_ids);
         }
 
@@ -1032,7 +1032,7 @@ fn append_location_layers(layers: &mut Vec<Layer>, loc: LocationKind, mood: Mood
             hills.transform.z = Animated::Static(-320.0);
             layers.push(hills);
 
-            for (i, &(x, sc, z)) in [(120.0, 1.05, -200.0), (260.0, 0.85, -220.0), (1120.0, 1.1, -195.0)]
+            for (i, &(x, sc, z)) in [(65.0, 1.05, -200.0), (410.0, 0.85, -220.0), (1120.0, 1.1, -195.0)]
                 .iter()
                 .enumerate()
             {
@@ -1086,7 +1086,7 @@ fn append_location_layers(layers: &mut Vec<Layer>, loc: LocationKind, mood: Mood
                     [0.0, 0.0],
                     vec![(0.0, [246, 224, 186, 255]), (1.0, [202, 168, 128, 255])],
                 ));
-                wall.transform.position = Animated::Static([220.0, 495.0]);
+                wall.transform.position = Animated::Static([220.0, 526.0]);
                 wall.transform.z = Animated::Static(-130.0);
                 layers.push(wall);
 
@@ -1097,7 +1097,7 @@ fn append_location_layers(layers: &mut Vec<Layer>, loc: LocationKind, mood: Mood
                     [0.0, -90.0],
                     vec![(0.0, [192, 96, 58, 255]), (1.0, [114, 48, 34, 255])],
                 ));
-                roof.transform.position = Animated::Static([220.0, 495.0]);
+                roof.transform.position = Animated::Static([220.0, 526.0]);
                 roof.transform.z = Animated::Static(-128.0);
                 layers.push(roof);
 
@@ -1111,7 +1111,7 @@ fn append_location_layers(layers: &mut Vec<Layer>, loc: LocationKind, mood: Mood
                     color: Animated::Static([255, 212, 98, 175]),
                     strength: 1.2,
                 });
-                win.transform.position = Animated::Static([260.0, 434.0]);
+                win.transform.position = Animated::Static([260.0, 465.0]);
                 win.transform.z = Animated::Static(-126.0);
                 layers.push(win);
             }
@@ -1199,19 +1199,23 @@ fn append_location_layers(layers: &mut Vec<Layer>, loc: LocationKind, mood: Mood
     }
 }
 
-/// Composition Safe-Zone Critic: keeps characters cleanly above the bottom subtitle band (`y = 636..694`).
-fn enforce_subtitle_safe_zone(actor: &ActorBeat, has_dialogue: bool) -> ActorBeat {
+/// Composition Safe-Zone Critic: keeps characters cleanly above the bottom subtitle band (`y = 636..694`),
+/// accounting for camera `CloseUp` / `ExtremeCloseUp` zoom!
+fn enforce_subtitle_safe_zone(actor: &ActorBeat, has_dialogue: bool, shot_type: ShotType) -> ActorBeat {
     let mut out = actor.clone();
     if !has_dialogue {
         return out;
     }
-    let max_y = if actor.acting == Some(ActingPreset::CollapseSleep) {
+    let mut max_y: f32 = if actor.acting == Some(ActingPreset::CollapseSleep) {
         548.0
     } else if actor.role == "apple" {
         595.0
     } else {
         608.0
     };
+    if matches!(shot_type, ShotType::CloseUp | ShotType::ExtremeCloseUp) {
+        max_y = max_y.min(556.0);
+    }
     if out.start_pos[1] > max_y {
         out.start_pos[1] = max_y;
     }

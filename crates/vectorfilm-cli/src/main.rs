@@ -154,6 +154,17 @@ enum Command {
         #[arg(long)]
         out: PathBuf,
     },
+    /// Import an external SVG file (Figma/Illustrator/AI art) into a native deformable VectorSymbol JSON.
+    ImportSvg {
+        input: PathBuf,
+        #[arg(long, default_value = "imported_symbol")]
+        id: String,
+        /// Use bottom-center pivot (ideal for standing characters) instead of center pivot.
+        #[arg(long)]
+        bottom_pivot: bool,
+        #[arg(long)]
+        out: PathBuf,
+    },
     /// Compile a structured multi-act Screenplay/Storyboard JSON (or built-in Snow White 3-act story) into a pure-vector Flash 2.5D film.
     Story {
         /// Optional Screenplay JSON file path (omit to compile the built-in 3-act 8-shot Snow White story).
@@ -642,6 +653,34 @@ fn run(args: Args) -> Result<(), String> {
             let asset = generate_svg_from_prompt(&prompt, &id);
             save_generated_svg(&asset, &out).map_err(|e| e.to_string())?;
             println!("generated {} SVG asset '{}' -> {}", asset.kind, asset.id, out.display());
+            Ok(())
+        }
+        Command::ImportSvg {
+            input,
+            id,
+            bottom_pivot,
+            out,
+        } => {
+            let sym = vectorfilm_render::svg_import::import_svg_file_as_symbol(
+                &input,
+                &id,
+                bottom_pivot,
+            )
+            .map_err(|e| e.to_string())?;
+            if let Some(parent) = out.parent() {
+                if !parent.as_os_str().is_empty() {
+                    fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+                }
+            }
+            let json = serde_json::to_string_pretty(&sym).map_err(|e| e.to_string())?;
+            fs::write(&out, json).map_err(|e| e.to_string())?;
+            println!(
+                "imported SVG '{}' -> native VectorSymbol '{}' ({} parts) -> {}",
+                input.display(),
+                sym.id,
+                sym.parts.len(),
+                out.display()
+            );
             Ok(())
         }
         Command::Story {

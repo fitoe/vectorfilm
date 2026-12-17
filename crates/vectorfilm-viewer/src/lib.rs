@@ -254,9 +254,10 @@ const VIEWER_HTML: &str = r#"<!doctype html>
       <button id="debugBonesBtn" class="btn" title="切换 2D 骨骼调试线框">骨骼视图</button>
       <button id="exportFrameBtn" class="btn">导出当前帧</button>
       <select id="exportFormatSelect" class="proj-select" title="选择成片导出格式">
-        <option value="mp4">导出 MP4</option>
+        <option value="html">导出 HTML5 矢量包</option>
         <option value="gif">导出 GIF</option>
         <option value="lottie">导出 Lottie</option>
+        <option value="mp4">导出 MP4</option>
       </select>
       <button id="exportFilmBtn" class="btn primary">导出成片</button>
     </div>
@@ -811,6 +812,7 @@ fn handle_client<R: VectorRenderer + ?Sized>(
         let (ext, mime) = match fmt.as_str() {
             "gif" => ("gif", "image/gif"),
             "lottie" => ("lottie.json", "application/json"),
+            "html" => ("html", "text/html; charset=utf-8"),
             _ => ("mp4", "video/mp4"),
         };
         let tmp_path = std::env::temp_dir().join(format!("vectorfilm_studio_{stamp}.{ext}"));
@@ -818,6 +820,8 @@ fn handle_client<R: VectorRenderer + ?Sized>(
             "gif" => vectorfilm_export::export_gif(project, renderer, 12.0, &tmp_path, override_size)
                 .map_err(|e| e.to_string()),
             "lottie" => vectorfilm_export::export_lottie(project, 24.0, &tmp_path)
+                .map_err(|e| e.to_string()),
+            "html" => vectorfilm_export::export_web_bundle(project, base_dir, 24.0, &tmp_path)
                 .map_err(|e| e.to_string()),
             _ => vectorfilm_export::export_video_ffmpeg(
                 project,

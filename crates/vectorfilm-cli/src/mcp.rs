@@ -214,6 +214,20 @@ fn tool_definitions() -> Value {
                 },
                 "required": ["out"]
             }
+        },
+        {
+            "name": "vectorfilm_import_svg",
+            "description": "Import an external high-precision SVG file (Figma/Illustrator/AI art) into a native deformable VectorSymbol JSON.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "input": { "type": "string" },
+                    "id": { "type": "string" },
+                    "bottom_pivot": { "type": "boolean" },
+                    "out": { "type": "string" }
+                },
+                "required": ["input", "out"]
+            }
         }
     ])
 }
@@ -409,6 +423,45 @@ fn call_tool(name: &str, args: &Value) -> Result<String, String> {
                 .map_err(|e| e.to_string())
             }
         }
+        "vectorfilm_import_svg" => {
+            let input = Path::new(
+                args.get("input")
+                    .and_then(|v| v.as_str())
+                    .ok_or("missing required argument: input")?,
+            );
+            let out = Path::new(
+                args.get("out")
+                    .and_then(|v| v.as_str())
+                    .ok_or("missing required argument: out")?,
+            );
+            let id = args
+                .get("id")
+                .and_then(|v| v.as_str())
+                .unwrap_or("imported_symbol");
+            let bottom_pivot = args
+                .get("bottom_pivot")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            let sym = vectorfilm_render::svg_import::import_svg_file_as_symbol(
+                input,
+                id,
+                bottom_pivot,
+            )
+            .map_err(|e| e.to_string())?;
+            if let Some(parent) = out.parent() {
+                if !parent.as_os_str().is_empty() {
+                    fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+                }
+            }
+            let json_str = serde_json::to_string_pretty(&sym).map_err(|e| e.to_string())?;
+            fs::write(out, json_str).map_err(|e| e.to_string())?;
+            serde_json::to_string_pretty(&json!({
+                "id": sym.id,
+                "parts": sym.parts.len(),
+                "out": out.display().to_string()
+            }))
+            .map_err(|e| e.to_string())
+        }
         "vectorfilm_story" => {
             let out = Path::new(
                 args.get("out")
@@ -518,7 +571,7 @@ mod tests {
         }))
         .unwrap();
         let tools = list["result"]["tools"].as_array().unwrap();
-        assert_eq!(tools.len(), 8);
+        assert_eq!(tools.len(), 9);
 
         let schema = handle_request(&json!({
             "jsonrpc": "2.0",

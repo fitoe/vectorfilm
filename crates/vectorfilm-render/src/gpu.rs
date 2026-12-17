@@ -2124,15 +2124,18 @@ fn tessellate_vector_shape(
         );
     }
 
-    // 2. Stroke tessellation with native Trim Paths (arc-length start/end/offset)
+    // 2. Stroke tessellation across primary path + all compound subpaths (with native Trim Paths & Tapering)
     if let Some(st) = &vs.stroke {
-        let poly = vs.path.flatten(14);
-        let pieces = vectorfilm_core::vector::trim_polyline(
-            &poly,
-            st.trim_start,
-            st.trim_end,
-            st.trim_offset,
-        );
+        let mut pieces = Vec::new();
+        for sub_path in std::iter::once(&vs.path).chain(vs.path.subpaths.iter()) {
+            let poly = sub_path.flatten(14);
+            pieces.extend(vectorfilm_core::vector::trim_polyline(
+                &poly,
+                st.trim_start,
+                st.trim_end,
+                st.trim_offset,
+            ));
+        }
         let col = [
             st.color[0] as f32 / 255.0,
             st.color[1] as f32 / 255.0,

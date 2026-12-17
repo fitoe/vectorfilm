@@ -13,6 +13,7 @@ use thiserror::Error;
 use vectorfilm_core::{BlendMode, EvaluatedScene, Project, TextStyle};
 
 pub mod gpu;
+pub mod svg_import;
 
 #[derive(Debug, Error)]
 pub enum RenderError {
@@ -571,13 +572,16 @@ impl VectorRenderer for ResvgRenderer {
                 }
 
                 if let Some(st) = &vs.stroke {
-                    let poly = vs.path.flatten(14);
-                    let pieces = vectorfilm_core::vector::trim_polyline(
-                        &poly,
-                        st.trim_start,
-                        st.trim_end,
-                        st.trim_offset,
-                    );
+                    let mut pieces = Vec::new();
+                    for sub_path in std::iter::once(&vs.path).chain(vs.path.subpaths.iter()) {
+                        let poly = sub_path.flatten(14);
+                        pieces.extend(vectorfilm_core::vector::trim_polyline(
+                            &poly,
+                            st.trim_start,
+                            st.trim_end,
+                            st.trim_offset,
+                        ));
+                    }
                     let mut paint = resvg::tiny_skia::Paint::default();
                     paint.anti_alias = true;
                     paint.blend_mode = map_blend_mode(layer.blend_mode);

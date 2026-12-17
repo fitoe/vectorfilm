@@ -477,65 +477,194 @@ pub fn export_web_bundle(
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8"/>
-<title>{title} — VectorFilm Player</title>
+<title>{title} — VectorFilm 60fps Vector Player</title>
 <style>
-  body {{ margin:0; background:#090b10; color:#f1f5f9; font-family:system-ui,sans-serif; display:flex; flex-direction:column; align-items:center; justify-content:center; height:100vh; gap:12px; }}
-  svg {{ max-width:92vw; max-height:78vh; border-radius:10px; border:1px solid rgba(255,255,255,0.1); background:#000; }}
-  .bar {{ display:flex; align-items:center; gap:10px; background:#12151d; padding:8px 14px; border-radius:10px; border:1px solid rgba(255,255,255,0.08); }}
-  button {{ background:#3b82f6; color:#fff; border:none; padding:6px 14px; border-radius:6px; cursor:pointer; font-weight:600; }}
+  * {{ box-sizing:border-box; }}
+  body {{ margin:0; background:#090b10; color:#f1f5f9; font-family:"Microsoft YaHei",system-ui,sans-serif; display:flex; flex-direction:column; align-items:center; justify-content:center; height:100vh; gap:14px; }}
+  canvas {{ max-width:94vw; max-height:80vh; border-radius:10px; border:1px solid rgba(255,255,255,0.12); background:#000; box-shadow:0 20px 60px rgba(0,0,0,0.65); }}
+  .bar {{ display:flex; align-items:center; gap:12px; background:#12151d; padding:8px 16px; border-radius:10px; border:1px solid rgba(255,255,255,0.08); }}
+  button {{ background:#3b82f6; color:#fff; border:none; padding:6px 16px; border-radius:6px; cursor:pointer; font-weight:600; }}
+  button:hover {{ filter:brightness(1.12); }}
+  .meta {{ font-size:12px; color:#94a3b8; }}
 </style>
 </head>
 <body>
-<svg id="stage" viewBox="0 0 {w} {h}"></svg>
+<canvas id="stage" width="{w}" height="{h}"></canvas>
 <div class="bar">
   <button id="play">播放</button>
-  <input id="scrub" type="range" min="0" max="{max_idx}" value="0" style="width:320px;"/>
-  <span id="lbl">0.00s</span>
+  <input id="scrub" type="range" min="0" max="{max_idx}" value="0" style="width:360px;"/>
+  <span id="lbl" style="font-variant-numeric:tabular-nums;min-width:54px;">0.00s</span>
+  <span class="meta">VectorFilm Pure-Vector Player</span>
 </div>
 <script>
 const DATA = {json_data};
-const stage = document.getElementById('stage');
+const canvas = document.getElementById('stage');
+const ctx = canvas.getContext('2d');
 const scrub = document.getElementById('scrub');
 const lbl = document.getElementById('lbl');
 const playBtn = document.getElementById('play');
-let idx = 0, playing = false, timer = null;
+let curTime = 0, playing = false, lastTs = 0;
 
-function draw(i) {{
-  idx = Math.max(0, Math.min(DATA.frames.length - 1, i));
+function rgba(c, mul=1) {{ return `rgba(${{c[0]}},${{c[1]}},${{c[2]}},${{(c[3]/255)*mul}})`; }}
+
+function traceBezier(ctx, bp) {{
+  ctx.moveTo(bp.start[0], bp.start[1]);
+  for (const s of bp.segments) {{
+    ctx.bezierCurveTo(s.ctrl1[0], s.ctrl1[1], s.ctrl2[0], s.ctrl2[1], s.to[0], s.to[1]);
+  }}
+  if (bp.closed) ctx.closePath();
+  if (bp.subpaths) {{
+    for (const sub of bp.subpaths) traceBezier(ctx, sub);
+  }}
+}}
+
+function applyTransform25D(ctx, tf, cam, screenSpace) {{
+  const W = DATA.canvas.width, H = DATA.canvas.height;
+  const cx = W * 0.5, cy = H * 0.5;
+  if (!screenSpace && cam) {{
+    const persp = cam.perspective > 10 ? cam.perspective : 0;
+    const zRel = (tf.z || 0) - (cam.z || 0);
+    const pScale = persp > 0 ? Math.max(0.12, persp / Math.max(80, persp - zRel)) : 1.0;
+    ctx.translate(cx, cy);
+    ctx.scale(cam.zoom * pScale, cam.zoom * pScale);
+    ctx.translate(-cx - cam.position[0], -cy - cam.position[1]);
+  }}
+  ctx.translate(tf.position[0], tf.position[1]);
+  if (tf.rotation) ctx.rotate(tf.rotation * Math.PI / 180);
+  const rx = Math.cos((tf.rotation_x || 0) * Math.PI / 180);
+  const ry = Math.cos((tf.rotation_y || 0) * Math.PI / 180);
+  ctx.scale(tf.scale[0] * ry, tf.scale[1] * rx);
+}}
+
+function mapBlend(m) {{
+  if (m === 'add') return 'lighter';
+  if (m === 'screen') return 'screen';
+  if (m === 'multiply') return 'multiply';
+  if (m === 'overlay') return 'overlay';
+  return 'source-over';
+}}
+
+function drawFrame(i) {{
+  const idx = Math.max(0, Math.min(DATA.frames.length - 1, i));
   const f = DATA.frames[idx];
   scrub.value = idx;
   lbl.textContent = f.time.toFixed(2) + 's';
-  const [r,g,b,a] = f.background;
-  stage.style.background = `rgba(${{r}},${{g}},${{b}},${{a/255}})`;
-  let out = '';
-  const cam = f.camera || {{ position:[0,0], zoom:1 }};
-  const cx = DATA.canvas.width/2, cy = DATA.canvas.height/2;
-  out += `<g transform="translate(${{cx}},${{cy}}) scale(${{cam.zoom}}) translate(${{-cx-cam.position[0]}},${{-cy-cam.position[1]}})">`;
+  const W = DATA.canvas.width, H = DATA.canvas.height;
+  const bg = f.background || [12, 14, 24, 255];
+  ctx.save();
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = rgba(bg, 1);
+  ctx.fillRect(0, 0, W, H);
+
   for (const l of f.layers) {{
-    const t = l.transform;
-    const svgText = DATA.assets[l.asset_id] || '';
-    const inner = svgText.replace(/<\/?svg[^>]*>/g, '');
-    out += `<g transform="translate(${{t.position[0]}},${{t.position[1]}}) rotate(${{t.rotation}}) scale(${{t.scale[0]}},${{t.scale[1]}})" opacity="${{t.opacity * f.shot_fade}}">`;
-    if (l.text) {{
-      const [tr,tg,tb,ta] = l.text.color;
-      out += `<text x="0" y="${{l.text.font_size}}" font-size="${{l.text.font_size}}" fill="rgba(${{tr}},${{tg}},${{tb}},${{ta/255}})">${{l.text.content}}</text>`;
-    }} else {{
-      out += inner;
+    const tf = l.transform;
+    const alpha = Math.max(0, Math.min(1, tf.opacity * f.shot_fade));
+    if (alpha <= 0.001) continue;
+
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.globalCompositeOperation = mapBlend(l.blend_mode);
+
+    if (l.clip_mask) {{
+      ctx.save();
+      applyTransform25D(ctx, l.clip_mask.transform, f.camera, l.screen_space);
+      ctx.beginPath();
+      traceBezier(ctx, l.clip_mask.path);
+      ctx.restore();
+      ctx.clip(l.clip_mask.path.fill_rule === 'even_odd' ? 'evenodd' : 'nonzero');
     }}
-    out += '</g>';
+
+    applyTransform25D(ctx, tf, f.camera, l.screen_space);
+
+    if (l.filters && l.filters.length) {{
+      for (const fl of l.filters) {{
+        if (fl.kind === 'drop_shadow') {{
+          ctx.shadowOffsetX = fl.offset[0];
+          ctx.shadowOffsetY = fl.offset[1];
+          ctx.shadowBlur = fl.blur;
+          ctx.shadowColor = rgba(fl.color, 1);
+        }} else if (fl.kind === 'glow') {{
+          ctx.shadowOffsetX = 0;
+          ctx.shadowOffsetY = 0;
+          ctx.shadowBlur = fl.blur * 1.25;
+          ctx.shadowColor = rgba(fl.color, Math.min(1, fl.strength));
+        }} else if (fl.kind === 'blur' && fl.radius > 0.5) {{
+          ctx.filter = `blur(${{fl.radius.toFixed(1)}}px)`;
+        }}
+      }}
+    }}
+
+    if (l.vector_shape) {{
+      const vs = l.vector_shape;
+      ctx.beginPath();
+      traceBezier(ctx, vs.path);
+      if (vs.fill) {{
+        if (vs.fill.kind === 'solid') {{
+          ctx.fillStyle = rgba(vs.fill.color, 1);
+        }} else if (vs.fill.kind === 'linear_gradient') {{
+          const g = ctx.createLinearGradient(vs.fill.start[0], vs.fill.start[1], vs.fill.end[0], vs.fill.end[1]);
+          if (vs.fill.stops && vs.fill.stops.length >= 2) {{
+            for (const s of vs.fill.stops) g.addColorStop(s.offset, rgba(s.color, 1));
+          }} else {{
+            g.addColorStop(0, rgba(vs.fill.color_start, 1));
+            g.addColorStop(1, rgba(vs.fill.color_end, 1));
+          }}
+          ctx.fillStyle = g;
+        }} else if (vs.fill.kind === 'radial_gradient') {{
+          const g = ctx.createRadialGradient(vs.fill.center[0], vs.fill.center[1], 0, vs.fill.center[0], vs.fill.center[1], Math.max(1, vs.fill.radius));
+          if (vs.fill.stops && vs.fill.stops.length >= 2) {{
+            for (const s of vs.fill.stops) g.addColorStop(s.offset, rgba(s.color, 1));
+          }} else {{
+            g.addColorStop(0, rgba(vs.fill.color_inner, 1));
+            g.addColorStop(1, rgba(vs.fill.color_outer, 1));
+          }}
+          ctx.fillStyle = g;
+        }}
+        ctx.fill(vs.path.fill_rule === 'even_odd' ? 'evenodd' : 'nonzero');
+      }}
+      if (vs.stroke) {{
+        ctx.strokeStyle = rgba(vs.stroke.color, 1);
+        ctx.lineWidth = vs.stroke.width;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.stroke();
+      }}
+    }} else if (l.text) {{
+      const tx = l.text;
+      ctx.font = `${{tx.font_size}}px ${{tx.font_family || '"Microsoft YaHei", system-ui, sans-serif'}}`;
+      ctx.textAlign = tx.align === 'center' ? 'center' : (tx.align === 'right' ? 'right' : 'left');
+      ctx.textBaseline = l.anchor === 'center' ? 'middle' : 'top';
+      if (tx.stroke_color && tx.stroke_width > 0.1) {{
+        ctx.strokeStyle = rgba(tx.stroke_color, 1);
+        ctx.lineWidth = tx.stroke_width;
+        ctx.lineJoin = 'round';
+        ctx.strokeText(tx.content, 0, 0);
+      }}
+      ctx.fillStyle = rgba(tx.color, 1);
+      ctx.fillText(tx.content, 0, 0);
+    }}
+    ctx.restore();
   }}
-  out += '</g>';
-  stage.innerHTML = out;
+  ctx.restore();
 }}
 
-playBtn.onclick = () => {{
-  playing = !playing;
-  playBtn.textContent = playing ? '暂停' : '播放';
-  if (playing) timer = setInterval(() => draw((idx + 1) % DATA.frames.length), 1000 / DATA.fps);
-  else clearInterval(timer);
-}};
-scrub.oninput = (e) => {{ if (playing) playBtn.click(); draw(parseInt(e.target.value, 10)); }};
-draw(0);
+function tick(ts) {{
+  if (playing) {{
+    if (lastTs) curTime = (curTime + (ts - lastTs) / 1000) % Math.max(0.1, DATA.duration);
+    lastTs = ts;
+    drawFrame(Math.floor(curTime * DATA.fps));
+  }} else {{
+    lastTs = 0;
+  }}
+  requestAnimationFrame(tick);
+}}
+
+playBtn.onclick = () => {{ playing = !playing; playBtn.textContent = playing ? '暂停' : '播放'; }};
+scrub.oninput = (e) => {{ playing = false; playBtn.textContent = '播放'; const i = parseInt(e.target.value, 10); curTime = i / DATA.fps; drawFrame(i); }};
+window.addEventListener('keydown', (e) => {{ if (e.code === 'Space') {{ e.preventDefault(); playBtn.click(); }} }});
+drawFrame(0);
+requestAnimationFrame(tick);
 </script>
 </body>
 </html>"#,
