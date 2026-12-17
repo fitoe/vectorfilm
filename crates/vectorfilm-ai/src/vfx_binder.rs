@@ -1,7 +1,8 @@
 use vectorfilm_core::physics::{
     CameraShake, GodRays, PostProcess, WaterRipple, WaterSurface, WeatherEffect, WeatherKind,
 };
-use vectorfilm_core::{Animated, BlendMode, Layer, Shot, Transform, Visibility};
+use vectorfilm_core::vector::{LayerFilter, LoopMode, VectorShape, VectorStroke};
+use vectorfilm_core::{Animated, BlendMode, Easing, Keyframe, Keyframes, Layer, Shot, Transform, Visibility};
 
 /// Summary of semantic VFX automatically bound to a shot.
 #[derive(Debug, Clone, Default)]
@@ -91,11 +92,11 @@ pub fn bind_semantic_vfx(shot: &mut Shot, context_text: &str, mood: &str) -> Bou
 
     if is_rays && !shot.layers.iter().any(|l| l.god_rays.is_some()) {
         let ray_color = if is_cyber {
-            [232, 121, 249, 130]
+            [232, 121, 249, 84]
         } else if contains_any(&txt, &["moon", "night", "月", "夜"]) {
-            [186, 230, 253, 125]
+            [186, 230, 253, 82]
         } else {
-            [254, 240, 138, 145]
+            [254, 240, 138, 96]
         };
         vfx_layers.push(make_vfx_layer(
             format!("{}_vfx_godrays", shot.id),
@@ -105,12 +106,12 @@ pub fn bind_semantic_vfx(shot: &mut Shot, context_text: &str, mood: &str) -> Bou
             BlendMode::Add,
             |l| {
                 l.god_rays = Some(GodRays {
-                    origin: [280.0, 40.0],
-                    count: 8,
-                    angle_range: [28.0, 82.0],
-                    length: 920.0,
+                    origin: [260.0, -40.0],
+                    count: 7,
+                    angle_range: [26.0, 78.0],
+                    length: 960.0,
                     color: ray_color,
-                    shimmer_speed: 1.8,
+                    shimmer_speed: 1.6,
                 });
             },
         ));
@@ -189,6 +190,114 @@ pub fn bind_semantic_vfx(shot: &mut Shot, context_text: &str, mood: &str) -> Bou
             },
         ));
         report.tags.push(if is_petal { "petals" } else { "snow" }.to_string());
+    }
+
+    if is_action && !shot.layers.iter().any(|l| l.id.ends_with("_vfx_slash_arc")) {
+        let slash_color = if is_cyber {
+            [244, 114, 182, 245]
+        } else {
+            [254, 240, 138, 245]
+        };
+        let spark_color = if is_cyber {
+            [56, 189, 248, 255]
+        } else {
+            [253, 186, 116, 255]
+        };
+        // Sweeping glowing anime katana slash crescent
+        vfx_layers.push(make_vfx_layer(
+            format!("{}_vfx_slash_arc", shot.id),
+            dur,
+            [0.0, 0.0],
+            95.0,
+            BlendMode::Add,
+            |l| {
+                l.vector_shape = Some(VectorShape {
+                    d: Some("M 370 505 Q 640 245 920 445".to_string()),
+                    path_keyframes: Vec::new(),
+                    loop_mode: LoopMode::None,
+                    fill: None,
+                    stroke: Some(VectorStroke {
+                        color: Animated::Static(slash_color),
+                        width: Animated::Static(14.0),
+                        trim_start: Animated::Keyframes(Keyframes {
+                            keyframes: vec![
+                                Keyframe { time: 0.0, value: 0.0, easing: Easing::Linear },
+                                Keyframe { time: dur * 0.35, value: 0.0, easing: Easing::EaseOut },
+                                Keyframe { time: dur * 0.72, value: 0.55, easing: Easing::EaseInOut },
+                                Keyframe { time: dur, value: 1.0, easing: Easing::Linear },
+                            ],
+                        }),
+                        trim_end: Animated::Keyframes(Keyframes {
+                            keyframes: vec![
+                                Keyframe { time: 0.0, value: 0.05, easing: Easing::EaseOut },
+                                Keyframe { time: dur * 0.45, value: 1.0, easing: Easing::EaseOut },
+                                Keyframe { time: dur, value: 1.0, easing: Easing::Linear },
+                            ],
+                        }),
+                        trim_offset: Animated::Static(0.0),
+                        taper_start: 0.35,
+                        taper_end: 0.45,
+                    }),
+                    deforms: Vec::new(),
+                });
+                l.filters.push(LayerFilter::Glow {
+                    color: Animated::Static(slash_color),
+                    blur: 18.0,
+                    strength: 1.0,
+                });
+            },
+        ));
+        // Radiating clash spark burst at blade intersection
+        vfx_layers.push(make_vfx_layer(
+            format!("{}_vfx_clash_sparks", shot.id),
+            dur,
+            [640.0, 410.0],
+            98.0,
+            BlendMode::Add,
+            |l| {
+                l.vector_shape = Some(VectorShape {
+                    d: Some(
+                        "M -90 -18 L -28 -5 M 28 5 L 95 22 M -42 -78 L -14 -24 M 16 26 L 54 84 M -68 58 L -20 18 M 22 -20 L 76 -64 M 0 -92 L 0 -30 M 0 30 L 0 86"
+                            .to_string(),
+                    ),
+                    path_keyframes: Vec::new(),
+                    loop_mode: LoopMode::None,
+                    fill: None,
+                    stroke: Some(VectorStroke {
+                        color: Animated::Static(spark_color),
+                        width: Animated::Static(4.5),
+                        trim_start: Animated::Static(0.0),
+                        trim_end: Animated::Static(1.0),
+                        trim_offset: Animated::Static(0.0),
+                        taper_start: 0.25,
+                        taper_end: 0.4,
+                    }),
+                    deforms: Vec::new(),
+                });
+                l.transform.scale = Animated::Keyframes(Keyframes {
+                    keyframes: vec![
+                        Keyframe { time: 0.0, value: [0.3, 0.3], easing: Easing::EaseOut },
+                        Keyframe { time: dur * 0.48, value: [1.35, 1.35], easing: Easing::EaseOut },
+                        Keyframe { time: dur, value: [0.5, 0.5], easing: Easing::EaseIn },
+                    ],
+                });
+                l.transform.opacity = Animated::Keyframes(Keyframes {
+                    keyframes: vec![
+                        Keyframe { time: 0.0, value: 0.0, easing: Easing::EaseOut },
+                        Keyframe { time: dur * 0.42, value: 0.95, easing: Easing::EaseOut },
+                        Keyframe { time: dur * 0.80, value: 0.25, easing: Easing::EaseIn },
+                        Keyframe { time: dur, value: 0.0, easing: Easing::Linear },
+                    ],
+                });
+                l.filters.push(LayerFilter::Glow {
+                    color: Animated::Static(spark_color),
+                    blur: 14.0,
+                    strength: 1.0,
+                });
+            },
+        ));
+        report.tags.push("slash_arc".to_string());
+        report.tags.push("clash_sparks".to_string());
     }
 
     if !vfx_layers.is_empty() {

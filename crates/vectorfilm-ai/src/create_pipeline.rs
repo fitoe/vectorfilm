@@ -11,7 +11,8 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use vectorfilm_core::acting::{build_acting_transform, ActionPreset};
 use vectorfilm_core::vector::{
-    GradientStop, LayerFilter, LoopMode, SymbolPart, VectorFill, VectorShape, VectorSymbol,
+    GradientStop, LayerFilter, LoopMode, SymbolPart, VectorDeform, VectorFill, VectorShape,
+    VectorStroke, VectorSymbol,
 };
 use vectorfilm_core::{Animated, Project};
 
@@ -98,11 +99,18 @@ pub fn create_film_from_prompt(opts: &CreateFilmOptions) -> Result<CreateFilmRes
     let mut vfx_bound = Vec::new();
     for (s_idx, shot) in project.shots.iter_mut().enumerate() {
         if let Some(sb) = screenplay.shots.get(s_idx) {
+            // Keep global atmosphere from prompt (rain/snow/cyber), but drive combat VFX per-shot from shot title/mood/dialogue!
+            let atmos_hint = match genre {
+                DetectedGenre::Cyberpunk => "cyber rain night",
+                DetectedGenre::InkWashMyth => "ink mist moon",
+                DetectedGenre::SciFiSpace => "space nebula",
+                DetectedGenre::FairyTale => "magic forest",
+            };
             let shot_context = format!(
-                "{} {} {} {}",
-                opts.prompt,
+                "{} {} {:?} {}",
+                atmos_hint,
                 sb.title,
-                format!("{:?}", sb.mood),
+                sb.mood,
                 sb.dialogue.iter().map(|d| d.text.as_str()).collect::<Vec<_>>().join(" ")
             );
             let rep = bind_semantic_vfx(shot, &shot_context, &format!("{:?}", sb.mood));
@@ -673,6 +681,66 @@ fn base64_encode(input: &[u8]) -> String {
 // BUILT-IN MULTI-GENRE 2.5D SETS & PURE-VECTOR CHARACTER SYMBOLS
 // =============================================================================
 
+fn cel_stroke(color: [u8; 4], width: f32) -> VectorStroke {
+    VectorStroke {
+        color: Animated::Static(color),
+        width: Animated::Static(width),
+        trim_start: Animated::Static(0.0),
+        trim_end: Animated::Static(1.0),
+        trim_offset: Animated::Static(0.0),
+        taper_start: 0.0,
+        taper_end: 0.0,
+    }
+}
+
+fn cel_part(
+    id: &str,
+    d: &str,
+    color_a: [u8; 4],
+    color_b: [u8; 4],
+    grad_start: [f32; 2],
+    grad_end: [f32; 2],
+    outline: Option<([u8; 4], f32)>,
+    wave: Option<(f32, f32, f32)>,
+) -> SymbolPart {
+    let mut deforms = Vec::new();
+    if let Some((amplitude, frequency, speed)) = wave {
+        deforms.push(VectorDeform::Wave {
+            amplitude,
+            frequency,
+            speed,
+            vertical: false,
+        });
+    }
+    SymbolPart {
+        id: id.to_string(),
+        offset: [0.0, 0.0],
+        shape: VectorShape {
+            d: Some(d.to_string()),
+            path_keyframes: Vec::new(),
+            loop_mode: LoopMode::None,
+            fill: Some(VectorFill::LinearGradient {
+                start: grad_start,
+                end: grad_end,
+                color_start: Animated::Static(color_a),
+                color_end: Animated::Static(color_b),
+                stops: vec![
+                    GradientStop {
+                        offset: 0.0,
+                        color: Animated::Static(color_a),
+                    },
+                    GradientStop {
+                        offset: 1.0,
+                        color: Animated::Static(color_b),
+                    },
+                ],
+            }),
+            stroke: outline.map(|(c, w)| cel_stroke(c, w)),
+            deforms,
+        },
+    }
+}
+
 fn solid_part(id: &str, d: &str, color: [u8; 4]) -> SymbolPart {
     SymbolPart {
         id: id.to_string(),
@@ -716,14 +784,33 @@ fn grad_layer(id: &str, d: &str, z: f32, stops: Vec<(f32, [u8; 4])>, start: [f32
 }
 
 fn build_cyber_rooftop_set() -> Vec<CustomSetLayer> {
+    // Dense glowing skyscraper window matrix
+    let mut win_d = String::new();
+    let towers = [(125, 255, 80, 180), (355, 200, 100, 240), (625, 245, 115, 200), (935, 220, 105, 210)];
+    for (tx, ty, tw, th) in towers {
+        let mut y = ty + 14;
+        while y < ty + th {
+            let mut x = tx + 10;
+            while x < tx + tw - 14 {
+                if ((x * 7 + y * 13) % 5) != 0 {
+                    win_d.push_str(&format!("M {x} {y} L {} {y} L {} {} L {x} {} Z ", x + 10, x + 10, y + 6, y + 6));
+                }
+                x += 18;
+            }
+            y += 16;
+        }
+    }
+
     vec![
+        // Layer 1 (Far z=-380): Deep cyberpunk twilight + neon horizon haze
         grad_layer(
             "cyber_sky",
-            "M 0 0 L 1280 0 L 1280 720 L 0 720 Z",
+            "M -120 -60 L 1400 -60 L 1400 780 L -120 780 Z",
             -380.0,
             vec![
-                (0.0, [8, 10, 28, 255]),
-                (0.55, [34, 16, 72, 255]),
+                (0.0, [6, 8, 22, 255]),
+                (0.45, [28, 14, 62, 255]),
+                (0.78, [72, 22, 92, 255]),
                 (1.0, [14, 24, 52, 255]),
             ],
             [0.0, 0.0],
@@ -731,76 +818,295 @@ fn build_cyber_rooftop_set() -> Vec<CustomSetLayer> {
         ),
         CustomSetLayer {
             id: "cyber_moon".to_string(),
-            d: "M 920 140 A 78 78 0 1 0 920 141 Z".to_string(),
+            d: "M 920 135 A 82 82 0 1 0 920 136 Z".to_string(),
             fill: Some(VectorFill::Solid {
-                color: Animated::Static([244, 114, 182, 225]),
+                color: Animated::Static([251, 207, 232, 235]),
             }),
             stroke: None,
             z: -320.0,
             filters: vec![LayerFilter::Glow {
-                color: Animated::Static([236, 72, 153, 200]),
-                blur: 28.0,
+                color: Animated::Static([236, 72, 153, 210]),
+                blur: 34.0,
                 strength: 1.0,
             }],
         },
+        // Layer 2 (Mid-Far z=-240): Megacity skyline + spires + dense lit window matrix
         grad_layer(
             "cyber_skyline_far",
-            "M 0 720 L 0 360 L 110 360 L 110 240 L 220 240 L 220 410 L 340 410 L 340 190 L 470 190 L 470 350 L 610 350 L 610 230 L 760 230 L 760 390 L 920 390 L 920 210 L 1060 210 L 1060 330 L 1280 330 L 1280 720 Z",
-            -220.0,
-            vec![(0.0, [24, 22, 58, 255]), (1.0, [10, 14, 34, 255])],
-            [0.0, 190.0],
+            "M -100 720 L -100 350 L 110 350 L 110 240 L 155 240 L 160 175 L 165 240 L 220 240 L 220 400 L 340 400 L 340 185 L 400 185 L 404 118 L 408 185 L 470 185 L 470 345 L 610 345 L 610 225 L 755 225 L 755 385 L 920 385 L 920 205 L 975 205 L 979 145 L 983 205 L 1060 205 L 1060 325 L 1380 325 L 1380 720 Z",
+            -240.0,
+            vec![(0.0, [20, 18, 52, 255]), (1.0, [9, 12, 30, 255])],
+            [0.0, 120.0],
             [0.0, 720.0],
         ),
         CustomSetLayer {
-            id: "cyber_neon_signs".to_string(),
-            d: "M 365 245 L 445 245 L 445 268 L 365 268 Z M 635 280 L 735 280 L 735 304 L 635 304 Z M 945 255 L 1030 255 L 1030 278 L 945 278 Z".to_string(),
+            id: "cyber_window_grid".to_string(),
+            d: win_d,
             fill: Some(VectorFill::Solid {
-                color: Animated::Static([56, 189, 248, 235]),
+                color: Animated::Static([253, 224, 71, 150]),
             }),
             stroke: None,
-            z: -190.0,
+            z: -220.0,
+            filters: Vec::new(),
+        },
+        // Layer 3 (Mid-Near z=-160): Glowing holographic cyan & magenta vertical billboards
+        CustomSetLayer {
+            id: "cyber_neon_cyan".to_string(),
+            d: "M 365 235 L 448 235 L 448 262 L 365 262 Z M 945 248 L 1035 248 L 1035 276 L 945 276 Z".to_string(),
+            fill: Some(VectorFill::Solid {
+                color: Animated::Static([56, 189, 248, 240]),
+            }),
+            stroke: None,
+            z: -165.0,
             filters: vec![LayerFilter::Glow {
                 color: Animated::Static([56, 189, 248, 220]),
-                blur: 18.0,
+                blur: 20.0,
                 strength: 1.0,
             }],
         },
+        CustomSetLayer {
+            id: "cyber_neon_magenta".to_string(),
+            d: "M 638 272 L 732 272 L 732 300 L 638 300 Z M 132 292 L 198 292 L 198 314 L 132 314 Z".to_string(),
+            fill: Some(VectorFill::Solid {
+                color: Animated::Static([244, 114, 182, 240]),
+            }),
+            stroke: None,
+            z: -155.0,
+            filters: vec![LayerFilter::Glow {
+                color: Animated::Static([236, 72, 153, 210]),
+                blur: 22.0,
+                strength: 1.0,
+            }],
+        },
+        // Layer 4 (Ground z=-10): Rain-slicked wet rooftop deck + blurred neon reflections
         grad_layer(
             "cyber_rooftop_floor",
-            "M -100 570 L 1380 570 L 1380 760 L -100 760 Z",
-            -10.0,
-            vec![(0.0, [30, 41, 69, 255]), (1.0, [9, 13, 26, 255])],
-            [0.0, 570.0],
+            "M -140 562 L 1420 562 L 1420 760 L -140 760 Z",
+            -12.0,
+            vec![(0.0, [36, 46, 78, 255]), (0.25, [22, 30, 56, 255]), (1.0, [8, 11, 24, 255])],
+            [0.0, 562.0],
             [0.0, 760.0],
         ),
+        CustomSetLayer {
+            id: "cyber_wet_reflections".to_string(),
+            d: "M 320 578 L 490 578 L 460 660 L 350 660 Z M 610 582 L 765 582 L 740 658 L 630 658 Z M 910 578 L 1060 578 L 1030 655 L 930 655 Z".to_string(),
+            fill: Some(VectorFill::LinearGradient {
+                start: [0.0, 578.0],
+                end: [0.0, 660.0],
+                color_start: Animated::Static([56, 189, 248, 95]),
+                color_end: Animated::Static([236, 72, 153, 18]),
+                stops: vec![
+                    GradientStop { offset: 0.0, color: Animated::Static([56, 189, 248, 95]) },
+                    GradientStop { offset: 0.5, color: Animated::Static([244, 114, 182, 72]) },
+                    GradientStop { offset: 1.0, color: Animated::Static([14, 24, 52, 0]) },
+                ],
+            }),
+            stroke: None,
+            z: -8.0,
+            filters: vec![LayerFilter::Blur { radius: 10.0 }],
+        },
+        // Layer 5 (Foreground Parallax z=+115): Out-of-focus rooftop railing silhouette
+        CustomSetLayer {
+            id: "cyber_fg_railing".to_string(),
+            d: "M -60 668 L 1340 668 L 1340 682 L -60 682 Z M 90 618 L 110 618 L 110 740 L 90 740 Z M 1170 618 L 1190 618 L 1190 740 L 1170 740 Z".to_string(),
+            fill: Some(VectorFill::Solid {
+                color: Animated::Static([8, 10, 22, 185]),
+            }),
+            stroke: None,
+            z: 115.0,
+            filters: vec![LayerFilter::Blur { radius: 4.5 }],
+        },
     ]
 }
 
 fn build_cyber_samurai_symbol() -> VectorSymbol {
+    let ink = Some(([10, 12, 28, 255], 2.4));
     VectorSymbol {
         id: "cyber_samurai".to_string(),
         duration: 0.0,
         parts: vec![
-            solid_part("cloak", "M -48 -145 L 44 -145 L 72 0 L -64 0 Z", [30, 27, 75, 255]),
-            solid_part("armor", "M -34 -138 L 34 -138 L 28 -55 L -28 -55 Z", [51, 65, 85, 255]),
-            solid_part("head", "M -28 -198 Q 0 -224 28 -198 L 32 -152 Q 0 -138 -32 -152 Z", [226, 232, 240, 255]),
-            solid_part("cat_ears", "M -26 -196 L -38 -232 L -8 -206 Z M 26 -196 L 38 -232 L 8 -206 Z", [99, 102, 241, 255]),
-            solid_part("visor", "M -24 -180 L 24 -180 L 20 -168 L -20 -168 Z", [56, 189, 248, 255]),
-            solid_part("katana", "M 22 -110 L 138 -178 L 144 -168 L 28 -98 Z", [244, 114, 182, 255]),
+            // Billowing crimson-magenta scarf with live wind Wave deformation
+            cel_part(
+                "scarf_back",
+                "M -18 -148 Q -76 -158 -118 -122 Q -96 -94 -128 -74 Q -72 -88 -26 -112 Z",
+                [244, 63, 94, 255],
+                [136, 19, 55, 255],
+                [-120.0, -150.0],
+                [-18.0, -80.0],
+                ink,
+                Some((7.5, 0.032, 6.2)),
+            ),
+            // Dynamic combat-stance legs & cyber boots
+            cel_part(
+                "leg_back",
+                "M -22 -64 L -48 -18 L -58 0 L -26 0 L -14 -48 Z",
+                [51, 65, 85, 255],
+                [15, 23, 42, 255],
+                [-40.0, -64.0],
+                [-40.0, 0.0],
+                ink,
+                None,
+            ),
+            cel_part(
+                "leg_front",
+                "M 10 -64 L 38 -20 L 52 0 L 18 0 L 2 -46 Z",
+                [71, 85, 105, 255],
+                [30, 41, 59, 255],
+                [10.0, -64.0],
+                [40.0, 0.0],
+                ink,
+                None,
+            ),
+            // Flowing cyber-haori jacket with cel-shaded gradient & wind flutter
+            cel_part(
+                "haori_coat",
+                "M -34 -146 Q 0 -154 34 -146 L 54 -38 Q 22 -24 0 -42 Q -24 -24 -52 -38 Z",
+                [79, 70, 229, 255],
+                [30, 27, 75, 255],
+                [-36.0, -150.0],
+                [42.0, -35.0],
+                ink,
+                Some((3.2, 0.025, 4.5)),
+            ),
+            // Armored chestplate + glowing cyan energy core
+            cel_part(
+                "chest_armor",
+                "M -24 -142 L 24 -142 L 20 -82 L -20 -82 Z",
+                [226, 232, 240, 255],
+                [100, 116, 139, 255],
+                [-24.0, -142.0],
+                [24.0, -82.0],
+                ink,
+                None,
+            ),
+            solid_part("chest_core", "M -6 -124 L 6 -124 L 0 -104 Z", [56, 189, 248, 255]),
+            // Stylized feline anime head + cheek fur tufts
+            cel_part(
+                "head",
+                "M -30 -198 Q 0 -226 30 -198 L 36 -170 Q 26 -150 0 -146 Q -26 -150 -36 -170 Z",
+                [248, 250, 252, 255],
+                [196, 210, 230, 255],
+                [-28.0, -220.0],
+                [28.0, -146.0],
+                ink,
+                None,
+            ),
+            // Sculpted cyber cat ears (outer + neon inner)
+            cel_part(
+                "cat_ears",
+                "M -26 -196 L -40 -238 L -6 -210 Z M 26 -196 L 40 -238 L 6 -210 Z",
+                [99, 102, 241, 255],
+                [49, 46, 129, 255],
+                [0.0, -238.0],
+                [0.0, -196.0],
+                ink,
+                None,
+            ),
+            solid_part("ear_inner", "M -25 -202 L -33 -226 L -14 -210 Z M 25 -202 L 33 -226 L 14 -210 Z", [244, 114, 182, 235]),
+            // Glowing cyan tactical visor + specular streak
+            cel_part(
+                "visor",
+                "M -28 -184 Q 0 -190 28 -184 L 24 -168 Q 0 -164 -24 -168 Z",
+                [125, 211, 252, 255],
+                [2, 132, 199, 255],
+                [-28.0, -186.0],
+                [28.0, -166.0],
+                ink,
+                None,
+            ),
+            solid_part("visor_glint", "M -18 -181 L -4 -182 L -10 -172 L -20 -172 Z", [255, 255, 255, 235]),
+            // Extended sword arm + plasma katana (hilt + glowing magenta blade + white-hot edge)
+            cel_part(
+                "sword_arm",
+                "M 18 -134 L 58 -116 L 52 -102 L 14 -116 Z",
+                [99, 102, 241, 255],
+                [30, 27, 75, 255],
+                [14.0, -134.0],
+                [58.0, -102.0],
+                ink,
+                None,
+            ),
+            solid_part("katana_hilt", "M 42 -100 L 66 -116 L 72 -108 L 48 -92 Z", [30, 41, 59, 255]),
+            cel_part(
+                "katana_blade",
+                "M 62 -114 L 182 -192 L 190 -184 L 70 -104 Z",
+                [244, 114, 182, 255],
+                [192, 38, 211, 255],
+                [62.0, -110.0],
+                [190.0, -190.0],
+                Some(([255, 255, 255, 235], 1.6)),
+                None,
+            ),
         ],
         layers: Vec::new(),
     }
 }
 
 fn build_shadow_ronin_symbol() -> VectorSymbol {
+    let ink = Some(([8, 8, 16, 255], 2.4));
     VectorSymbol {
         id: "shadow_ronin".to_string(),
         duration: 0.0,
         parts: vec![
-            solid_part("cloak", "M -52 -145 L 48 -145 L 68 0 L -66 0 Z", [24, 24, 38, 255]),
-            solid_part("hat", "M -68 -182 Q 0 -238 68 -182 Q 0 -168 -68 -182 Z", [68, 24, 52, 255]),
-            solid_part("visor", "M -20 -174 L 20 -174 L 16 -164 L -16 -164 Z", [244, 63, 94, 255]),
-            solid_part("blade", "M -24 -110 L -140 -168 L -134 -178 L -18 -98 Z", [251, 146, 60, 255]),
+            // Tattered dark-crimson cape billowing behind
+            cel_part(
+                "ronin_cape",
+                "M 16 -148 Q 78 -154 126 -110 Q 98 -82 122 -52 Q 66 -74 26 -96 Z",
+                [127, 29, 29, 255],
+                [38, 12, 24, 255],
+                [16.0, -150.0],
+                [126.0, -52.0],
+                ink,
+                Some((6.8, 0.03, 5.4)),
+            ),
+            // Wide hakama combat stance
+            cel_part(
+                "hakama",
+                "M -36 -74 L 36 -74 L 56 0 L 14 0 L 0 -32 L -14 0 L -56 0 Z",
+                [39, 39, 58, 255],
+                [15, 15, 28, 255],
+                [0.0, -74.0],
+                [0.0, 0.0],
+                ink,
+                None,
+            ),
+            // Layered samurai torso armor
+            cel_part(
+                "ronin_armor",
+                "M -34 -148 L 34 -148 L 30 -72 L -30 -72 Z",
+                [63, 32, 54, 255],
+                [24, 18, 36, 255],
+                [-34.0, -148.0],
+                [34.0, -72.0],
+                ink,
+                None,
+            ),
+            solid_part("armor_glow", "M -20 -126 L 20 -126 L 18 -118 L -18 -118 Z M -16 -102 L 16 -102 L 14 -96 L -14 -96 Z", [244, 63, 94, 225]),
+            // Shadowed head + glowing twin crimson eyes
+            solid_part("shadow_face", "M -24 -184 L 24 -184 L 20 -148 L -20 -148 Z", [15, 12, 24, 255]),
+            solid_part("crimson_eyes", "M -16 -170 L -4 -167 L -14 -163 Z M 16 -170 L 4 -167 L 14 -163 Z", [251, 113, 133, 255]),
+            // Iconic wide cyber-kasa conical hat with crimson rim-light
+            cel_part(
+                "kasa_hat",
+                "M -82 -178 Q 0 -244 82 -178 Q 0 -164 -82 -178 Z",
+                [159, 18, 57, 255],
+                [30, 16, 36, 255],
+                [0.0, -244.0],
+                [0.0, -168.0],
+                Some(([251, 113, 133, 220], 2.0)),
+                None,
+            ),
+            // Swept ember-orange plasma odachi blade
+            cel_part(
+                "odachi_blade",
+                "M -38 -108 L -178 -178 L -172 -188 L -32 -118 Z",
+                [253, 186, 116, 255],
+                [234, 88, 12, 255],
+                [-38.0, -110.0],
+                [-178.0, -184.0],
+                Some(([255, 247, 237, 230], 1.5)),
+                None,
+            ),
         ],
         layers: Vec::new(),
     }
@@ -810,59 +1116,125 @@ fn build_ink_mountains_set() -> Vec<CustomSetLayer> {
     vec![
         grad_layer(
             "ink_paper_sky",
-            "M 0 0 L 1280 0 L 1280 720 L 0 720 Z",
+            "M -120 -60 L 1400 -60 L 1400 780 L -120 780 Z",
             -380.0,
             vec![
-                (0.0, [22, 30, 48, 255]),
-                (0.55, [62, 74, 96, 255]),
-                (1.0, [218, 224, 232, 255]),
+                (0.0, [18, 26, 44, 255]),
+                (0.50, [58, 70, 94, 255]),
+                (1.0, [224, 230, 238, 255]),
             ],
             [0.0, 0.0],
             [0.0, 720.0],
         ),
         CustomSetLayer {
             id: "ink_full_moon".to_string(),
-            d: "M 640 165 A 96 96 0 1 0 640 166 Z".to_string(),
+            d: "M 640 160 A 102 102 0 1 0 640 161 Z".to_string(),
             fill: Some(VectorFill::Solid {
-                color: Animated::Static([255, 250, 230, 245]),
+                color: Animated::Static([255, 251, 235, 248]),
             }),
             stroke: None,
             z: -310.0,
             filters: vec![LayerFilter::Glow {
-                color: Animated::Static([254, 240, 138, 200]),
-                blur: 32.0,
+                color: Animated::Static([254, 240, 138, 210]),
+                blur: 36.0,
                 strength: 1.0,
             }],
         },
         grad_layer(
             "ink_peak_far",
-            "M 0 720 L 0 430 Q 220 260 440 410 Q 680 210 920 390 Q 1120 270 1280 400 L 1280 720 Z",
-            -210.0,
-            vec![(0.0, [48, 60, 78, 235]), (1.0, [148, 163, 184, 180])],
-            [0.0, 210.0],
+            "M -100 720 L -100 420 Q 180 230 420 395 Q 670 190 930 380 Q 1140 240 1380 390 L 1380 720 Z",
+            -230.0,
+            vec![(0.0, [52, 66, 86, 225]), (1.0, [186, 198, 214, 150])],
+            [0.0, 190.0],
+            [0.0, 720.0],
+        ),
+        grad_layer(
+            "ink_peak_mid",
+            "M -100 720 L -100 490 Q 280 360 560 475 Q 880 330 1380 480 L 1380 720 Z",
+            -120.0,
+            vec![(0.0, [32, 42, 58, 245]), (1.0, [100, 116, 139, 175])],
+            [0.0, 330.0],
             [0.0, 720.0],
         ),
         grad_layer(
             "ink_cliff_near",
-            "M -60 720 L -60 560 Q 320 510 640 570 Q 980 520 1340 575 L 1340 720 Z",
+            "M -80 720 L -80 555 Q 320 505 640 568 Q 980 515 1360 572 L 1360 720 Z",
             -15.0,
-            vec![(0.0, [24, 32, 44, 255]), (1.0, [12, 16, 24, 255])],
-            [0.0, 510.0],
+            vec![(0.0, [20, 28, 40, 255]), (1.0, [10, 14, 22, 255])],
+            [0.0, 505.0],
             [0.0, 720.0],
         ),
+        // Foreground pine bough silhouette with soft depth blur
+        CustomSetLayer {
+            id: "ink_fg_branch".to_string(),
+            d: "M -40 80 Q 140 115 290 78 Q 210 135 80 140 L -40 120 Z".to_string(),
+            fill: Some(VectorFill::Solid {
+                color: Animated::Static([12, 18, 28, 200]),
+            }),
+            stroke: None,
+            z: 110.0,
+            filters: vec![LayerFilter::Blur { radius: 3.5 }],
+        },
     ]
 }
 
 fn build_celestial_sage_symbol() -> VectorSymbol {
+    let ink = Some(([20, 28, 44, 220], 2.0));
     VectorSymbol {
         id: "celestial_sage".to_string(),
         duration: 0.0,
         parts: vec![
-            solid_part("ribbon", "M -78 -165 Q 0 -220 78 -155 Q 110 -80 55 -30 Q 10 -65 -55 -25 Q -105 -85 -78 -165 Z", [254, 215, 170, 200]),
-            solid_part("robe", "M -36 -140 L 36 -140 L 56 0 L -56 0 Z", [241, 245, 249, 255]),
-            solid_part("sash", "M -28 -108 L 28 -108 L 34 -88 L -34 -88 Z", [56, 189, 248, 255]),
-            solid_part("head", "M -22 -186 A 22 22 0 1 0 22 -186 A 22 22 0 1 0 -22 -186 Z", [255, 237, 213, 255]),
-            solid_part("hair_bun", "M -26 -196 Q 0 -232 26 -196 Q 18 -182 -18 -182 Z", [15, 23, 42, 255]),
+            cel_part(
+                "celestial_ribbon",
+                "M -88 -168 Q 0 -238 88 -158 Q 124 -84 62 -28 Q 10 -68 -60 -22 Q -120 -88 -88 -168 Z",
+                [254, 215, 170, 220],
+                [244, 114, 182, 185],
+                [-100.0, -220.0],
+                [100.0, -25.0],
+                None,
+                Some((8.5, 0.028, 4.2)),
+            ),
+            cel_part(
+                "robe_outer",
+                "M -36 -144 L 36 -144 L 62 0 L -62 0 Z",
+                [248, 250, 252, 255],
+                [186, 230, 253, 255],
+                [0.0, -144.0],
+                [0.0, 0.0],
+                ink,
+                Some((3.5, 0.022, 3.4)),
+            ),
+            cel_part(
+                "jade_sash",
+                "M -30 -112 L 30 -112 L 38 -84 L -38 -84 Z",
+                [56, 189, 248, 255],
+                [14, 116, 144, 255],
+                [-30.0, -112.0],
+                [30.0, -84.0],
+                ink,
+                None,
+            ),
+            cel_part(
+                "head",
+                "M -22 -186 A 22 22 0 1 0 22 -186 A 22 22 0 1 0 -22 -186 Z",
+                [255, 242, 224, 255],
+                [254, 215, 170, 255],
+                [0.0, -208.0],
+                [0.0, -164.0],
+                ink,
+                None,
+            ),
+            cel_part(
+                "hair_crown",
+                "M -28 -196 Q 0 -238 28 -196 Q 20 -180 -20 -180 Z",
+                [30, 41, 59, 255],
+                [15, 23, 42, 255],
+                [0.0, -238.0],
+                [0.0, -180.0],
+                ink,
+                None,
+            ),
+            solid_part("gold_hairpin", "M -34 -210 L 34 -218 L 34 -212 L -34 -204 Z", [250, 204, 21, 255]),
         ],
         layers: Vec::new(),
     }
@@ -872,35 +1244,50 @@ fn build_space_ridge_set() -> Vec<CustomSetLayer> {
     vec![
         grad_layer(
             "space_nebula",
-            "M 0 0 L 1280 0 L 1280 720 L 0 720 Z",
+            "M -120 -60 L 1400 -60 L 1400 780 L -120 780 Z",
             -380.0,
             vec![
-                (0.0, [6, 8, 22, 255]),
-                (0.5, [28, 20, 68, 255]),
-                (1.0, [14, 32, 62, 255]),
+                (0.0, [5, 7, 20, 255]),
+                (0.5, [28, 18, 68, 255]),
+                (1.0, [14, 34, 68, 255]),
             ],
             [0.0, 0.0],
             [1280.0, 720.0],
         ),
         CustomSetLayer {
             id: "space_planet".to_string(),
-            d: "M 940 180 A 110 110 0 1 0 940 181 Z".to_string(),
-            fill: Some(VectorFill::Solid {
-                color: Animated::Static([234, 88, 12, 235]),
+            d: "M 940 175 A 114 114 0 1 0 940 176 Z".to_string(),
+            fill: Some(VectorFill::LinearGradient {
+                start: [840.0, 80.0],
+                end: [1040.0, 270.0],
+                color_start: Animated::Static([253, 186, 116, 250]),
+                color_end: Animated::Static([154, 52, 18, 255]),
+                stops: vec![
+                    GradientStop { offset: 0.0, color: Animated::Static([253, 186, 116, 250]) },
+                    GradientStop { offset: 1.0, color: Animated::Static([154, 52, 18, 255]) },
+                ],
             }),
             stroke: None,
             z: -300.0,
             filters: vec![LayerFilter::Glow {
-                color: Animated::Static([251, 146, 60, 190]),
-                blur: 30.0,
+                color: Animated::Static([251, 146, 60, 195]),
+                blur: 32.0,
                 strength: 1.0,
             }],
         },
         grad_layer(
+            "mars_ridge_far",
+            "M -100 720 L -100 470 Q 260 390 620 465 Q 980 385 1380 460 L 1380 720 Z",
+            -180.0,
+            vec![(0.0, [124, 45, 18, 230]), (1.0, [58, 20, 14, 240])],
+            [0.0, 385.0],
+            [0.0, 720.0],
+        ),
+        grad_layer(
             "mars_ground",
-            "M -80 560 Q 420 510 860 555 Q 1120 535 1360 565 L 1360 760 L -80 760 Z",
+            "M -100 560 Q 420 510 860 555 Q 1120 535 1380 565 L 1380 760 L -100 760 Z",
             -10.0,
-            vec![(0.0, [154, 52, 18, 255]), (1.0, [67, 20, 7, 255])],
+            vec![(0.0, [180, 68, 26, 255]), (1.0, [67, 20, 7, 255])],
             [0.0, 510.0],
             [0.0, 760.0],
         ),
@@ -908,14 +1295,53 @@ fn build_space_ridge_set() -> Vec<CustomSetLayer> {
 }
 
 fn build_astro_explorer_symbol() -> VectorSymbol {
+    let ink = Some(([15, 23, 42, 245], 2.2));
     VectorSymbol {
         id: "astro_explorer".to_string(),
         duration: 0.0,
         parts: vec![
-            solid_part("backpack", "M -44 -148 L 44 -148 L 44 -68 L -44 -68 Z", [148, 163, 184, 255]),
-            solid_part("suit", "M -34 -142 L 34 -142 L 42 0 L -42 0 Z", [248, 250, 252, 255]),
-            solid_part("helmet", "M -30 -184 A 30 30 0 1 0 30 -184 A 30 30 0 1 0 -30 -184 Z", [241, 245, 249, 255]),
-            solid_part("visor", "M -20 -192 Q 0 -204 20 -192 Q 22 -172 0 -168 Q -22 -172 -20 -192 Z", [56, 189, 248, 255]),
+            cel_part(
+                "backpack",
+                "M -46 -152 L 46 -152 L 46 -64 L -46 -64 Z",
+                [148, 163, 184, 255],
+                [71, 85, 105, 255],
+                [-46.0, -152.0],
+                [46.0, -64.0],
+                ink,
+                None,
+            ),
+            cel_part(
+                "suit",
+                "M -36 -144 L 36 -144 L 44 0 L 12 0 L 0 -46 L -12 0 L -44 0 Z",
+                [248, 250, 252, 255],
+                [203, 213, 225, 255],
+                [-36.0, -144.0],
+                [36.0, 0.0],
+                ink,
+                None,
+            ),
+            solid_part("suit_stripe", "M -34 -96 L 34 -96 L 36 -84 L -36 -84 Z", [249, 115, 22, 255]),
+            cel_part(
+                "helmet",
+                "M -32 -184 A 32 32 0 1 0 32 -184 A 32 32 0 1 0 -32 -184 Z",
+                [255, 255, 255, 255],
+                [203, 213, 225, 255],
+                [-32.0, -216.0],
+                [32.0, -152.0],
+                ink,
+                None,
+            ),
+            cel_part(
+                "visor",
+                "M -22 -194 Q 0 -206 22 -194 Q 24 -170 0 -166 Q -24 -170 -22 -194 Z",
+                [56, 189, 248, 255],
+                [30, 58, 138, 255],
+                [-22.0, -204.0],
+                [22.0, -166.0],
+                ink,
+                None,
+            ),
+            solid_part("visor_glint", "M -14 -192 L -2 -194 L -8 -182 L -16 -184 Z", [255, 255, 255, 225]),
         ],
         layers: Vec::new(),
     }

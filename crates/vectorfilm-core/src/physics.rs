@@ -612,8 +612,8 @@ pub fn evaluate_god_rays(rays: &GodRays, local_time: f32) -> DeformedMesh {
         rays.color[3] as f32 / 255.0,
     ];
 
-    let mut vertices = Vec::with_capacity(count * 4);
-    let mut indices = Vec::with_capacity(count * 6);
+    let mut vertices = Vec::with_capacity(count * 9);
+    let mut indices = Vec::with_capacity(count * 24);
 
     for i in 0..count {
         let u = if count == 1 {
@@ -621,42 +621,48 @@ pub fn evaluate_god_rays(rays: &GodRays, local_time: f32) -> DeformedMesh {
         } else {
             i as f32 / (count - 1) as f32
         };
-        let sway = (local_time * rays.shimmer_speed * 0.6 + i as f32 * 1.3).sin() * 2.5;
+        let sway = (local_time * rays.shimmer_speed * 0.55 + i as f32 * 1.3).sin() * 2.2;
         let center_deg = a0 + (a1 - a0) * u + sway;
-        let half_spread = 3.2 + (i % 3) as f32 * 1.4;
-        let shimmer = 0.68 + 0.32 * (local_time * rays.shimmer_speed + i as f32 * 2.1).sin();
+        let half_spread = 5.0 + (i % 3) as f32 * 2.0;
+        let shimmer = 0.55 + 0.30 * (local_time * rays.shimmer_speed + i as f32 * 2.1).sin();
 
         let ang_l = (center_deg - half_spread).to_radians();
+        let ang_c = center_deg.to_radians();
         let ang_r = (center_deg + half_spread).to_radians();
-        let near_w = 14.0_f32;
-        let len = rays.length * (0.85 + 0.15 * ((i * 7) % 3) as f32 / 2.0);
-
-        let p0 = [
-            rays.origin[0] + near_w * ang_l.cos(),
-            rays.origin[1] + near_w * ang_l.sin(),
-        ];
-        let p1 = [
-            rays.origin[0] + near_w * ang_r.cos(),
-            rays.origin[1] + near_w * ang_r.sin(),
-        ];
-        let p2 = [
-            rays.origin[0] + len * ang_l.cos(),
-            rays.origin[1] + len * ang_l.sin(),
-        ];
-        let p3 = [
-            rays.origin[0] + len * ang_r.cos(),
-            rays.origin[1] + len * ang_r.sin(),
-        ];
-
-        let col_near = [c_base[0], c_base[1], c_base[2], c_base[3] * shimmer];
-        let col_far = [c_base[0], c_base[1], c_base[2], 0.0];
+        let len = rays.length * (0.86 + 0.14 * ((i * 7) % 3) as f32 / 2.0);
+        let dists = [18.0_f32, len * 0.34, len];
+        // Soft longitudinal falloff (gentle onset -> glowing mid-shaft -> zero tip)
+        let row_alphas = [0.42_f32, 0.72_f32, 0.0_f32];
+        // Soft lateral feathering (0.0 at left edge -> 1.0 at center core -> 0.0 at right edge)
+        let col_angles = [ang_l, ang_c, ang_r];
+        let col_alphas = [0.0_f32, 1.0_f32, 0.0_f32];
 
         let base = vertices.len() as u32;
-        vertices.push(DeformedVertex { position: p0, color: col_near, uv: [0.0, 0.0] });
-        vertices.push(DeformedVertex { position: p1, color: col_near, uv: [0.0, 0.0] });
-        vertices.push(DeformedVertex { position: p2, color: col_far, uv: [0.0, 0.0] });
-        vertices.push(DeformedVertex { position: p3, color: col_far, uv: [0.0, 0.0] });
-        indices.extend_from_slice(&[base, base + 1, base + 2, base + 2, base + 1, base + 3]);
+        for (ri, (&d, &ra)) in dists.iter().zip(row_alphas.iter()).enumerate() {
+            for (ci, (&ang, &ca)) in col_angles.iter().zip(col_alphas.iter()).enumerate() {
+                let pos = [
+                    rays.origin[0] + d * ang.cos(),
+                    rays.origin[1] + d * ang.sin(),
+                ];
+                let a = c_base[3] * shimmer * ra * ca;
+                let col = [c_base[0], c_base[1], c_base[2], a];
+                vertices.push(DeformedVertex {
+                    position: pos,
+                    color: col,
+                    uv: [ci as f32 * 0.5, ri as f32 * 0.5],
+                });
+            }
+        }
+        // 2x2 quads = 8 triangles per feathered ray
+        for r in 0..2u32 {
+            for c in 0..2u32 {
+                let i00 = base + r * 3 + c;
+                let i10 = i00 + 1;
+                let i01 = i00 + 3;
+                let i11 = i01 + 1;
+                indices.extend_from_slice(&[i00, i10, i01, i01, i10, i11]);
+            }
+        }
     }
 
     DeformedMesh { vertices, indices, texture_source: None }
@@ -1520,8 +1526,8 @@ mod tests {
             shimmer_speed: 1.0,
         };
         let gm = evaluate_god_rays(&rays, 1.5);
-        assert_eq!(gm.vertices.len(), 20);
-        assert_eq!(gm.indices.len(), 30);
+        assert_eq!(gm.vertices.len(), 45);
+        assert_eq!(gm.indices.len(), 120);
 
         // 5. 2D Rigid-body physics world (gravity + bounce + collision)
         let world = PhysicsWorld {
