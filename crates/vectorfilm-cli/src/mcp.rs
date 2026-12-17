@@ -254,6 +254,7 @@ fn tool_definitions() -> Value {
                     "prompt": { "type": "string" },
                     "out": { "type": "string" },
                     "with_audio": { "type": "boolean" },
+                    "duration": { "type": "number" },
                     "trace_png": { "type": "string" },
                     "contact_sheet": { "type": "string" }
                 },
@@ -551,6 +552,10 @@ fn call_tool(name: &str, args: &Value) -> Result<String, String> {
                 .get("with_audio")
                 .and_then(|v| v.as_bool())
                 .unwrap_or(false);
+            opts.duration_hint = args
+                .get("duration")
+                .and_then(|v| v.as_f64())
+                .map(|v| v as f32);
             if let Some(parent) = out.parent() {
                 if !parent.as_os_str().is_empty() {
                     fs::create_dir_all(parent).map_err(|e| e.to_string())?;

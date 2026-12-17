@@ -54,8 +54,10 @@ pub struct CreateFilmOptions {
     pub lead_poses: Vec<VectorSymbol>,
     /// Optional full-bleed traced pure-vector illustrated background symbol (`--trace-bg`).
     pub custom_bg_symbol: Option<VectorSymbol>,
-    /// When true, uses the dense 14-cut rapid-edited articulated MovieClip cinema montage!
+    /// When true, uses the dynamic rapid-edited articulated MovieClip cinema planner!
     pub cinema_montage: bool,
+    /// Optional target duration in seconds (if omitted, automatically inferred from story complexity).
+    pub duration_hint: Option<f32>,
 }
 
 impl CreateFilmOptions {
@@ -69,6 +71,7 @@ impl CreateFilmOptions {
             lead_poses: Vec::new(),
             custom_bg_symbol: None,
             cinema_montage: true,
+            duration_hint: None,
         }
     }
 }
@@ -97,8 +100,9 @@ pub fn create_film_from_prompt(opts: &CreateFilmOptions) -> Result<CreateFilmRes
         && opts.custom_symbols.is_empty()
         && opts.lead_poses.is_empty();
     let mut screenplay = if use_14cut {
-        crate::cinema_montage::build_cinema_14cut_screenplay(
+        crate::cinema_montage::plan_dynamic_cinema_screenplay(
             &opts.prompt,
+            opts.duration_hint,
             build_cyber_rooftop_set(),
             build_keepsake_lantern_symbol(),
         )

@@ -201,6 +201,9 @@ enum Command {
         /// Optional 16:9 background illustration PNG to auto-trace into a full-bleed pure-vector 2.5D background!
         #[arg(long)]
         trace_bg: Option<PathBuf>,
+        /// Optional target duration in seconds (omit to auto-plan shot count & duration from story complexity).
+        #[arg(long)]
+        duration: Option<f32>,
         /// Optional output path to render a multi-shot keyframe Contact Sheet PNG (and run VLM critic if configured).
         #[arg(long)]
         contact_sheet: Option<PathBuf>,
@@ -763,11 +766,13 @@ fn run(args: Args) -> Result<(), String> {
             trace_pose_sheet,
             trace_rival,
             trace_bg,
+            duration,
             contact_sheet,
             backend,
         } => {
             let mut opts = vectorfilm_ai::create_pipeline::CreateFilmOptions::new(&prompt);
             opts.with_audio = with_audio;
+            opts.duration_hint = duration;
             if let Some(parent) = out.parent() {
                 if !parent.as_os_str().is_empty() {
                     fs::create_dir_all(parent).map_err(|e| e.to_string())?;
