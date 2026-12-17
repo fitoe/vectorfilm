@@ -58,6 +58,7 @@ enum BatchTarget {
     Mesh(String),
     Texture(String),
     DynamicMesh(usize),
+    DynamicLocalMesh(usize),
     DynamicTexturedMesh(usize, String),
 }
 
@@ -816,6 +817,29 @@ impl VectorRenderer for WgpuRenderer {
                         dynamic_meshes.push((vb, ib, dm.indices.len() as u32));
                         layer_targets.push(Some(BatchTarget::DynamicMesh(dyn_idx)));
                     }
+                } else if let Some(vs) = &layer.vector_shape {
+                    let (verts, indices) = tessellate_vector_shape(vs);
+                    if indices.is_empty() {
+                        layer_targets.push(None);
+                    } else {
+                        let vb = self
+                            .device
+                            .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                                label: Some("vector_shape_vb"),
+                                contents: bytemuck::cast_slice(&verts),
+                                usage: wgpu::BufferUsages::VERTEX,
+                            });
+                        let ib = self
+                            .device
+                            .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                                label: Some("vector_shape_ib"),
+                                contents: bytemuck::cast_slice(&indices),
+                                usage: wgpu::BufferUsages::INDEX,
+                            });
+                        let dyn_idx = dynamic_meshes.len();
+                        dynamic_meshes.push((vb, ib, indices.len() as u32));
+                        layer_targets.push(Some(BatchTarget::DynamicLocalMesh(dyn_idx)));
+                    }
                 } else if let Some(txt) = &layer.text {
                     layer_targets.push(Some(BatchTarget::Mesh(self.load_text_mesh(txt)?)));
                 } else if layer.asset_source.to_ascii_lowercase().ends_with(".png") {
@@ -866,6 +890,9 @@ impl VectorRenderer for WgpuRenderer {
                 }
                 BatchTarget::DynamicMesh(_) | BatchTarget::DynamicTexturedMesh(_, _) => {
                     ([1.0, 1.0], [0.0, 0.0, 1.0, 1.0], false, true)
+                }
+                BatchTarget::DynamicLocalMesh(_) => {
+                    ([0.0, 0.0], [-1e6, -1e6, 1e6, 1e6], false, false)
                 }
             };
 
@@ -1002,7 +1029,8 @@ impl VectorRenderer for WgpuRenderer {
                             );
                             pass.draw_indexed(0..6, 0, *start_inst..(*start_inst + *count));
                         }
-                        BatchTarget::DynamicMesh(dyn_idx) => {
+                        BatchTarget::DynamicMesh(dyn_idx)
+                        | BatchTarget::DynamicLocalMesh(dyn_idx) => {
                             let (vb, ib, idx_count) = &dynamic_meshes[*dyn_idx];
                             pass.set_pipeline(&self.pipeline);
                             pass.set_vertex_buffer(0, vb.slice(..));
@@ -1102,6 +1130,88 @@ fn is_visible_in_ndc(m: &[[f32; 4]; 4], bounds: [f32; 4]) -> bool {
         max_y = max_y.max(ny);
     }
     max_x >= -1.0 && min_x <= 1.0 && max_y >= -1.0 && min_y <= 1.0
+}
+
+fn tessellate_vector_shape(
+    vs: &vectorfilm_core::vector::EvaluatedVectorShape,
+) -> (Vec<Vertex>, Vec<u32>) {
+    let mut buffers: VertexBuffers<Vertex, u32> = VertexBuffers::new();
+    let mut fill_tess = FillTessellator::new();
+    let mut stroke_tess = StrokeTessellator::new();
+
+    // 1. Fill tessellation (direct cubic Bézier -> GPU triangles with gradient vertex colors)
+    if let Some(fill) = &vs.fill {
+        let mut builder = LyonPath::builder();
+        builder.begin(point(vs.path.start[0], vs.path.start[1]));
+        for seg in &vs.path.segments {
+            builder.cubic_bezier_to(
+                point(seg.ctrl1[0], seg.ctrl1[1]),
+                point(seg.ctrl2[0], seg.ctrl2[1]),
+                point(seg.to[0], seg.to[1]),
+            );
+        }
+        builder.end(vs.path.closed);
+        let lyon_path = builder.build();
+        let _ = fill_tess.tessellate_path(
+            &lyon_path,
+            &FillOptions::tolerance(0.35),
+            &mut BuffersBuilder::new(&mut buffers, |v: FillVertex| {
+                let p = v.position();
+                let color =
+                    vectorfilm_core::vector::sample_vector_fill_color(fill, [p.x, p.y]);
+                Vertex {
+                    position: [p.x, p.y],
+                    color,
+                }
+            }),
+        );
+    }
+
+    // 2. Stroke tessellation with native Trim Paths (arc-length start/end/offset)
+    if let Some(st) = &vs.stroke {
+        let poly = vs.path.flatten(14);
+        let pieces = vectorfilm_core::vector::trim_polyline(
+            &poly,
+            st.trim_start,
+            st.trim_end,
+            st.trim_offset,
+        );
+        let col = [
+            st.color[0] as f32 / 255.0,
+            st.color[1] as f32 / 255.0,
+            st.color[2] as f32 / 255.0,
+            st.color[3] as f32 / 255.0,
+        ];
+        let stroke_opts = StrokeOptions::tolerance(0.35)
+            .with_line_width(st.width)
+            .with_line_cap(lyon_tessellation::LineCap::Round)
+            .with_line_join(lyon_tessellation::LineJoin::Round);
+        for piece in pieces {
+            if piece.len() < 2 {
+                continue;
+            }
+            let mut builder = LyonPath::builder();
+            builder.begin(point(piece[0][0], piece[0][1]));
+            for p in &piece[1..] {
+                builder.line_to(point(p[0], p[1]));
+            }
+            builder.end(false);
+            let lp = builder.build();
+            let _ = stroke_tess.tessellate_path(
+                &lp,
+                &stroke_opts,
+                &mut BuffersBuilder::new(&mut buffers, |v: StrokeVertex| {
+                    let p = v.position();
+                    Vertex {
+                        position: [p.x, p.y],
+                        color: col,
+                    }
+                }),
+            );
+        }
+    }
+
+    (buffers.vertices, buffers.indices)
 }
 
 fn to_ndc_matrix(t: SkiaTransform, width: f32, height: f32) -> [[f32; 4]; 4] {

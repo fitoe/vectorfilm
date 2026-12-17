@@ -9,6 +9,7 @@ use thiserror::Error;
 
 pub mod physics;
 pub mod rig;
+pub mod vector;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Project {
@@ -293,6 +294,9 @@ pub struct Layer {
     pub light: Option<physics::PointLight2D>,
     #[serde(default)]
     pub weather: Option<physics::WeatherEffect>,
+    /// Native live cubic Bézier vector shape (Shape Morphing, Trim Paths, Control-Point Deformers).
+    #[serde(default)]
+    pub vector_shape: Option<vector::VectorShape>,
     /// When true, layer is rendered in screen space (unaffected by camera pan, zoom, or shake).
     #[serde(default)]
     pub screen_space: bool,
@@ -590,6 +594,7 @@ pub struct EvaluatedLayer {
     pub anchor: Anchor,
     pub screen_space: bool,
     pub deformed_mesh: Option<rig::DeformedMesh>,
+    pub vector_shape: Option<vector::EvaluatedVectorShape>,
     pub transform: EvaluatedTransform,
 }
 
@@ -729,6 +734,7 @@ impl Project {
                     || layer.trail.is_some()
                     || layer.light.is_some()
                     || layer.weather.is_some()
+                    || layer.vector_shape.is_some()
                 {
                     // Procedural meshes (LBS ribbon, water, SPH fluid, god rays, trails, lights, weather) do not require an external SVG asset.
                 } else if !assets.contains(&layer.asset) {
@@ -1092,6 +1098,11 @@ impl Project {
                     None
                 };
 
+                let evaluated_vector = layer
+                    .vector_shape
+                    .as_ref()
+                    .and_then(|vs| vector::evaluate_vector_shape(vs, local_time));
+
                 if let Some(emitter) = &layer.particles {
                     let emit_start = layer.visibility.from;
                     let emit_local_t = (local_time - emit_start).max(0.0);
@@ -1154,6 +1165,7 @@ impl Project {
                             anchor: layer.anchor,
                             screen_space: layer.screen_space,
                             deformed_mesh: None,
+                            vector_shape: None,
                             transform: EvaluatedTransform {
                                 position: [px, py],
                                 scale: [
@@ -1180,6 +1192,7 @@ impl Project {
                         anchor: layer.anchor,
                         screen_space: layer.screen_space,
                         deformed_mesh,
+                        vector_shape: evaluated_vector,
                         transform: world_transform,
                     });
                 }
@@ -1395,6 +1408,7 @@ mod tests {
                     trail: None,
                     light: None,
                     weather: None,
+                    vector_shape: None,
                     screen_space: false,
                     asset: "fox".to_string(),
                     anchor: Anchor::TopLeft,
@@ -1539,6 +1553,7 @@ mod tests {
             trail: None,
             light: None,
             weather: None,
+            vector_shape: None,
             screen_space: false,
             asset: "fox".to_string(),
             text: None,
@@ -1590,6 +1605,7 @@ mod tests {
             trail: None,
             light: None,
             weather: None,
+            vector_shape: None,
             screen_space: false,
             asset: "fox".to_string(),
             text: None,

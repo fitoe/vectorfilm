@@ -1212,6 +1212,7 @@ fn base_layer(id: String, asset: String, transform: Transform, dur: f32) -> Laye
         trail: None,
         light: None,
         weather: None,
+        vector_shape: None,
         screen_space: false,
         asset,
         text: None,

@@ -142,6 +142,7 @@ impl ScenePlanner for RuleBasedPlanner {
                     trail: None,
                     light: None,
                     weather: None,
+                    vector_shape: None,
                     screen_space: false,
                     asset: bg_id.clone(),
                     transform: static_transform([0.0, 0.0]),
@@ -173,6 +174,7 @@ impl ScenePlanner for RuleBasedPlanner {
                 trail: None,
                 light: None,
                 weather: None,
+                    vector_shape: None,
                     screen_space: false,
                 asset: fox_asset.clone(),
                 transform: Transform {
@@ -242,6 +244,7 @@ impl ScenePlanner for RuleBasedPlanner {
                     trail: None,
                     light: None,
                     weather: None,
+                    vector_shape: None,
                     screen_space: false,
                     asset: star_id.clone(),
                     transform: Transform {
@@ -283,6 +286,7 @@ impl ScenePlanner for RuleBasedPlanner {
                 trail: None,
                 light: None,
                 weather: None,
+                    vector_shape: None,
                     screen_space: false,
                 asset: fox_asset,
                 transform: Transform {
@@ -348,6 +352,7 @@ impl ScenePlanner for RuleBasedPlanner {
                         trail: None,
                         light: None,
                         weather: None,
+                    vector_shape: None,
                     screen_space: false,
                         asset: bg_id.clone(),
                         transform: static_transform([0.0, 0.0]),
@@ -382,6 +387,7 @@ impl ScenePlanner for RuleBasedPlanner {
                         trail: None,
                         light: None,
                         weather: None,
+                    vector_shape: None,
                     screen_space: false,
                         asset: star_id.clone(),
                         transform: static_transform([860.0, 110.0]),
@@ -414,6 +420,7 @@ impl ScenePlanner for RuleBasedPlanner {
                 trail: None,
                 light: None,
                 weather: None,
+                    vector_shape: None,
                     screen_space: false,
                 asset: fox_asset,
                 transform: Transform {

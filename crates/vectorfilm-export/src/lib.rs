@@ -484,6 +484,7 @@ mod tests {
                     trail: None,
                     light: None,
                     weather: None,
+                    vector_shape: None,
                     screen_space: false,
                     asset: "fox".to_string(),
                     text: None,
