@@ -605,6 +605,7 @@ mod tests {
                 camera: Camera {
                     position: Animated::Static([0.0, 0.0]),
                     zoom: Animated::Static(1.0),
+                    ..Default::default()
                 },
                 skeletons: Vec::new(),
                 physics_world: None,
@@ -666,6 +667,9 @@ mod tests {
                         scale: Animated::Static([1.0, 1.0]),
                         rotation: Animated::Static(0.0),
                         opacity: Animated::Static(1.0),
+                        z: Animated::Static(0.0),
+                        rotation_x: Animated::Static(0.0),
+                        rotation_y: Animated::Static(0.0),
                     },
                     visibility: Visibility { from: 0.0, to: 2.0 },
                     blend_mode: Default::default(),

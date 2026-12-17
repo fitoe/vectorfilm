@@ -957,6 +957,7 @@ fn apply_natural_language_edit(
             camera: Camera {
                 position: Animated::Static([0.0, 0.0]),
                 zoom: Animated::Static(1.35),
+                ..Default::default()
             },
         });
     } else if prompt.contains("拉远") || prompt.contains("缩小") || lower.contains("zoom out") {
@@ -965,6 +966,7 @@ fn apply_natural_language_edit(
             camera: Camera {
                 position: Animated::Static([0.0, 0.0]),
                 zoom: Animated::Static(0.85),
+                ..Default::default()
             },
         });
     } else if prompt.contains("夜") || lower.contains("night") {

@@ -988,34 +988,58 @@ impl VectorRenderer for WgpuRenderer {
             } else {
                 camera_transform
             };
-            let t = if is_world_space {
-                canvas_scale.pre_concat(effective_cam)
-            } else {
-                let half_w = item_size[0] * 0.5;
-                let half_h = item_size[1] * 0.5;
-                let anchor_offset = match layer.anchor {
-                    vectorfilm_core::Anchor::TopLeft => [0.0, 0.0],
-                    vectorfilm_core::Anchor::Center => [-half_w, -half_h],
-                    vectorfilm_core::Anchor::BottomCenter => [-half_w, -item_size[1]],
-                };
-                let mut layer_local = SkiaTransform::from_translate(
-                    layer.transform.position[0] + anchor_offset[0],
-                    layer.transform.position[1] + anchor_offset[1],
-                )
-                .pre_translate(half_w, half_h)
-                .pre_rotate(layer.transform.rotation)
-                .pre_scale(layer.transform.scale[0], layer.transform.scale[1])
-                .pre_translate(-half_w, -half_h);
-                if is_tex {
-                    layer_local = layer_local.pre_scale(item_size[0], item_size[1]);
-                }
-                canvas_scale
-                    .pre_concat(effective_cam)
-                    .pre_concat(layer_local)
-            };
-            let ndc = to_ndc_matrix(t, width as f32, height as f32);
+            let cam_25d = if layer.screen_space { None } else { scene.camera };
+            let use_25d = !is_world_space
+                && (layer.transform.z.abs() > 1e-4
+                    || layer.transform.rotation_x.abs() > 1e-4
+                    || layer.transform.rotation_y.abs() > 1e-4
+                    || cam_25d.is_some_and(|c| {
+                        c.perspective > 0.0
+                            || c.z.abs() > 1e-4
+                            || c.yaw.abs() > 1e-4
+                            || c.pitch.abs() > 1e-4
+                    }));
 
-            if !is_world_space && !is_visible_in_ndc(&ndc, item_bounds) {
+            let ndc = if use_25d {
+                build_25d_ndc_matrix(
+                    layer.transform,
+                    layer.anchor,
+                    item_size,
+                    is_tex,
+                    cam_25d,
+                    scene.canvas.width as f32,
+                    scene.canvas.height as f32,
+                )
+            } else {
+                let t = if is_world_space {
+                    canvas_scale.pre_concat(effective_cam)
+                } else {
+                    let half_w = item_size[0] * 0.5;
+                    let half_h = item_size[1] * 0.5;
+                    let anchor_offset = match layer.anchor {
+                        vectorfilm_core::Anchor::TopLeft => [0.0, 0.0],
+                        vectorfilm_core::Anchor::Center => [-half_w, -half_h],
+                        vectorfilm_core::Anchor::BottomCenter => [-half_w, -item_size[1]],
+                    };
+                    let mut layer_local = SkiaTransform::from_translate(
+                        layer.transform.position[0] + anchor_offset[0],
+                        layer.transform.position[1] + anchor_offset[1],
+                    )
+                    .pre_translate(half_w, half_h)
+                    .pre_rotate(layer.transform.rotation)
+                    .pre_scale(layer.transform.scale[0], layer.transform.scale[1])
+                    .pre_translate(-half_w, -half_h);
+                    if is_tex {
+                        layer_local = layer_local.pre_scale(item_size[0], item_size[1]);
+                    }
+                    canvas_scale
+                        .pre_concat(effective_cam)
+                        .pre_concat(layer_local)
+                };
+                to_ndc_matrix(t, width as f32, height as f32)
+            };
+
+            if !is_world_space && !use_25d && !is_visible_in_ndc(&ndc, item_bounds) {
                 continue;
             }
 
@@ -1051,16 +1075,37 @@ impl VectorRenderer for WgpuRenderer {
                     let mask_dyn_idx = dynamic_meshes.len();
                     dynamic_meshes.push((vb, ib, m_indices.len() as u32));
 
-                    let mask_local = SkiaTransform::from_translate(
-                        mask.transform.position[0],
-                        mask.transform.position[1],
-                    )
-                    .pre_rotate(mask.transform.rotation)
-                    .pre_scale(mask.transform.scale[0], mask.transform.scale[1]);
-                    let mask_t = canvas_scale
-                        .pre_concat(effective_cam)
-                        .pre_concat(mask_local);
-                    let mask_ndc = to_ndc_matrix(mask_t, width as f32, height as f32);
+                    let mask_use_25d = mask.transform.z.abs() > 1e-4
+                        || mask.transform.rotation_x.abs() > 1e-4
+                        || mask.transform.rotation_y.abs() > 1e-4
+                        || cam_25d.is_some_and(|c| {
+                            c.perspective > 0.0
+                                || c.z.abs() > 1e-4
+                                || c.yaw.abs() > 1e-4
+                                || c.pitch.abs() > 1e-4
+                        });
+                    let mask_ndc = if mask_use_25d {
+                        build_25d_ndc_matrix(
+                            mask.transform,
+                            vectorfilm_core::Anchor::TopLeft,
+                            [0.0, 0.0],
+                            false,
+                            cam_25d,
+                            scene.canvas.width as f32,
+                            scene.canvas.height as f32,
+                        )
+                    } else {
+                        let mask_local = SkiaTransform::from_translate(
+                            mask.transform.position[0],
+                            mask.transform.position[1],
+                        )
+                        .pre_rotate(mask.transform.rotation)
+                        .pre_scale(mask.transform.scale[0], mask.transform.scale[1]);
+                        let mask_t = canvas_scale
+                            .pre_concat(effective_cam)
+                            .pre_concat(mask_local);
+                        to_ndc_matrix(mask_t, width as f32, height as f32)
+                    };
                     let mask_inst_idx = instances.len() as u32;
                     instances.push(InstanceData {
                         col0: mask_ndc[0],
@@ -1580,6 +1625,125 @@ fn tessellate_vector_shape(
     }
 
     (buffers.vertices, buffers.indices)
+}
+
+fn mat4_mul(a: [[f32; 4]; 4], b: [[f32; 4]; 4]) -> [[f32; 4]; 4] {
+    let mut out = [[0.0_f32; 4]; 4];
+    for c in 0..4 {
+        for r in 0..4 {
+            out[c][r] = a[0][r] * b[c][0]
+                + a[1][r] * b[c][1]
+                + a[2][r] * b[c][2]
+                + a[3][r] * b[c][3];
+        }
+    }
+    out
+}
+
+fn mat4_translate(tx: f32, ty: f32, tz: f32) -> [[f32; 4]; 4] {
+    [
+        [1.0, 0.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0, 0.0],
+        [0.0, 0.0, 1.0, 0.0],
+        [tx, ty, tz, 1.0],
+    ]
+}
+
+fn mat4_scale(sx: f32, sy: f32, sz: f32) -> [[f32; 4]; 4] {
+    [
+        [sx, 0.0, 0.0, 0.0],
+        [0.0, sy, 0.0, 0.0],
+        [0.0, 0.0, sz, 0.0],
+        [0.0, 0.0, 0.0, 1.0],
+    ]
+}
+
+fn mat4_rot_x(deg: f32) -> [[f32; 4]; 4] {
+    let (s, c) = deg.to_radians().sin_cos();
+    [
+        [1.0, 0.0, 0.0, 0.0],
+        [0.0, c, s, 0.0],
+        [0.0, -s, c, 0.0],
+        [0.0, 0.0, 0.0, 1.0],
+    ]
+}
+
+fn mat4_rot_y(deg: f32) -> [[f32; 4]; 4] {
+    let (s, c) = deg.to_radians().sin_cos();
+    [
+        [c, 0.0, -s, 0.0],
+        [0.0, 1.0, 0.0, 0.0],
+        [s, 0.0, c, 0.0],
+        [0.0, 0.0, 0.0, 1.0],
+    ]
+}
+
+fn mat4_rot_z(deg: f32) -> [[f32; 4]; 4] {
+    let (s, c) = deg.to_radians().sin_cos();
+    [
+        [c, s, 0.0, 0.0],
+        [-s, c, 0.0, 0.0],
+        [0.0, 0.0, 1.0, 0.0],
+        [0.0, 0.0, 0.0, 1.0],
+    ]
+}
+
+/// Builds a true 4×4 2.5D Flash/AE perspective NDC matrix (Multiplane Z depth + Rx/Ry card rotation + Camera dolly/yaw/pitch).
+fn build_25d_ndc_matrix(
+    tf: vectorfilm_core::EvaluatedTransform,
+    anchor: vectorfilm_core::Anchor,
+    item_size: [f32; 2],
+    is_tex: bool,
+    cam: Option<vectorfilm_core::EvaluatedCamera>,
+    canvas_w: f32,
+    canvas_h: f32,
+) -> [[f32; 4]; 4] {
+    let half_w = item_size[0] * 0.5;
+    let half_h = item_size[1] * 0.5;
+    let anchor_offset = match anchor {
+        vectorfilm_core::Anchor::TopLeft => [0.0, 0.0],
+        vectorfilm_core::Anchor::Center => [-half_w, -half_h],
+        vectorfilm_core::Anchor::BottomCenter => [-half_w, -item_size[1]],
+    };
+
+    // Model matrix: local -> pivot -> scale -> 3D Euler (Rz * Ry * Rx) -> world position (x, y, z)
+    let mut model = mat4_translate(
+        tf.position[0] + anchor_offset[0] + half_w,
+        tf.position[1] + anchor_offset[1] + half_h,
+        tf.z,
+    );
+    model = mat4_mul(model, mat4_rot_z(tf.rotation));
+    model = mat4_mul(model, mat4_rot_y(tf.rotation_y));
+    model = mat4_mul(model, mat4_rot_x(tf.rotation_x));
+    model = mat4_mul(model, mat4_scale(tf.scale[0], tf.scale[1], 1.0));
+    model = mat4_mul(model, mat4_translate(-half_w, -half_h, 0.0));
+    if is_tex {
+        model = mat4_mul(model, mat4_scale(item_size[0], item_size[1], 1.0));
+    }
+
+    // View matrix: center canvas at origin, apply camera pan/dolly/yaw/pitch/zoom
+    let cx = canvas_w * 0.5;
+    let cy = canvas_h * 0.5;
+    let (cam_x, cam_y, cam_z, cam_zoom, cam_yaw, cam_pitch, persp) = if let Some(c) = cam {
+        (c.position[0], c.position[1], c.z, c.zoom, c.yaw, c.pitch, c.perspective)
+    } else {
+        (0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0)
+    };
+    let mut view = mat4_scale(cam_zoom, cam_zoom, 1.0);
+    view = mat4_mul(view, mat4_rot_x(-cam_pitch));
+    view = mat4_mul(view, mat4_rot_y(-cam_yaw));
+    view = mat4_mul(view, mat4_translate(-cx - cam_x, -cy - cam_y, -cam_z));
+
+    // Perspective projection to NDC (z=0 focal plane maps 1:1 to 2D pixels; hardware divides xy by w = 1 - vz/D!)
+    let d = if persp > 10.0 { persp } else { 1000.0 };
+    let proj = [
+        [2.0 / canvas_w.max(1.0), 0.0, 0.0, 0.0],
+        [0.0, -2.0 / canvas_h.max(1.0), 0.0, 0.0],
+        [0.0, 0.0, 0.0, -1.0 / d],
+        [0.0, 0.0, 0.0, 1.0],
+    ];
+
+    mat4_mul(proj, mat4_mul(view, model))
 }
 
 fn to_ndc_matrix(t: SkiaTransform, width: f32, height: f32) -> [[f32; 4]; 4] {

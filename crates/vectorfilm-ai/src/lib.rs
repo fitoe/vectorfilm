@@ -199,7 +199,7 @@ impl ScenePlanner for RuleBasedPlanner {
                     scale: Animated::Static([1.0, 1.0]),
                     rotation: Animated::Static(0.0),
                     opacity: Animated::Static(1.0),
-                },
+                 ..Default::default() },
                 visibility: Visibility {
                     from: 0.0,
                     to: half,
@@ -235,7 +235,7 @@ impl ScenePlanner for RuleBasedPlanner {
                             Keyframe::with_easing(half, 1.15, Easing::EaseInOut),
                         ],
                     }),
-                },
+                 ..Default::default() },
                 layers: day_layers,
             });
 
@@ -275,7 +275,7 @@ impl ScenePlanner for RuleBasedPlanner {
                             ],
                         }),
                         opacity: Animated::Static(1.0),
-                    },
+                     ..Default::default() },
                     visibility: Visibility {
                         from: 0.0,
                         to: half,
@@ -323,7 +323,7 @@ impl ScenePlanner for RuleBasedPlanner {
                     }),
                     rotation: Animated::Static(-6.0),
                     opacity: Animated::Static(1.0),
-                },
+                 ..Default::default() },
                 visibility: Visibility {
                     from: 0.0,
                     to: half,
@@ -354,7 +354,7 @@ impl ScenePlanner for RuleBasedPlanner {
                 camera: Camera {
                     position: Animated::Static([0.0, 0.0]),
                     zoom: Animated::Static(1.1),
-                },
+                 ..Default::default() },
                 layers: night_layers,
             });
         } else {
@@ -475,7 +475,7 @@ impl ScenePlanner for RuleBasedPlanner {
                     scale: Animated::Static([1.0, 1.0]),
                     rotation: Animated::Static(0.0),
                     opacity: Animated::Static(1.0),
-                },
+                 ..Default::default() },
                 visibility: Visibility {
                     from: 0.0,
                     to: duration,
@@ -515,7 +515,7 @@ impl ScenePlanner for RuleBasedPlanner {
                 camera: Camera {
                     position: Animated::Static([0.0, 0.0]),
                     zoom: Animated::Static(1.0),
-                },
+                 ..Default::default() },
                 layers,
             });
         }
@@ -543,6 +543,7 @@ fn static_transform(pos: [f32; 2]) -> Transform {
         scale: Animated::Static([1.0, 1.0]),
         rotation: Animated::Static(0.0),
         opacity: Animated::Static(1.0),
+        ..Default::default()
     }
 }
 

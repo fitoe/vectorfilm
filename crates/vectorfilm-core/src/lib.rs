@@ -74,6 +74,19 @@ pub struct Asset {
     pub source: String,
 }
 
+impl Default for Camera {
+    fn default() -> Self {
+        Self {
+            position: Animated::Static([0.0, 0.0]),
+            zoom: Animated::Static(1.0),
+            z: Animated::Static(0.0),
+            perspective: 0.0,
+            yaw: Animated::Static(0.0),
+            pitch: Animated::Static(0.0),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum TransitionKind {
@@ -115,7 +128,21 @@ pub struct Shot {
 pub struct Camera {
     pub position: Animated<[f32; 2]>,
     pub zoom: Animated<f32>,
+    /// Optional 2.5D camera Z dolly offset (default 0.0; negative moves toward background, positive pulls back).
+    #[serde(default = "default_rotation_animated")]
+    pub z: Animated<f32>,
+    /// Optional 2.5D perspective focal distance in canvas pixels (0.0 = pure 2D orthographic; e.g. 900.0 = cinematic multiplane 2.5D!).
+    #[serde(default)]
+    pub perspective: f32,
+    /// Optional 2.5D camera horizontal pan rotation (degrees).
+    #[serde(default = "default_rotation_animated")]
+    pub yaw: Animated<f32>,
+    /// Optional 2.5D camera vertical tilt rotation (degrees).
+    #[serde(default = "default_rotation_animated")]
+    pub pitch: Animated<f32>,
 }
+
+
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
 #[serde(rename_all = "snake_case")]
@@ -221,6 +248,8 @@ fn default_turbulence_scale() -> f32 {
 fn default_particle_scale_range() -> [f32; 2] {
     [0.25, 0.05]
 }
+
+
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
 #[serde(rename_all = "snake_case")]
@@ -350,6 +379,29 @@ pub struct Transform {
     pub rotation: Animated<f32>,
     #[serde(default = "default_opacity_animated")]
     pub opacity: Animated<f32>,
+    /// 2.5D Z depth in pixels (negative = farther background, 0 = focal plane, positive = foreground).
+    #[serde(default = "default_rotation_animated")]
+    pub z: Animated<f32>,
+    /// 2.5D X-axis pitch rotation in degrees (e.g. top-down card flip / floor tilt).
+    #[serde(default = "default_rotation_animated")]
+    pub rotation_x: Animated<f32>,
+    /// 2.5D Y-axis yaw rotation in degrees (e.g. book page flip / door swing / spinning card).
+    #[serde(default = "default_rotation_animated")]
+    pub rotation_y: Animated<f32>,
+}
+
+impl Default for Transform {
+    fn default() -> Self {
+        Self {
+            position: Animated::Static([0.0, 0.0]),
+            scale: default_scale_animated(),
+            rotation: default_rotation_animated(),
+            opacity: default_opacity_animated(),
+            z: default_rotation_animated(),
+            rotation_x: default_rotation_animated(),
+            rotation_y: default_rotation_animated(),
+        }
+    }
 }
 
 fn default_scale_animated() -> Animated<[f32; 2]> {
@@ -604,6 +656,10 @@ impl<T: Interpolate> Animated<T> {
 pub struct EvaluatedCamera {
     pub position: [f32; 2],
     pub zoom: f32,
+    pub z: f32,
+    pub perspective: f32,
+    pub yaw: f32,
+    pub pitch: f32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
@@ -612,6 +668,9 @@ pub struct EvaluatedTransform {
     pub scale: [f32; 2],
     pub rotation: f32,
     pub opacity: f32,
+    pub z: f32,
+    pub rotation_x: f32,
+    pub rotation_y: f32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -917,6 +976,10 @@ impl Project {
             active_camera = Some(EvaluatedCamera {
                 position: cam_pos,
                 zoom: shot.camera.zoom.sample(local_time).unwrap_or(1.0).max(0.01),
+                z: shot.camera.z.sample(local_time).unwrap_or(0.0),
+                perspective: shot.camera.perspective.max(0.0),
+                yaw: shot.camera.yaw.sample(local_time).unwrap_or(0.0),
+                pitch: shot.camera.pitch.sample(local_time).unwrap_or(0.0),
             });
 
             if let Some(t_in) = shot.transition_in {
@@ -1278,6 +1341,9 @@ impl Project {
                                     + rrot
                                     + emitter.rotation_speed * age,
                                 opacity: (world_transform.opacity * fade).clamp(0.0, 1.0),
+                                z: world_transform.z,
+                                rotation_x: world_transform.rotation_x,
+                                rotation_y: world_transform.rotation_y,
                             },
                         });
                     }
@@ -1301,6 +1367,23 @@ impl Project {
                     });
                 }
             }
+        }
+
+        // In 2.5D mode (any non-zero Z depth), stably sort world-space layers back-to-front (painter's order) while keeping screen_space overlays on top.
+        let has_depth = evaluated_layers.iter().any(|l| !l.screen_space && l.transform.z.abs() > 1e-4);
+        if has_depth {
+            evaluated_layers.sort_by(|a, b| {
+                match (a.screen_space, b.screen_space) {
+                    (false, true) => std::cmp::Ordering::Less,
+                    (true, false) => std::cmp::Ordering::Greater,
+                    (true, true) => std::cmp::Ordering::Equal,
+                    (false, false) => a
+                        .transform
+                        .z
+                        .partial_cmp(&b.transform.z)
+                        .unwrap_or(std::cmp::Ordering::Equal),
+                }
+            });
         }
 
         EvaluatedScene {
@@ -1517,6 +1600,9 @@ fn compose_transform(parent: EvaluatedTransform, child: EvaluatedTransform) -> E
         ],
         rotation: parent.rotation + child.rotation,
         opacity: (parent.opacity * child.opacity).clamp(0.0, 1.0),
+        z: parent.z + child.z,
+        rotation_x: parent.rotation_x + child.rotation_x,
+        rotation_y: parent.rotation_y + child.rotation_y,
     }
 }
 
@@ -1559,6 +1645,9 @@ fn resolve_world_transform(
         scale: [1.0, 1.0],
         rotation: 0.0,
         opacity: 1.0,
+        z: 0.0,
+        rotation_x: 0.0,
+        rotation_y: 0.0,
     };
     for child in chain {
         let sx = child.position[0] * acc.scale[0];
@@ -1572,6 +1661,9 @@ fn resolve_world_transform(
         acc.scale = [acc.scale[0] * child.scale[0], acc.scale[1] * child.scale[1]];
         acc.rotation += child.rotation;
         acc.opacity = (acc.opacity * child.opacity).clamp(0.0, 1.0);
+        acc.z += child.z;
+        acc.rotation_x += child.rotation_x;
+        acc.rotation_y += child.rotation_y;
     }
     acc
 }
@@ -1638,6 +1730,9 @@ fn evaluate_transform(transform: &Transform, local_time: f32) -> EvaluatedTransf
             .sample(local_time)
             .unwrap_or(1.0)
             .clamp(0.0, 1.0),
+        z: transform.z.sample(local_time).unwrap_or(0.0),
+        rotation_x: transform.rotation_x.sample(local_time).unwrap_or(0.0),
+        rotation_y: transform.rotation_y.sample(local_time).unwrap_or(0.0),
     }
 }
 
@@ -1696,7 +1791,7 @@ mod tests {
                 transition_out: None,
                 camera: Camera {
                     position: Animated::Static([0.0, 0.0]),
-                    zoom: Animated::Static(1.0),
+                    zoom: Animated::Static(1.0), ..Default::default()
                 },
                 skeletons: Vec::new(),
                 physics_world: None,
@@ -1738,6 +1833,7 @@ mod tests {
                         scale: default_scale_animated(),
                         rotation: default_rotation_animated(),
                         opacity: default_opacity_animated(),
+                        ..Default::default()
                     },
                     visibility: Visibility { from: 0.0, to: 8.0 },
                     text: None,
@@ -1886,7 +1982,7 @@ mod tests {
                 position: Animated::Static([10.0, -20.0]),
                 scale: Animated::Static([0.5, 0.5]),
                 rotation: Animated::Static(15.0),
-                opacity: Animated::Static(0.8),
+                opacity: Animated::Static(0.8), ..Default::default()
             },
             visibility: Visibility { from: 0.0, to: 8.0 },
             blend_mode: BlendMode::Normal,
@@ -1956,7 +2052,7 @@ mod tests {
                 position: Animated::Static([640.0, 100.0]),
                 scale: default_scale_animated(),
                 rotation: default_rotation_animated(),
-                opacity: default_opacity_animated(),
+                opacity: default_opacity_animated(), ..Default::default()
             },
             visibility: Visibility { from: 0.0, to: 8.0 },
             blend_mode: BlendMode::Normal,

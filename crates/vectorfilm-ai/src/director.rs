@@ -215,7 +215,7 @@ pub fn direct_film(
                     scale: Animated::Static(bg_scale),
                     rotation: Animated::Static(0.0),
                     opacity: Animated::Static(1.0),
-                },
+                 ..Default::default() },
                 dur,
             ));
         }
@@ -233,7 +233,7 @@ pub fn direct_film(
                         scale: Animated::Static([0.78, 0.78]),
                         rotation: Animated::Static(0.0),
                         opacity: Animated::Static(0.95),
-                    },
+                     ..Default::default() },
                     dur,
                 );
                 l.anchor = Anchor::BottomCenter;
@@ -333,7 +333,7 @@ pub fn direct_film(
                             scale: Animated::Static([0.92, 0.92]),
                             rotation: Animated::Static(0.0),
                             opacity: Animated::Static(1.0),
-                        },
+                         ..Default::default() },
                         dur,
                     );
                     pl.anchor = Anchor::Center;
@@ -352,7 +352,7 @@ pub fn direct_film(
                             scale: Animated::Static([1.0, 1.0]),
                             rotation: Animated::Static(0.0),
                             opacity: Animated::Static(0.95),
-                        },
+                         ..Default::default() },
                         dur,
                     );
                     p.anchor = Anchor::Center;
@@ -414,7 +414,7 @@ pub fn direct_film(
                             scale: Animated::Static([1.0, 1.0]),
                             rotation: Animated::Static(0.0),
                             opacity: Animated::Static(1.0),
-                        },
+                         ..Default::default() },
                         dur,
                     );
                     hero.anchor = Anchor::BottomCenter;
@@ -463,7 +463,7 @@ pub fn direct_film(
                             scale: Animated::Static([0.78, 0.78]),
                             rotation: Animated::Static(0.0),
                             opacity: Animated::Static(1.0),
-                        },
+                         ..Default::default() },
                         dur,
                     );
                     pl.anchor = Anchor::Center;
@@ -482,7 +482,7 @@ pub fn direct_film(
                             scale: Animated::Static([1.0, 1.0]),
                             rotation: Animated::Static(0.0),
                             opacity: Animated::Static(0.92),
-                        },
+                         ..Default::default() },
                         dur,
                     );
                     p.anchor = Anchor::Center;
@@ -573,7 +573,7 @@ pub fn direct_film(
                             scale: Animated::Static([0.7, 0.7]),
                             rotation: Animated::Static(0.0),
                             opacity: Animated::Static(1.0),
-                        },
+                         ..Default::default() },
                         dur,
                     );
                     pl.anchor = Anchor::Center;
@@ -617,7 +617,7 @@ pub fn direct_film(
                         scale: Animated::Static([1.15, 1.15]),
                         rotation: Animated::Static(0.0),
                         opacity: Animated::Static(0.92),
-                    },
+                     ..Default::default() },
                     dur,
                 );
                 fgl.behaviors = vec![Behavior {
@@ -664,7 +664,7 @@ pub fn direct_film(
                     Keyframe::with_easing(dur, 0.0, Easing::EaseIn),
                 ],
             }),
-        };
+         ..Default::default() };
         layers.push(cap);
 
         // Camera choreography per ShotFraming
@@ -682,7 +682,7 @@ pub fn direct_film(
                         Keyframe::with_easing(dur, 1.14, Easing::EaseInOut),
                     ],
                 }),
-            },
+             ..Default::default() },
             ShotFraming::TrackingMedium => Camera {
                 position: Animated::Keyframes(Keyframes {
                     keyframes: vec![
@@ -696,7 +696,7 @@ pub fn direct_film(
                         Keyframe::with_easing(dur, 1.24, Easing::EaseInOut),
                     ],
                 }),
-            },
+             ..Default::default() },
             ShotFraming::CottageReveal => Camera {
                 position: Animated::Keyframes(Keyframes {
                     keyframes: vec![
@@ -710,7 +710,7 @@ pub fn direct_film(
                         Keyframe::with_easing(dur, 1.32, Easing::EaseInOut),
                     ],
                 }),
-            },
+             ..Default::default() },
             ShotFraming::PropReveal => Camera {
                 position: Animated::Keyframes(Keyframes {
                     keyframes: vec![
@@ -724,7 +724,7 @@ pub fn direct_film(
                         Keyframe::with_easing(dur, 1.58, Easing::EaseInOut),
                     ],
                 }),
-            },
+             ..Default::default() },
             ShotFraming::CloseUp => Camera {
                 position: Animated::Keyframes(Keyframes {
                     keyframes: vec![
@@ -738,7 +738,7 @@ pub fn direct_film(
                         Keyframe::with_easing(dur, 1.66, Easing::EaseInOut),
                     ],
                 }),
-            },
+             ..Default::default() },
             ShotFraming::Climax => Camera {
                 position: Animated::Keyframes(Keyframes {
                     keyframes: vec![
@@ -752,7 +752,7 @@ pub fn direct_film(
                         Keyframe::with_easing(dur, 1.06, Easing::EaseOut),
                     ],
                 }),
-            },
+             ..Default::default() },
         };
 
         shots.push(Shot {
@@ -1104,7 +1104,7 @@ fn append_rigged_hero_layers(
                     scale: Animated::Static([0.82 * part_scale, 0.82 * part_scale]),
                     rotation: Animated::Static(0.0),
                     opacity: Animated::Static(1.0),
-                },
+                 ..Default::default() },
                 dur,
             );
             h.anchor = Anchor::Center;
@@ -1144,7 +1144,7 @@ fn append_rigged_hero_layers(
             scale: Animated::Static([part_scale, part_scale]),
             rotation: Animated::Static(90.0),
             opacity: Animated::Static(1.0),
-        },
+         ..Default::default() },
         dur,
     );
     torso.anchor = Anchor::BottomCenter;
@@ -1163,7 +1163,7 @@ fn append_rigged_hero_layers(
             scale: Animated::Static([0.96 * part_scale, 0.96 * part_scale]),
             rotation: Animated::Static(90.0),
             opacity: Animated::Static(1.0),
-        },
+         ..Default::default() },
         dur,
     );
     head.anchor = Anchor::BottomCenter;
@@ -1192,7 +1192,7 @@ fn procedural_layer(id: String, dur: f32) -> Layer {
             scale: Animated::Static([1.0, 1.0]),
             rotation: Animated::Static(0.0),
             opacity: Animated::Static(1.0),
-        },
+         ..Default::default() },
         dur,
     )
 }

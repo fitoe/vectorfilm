@@ -267,7 +267,7 @@ mod tests {
                 camera: Camera {
                     position: Animated::Static([0.0, 0.0]),
                     zoom: Animated::Static(-1.0),
-                },
+                 ..Default::default() },
             }],
         };
 
