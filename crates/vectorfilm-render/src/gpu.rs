@@ -24,6 +24,13 @@ struct Vertex {
 
 #[repr(C)]
 #[derive(Copy, Clone, Pod, Zeroable)]
+struct TexVertex {
+    position: [f32; 2],
+    uv: [f32; 2],
+}
+
+#[repr(C)]
+#[derive(Copy, Clone, Pod, Zeroable)]
 pub struct InstanceData {
     pub col0: [f32; 4],
     pub col1: [f32; 4],
@@ -39,6 +46,18 @@ struct GpuMesh {
     svg_size: [f32; 2],
     /// Local bounding box `[min_x, min_y, max_x, max_y]` for fast viewport culling.
     bounds: [f32; 4],
+}
+
+struct GpuTexture {
+    bind_group: wgpu::BindGroup,
+    size: [f32; 2],
+}
+
+#[derive(Clone, PartialEq, Eq)]
+enum BatchTarget {
+    Mesh(String),
+    Texture(String),
+    DynamicMesh(usize),
 }
 
 const WGSL_SHADER: &str = r#"
@@ -72,12 +91,57 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
 }
 "#;
 
+const WGSL_TEX_SHADER: &str = r#"
+struct VsIn {
+    @location(0) position: vec2<f32>,
+    @location(1) uv: vec2<f32>,
+    @location(2) col0: vec4<f32>,
+    @location(3) col1: vec4<f32>,
+    @location(4) col2: vec4<f32>,
+    @location(5) col3: vec4<f32>,
+    @location(6) opacity: vec4<f32>,
+};
+
+struct VsOut {
+    @builtin(position) pos: vec4<f32>,
+    @location(0) uv: vec2<f32>,
+    @location(1) opacity: f32,
+};
+
+@group(0) @binding(0)
+var t_tex: texture_2d<f32>;
+@group(0) @binding(1)
+var s_tex: sampler;
+
+@vertex
+fn vs_main(in: VsIn) -> VsOut {
+    let m = mat4x4<f32>(in.col0, in.col1, in.col2, in.col3);
+    var out: VsOut;
+    out.pos = m * vec4<f32>(in.position, 0.0, 1.0);
+    out.uv = in.uv;
+    out.opacity = in.opacity.x;
+    return out;
+}
+
+@fragment
+fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
+    let c = textureSample(t_tex, s_tex, in.uv);
+    return vec4<f32>(c.rgb, c.a * in.opacity);
+}
+"#;
+
 pub struct WgpuRenderer {
     base_dir: PathBuf,
     device: wgpu::Device,
     queue: wgpu::Queue,
     pipeline: wgpu::RenderPipeline,
+    tex_pipeline: wgpu::RenderPipeline,
+    tex_bgl: wgpu::BindGroupLayout,
+    tex_sampler: wgpu::Sampler,
+    quad_vb: wgpu::Buffer,
+    quad_ib: wgpu::Buffer,
     mesh_cache: HashMap<String, GpuMesh>,
+    tex_cache: HashMap<String, GpuTexture>,
     target_cache: Option<(
         u32,
         u32,
@@ -199,12 +263,131 @@ impl WgpuRenderer {
             cache: None,
         });
 
+        let tex_shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("vectorfilm_tex_shader"),
+            source: wgpu::ShaderSource::Wgsl(Cow::Borrowed(WGSL_TEX_SHADER)),
+        });
+        let tex_bgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("tex_bgl"),
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 1,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                    count: None,
+                },
+            ],
+        });
+        let tex_pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("vectorfilm_tex_layout"),
+            bind_group_layouts: &[&tex_bgl],
+            push_constant_ranges: &[],
+        });
+        let tex_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("vectorfilm_tex_pipeline"),
+            layout: Some(&tex_pipeline_layout),
+            vertex: wgpu::VertexState {
+                module: &tex_shader,
+                entry_point: Some("vs_main"),
+                buffers: &[
+                    wgpu::VertexBufferLayout {
+                        array_stride: std::mem::size_of::<TexVertex>() as wgpu::BufferAddress,
+                        step_mode: wgpu::VertexStepMode::Vertex,
+                        attributes: &[
+                            wgpu::VertexAttribute {
+                                offset: 0,
+                                shader_location: 0,
+                                format: wgpu::VertexFormat::Float32x2,
+                            },
+                            wgpu::VertexAttribute {
+                                offset: 8,
+                                shader_location: 1,
+                                format: wgpu::VertexFormat::Float32x2,
+                            },
+                        ],
+                    },
+                    wgpu::VertexBufferLayout {
+                        array_stride: std::mem::size_of::<InstanceData>() as wgpu::BufferAddress,
+                        step_mode: wgpu::VertexStepMode::Instance,
+                        attributes: &[
+                            wgpu::VertexAttribute { offset: 0, shader_location: 2, format: wgpu::VertexFormat::Float32x4 },
+                            wgpu::VertexAttribute { offset: 16, shader_location: 3, format: wgpu::VertexFormat::Float32x4 },
+                            wgpu::VertexAttribute { offset: 32, shader_location: 4, format: wgpu::VertexFormat::Float32x4 },
+                            wgpu::VertexAttribute { offset: 48, shader_location: 5, format: wgpu::VertexFormat::Float32x4 },
+                            wgpu::VertexAttribute { offset: 64, shader_location: 6, format: wgpu::VertexFormat::Float32x4 },
+                        ],
+                    },
+                ],
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &tex_shader,
+                entry_point: Some("fs_main"),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: wgpu::TextureFormat::Rgba8Unorm,
+                    blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+            }),
+            primitive: wgpu::PrimitiveState::default(),
+            depth_stencil: None,
+            multisample: wgpu::MultisampleState {
+                count: 4,
+                mask: !0,
+                alpha_to_coverage_enabled: false,
+            },
+            multiview: None,
+            cache: None,
+        });
+
+        let tex_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("tex_linear_sampler"),
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            mipmap_filter: wgpu::FilterMode::Linear,
+            ..Default::default()
+        });
+        let quad_verts = [
+            TexVertex { position: [0.0, 0.0], uv: [0.0, 0.0] },
+            TexVertex { position: [1.0, 0.0], uv: [1.0, 0.0] },
+            TexVertex { position: [1.0, 1.0], uv: [1.0, 1.0] },
+            TexVertex { position: [0.0, 1.0], uv: [0.0, 1.0] },
+        ];
+        let quad_indices: [u32; 6] = [0, 1, 2, 0, 2, 3];
+        let quad_vb = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("quad_vb"),
+            contents: bytemuck::cast_slice(&quad_verts),
+            usage: wgpu::BufferUsages::VERTEX,
+        });
+        let quad_ib = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("quad_ib"),
+            contents: bytemuck::cast_slice(&quad_indices),
+            usage: wgpu::BufferUsages::INDEX,
+        });
+
         Ok(Self {
             base_dir: base_dir.as_ref().to_path_buf(),
             device,
             queue,
             pipeline,
+            tex_pipeline,
+            tex_bgl,
+            tex_sampler,
+            quad_vb,
+            quad_ib,
             mesh_cache: HashMap::new(),
+            tex_cache: HashMap::new(),
             target_cache: None,
             instance_buffer: None,
         })
@@ -345,6 +528,82 @@ impl WgpuRenderer {
         Ok(key)
     }
 
+    fn load_texture(&mut self, relative_path: &str) -> Result<&GpuTexture, RenderError> {
+        if !self.tex_cache.contains_key(relative_path) {
+            let full_path = self.base_dir.join(relative_path);
+            let pix = Pixmap::load_png(&full_path).map_err(|e| RenderError::PngEncode {
+                message: format!("failed to load PNG {}: {e}", full_path.display()),
+            })?;
+            let (w, h) = (pix.width(), pix.height());
+            let mut rgba = Vec::with_capacity(pix.data().len());
+            for px in pix.data().chunks_exact(4) {
+                let a = px[3];
+                if a == 255 || a == 0 {
+                    rgba.extend_from_slice(px);
+                } else {
+                    let af = a as f32 / 255.0;
+                    rgba.push(((px[0] as f32 / af).min(255.0)) as u8);
+                    rgba.push(((px[1] as f32 / af).min(255.0)) as u8);
+                    rgba.push(((px[2] as f32 / af).min(255.0)) as u8);
+                    rgba.push(a);
+                }
+            }
+            let size = wgpu::Extent3d {
+                width: w,
+                height: h,
+                depth_or_array_layers: 1,
+            };
+            let tex = self.device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("png_asset_tex"),
+                size,
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Rgba8Unorm,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                view_formats: &[],
+            });
+            self.queue.write_texture(
+                wgpu::TexelCopyTextureInfo {
+                    texture: &tex,
+                    mip_level: 0,
+                    origin: wgpu::Origin3d::ZERO,
+                    aspect: wgpu::TextureAspect::All,
+                },
+                &rgba,
+                wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(w * 4),
+                    rows_per_image: Some(h),
+                },
+                size,
+            );
+            let view = tex.create_view(&wgpu::TextureViewDescriptor::default());
+            let bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("png_asset_bg"),
+                layout: &self.tex_bgl,
+                entries: &[
+                    wgpu::BindGroupEntry {
+                        binding: 0,
+                        resource: wgpu::BindingResource::TextureView(&view),
+                    },
+                    wgpu::BindGroupEntry {
+                        binding: 1,
+                        resource: wgpu::BindingResource::Sampler(&self.tex_sampler),
+                    },
+                ],
+            });
+            self.tex_cache.insert(
+                relative_path.to_string(),
+                GpuTexture {
+                    bind_group,
+                    size: [w as f32, h as f32],
+                },
+            );
+        }
+        Ok(self.tex_cache.get(relative_path).unwrap())
+    }
+
     fn load_mesh(&mut self, relative_path: &str) -> Result<&GpuMesh, RenderError> {
         if !self.mesh_cache.contains_key(relative_path) {
             let full_path = self.base_dir.join(relative_path);
@@ -479,6 +738,7 @@ impl VectorRenderer for WgpuRenderer {
 
     fn clear_cache(&mut self) {
         self.mesh_cache.clear();
+        self.tex_cache.clear();
     }
 
     fn render_scene(
@@ -487,17 +747,51 @@ impl VectorRenderer for WgpuRenderer {
         override_size: Option<(u32, u32)>,
     ) -> Result<Pixmap, RenderError> {
         let (width, height) = override_size.unwrap_or((scene.canvas.width, scene.canvas.height));
-        let mut layer_keys = Vec::with_capacity(scene.layers.len());
+        let mut layer_targets: Vec<Option<BatchTarget>> = Vec::with_capacity(scene.layers.len());
+        let mut dynamic_meshes: Vec<(wgpu::Buffer, wgpu::Buffer, u32)> = Vec::new();
         for layer in &scene.layers {
             if layer.transform.opacity > 0.0 {
-                if let Some(txt) = &layer.text {
-                    layer_keys.push(Some(self.load_text_mesh(txt)?));
+                if let Some(dm) = &layer.deformed_mesh {
+                    if dm.indices.is_empty() {
+                        layer_targets.push(None);
+                    } else {
+                        let verts: Vec<Vertex> = dm
+                            .vertices
+                            .iter()
+                            .map(|v| Vertex {
+                                position: v.position,
+                                color: v.color,
+                            })
+                            .collect();
+                        let vb = self
+                            .device
+                            .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                                label: Some("skinned_vb"),
+                                contents: bytemuck::cast_slice(&verts),
+                                usage: wgpu::BufferUsages::VERTEX,
+                            });
+                        let ib = self
+                            .device
+                            .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                                label: Some("skinned_ib"),
+                                contents: bytemuck::cast_slice(&dm.indices),
+                                usage: wgpu::BufferUsages::INDEX,
+                            });
+                        let dyn_idx = dynamic_meshes.len();
+                        dynamic_meshes.push((vb, ib, dm.indices.len() as u32));
+                        layer_targets.push(Some(BatchTarget::DynamicMesh(dyn_idx)));
+                    }
+                } else if let Some(txt) = &layer.text {
+                    layer_targets.push(Some(BatchTarget::Mesh(self.load_text_mesh(txt)?)));
+                } else if layer.asset_source.to_ascii_lowercase().ends_with(".png") {
+                    let _ = self.load_texture(&layer.asset_source)?;
+                    layer_targets.push(Some(BatchTarget::Texture(layer.asset_source.clone())));
                 } else {
                     let _ = self.load_mesh(&layer.asset_source)?;
-                    layer_keys.push(Some(layer.asset_source.clone()));
+                    layer_targets.push(Some(BatchTarget::Mesh(layer.asset_source.clone())));
                 }
             } else {
-                layer_keys.push(None);
+                layer_targets.push(None);
             }
         }
 
@@ -517,39 +811,55 @@ impl VectorRenderer for WgpuRenderer {
 
         // Build contiguous instanced batches + viewport culling.
         let mut instances: Vec<InstanceData> = Vec::with_capacity(scene.layers.len());
-        let mut batches: Vec<(String, u32, u32, Option<[u32; 4]>)> = Vec::new();
+        let mut batches: Vec<(BatchTarget, u32, u32, Option<[u32; 4]>)> = Vec::new();
 
-        for (layer, maybe_key) in scene.layers.iter().zip(layer_keys.into_iter()) {
-            let Some(mesh_key) = maybe_key else {
+        for (layer, maybe_target) in scene.layers.iter().zip(layer_targets.into_iter()) {
+            let Some(target) = maybe_target else {
                 continue;
             };
-            let mesh = self.mesh_cache.get(&mesh_key).unwrap();
-            if mesh.index_count == 0 {
-                continue;
-            }
-
-            let half_w = mesh.svg_size[0] * 0.5;
-            let half_h = mesh.svg_size[1] * 0.5;
-            let anchor_offset = match layer.anchor {
-                vectorfilm_core::Anchor::TopLeft => [0.0, 0.0],
-                vectorfilm_core::Anchor::Center => [-half_w, -half_h],
-                vectorfilm_core::Anchor::BottomCenter => [-half_w, -mesh.svg_size[1]],
+            let (item_size, item_bounds, is_tex, is_world_space) = match &target {
+                BatchTarget::Mesh(k) => {
+                    let m = self.mesh_cache.get(k).unwrap();
+                    if m.index_count == 0 {
+                        continue;
+                    }
+                    (m.svg_size, m.bounds, false, false)
+                }
+                BatchTarget::Texture(k) => {
+                    let t = self.tex_cache.get(k).unwrap();
+                    (t.size, [0.0, 0.0, 1.0, 1.0], true, false)
+                }
+                BatchTarget::DynamicMesh(_) => ([1.0, 1.0], [0.0, 0.0, 1.0, 1.0], false, true),
             };
-            let layer_local = SkiaTransform::from_translate(
-                layer.transform.position[0] + anchor_offset[0],
-                layer.transform.position[1] + anchor_offset[1],
-            )
-            .pre_translate(half_w, half_h)
-            .pre_rotate(layer.transform.rotation)
-            .pre_scale(layer.transform.scale[0], layer.transform.scale[1])
-            .pre_translate(-half_w, -half_h);
 
-            let t = canvas_scale
-                .pre_concat(camera_transform)
-                .pre_concat(layer_local);
+            let t = if is_world_space {
+                canvas_scale.pre_concat(camera_transform)
+            } else {
+                let half_w = item_size[0] * 0.5;
+                let half_h = item_size[1] * 0.5;
+                let anchor_offset = match layer.anchor {
+                    vectorfilm_core::Anchor::TopLeft => [0.0, 0.0],
+                    vectorfilm_core::Anchor::Center => [-half_w, -half_h],
+                    vectorfilm_core::Anchor::BottomCenter => [-half_w, -item_size[1]],
+                };
+                let mut layer_local = SkiaTransform::from_translate(
+                    layer.transform.position[0] + anchor_offset[0],
+                    layer.transform.position[1] + anchor_offset[1],
+                )
+                .pre_translate(half_w, half_h)
+                .pre_rotate(layer.transform.rotation)
+                .pre_scale(layer.transform.scale[0], layer.transform.scale[1])
+                .pre_translate(-half_w, -half_h);
+                if is_tex {
+                    layer_local = layer_local.pre_scale(item_size[0], item_size[1]);
+                }
+                canvas_scale
+                    .pre_concat(camera_transform)
+                    .pre_concat(layer_local)
+            };
             let ndc = to_ndc_matrix(t, width as f32, height as f32);
 
-            if !is_visible_in_ndc(&ndc, mesh.bounds) {
+            if !is_world_space && !is_visible_in_ndc(&ndc, item_bounds) {
                 continue;
             }
 
@@ -570,13 +880,13 @@ impl VectorRenderer for WgpuRenderer {
                 opacity: [layer.transform.opacity * scene.shot_fade, 0.0, 0.0, 0.0],
             });
 
-            if let Some((last_key, _, count, last_scissor)) = batches.last_mut() {
-                if *last_key == mesh_key && *last_scissor == scissor {
+            if let Some((last_target, _, count, last_scissor)) = batches.last_mut() {
+                if *last_target == target && *last_scissor == scissor {
                     *count += 1;
                     continue;
                 }
             }
-            batches.push((mesh_key, idx, 1, scissor));
+            batches.push((target, idx, 1, scissor));
         }
 
         self.ensure_instance_buffer(&instances);
@@ -614,9 +924,8 @@ impl VectorRenderer for WgpuRenderer {
                 timestamp_writes: None,
             });
             if !batches.is_empty() {
-                pass.set_pipeline(&self.pipeline);
                 pass.set_vertex_buffer(1, inst_buf.slice(..));
-                for (mesh_key, start_inst, count, scissor) in &batches {
+                for (target, start_inst, count, scissor) in &batches {
                     if let Some([sx, sy, sw, sh]) = *scissor {
                         if sw == 0 || sh == 0 {
                             continue;
@@ -625,14 +934,40 @@ impl VectorRenderer for WgpuRenderer {
                     } else {
                         pass.set_scissor_rect(0, 0, width, height);
                     }
-                    let mesh = self.mesh_cache.get(mesh_key).unwrap();
-                    pass.set_vertex_buffer(0, mesh.vertex_buffer.slice(..));
-                    pass.set_index_buffer(mesh.index_buffer.slice(..), wgpu::IndexFormat::Uint32);
-                    pass.draw_indexed(
-                        0..mesh.index_count,
-                        0,
-                        *start_inst..(*start_inst + *count),
-                    );
+                    match target {
+                        BatchTarget::Mesh(mesh_key) => {
+                            let mesh = self.mesh_cache.get(mesh_key).unwrap();
+                            pass.set_pipeline(&self.pipeline);
+                            pass.set_vertex_buffer(0, mesh.vertex_buffer.slice(..));
+                            pass.set_index_buffer(
+                                mesh.index_buffer.slice(..),
+                                wgpu::IndexFormat::Uint32,
+                            );
+                            pass.draw_indexed(
+                                0..mesh.index_count,
+                                0,
+                                *start_inst..(*start_inst + *count),
+                            );
+                        }
+                        BatchTarget::Texture(tex_key) => {
+                            let tex = self.tex_cache.get(tex_key).unwrap();
+                            pass.set_pipeline(&self.tex_pipeline);
+                            pass.set_bind_group(0, &tex.bind_group, &[]);
+                            pass.set_vertex_buffer(0, self.quad_vb.slice(..));
+                            pass.set_index_buffer(
+                                self.quad_ib.slice(..),
+                                wgpu::IndexFormat::Uint32,
+                            );
+                            pass.draw_indexed(0..6, 0, *start_inst..(*start_inst + *count));
+                        }
+                        BatchTarget::DynamicMesh(dyn_idx) => {
+                            let (vb, ib, idx_count) = &dynamic_meshes[*dyn_idx];
+                            pass.set_pipeline(&self.pipeline);
+                            pass.set_vertex_buffer(0, vb.slice(..));
+                            pass.set_index_buffer(ib.slice(..), wgpu::IndexFormat::Uint32);
+                            pass.draw_indexed(0..*idx_count, 0, *start_inst..(*start_inst + *count));
+                        }
+                    }
                 }
             }
         }

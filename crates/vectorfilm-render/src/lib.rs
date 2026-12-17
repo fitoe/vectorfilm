@@ -1,6 +1,7 @@
 pub use resvg::tiny_skia::Pixmap;
 use resvg::tiny_skia::{
-    BlendMode as SkiaBlendMode, Color, Paint, PixmapPaint, Rect, Transform as SkiaTransform,
+    BlendMode as SkiaBlendMode, Color, FilterQuality, Paint, PixmapPaint, Rect,
+    Transform as SkiaTransform,
 };
 use resvg::usvg;
 use std::collections::HashMap;
@@ -151,6 +152,7 @@ pub(crate) fn parse_text_svg(text: &TextStyle) -> Result<usvg::Tree, RenderError
 pub struct ResvgRenderer {
     base_dir: PathBuf,
     asset_cache: HashMap<String, usvg::Tree>,
+    pixmap_cache: HashMap<String, Pixmap>,
     text_cache: HashMap<String, usvg::Tree>,
 }
 
@@ -161,8 +163,20 @@ impl ResvgRenderer {
         Self {
             base_dir: base_dir.as_ref().to_path_buf(),
             asset_cache: HashMap::new(),
+            pixmap_cache: HashMap::new(),
             text_cache: HashMap::new(),
         }
+    }
+
+    fn load_png(&mut self, relative_path: &str) -> Result<&Pixmap, RenderError> {
+        if !self.pixmap_cache.contains_key(relative_path) {
+            let full_path = self.base_dir.join(relative_path);
+            let pix = Pixmap::load_png(&full_path).map_err(|e| RenderError::PngEncode {
+                message: format!("failed to load PNG {}: {e}", full_path.display()),
+            })?;
+            self.pixmap_cache.insert(relative_path.to_string(), pix);
+        }
+        Ok(self.pixmap_cache.get(relative_path).unwrap())
     }
 
     fn load_text(&mut self, text: &TextStyle) -> Result<&usvg::Tree, RenderError> {
@@ -207,6 +221,7 @@ impl VectorRenderer for ResvgRenderer {
 
     fn clear_cache(&mut self) {
         self.asset_cache.clear();
+        self.pixmap_cache.clear();
         self.text_cache.clear();
     }
 
@@ -239,6 +254,81 @@ impl VectorRenderer for ResvgRenderer {
             if layer.transform.opacity <= 0.0 {
                 continue;
             }
+            if let Some(mesh) = &layer.deformed_mesh {
+                let mut paint = resvg::tiny_skia::Paint::default();
+                paint.anti_alias = true;
+                paint.blend_mode = map_blend_mode(layer.blend_mode);
+                let world_tf = canvas_scale.pre_concat(camera_transform);
+                for tri in mesh.indices.chunks_exact(3) {
+                    let (i0, i1, i2) = (tri[0] as usize, tri[1] as usize, tri[2] as usize);
+                    if let (Some(v0), Some(v1), Some(v2)) = (
+                        mesh.vertices.get(i0),
+                        mesh.vertices.get(i1),
+                        mesh.vertices.get(i2),
+                    ) {
+                        let mut pb = resvg::tiny_skia::PathBuilder::new();
+                        pb.move_to(v0.position[0], v0.position[1]);
+                        pb.line_to(v1.position[0], v1.position[1]);
+                        pb.line_to(v2.position[0], v2.position[1]);
+                        pb.close();
+                        if let Some(path) = pb.finish() {
+                            let c0 = v0.color;
+                            let c1 = v1.color;
+                            let c2 = v2.color;
+                            let r = (c0[0] + c1[0] + c2[0]) / 3.0;
+                            let g = (c0[1] + c1[1] + c2[1]) / 3.0;
+                            let b = (c0[2] + c1[2] + c2[2]) / 3.0;
+                            let a = ((c0[3] + c1[3] + c2[3]) / 3.0) * layer.transform.opacity;
+                            paint.set_color(Color::from_rgba(r, g, b, a).unwrap_or(Color::TRANSPARENT));
+                            pixmap.fill_path(
+                                &path,
+                                &paint,
+                                resvg::tiny_skia::FillRule::Winding,
+                                world_tf,
+                                None,
+                            );
+                        }
+                    }
+                }
+                continue;
+            }
+            let is_png = layer.text.is_none()
+                && layer
+                    .asset_source
+                    .to_ascii_lowercase()
+                    .ends_with(".png");
+
+            if is_png {
+                let src = self.load_png(&layer.asset_source)?;
+                let img_w = src.width() as f32;
+                let img_h = src.height() as f32;
+                let half_w = img_w * 0.5;
+                let half_h = img_h * 0.5;
+                let anchor_offset = match layer.anchor {
+                    vectorfilm_core::Anchor::TopLeft => [0.0, 0.0],
+                    vectorfilm_core::Anchor::Center => [-half_w, -half_h],
+                    vectorfilm_core::Anchor::BottomCenter => [-half_w, -img_h],
+                };
+                let layer_local = SkiaTransform::from_translate(
+                    layer.transform.position[0] + anchor_offset[0],
+                    layer.transform.position[1] + anchor_offset[1],
+                )
+                .pre_translate(half_w, half_h)
+                .pre_rotate(layer.transform.rotation)
+                .pre_scale(layer.transform.scale[0], layer.transform.scale[1])
+                .pre_translate(-half_w, -half_h);
+                let final_transform = canvas_scale
+                    .pre_concat(camera_transform)
+                    .pre_concat(layer_local);
+                let paint = PixmapPaint {
+                    opacity: layer.transform.opacity,
+                    blend_mode: map_blend_mode(layer.blend_mode),
+                    quality: FilterQuality::Bilinear,
+                };
+                pixmap.draw_pixmap(0, 0, src.as_ref(), &paint, final_transform, None);
+                continue;
+            }
+
             let tree = if let Some(txt) = &layer.text {
                 self.load_text(txt)?
             } else {

@@ -95,6 +95,8 @@ pub struct Shot {
     #[serde(default)]
     pub transition_out: Option<Transition>,
     pub camera: Camera,
+    #[serde(default)]
+    pub skeletons: Vec<rig::Skeleton>,
     pub layers: Vec<Layer>,
 }
 
@@ -234,11 +236,23 @@ fn default_behavior_amp() -> f32 {
     1.0
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct BoneBinding {
+    pub skeleton: String,
+    pub bone: String,
+    #[serde(default)]
+    pub attach_to_end: bool,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Layer {
     pub id: String,
     #[serde(default)]
     pub parent: Option<String>,
+    #[serde(default)]
+    pub bone: Option<BoneBinding>,
+    #[serde(default)]
+    pub skinned_ribbon: Option<rig::SkinnedRibbon>,
     #[serde(default)]
     pub asset: String,
     #[serde(default)]
@@ -531,6 +545,7 @@ pub struct EvaluatedLayer {
     pub active_viseme: Option<Viseme>,
     pub clip_rect: Option<[f32; 4]>,
     pub anchor: Anchor,
+    pub deformed_mesh: Option<rig::DeformedMesh>,
     pub transform: EvaluatedTransform,
 }
 
@@ -659,6 +674,8 @@ impl Project {
                     {
                         errors.push(ValidationError::InvalidText(layer.id.clone()));
                     }
+                } else if layer.skinned_ribbon.is_some() {
+                    // Procedural LBS skinned ribbon does not require an external SVG asset.
                 } else if !assets.contains(&layer.asset) {
                     errors.push(ValidationError::MissingAsset(layer.asset.clone()));
                 }
@@ -808,6 +825,12 @@ impl Project {
                 }
             }
 
+            let mut evaluated_skeletons: HashMap<&str, HashMap<String, rig::EvaluatedBone>> =
+                HashMap::with_capacity(shot.skeletons.len());
+            for skel in &shot.skeletons {
+                evaluated_skeletons.insert(skel.id.as_str(), rig::evaluate_skeleton(skel, local_time));
+            }
+
             let mut local_evals: HashMap<&str, EvaluatedTransform> =
                 HashMap::with_capacity(shot.layers.len());
             let mut parent_map: HashMap<&str, Option<&str>> =
@@ -815,6 +838,27 @@ impl Project {
             for layer in &shot.layers {
                 let mut eval = evaluate_transform(&layer.transform, local_time);
                 apply_behaviors(&mut eval, &layer.behaviors, local_time);
+                if let Some(binding) = &layer.bone {
+                    if let Some(bone) = evaluated_skeletons
+                        .get(binding.skeleton.as_str())
+                        .and_then(|m| m.get(&binding.bone))
+                    {
+                        let anchor_pt = if binding.attach_to_end {
+                            bone.end
+                        } else {
+                            bone.start
+                        };
+                        let rad = bone.angle_deg.to_radians();
+                        let (s, c) = rad.sin_cos();
+                        let lx = eval.position[0];
+                        let ly = eval.position[1];
+                        eval.position = [
+                            anchor_pt[0] + lx * c - ly * s,
+                            anchor_pt[1] + lx * s + ly * c,
+                        ];
+                        eval.rotation += bone.angle_deg;
+                    }
+                }
                 local_evals.insert(layer.id.as_str(), eval);
                 parent_map.insert(layer.id.as_str(), layer.parent.as_deref());
             }
@@ -846,6 +890,12 @@ impl Project {
 
                 let world_transform =
                     resolve_world_transform(layer.id.as_str(), &local_evals, &parent_map);
+
+                let deformed_mesh = layer.skinned_ribbon.as_ref().and_then(|ribbon| {
+                    evaluated_skeletons
+                        .get(ribbon.skeleton.as_str())
+                        .and_then(|bones| rig::evaluate_skinned_ribbon(ribbon, bones))
+                });
 
                 if let Some(emitter) = &layer.particles {
                     let emit_start = layer.visibility.from;
@@ -896,6 +946,7 @@ impl Project {
                             active_viseme,
                             clip_rect: layer.clip_rect,
                             anchor: layer.anchor,
+                            deformed_mesh: None,
                             transform: EvaluatedTransform {
                                 position: [px, py],
                                 scale: [
@@ -920,6 +971,7 @@ impl Project {
                         active_viseme,
                         clip_rect: layer.clip_rect,
                         anchor: layer.anchor,
+                        deformed_mesh,
                         transform: world_transform,
                     });
                 }
@@ -1089,9 +1141,12 @@ mod tests {
                     position: Animated::Static([0.0, 0.0]),
                     zoom: Animated::Static(1.0),
                 },
+                skeletons: Vec::new(),
                 layers: vec![Layer {
                     id: "fox-main".to_string(),
                     parent: None,
+                    bone: None,
+                    skinned_ribbon: None,
                     asset: "fox".to_string(),
                     anchor: Anchor::TopLeft,
                     behaviors: Vec::new(),
@@ -1223,6 +1278,8 @@ mod tests {
         project.shots[0].layers.push(Layer {
             id: "fox-hat".to_string(),
             parent: Some("fox-main".to_string()),
+            bone: None,
+            skinned_ribbon: None,
             asset: "fox".to_string(),
             text: None,
             particles: None,
@@ -1261,6 +1318,8 @@ mod tests {
         project.shots[0].layers.push(Layer {
             id: "stardust".to_string(),
             parent: None,
+            bone: None,
+            skinned_ribbon: None,
             asset: "fox".to_string(),
             text: None,
             particles: Some(ParticleEmitter {

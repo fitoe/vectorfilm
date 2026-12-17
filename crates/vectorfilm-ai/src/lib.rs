@@ -129,6 +129,8 @@ impl ScenePlanner for RuleBasedPlanner {
                 day_layers.push(Layer {
                     id: "shot1-bg".to_string(),
                     parent: None,
+                    bone: None,
+                    skinned_ribbon: None,
                     asset: bg_id.clone(),
                     transform: static_transform([0.0, 0.0]),
                     visibility: Visibility {
@@ -147,6 +149,8 @@ impl ScenePlanner for RuleBasedPlanner {
             day_layers.push(Layer {
                 id: "shot1-main".to_string(),
                 parent: None,
+                bone: None,
+                skinned_ribbon: None,
                 asset: fox_asset.clone(),
                 transform: Transform {
                     position: Animated::Keyframes(Keyframes {
@@ -177,6 +181,7 @@ impl ScenePlanner for RuleBasedPlanner {
                 start: 0.0,
                 duration: half,
                 background: Some([224, 242, 254, 255]),
+                skeletons: Vec::new(),
                 transition_in: Some(Transition {
                     kind: TransitionKind::Fade,
                     duration: (half * 0.15).min(0.6),
@@ -199,6 +204,8 @@ impl ScenePlanner for RuleBasedPlanner {
                 night_layers.push(Layer {
                     id: "shot2-star".to_string(),
                     parent: None,
+                    bone: None,
+                    skinned_ribbon: None,
                     asset: star_id.clone(),
                     transform: Transform {
                         position: Animated::Static([840.0, 110.0]),
@@ -227,6 +234,8 @@ impl ScenePlanner for RuleBasedPlanner {
             night_layers.push(Layer {
                 id: "shot2-main".to_string(),
                 parent: None,
+                bone: None,
+                skinned_ribbon: None,
                 asset: fox_asset,
                 transform: Transform {
                     position: Animated::Static([520.0, 360.0]),
@@ -257,6 +266,7 @@ impl ScenePlanner for RuleBasedPlanner {
                 start: half,
                 duration: half,
                 background: Some([15, 23, 42, 255]),
+                skeletons: Vec::new(),
                 transition_in: None,
                 transition_out: Some(Transition {
                     kind: TransitionKind::Fade,
@@ -275,6 +285,8 @@ impl ScenePlanner for RuleBasedPlanner {
                     layers.push(Layer {
                         id: "shot1-bg".to_string(),
                         parent: None,
+                        bone: None,
+                        skinned_ribbon: None,
                         asset: bg_id.clone(),
                         transform: static_transform([0.0, 0.0]),
                         visibility: Visibility {
@@ -296,6 +308,8 @@ impl ScenePlanner for RuleBasedPlanner {
                     layers.push(Layer {
                         id: "shot1-star".to_string(),
                         parent: None,
+                        bone: None,
+                        skinned_ribbon: None,
                         asset: star_id.clone(),
                         transform: static_transform([860.0, 110.0]),
                         visibility: Visibility {
@@ -315,6 +329,8 @@ impl ScenePlanner for RuleBasedPlanner {
             layers.push(Layer {
                 id: "shot1-main".to_string(),
                 parent: None,
+                bone: None,
+                skinned_ribbon: None,
                 asset: fox_asset,
                 transform: Transform {
                     position: Animated::Keyframes(Keyframes {
@@ -351,6 +367,7 @@ impl ScenePlanner for RuleBasedPlanner {
                 start: 0.0,
                 duration,
                 background: Some(bg_color),
+                skeletons: Vec::new(),
                 transition_in: Some(Transition {
                     kind: TransitionKind::Fade,
                     duration: 0.5_f32.min(duration * 0.2),

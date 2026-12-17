@@ -1,0 +1,426 @@
+{
+  "schema": "vectorfilm.scene/v0",
+  "project": "rigged-snow-white",
+  "duration": 6.0,
+  "canvas": {
+    "width": 1280,
+    "height": 720,
+    "background": [12, 22, 42, 255]
+  },
+  "assets": [
+    { "id": "forest_far", "kind": "background", "source": "assets/forest_far.svg" },
+    { "id": "forest_mid", "kind": "background", "source": "assets/forest_mid.svg" },
+    { "id": "cottage_rich", "kind": "background", "source": "assets/cottage_rich.svg" },
+    { "id": "sw_head", "kind": "character_part", "source": "assets/sw_head.svg" },
+    { "id": "sw_torso", "kind": "character_part", "source": "assets/sw_torso.svg" },
+    { "id": "sw_hand", "kind": "character_part", "source": "assets/sw_hand.svg" },
+    { "id": "apple_glow", "kind": "prop", "source": "assets/apple_glow.svg" },
+    { "id": "star", "kind": "prop", "source": "assets/star.svg" }
+  ],
+  "shots": [
+    {
+      "id": "shot-skeletal-forest",
+      "start": 0.0,
+      "duration": 6.0,
+      "background": [14, 26, 48, 255],
+      "transition_in": { "kind": "fade", "duration": 0.4 },
+      "transition_out": { "kind": "fade", "duration": 0.5 },
+      "camera": {
+        "position": {
+          "keyframes": [
+            [0.0, [-40.0, 0.0]],
+            [6.0, [30.0, -8.0], "ease_in_out"]
+          ]
+        },
+        "zoom": {
+          "keyframes": [
+            [0.0, 1.0],
+            [4.5, 1.12, "ease_in_out"],
+            [6.0, 1.15, "ease_out"]
+          ]
+        }
+      },
+      "skeletons": [
+        {
+          "id": "sw_rig",
+          "origin": {
+            "keyframes": [
+              [0.0, [340.0, 445.0]],
+              [1.0, [405.0, 437.0], "ease_in_out"],
+              [2.0, [470.0, 445.0], "ease_in_out"],
+              [3.0, [535.0, 437.0], "ease_in_out"],
+              [4.0, [595.0, 445.0], "ease_in_out"],
+              [5.0, [615.0, 441.0], "ease_in_out"],
+              [6.0, [625.0, 444.0], "ease_in_out"]
+            ]
+          },
+          "bones": [
+            {
+              "id": "spine",
+              "rest_pos": [0.0, 0.0],
+              "length": 78.0,
+              "rest_angle": -90.0,
+              "pose_angle": {
+                "keyframes": [
+                  [0.0, 3.0],
+                  [1.5, -2.0, "ease_in_out"],
+                  [3.0, 4.0, "ease_in_out"],
+                  [4.5, 8.0, "ease_in_out"],
+                  [6.0, 5.0, "ease_in_out"]
+                ]
+              }
+            },
+            {
+              "id": "neck",
+              "parent": "spine",
+              "rest_pos": [0.0, 0.0],
+              "length": 8.0,
+              "rest_angle": 0.0,
+              "pose_angle": {
+                "keyframes": [
+                  [0.0, -6.0],
+                  [2.0, 5.0, "ease_in_out"],
+                  [4.0, 10.0, "ease_in_out"],
+                  [6.0, 4.0, "ease_in_out"]
+                ]
+              }
+            },
+            {
+              "id": "cape_1",
+              "parent": "spine",
+              "rest_pos": [-10.0, -8.0],
+              "length": 72.0,
+              "rest_angle": 205.0,
+              "pose_angle": {
+                "keyframes": [
+                  [0.0, 10.0],
+                  [1.2, -8.0, "ease_in_out"],
+                  [2.4, 14.0, "ease_in_out"],
+                  [3.6, -6.0, "ease_in_out"],
+                  [4.8, 12.0, "ease_in_out"],
+                  [6.0, 2.0, "ease_in_out"]
+                ]
+              }
+            },
+            {
+              "id": "cape_2",
+              "parent": "cape_1",
+              "rest_pos": [0.0, 0.0],
+              "length": 74.0,
+              "rest_angle": 12.0,
+              "pose_angle": {
+                "keyframes": [
+                  [0.0, -12.0],
+                  [1.5, 18.0, "ease_in_out"],
+                  [3.0, -14.0, "ease_in_out"],
+                  [4.5, 20.0, "ease_in_out"],
+                  [6.0, -4.0, "ease_in_out"]
+                ]
+              }
+            },
+            {
+              "id": "cape_3",
+              "parent": "cape_2",
+              "rest_pos": [0.0, 0.0],
+              "length": 68.0,
+              "rest_angle": 10.0,
+              "pose_angle": {
+                "keyframes": [
+                  [0.0, 18.0],
+                  [1.8, -22.0, "ease_in_out"],
+                  [3.4, 24.0, "ease_in_out"],
+                  [5.0, -18.0, "ease_in_out"],
+                  [6.0, 10.0, "ease_in_out"]
+                ]
+              }
+            },
+            {
+              "id": "skirt_1",
+              "rest_pos": [0.0, -4.0],
+              "length": 72.0,
+              "rest_angle": 90.0,
+              "pose_angle": {
+                "keyframes": [
+                  [0.0, 6.0],
+                  [1.0, -5.0, "ease_in_out"],
+                  [2.0, 6.0, "ease_in_out"],
+                  [3.0, -5.0, "ease_in_out"],
+                  [4.0, 4.0, "ease_in_out"],
+                  [6.0, 1.0, "ease_in_out"]
+                ]
+              }
+            },
+            {
+              "id": "skirt_2",
+              "parent": "skirt_1",
+              "rest_pos": [0.0, 0.0],
+              "length": 74.0,
+              "rest_angle": 0.0,
+              "pose_angle": {
+                "keyframes": [
+                  [0.0, -8.0],
+                  [1.2, 9.0, "ease_in_out"],
+                  [2.4, -8.0, "ease_in_out"],
+                  [3.6, 8.0, "ease_in_out"],
+                  [4.8, -4.0, "ease_in_out"],
+                  [6.0, 2.0, "ease_in_out"]
+                ]
+              }
+            },
+            {
+              "id": "arm_l_upper",
+              "parent": "spine",
+              "rest_pos": [-12.0, -24.0],
+              "length": 54.0,
+              "rest_angle": 195.0,
+              "pose_angle": {
+                "keyframes": [
+                  [0.0, 12.0],
+                  [1.5, -16.0, "ease_in_out"],
+                  [3.0, 14.0, "ease_in_out"],
+                  [4.5, -10.0, "ease_in_out"],
+                  [6.0, 6.0, "ease_in_out"]
+                ]
+              }
+            },
+            {
+              "id": "arm_l_lower",
+              "parent": "arm_l_upper",
+              "rest_pos": [0.0, 0.0],
+              "length": 48.0,
+              "rest_angle": -22.0,
+              "pose_angle": {
+                "keyframes": [
+                  [0.0, -10.0],
+                  [2.0, -28.0, "ease_in_out"],
+                  [4.0, -12.0, "ease_in_out"],
+                  [6.0, -18.0, "ease_in_out"]
+                ]
+              }
+            },
+            {
+              "id": "arm_r_upper",
+              "parent": "spine",
+              "rest_pos": [-12.0, 24.0],
+              "length": 56.0,
+              "rest_angle": 150.0,
+              "pose_angle": 0.0
+            },
+            {
+              "id": "arm_r_lower",
+              "parent": "arm_r_upper",
+              "rest_pos": [0.0, 0.0],
+              "length": 52.0,
+              "rest_angle": -25.0,
+              "pose_angle": 0.0
+            }
+          ],
+          "ik_constraints": [
+            {
+              "upper_bone": "arm_r_upper",
+              "lower_bone": "arm_r_lower",
+              "bend_sign": 1.0,
+              "target": {
+                "keyframes": [
+                  [0.0, [430.0, 420.0]],
+                  [2.0, [585.0, 395.0], "ease_in_out"],
+                  [4.0, [715.0, 365.0], "ease_in_out"],
+                  [5.0, [735.0, 355.0], "ease_in_out"],
+                  [6.0, [725.0, 362.0], "ease_in_out"]
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "layers": [
+        {
+          "id": "bg-far",
+          "asset": "forest_far",
+          "transform": {
+            "position": {
+              "keyframes": [
+                [0.0, [0.0, 0.0]],
+                [6.0, [-24.0, 0.0]]
+              ]
+            },
+            "scale": [1.05, 1.05],
+            "rotation": 0.0,
+            "opacity": 0.9
+          },
+          "visibility": { "from": 0.0, "to": 6.0 }
+        },
+        {
+          "id": "bg-mid",
+          "asset": "forest_mid",
+          "transform": {
+            "position": {
+              "keyframes": [
+                [0.0, [0.0, 0.0]],
+                [6.0, [-60.0, 0.0]]
+              ]
+            },
+            "scale": [1.08, 1.08],
+            "rotation": 0.0,
+            "opacity": 0.95
+          },
+          "visibility": { "from": 0.0, "to": 6.0 }
+        },
+        {
+          "id": "cottage",
+          "asset": "cottage_rich",
+          "anchor": "bottom_center",
+          "transform": {
+            "position": [990.0, 610.0],
+            "scale": [0.82, 0.82],
+            "rotation": 0.0,
+            "opacity": 0.95
+          },
+          "visibility": { "from": 0.0, "to": 6.0 }
+        },
+        {
+          "id": "fireflies",
+          "asset": "star",
+          "anchor": "center",
+          "particles": {
+            "seed": 77,
+            "rate": 14.0,
+            "lifetime": 2.8,
+            "spread": [1100.0, 380.0],
+            "velocity": [-12.0, -18.0],
+            "velocity_jitter": [18.0, 14.0],
+            "gravity": [0.0, -4.0],
+            "scale_range": [0.16, 0.04],
+            "rotation_speed": 40.0
+          },
+          "transform": {
+            "position": [640.0, 360.0],
+            "scale": [1.0, 1.0],
+            "rotation": 0.0,
+            "opacity": 0.85
+          },
+          "visibility": { "from": 0.0, "to": 6.0 }
+        },
+        {
+          "id": "sw-cape-lbs",
+          "skinned_ribbon": {
+            "skeleton": "sw_rig",
+            "bones": ["cape_1", "cape_2", "cape_3"],
+            "width_top": 58.0,
+            "width_bottom": 152.0,
+            "segments": 24,
+            "color_top": [220, 38, 38, 250],
+            "color_bottom": [127, 29, 29, 255]
+          },
+          "transform": { "position": [0.0, 0.0], "scale": [1.0, 1.0], "rotation": 0.0, "opacity": 1.0 },
+          "visibility": { "from": 0.0, "to": 6.0 }
+        },
+        {
+          "id": "sw-arm-l-lbs",
+          "skinned_ribbon": {
+            "skeleton": "sw_rig",
+            "bones": ["arm_l_upper", "arm_l_lower"],
+            "width_top": 20.0,
+            "width_bottom": 13.0,
+            "segments": 14,
+            "color_top": [254, 243, 199, 255],
+            "color_bottom": [252, 211, 77, 255]
+          },
+          "transform": { "position": [0.0, 0.0], "scale": [1.0, 1.0], "rotation": 0.0, "opacity": 1.0 },
+          "visibility": { "from": 0.0, "to": 6.0 }
+        },
+        {
+          "id": "sw-hand-l",
+          "asset": "sw_hand",
+          "anchor": "center",
+          "bone": { "skeleton": "sw_rig", "bone": "arm_l_lower", "attach_to_end": true },
+          "transform": { "position": [0.0, 0.0], "scale": [0.85, 0.85], "rotation": 0.0, "opacity": 1.0 },
+          "visibility": { "from": 0.0, "to": 6.0 }
+        },
+        {
+          "id": "sw-arm-r-lbs",
+          "skinned_ribbon": {
+            "skeleton": "sw_rig",
+            "bones": ["arm_r_upper", "arm_r_lower"],
+            "width_top": 18.0,
+            "width_bottom": 12.0,
+            "segments": 14,
+            "color_top": [254, 243, 199, 255],
+            "color_bottom": [252, 211, 77, 255]
+          },
+          "transform": { "position": [0.0, 0.0], "scale": [1.0, 1.0], "rotation": 0.0, "opacity": 1.0 },
+          "visibility": { "from": 0.0, "to": 6.0 }
+        },
+        {
+          "id": "sw-hand-r",
+          "asset": "sw_hand",
+          "anchor": "center",
+          "bone": { "skeleton": "sw_rig", "bone": "arm_r_lower", "attach_to_end": true },
+          "transform": { "position": [0.0, 0.0], "scale": [0.85, 0.85], "rotation": 0.0, "opacity": 1.0 },
+          "visibility": { "from": 0.0, "to": 6.0 }
+        },
+        {
+          "id": "sw-skirt-lbs",
+          "skinned_ribbon": {
+            "skeleton": "sw_rig",
+            "bones": ["skirt_1", "skirt_2"],
+            "width_top": 62.0,
+            "width_bottom": 150.0,
+            "segments": 20,
+            "color_top": [253, 224, 71, 255],
+            "color_bottom": [202, 138, 4, 255]
+          },
+          "transform": { "position": [0.0, 0.0], "scale": [1.0, 1.0], "rotation": 0.0, "opacity": 1.0 },
+          "visibility": { "from": 0.0, "to": 6.0 }
+        },
+        {
+          "id": "sw-torso",
+          "asset": "sw_torso",
+          "anchor": "bottom_center",
+          "bone": { "skeleton": "sw_rig", "bone": "spine", "attach_to_end": false },
+          "transform": { "position": [-12.0, 0.0], "scale": [1.0, 1.0], "rotation": 90.0, "opacity": 1.0 },
+          "visibility": { "from": 0.0, "to": 6.0 }
+        },
+        {
+          "id": "sw-head",
+          "asset": "sw_head",
+          "anchor": "bottom_center",
+          "bone": { "skeleton": "sw_rig", "bone": "neck", "attach_to_end": true },
+          "transform": { "position": [-26.0, 0.0], "scale": [0.95, 0.95], "rotation": 90.0, "opacity": 1.0 },
+          "visibility": { "from": 0.0, "to": 6.0 }
+        },
+        {
+          "id": "magic-apple",
+          "asset": "apple_glow",
+          "anchor": "center",
+          "behaviors": [
+            { "kind": "float", "speed": 1.6, "amplitude": 10.0 },
+            { "kind": "pulse", "speed": 1.2, "amplitude": 0.08 }
+          ],
+          "transform": {
+            "position": [760.0, 355.0],
+            "scale": [0.9, 0.9],
+            "rotation": 0.0,
+            "opacity": 1.0
+          },
+          "visibility": { "from": 0.0, "to": 6.0 }
+        },
+        {
+          "id": "caption",
+          "text": {
+            "content": "2D 骨骼绑定 · 2-Bone IK 手臂追踪 · LBS 软体披风与裙摆实时渲染",
+            "font_size": 24.0,
+            "color": [248, 250, 252, 235]
+          },
+          "transform": {
+            "position": [110.0, 626.0],
+            "scale": [1.0, 1.0],
+            "rotation": 0.0,
+            "opacity": 0.92
+          },
+          "visibility": { "from": 0.0, "to": 6.0 }
+        }
+      ]
+    }
+  ]
+}

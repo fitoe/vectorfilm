@@ -78,6 +78,8 @@ pub fn direct_film(
             layers.push(Layer {
                 id: format!("{}-bg", beat.id),
                 parent: None,
+                bone: None,
+                skinned_ribbon: None,
                 asset: bg.clone(),
                 text: None,
                 particles: None,
@@ -104,6 +106,8 @@ pub fn direct_film(
                 layers.push(Layer {
                     id: format!("{}-particles", beat.id),
                     parent: None,
+                    bone: None,
+                    skinned_ribbon: None,
                     asset: star.clone(),
                     text: None,
                     particles: Some(ParticleEmitter {
@@ -164,6 +168,8 @@ pub fn direct_film(
         layers.push(Layer {
             id: format!("{}-hero", beat.id),
             parent: None,
+            bone: None,
+            skinned_ribbon: None,
             asset: char_id.clone(),
             text: None,
             particles: None,
@@ -192,6 +198,8 @@ pub fn direct_film(
         layers.push(Layer {
             id: format!("{}-caption", beat.id),
             parent: None,
+            bone: None,
+            skinned_ribbon: None,
             asset: String::new(),
             text: Some(TextStyle {
                 content: beat.caption.clone(),
@@ -229,6 +237,7 @@ pub fn direct_film(
             start: cursor,
             duration: beat.duration,
             background: Some(beat.background),
+            skeletons: Vec::new(),
             transition_in: if idx == 0 {
                 Some(Transition {
                     kind: TransitionKind::Fade,

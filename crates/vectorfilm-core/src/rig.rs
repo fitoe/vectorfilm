@@ -1,3 +1,285 @@
+use crate::Animated;
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+
+/// A single bone in a 2D skeletal hierarchy.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Bone {
+    pub id: String,
+    #[serde(default)]
+    pub parent: Option<String>,
+    /// Local offset from parent's tail (or skeleton origin if root).
+    #[serde(default)]
+    pub rest_pos: [f32; 2],
+    /// Bone length along its local +X axis (in pixels).
+    pub length: f32,
+    /// Rest rotation in degrees.
+    #[serde(default)]
+    pub rest_angle: f32,
+    /// Animated pose rotation offset in degrees.
+    #[serde(default = "default_pose_angle")]
+    pub pose_angle: Animated<f32>,
+}
+
+fn default_pose_angle() -> Animated<f32> {
+    Animated::Static(0.0)
+}
+
+/// Optional 2-bone IK constraint targeting a world/skeleton-space point.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct IkConstraint {
+    pub upper_bone: String,
+    pub lower_bone: String,
+    pub target: Animated<[f32; 2]>,
+    #[serde(default = "default_bend_sign")]
+    pub bend_sign: f32,
+}
+
+fn default_bend_sign() -> f32 {
+    1.0
+}
+
+fn default_origin() -> Animated<[f32; 2]> {
+    Animated::Static([0.0, 0.0])
+}
+
+/// A 2D skeleton attached to a shot.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Skeleton {
+    pub id: String,
+    #[serde(default = "default_origin")]
+    pub origin: Animated<[f32; 2]>,
+    pub bones: Vec<Bone>,
+    #[serde(default)]
+    pub ik_constraints: Vec<IkConstraint>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct EvaluatedBone {
+    pub start: [f32; 2],
+    pub end: [f32; 2],
+    pub angle_deg: f32,
+    pub rest_start: [f32; 2],
+    pub rest_angle_deg: f32,
+}
+
+/// Evaluates all bones in a 2D skeleton (FK + optional 2-bone IK constraints) at `local_time`.
+pub fn evaluate_skeleton(skeleton: &Skeleton, local_time: f32) -> HashMap<String, EvaluatedBone> {
+    let origin = skeleton.origin.sample(local_time).unwrap_or([0.0, 0.0]);
+    let mut rest_map: HashMap<String, ([f32; 2], [f32; 2], f32)> = HashMap::new();
+    let mut pose_angles: HashMap<String, f32> = HashMap::new();
+
+    for bone in &skeleton.bones {
+        let (p_end, p_angle) = bone
+            .parent
+            .as_ref()
+            .and_then(|pid| rest_map.get(pid))
+            .map(|(_, end, ang)| (*end, *ang))
+            .unwrap_or((origin, 0.0));
+        let rad = p_angle.to_radians();
+        let (s, c) = rad.sin_cos();
+        let start = [
+            p_end[0] + bone.rest_pos[0] * c - bone.rest_pos[1] * s,
+            p_end[1] + bone.rest_pos[0] * s + bone.rest_pos[1] * c,
+        ];
+        let angle = p_angle + bone.rest_angle;
+        let arad = angle.to_radians();
+        let end = [
+            start[0] + bone.length * arad.cos(),
+            start[1] + bone.length * arad.sin(),
+        ];
+        rest_map.insert(bone.id.clone(), (start, end, angle));
+        let delta = bone.pose_angle.sample(local_time).unwrap_or(0.0);
+        pose_angles.insert(bone.id.clone(), delta);
+    }
+
+    // First FK pass
+    let mut world = compute_fk(skeleton, origin, &pose_angles, &rest_map);
+
+    // Apply 2-bone IK constraints
+    if !skeleton.ik_constraints.is_empty() {
+        for ik in &skeleton.ik_constraints {
+            let Some(target) = ik.target.sample(local_time) else {
+                continue;
+            };
+            let (Some(u_bone), Some(l_bone)) = (
+                skeleton.bones.iter().find(|b| b.id == ik.upper_bone),
+                skeleton.bones.iter().find(|b| b.id == ik.lower_bone),
+            ) else {
+                continue;
+            };
+            let Some(u_eval) = world.get(&ik.upper_bone).copied() else {
+                continue;
+            };
+            let parent_angle = u_bone
+                .parent
+                .as_ref()
+                .and_then(|pid| world.get(pid))
+                .map(|b| b.angle_deg)
+                .unwrap_or(0.0);
+            let (_, _, upper_world_deg, lower_rel_deg) =
+                solve_two_bone_ik(u_eval.start, u_bone.length, l_bone.length, target, ik.bend_sign);
+            pose_angles.insert(
+                ik.upper_bone.clone(),
+                upper_world_deg - parent_angle - u_bone.rest_angle,
+            );
+            pose_angles.insert(ik.lower_bone.clone(), lower_rel_deg - l_bone.rest_angle);
+        }
+        world = compute_fk(skeleton, origin, &pose_angles, &rest_map);
+    }
+
+    world
+}
+
+fn compute_fk(
+    skeleton: &Skeleton,
+    origin: [f32; 2],
+    pose_angles: &HashMap<String, f32>,
+    rest_map: &HashMap<String, ([f32; 2], [f32; 2], f32)>,
+) -> HashMap<String, EvaluatedBone> {
+    let mut out: HashMap<String, EvaluatedBone> = HashMap::new();
+    for bone in &skeleton.bones {
+        let (p_end, p_angle) = bone
+            .parent
+            .as_ref()
+            .and_then(|pid| out.get(pid))
+            .map(|b| (b.end, b.angle_deg))
+            .unwrap_or((origin, 0.0));
+        let rad = p_angle.to_radians();
+        let (s, c) = rad.sin_cos();
+        let start = [
+            p_end[0] + bone.rest_pos[0] * c - bone.rest_pos[1] * s,
+            p_end[1] + bone.rest_pos[0] * s + bone.rest_pos[1] * c,
+        ];
+        let delta = pose_angles.get(&bone.id).copied().unwrap_or(0.0);
+        let angle = p_angle + bone.rest_angle + delta;
+        let arad = angle.to_radians();
+        let end = [
+            start[0] + bone.length * arad.cos(),
+            start[1] + bone.length * arad.sin(),
+        ];
+        let (rest_start, _, rest_angle_deg) =
+            rest_map.get(&bone.id).copied().unwrap_or((start, end, angle));
+        out.insert(
+            bone.id.clone(),
+            EvaluatedBone {
+                start,
+                end,
+                angle_deg: angle,
+                rest_start,
+                rest_angle_deg,
+            },
+        );
+    }
+    out
+}
+
+/// Deformable ribbon/cloth mesh skinned to a chain of bones via Linear Blend Skinning (LBS).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct SkinnedRibbon {
+    pub skeleton: String,
+    pub bones: Vec<String>,
+    pub width_top: f32,
+    pub width_bottom: f32,
+    #[serde(default = "default_ribbon_segments")]
+    pub segments: u32,
+    pub color_top: [u8; 4],
+    pub color_bottom: [u8; 4],
+}
+
+fn default_ribbon_segments() -> u32 {
+    12
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct DeformedVertex {
+    pub position: [f32; 2],
+    pub color: [f32; 4],
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct DeformedMesh {
+    pub vertices: Vec<DeformedVertex>,
+    pub indices: Vec<u32>,
+}
+
+/// Builds and LBS-deforms a smooth skinned ribbon/cape/skirt mesh along the evaluated bone chain.
+pub fn evaluate_skinned_ribbon(
+    ribbon: &SkinnedRibbon,
+    bones: &HashMap<String, EvaluatedBone>,
+) -> Option<DeformedMesh> {
+    let chain: Vec<EvaluatedBone> = ribbon
+        .bones
+        .iter()
+        .filter_map(|id| bones.get(id).copied())
+        .collect();
+    if chain.is_empty() {
+        return None;
+    }
+
+    let segs = ribbon.segments.max(2) as usize;
+    let mut vertices = Vec::with_capacity((segs + 1) * 2);
+    let mut indices = Vec::with_capacity(segs * 6);
+
+    for i in 0..=segs {
+        let u = i as f32 / segs as f32;
+        let scaled = u * chain.len() as f32;
+        let idx = (scaled.floor() as usize).min(chain.len() - 1);
+        let local_u = (scaled - idx as f32).clamp(0.0, 1.0);
+        let b = chain[idx];
+
+        // Smooth normal blending with neighbor bone (2-bone Linear Blend Skinning)
+        let angle_rad = if idx + 1 < chain.len() && local_u > 0.5 {
+            let w = (local_u - 0.5) * 2.0;
+            lerp_angle_deg(b.angle_deg, chain[idx + 1].angle_deg, w * 0.5).to_radians()
+        } else if idx > 0 && local_u < 0.5 {
+            let w = (0.5 - local_u) * 2.0;
+            lerp_angle_deg(b.angle_deg, chain[idx - 1].angle_deg, w * 0.5).to_radians()
+        } else {
+            b.angle_deg.to_radians()
+        };
+
+        let cx = b.start[0] + (b.end[0] - b.start[0]) * local_u;
+        let cy = b.start[1] + (b.end[1] - b.start[1]) * local_u;
+        let half_w = (ribbon.width_top + (ribbon.width_bottom - ribbon.width_top) * u) * 0.5;
+        let nx = -angle_rad.sin();
+        let ny = angle_rad.cos();
+
+        let color = [
+            (ribbon.color_top[0] as f32 + (ribbon.color_bottom[0] as f32 - ribbon.color_top[0] as f32) * u) / 255.0,
+            (ribbon.color_top[1] as f32 + (ribbon.color_bottom[1] as f32 - ribbon.color_top[1] as f32) * u) / 255.0,
+            (ribbon.color_top[2] as f32 + (ribbon.color_bottom[2] as f32 - ribbon.color_top[2] as f32) * u) / 255.0,
+            (ribbon.color_top[3] as f32 + (ribbon.color_bottom[3] as f32 - ribbon.color_top[3] as f32) * u) / 255.0,
+        ];
+
+        vertices.push(DeformedVertex {
+            position: [cx + nx * half_w, cy + ny * half_w],
+            color,
+        });
+        vertices.push(DeformedVertex {
+            position: [cx - nx * half_w, cy - ny * half_w],
+            color,
+        });
+
+        if i < segs {
+            let base = (i * 2) as u32;
+            indices.extend_from_slice(&[base, base + 1, base + 2, base + 1, base + 3, base + 2]);
+        }
+    }
+
+    Some(DeformedMesh { vertices, indices })
+}
+
+fn lerp_angle_deg(a: f32, b: f32, t: f32) -> f32 {
+    let mut diff = (b - a) % 360.0;
+    if diff > 180.0 {
+        diff -= 360.0;
+    } else if diff < -180.0 {
+        diff += 360.0;
+    }
+    a + diff * t
+}
+
 /// Analytic 2D Two-Bone Inverse Kinematics solver.
 /// Returns `(joint_pos, end_effector_pos, upper_angle_deg, lower_relative_angle_deg)`.
 pub fn solve_two_bone_ik(
@@ -112,5 +394,55 @@ mod tests {
         let mid = morph_path(&tri, &square, 0.5);
         assert_eq!(mid.len(), 4);
         assert!(!points_to_svg_path_d(&mid, true).is_empty());
+    }
+
+    #[test]
+    fn skeleton_fk_ik_and_skinned_ribbon_evaluate_cleanly() {
+        let skel = Skeleton {
+            id: "hero-rig".to_string(),
+            origin: Animated::Static([100.0, 200.0]),
+            bones: vec![
+                Bone {
+                    id: "upper".to_string(),
+                    parent: None,
+                    rest_pos: [0.0, 0.0],
+                    length: 60.0,
+                    rest_angle: 0.0,
+                    pose_angle: Animated::Static(0.0),
+                },
+                Bone {
+                    id: "lower".to_string(),
+                    parent: Some("upper".to_string()),
+                    rest_pos: [0.0, 0.0],
+                    length: 50.0,
+                    rest_angle: 0.0,
+                    pose_angle: Animated::Static(0.0),
+                },
+            ],
+            ik_constraints: vec![IkConstraint {
+                upper_bone: "upper".to_string(),
+                lower_bone: "lower".to_string(),
+                target: Animated::Static([180.0, 230.0]),
+                bend_sign: 1.0,
+            }],
+        };
+
+        let eval = evaluate_skeleton(&skel, 0.0);
+        let lower = eval.get("lower").unwrap();
+        assert!((lower.end[0] - 180.0).abs() < 1e-2);
+        assert!((lower.end[1] - 230.0).abs() < 1e-2);
+
+        let ribbon = SkinnedRibbon {
+            skeleton: "hero-rig".to_string(),
+            bones: vec!["upper".to_string(), "lower".to_string()],
+            width_top: 24.0,
+            width_bottom: 16.0,
+            segments: 8,
+            color_top: [239, 68, 68, 255],
+            color_bottom: [153, 27, 27, 255],
+        };
+        let mesh = evaluate_skinned_ribbon(&ribbon, &eval).unwrap();
+        assert_eq!(mesh.vertices.len(), 18);
+        assert_eq!(mesh.indices.len(), 48);
     }
 }

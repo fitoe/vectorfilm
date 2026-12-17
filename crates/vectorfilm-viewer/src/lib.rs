@@ -857,7 +857,13 @@ fn handle_client<R: VectorRenderer + ?Sized>(
             if let Some(asset) = project.assets.iter().find(|a| a.id == asset_id) {
                 let asset_path: PathBuf = base_dir.join(&asset.source);
                 if let Ok(bytes) = fs::read(&asset_path) {
-                    write_response(&mut stream, "200 OK", "image/svg+xml", &bytes)?;
+                    let mime = match asset_path.extension().and_then(|e| e.to_str()) {
+                        Some(ext) if ext.eq_ignore_ascii_case("png") => "image/png",
+                        Some(ext) if ext.eq_ignore_ascii_case("webp") => "image/webp",
+                        Some(ext) if ext.eq_ignore_ascii_case("jpg") || ext.eq_ignore_ascii_case("jpeg") => "image/jpeg",
+                        _ => "image/svg+xml",
+                    };
+                    write_response(&mut stream, "200 OK", mime, &bytes)?;
                     return Ok(());
                 }
             }

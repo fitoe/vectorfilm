@@ -440,9 +440,12 @@ mod tests {
                     position: Animated::Static([0.0, 0.0]),
                     zoom: Animated::Static(1.0),
                 },
+                skeletons: Vec::new(),
                 layers: vec![Layer {
                     id: "l1".to_string(),
                     parent: None,
+                    bone: None,
+                    skinned_ribbon: None,
                     asset: "fox".to_string(),
                     text: None,
                     particles: None,

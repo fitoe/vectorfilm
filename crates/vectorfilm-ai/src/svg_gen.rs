@@ -169,6 +169,8 @@ pub fn generate_rigged_character(
         Layer {
             id: body_layer.clone(),
             parent: None,
+            bone: None,
+            skinned_ribbon: None,
             asset: body_id,
             text: None,
             particles: None,
@@ -193,6 +195,8 @@ pub fn generate_rigged_character(
         Layer {
             id: format!("{char_id}-head-layer"),
             parent: Some(body_layer.clone()),
+            bone: None,
+            skinned_ribbon: None,
             asset: head_id,
             text: None,
             particles: None,
@@ -218,6 +222,8 @@ pub fn generate_rigged_character(
         Layer {
             id: format!("{char_id}-arm-layer"),
             parent: Some(body_layer),
+            bone: None,
+            skinned_ribbon: None,
             asset: arm_id,
             text: None,
             particles: None,
