@@ -52,6 +52,8 @@ pub struct Skeleton {
     pub bones: Vec<Bone>,
     #[serde(default)]
     pub ik_constraints: Vec<IkConstraint>,
+    #[serde(default)]
+    pub physics_chains: Vec<crate::physics::PhysicsChain>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
@@ -63,8 +65,18 @@ pub struct EvaluatedBone {
     pub rest_angle_deg: f32,
 }
 
-/// Evaluates all bones in a 2D skeleton (FK + optional 2-bone IK constraints) at `local_time`.
+/// Evaluates all bones in a 2D skeleton (FK + optional 2-bone IK + Verlet physics chains) at `local_time`.
 pub fn evaluate_skeleton(skeleton: &Skeleton, local_time: f32) -> HashMap<String, EvaluatedBone> {
+    let mut world = evaluate_skeleton_fk_ik(skeleton, local_time);
+    if !skeleton.physics_chains.is_empty() {
+        crate::physics::apply_skeleton_physics(skeleton, local_time, &mut world, |t| {
+            evaluate_skeleton_fk_ik(skeleton, t)
+        });
+    }
+    world
+}
+
+fn evaluate_skeleton_fk_ik(skeleton: &Skeleton, local_time: f32) -> HashMap<String, EvaluatedBone> {
     let origin = skeleton.origin.sample(local_time).unwrap_or([0.0, 0.0]);
     let mut rest_map: HashMap<String, ([f32; 2], [f32; 2], f32)> = HashMap::new();
     let mut pose_angles: HashMap<String, f32> = HashMap::new();
@@ -425,6 +437,7 @@ mod tests {
                 target: Animated::Static([180.0, 230.0]),
                 bend_sign: 1.0,
             }],
+            physics_chains: Vec::new(),
         };
 
         let eval = evaluate_skeleton(&skel, 0.0);

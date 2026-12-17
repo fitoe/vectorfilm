@@ -7,6 +7,7 @@ use std::marker::PhantomData;
 use std::path::{Path, PathBuf};
 use thiserror::Error;
 
+pub mod physics;
 pub mod rig;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -195,6 +196,16 @@ pub struct ParticleEmitter {
     pub scale_range: [f32; 2],
     #[serde(default)]
     pub rotation_speed: f32,
+    /// Optional 2D Curl Noise vortex turbulence strength (px/s).
+    #[serde(default)]
+    pub turbulence_strength: f32,
+    /// Spatial frequency scale for Curl Noise (default 0.008).
+    #[serde(default = "default_turbulence_scale")]
+    pub turbulence_scale: f32,
+}
+
+fn default_turbulence_scale() -> f32 {
+    0.008
 }
 
 fn default_particle_scale_range() -> [f32; 2] {
@@ -217,6 +228,8 @@ pub enum BehaviorKind {
     IdleBreathe,
     Float,
     Pulse,
+    WindSway,
+    SpringBounce,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
@@ -253,6 +266,12 @@ pub struct Layer {
     pub bone: Option<BoneBinding>,
     #[serde(default)]
     pub skinned_ribbon: Option<rig::SkinnedRibbon>,
+    #[serde(default)]
+    pub water: Option<physics::WaterSurface>,
+    #[serde(default)]
+    pub sph_fluid: Option<physics::SphFluid>,
+    #[serde(default)]
+    pub god_rays: Option<physics::GodRays>,
     #[serde(default)]
     pub asset: String,
     #[serde(default)]
@@ -674,8 +693,12 @@ impl Project {
                     {
                         errors.push(ValidationError::InvalidText(layer.id.clone()));
                     }
-                } else if layer.skinned_ribbon.is_some() {
-                    // Procedural LBS skinned ribbon does not require an external SVG asset.
+                } else if layer.skinned_ribbon.is_some()
+                    || layer.water.is_some()
+                    || layer.sph_fluid.is_some()
+                    || layer.god_rays.is_some()
+                {
+                    // Procedural meshes (LBS ribbon, water, SPH fluid, god rays) do not require an external SVG asset.
                 } else if !assets.contains(&layer.asset) {
                     errors.push(ValidationError::MissingAsset(layer.asset.clone()));
                 }
@@ -891,11 +914,23 @@ impl Project {
                 let world_transform =
                     resolve_world_transform(layer.id.as_str(), &local_evals, &parent_map);
 
-                let deformed_mesh = layer.skinned_ribbon.as_ref().and_then(|ribbon| {
+                let deformed_mesh = if let Some(ribbon) = &layer.skinned_ribbon {
                     evaluated_skeletons
                         .get(ribbon.skeleton.as_str())
                         .and_then(|bones| rig::evaluate_skinned_ribbon(ribbon, bones))
-                });
+                } else if let Some(water) = &layer.water {
+                    Some(physics::evaluate_water_surface(
+                        water,
+                        world_transform.position,
+                        local_time,
+                    ))
+                } else if let Some(sph) = &layer.sph_fluid {
+                    Some(physics::evaluate_sph_fluid(sph, local_time))
+                } else if let Some(rays) = &layer.god_rays {
+                    Some(physics::evaluate_god_rays(rays, local_time))
+                } else {
+                    None
+                };
 
                 if let Some(emitter) = &layer.particles {
                     let emit_start = layer.visibility.from;
@@ -920,14 +955,25 @@ impl Project {
 
                         let vx = emitter.velocity[0] + rvx * emitter.velocity_jitter[0];
                         let vy = emitter.velocity[1] + rvy * emitter.velocity_jitter[1];
-                        let px = world_transform.position[0]
+                        let mut px = world_transform.position[0]
                             + rx * emitter.spread[0] * 0.5
                             + vx * age
                             + 0.5 * emitter.gravity[0] * age * age;
-                        let py = world_transform.position[1]
+                        let mut py = world_transform.position[1]
                             + ry * emitter.spread[1] * 0.5
                             + vy * age
                             + 0.5 * emitter.gravity[1] * age * age;
+                        if emitter.turbulence_strength.abs() > 1e-4 {
+                            let scale = emitter.turbulence_scale.max(0.0005);
+                            let curl = physics::curl_noise_2d(
+                                px * scale,
+                                py * scale,
+                                local_time,
+                                (emitter.seed as u32).wrapping_add(idx as u32),
+                            );
+                            px += curl[0] * emitter.turbulence_strength * age;
+                            py += curl[1] * emitter.turbulence_strength * age;
+                        }
                         let scale = emitter.scale_range[0]
                             + (emitter.scale_range[1] - emitter.scale_range[0]) * progress;
                         let fade = if progress < 0.1 {
@@ -1068,6 +1114,21 @@ fn apply_behaviors(eval: &mut EvaluatedTransform, behaviors: &[Behavior], local_
                 eval.scale[0] *= s;
                 eval.scale[1] *= s;
             }
+            BehaviorKind::WindSway => {
+                // Multi-frequency organic wind sway for trees, grass, and foliage.
+                let sway = (phase.sin() + 0.45 * (phase * 2.17 + 1.1).sin()) * 4.5 * b.amplitude;
+                eval.rotation += sway;
+                eval.position[0] += sway * 0.8;
+            }
+            BehaviorKind::SpringBounce => {
+                // Damped harmonic spring bounce with squash & stretch volume preservation.
+                let cycle = (local_time * b.speed) % 1.0;
+                let bounce = (cycle * std::f32::consts::PI).sin().abs();
+                eval.position[1] -= bounce * 28.0 * b.amplitude;
+                let squash = (1.0 - bounce) * 0.14 * b.amplitude;
+                eval.scale[0] *= 1.0 + squash;
+                eval.scale[1] *= (1.0 - squash).max(0.5);
+            }
         }
     }
 }
@@ -1147,6 +1208,9 @@ mod tests {
                     parent: None,
                     bone: None,
                     skinned_ribbon: None,
+                    water: None,
+                    sph_fluid: None,
+                    god_rays: None,
                     asset: "fox".to_string(),
                     anchor: Anchor::TopLeft,
                     behaviors: Vec::new(),
@@ -1280,6 +1344,9 @@ mod tests {
             parent: Some("fox-main".to_string()),
             bone: None,
             skinned_ribbon: None,
+            water: None,
+            sph_fluid: None,
+            god_rays: None,
             asset: "fox".to_string(),
             text: None,
             particles: None,
@@ -1320,6 +1387,9 @@ mod tests {
             parent: None,
             bone: None,
             skinned_ribbon: None,
+            water: None,
+            sph_fluid: None,
+            god_rays: None,
             asset: "fox".to_string(),
             text: None,
             particles: Some(ParticleEmitter {
@@ -1332,6 +1402,8 @@ mod tests {
                 gravity: [0.0, 30.0],
                 scale_range: [0.3, 0.05],
                 rotation_speed: 45.0,
+                turbulence_strength: 0.0,
+                turbulence_scale: 0.008,
             }),
             clip_rect: None,
             anchor: Anchor::TopLeft,

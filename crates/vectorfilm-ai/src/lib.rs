@@ -131,6 +131,9 @@ impl ScenePlanner for RuleBasedPlanner {
                     parent: None,
                     bone: None,
                     skinned_ribbon: None,
+                    water: None,
+                    sph_fluid: None,
+                    god_rays: None,
                     asset: bg_id.clone(),
                     transform: static_transform([0.0, 0.0]),
                     visibility: Visibility {
@@ -151,6 +154,9 @@ impl ScenePlanner for RuleBasedPlanner {
                 parent: None,
                 bone: None,
                 skinned_ribbon: None,
+                water: None,
+                sph_fluid: None,
+                god_rays: None,
                 asset: fox_asset.clone(),
                 transform: Transform {
                     position: Animated::Keyframes(Keyframes {
@@ -206,6 +212,9 @@ impl ScenePlanner for RuleBasedPlanner {
                     parent: None,
                     bone: None,
                     skinned_ribbon: None,
+                    water: None,
+                    sph_fluid: None,
+                    god_rays: None,
                     asset: star_id.clone(),
                     transform: Transform {
                         position: Animated::Static([840.0, 110.0]),
@@ -236,6 +245,9 @@ impl ScenePlanner for RuleBasedPlanner {
                 parent: None,
                 bone: None,
                 skinned_ribbon: None,
+                water: None,
+                sph_fluid: None,
+                god_rays: None,
                 asset: fox_asset,
                 transform: Transform {
                     position: Animated::Static([520.0, 360.0]),
@@ -287,6 +299,9 @@ impl ScenePlanner for RuleBasedPlanner {
                         parent: None,
                         bone: None,
                         skinned_ribbon: None,
+                        water: None,
+                        sph_fluid: None,
+                        god_rays: None,
                         asset: bg_id.clone(),
                         transform: static_transform([0.0, 0.0]),
                         visibility: Visibility {
@@ -310,6 +325,9 @@ impl ScenePlanner for RuleBasedPlanner {
                         parent: None,
                         bone: None,
                         skinned_ribbon: None,
+                        water: None,
+                        sph_fluid: None,
+                        god_rays: None,
                         asset: star_id.clone(),
                         transform: static_transform([860.0, 110.0]),
                         visibility: Visibility {
@@ -331,6 +349,9 @@ impl ScenePlanner for RuleBasedPlanner {
                 parent: None,
                 bone: None,
                 skinned_ribbon: None,
+                water: None,
+                sph_fluid: None,
+                god_rays: None,
                 asset: fox_asset,
                 transform: Transform {
                     position: Animated::Keyframes(Keyframes {
