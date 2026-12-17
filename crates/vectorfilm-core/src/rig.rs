@@ -206,6 +206,9 @@ pub struct SkinnedRibbon {
     /// Outer contour thickness in pixels (default 2.5).
     #[serde(default = "default_outline_width")]
     pub outline_width: f32,
+    /// Optional wavy/scalloped hem amplitude in pixels along the bottom edge (e.g. 6.0 for ballgown skirts/capes).
+    #[serde(default)]
+    pub hem_wave: f32,
 }
 
 fn default_outline_width() -> f32 {
@@ -278,8 +281,10 @@ pub fn evaluate_skinned_ribbon(
         ];
 
         if ribbon.fold_intensity > 0.001 {
-            // Multi-column drapery mesh (5 columns) with organic cel-shaded cloth folds
-            let cols = 5_usize;
+            // Multi-column drapery mesh (7 columns) with organic cel-shaded cloth folds & wavy hem
+            let cols = 7_usize;
+            let fx = angle_rad.cos();
+            let fy = angle_rad.sin();
             for c in 0..cols {
                 let v = c as f32 / (cols - 1) as f32; // 0..1 across width
                 let s = 1.0 - 2.0 * v; // +1 .. -1
@@ -289,8 +294,16 @@ pub fn evaluate_skinned_ribbon(
                     * (0.35 + 0.65 * u);
                 let edge_shade = if c == 0 || c == cols - 1 { -0.14 } else { 0.0 };
                 let shade = (1.0 + fold_wave + edge_shade).clamp(0.45, 1.32);
+                let hem_ext = if ribbon.hem_wave.abs() > 0.01 {
+                    (v * 3.0 * std::f32::consts::PI).sin().abs() * ribbon.hem_wave * u * u
+                } else {
+                    0.0
+                };
                 vertices.push(DeformedVertex {
-                    position: [cx + nx * half_w * s, cy + ny * half_w * s],
+                    position: [
+                        cx + nx * half_w * s + fx * hem_ext,
+                        cy + ny * half_w * s + fy * hem_ext,
+                    ],
                     color: [
                         (base_col[0] * shade).clamp(0.0, 1.0),
                         (base_col[1] * shade).clamp(0.0, 1.0),
@@ -330,7 +343,7 @@ pub fn evaluate_skinned_ribbon(
         }
     }
 
-    // Optional cel-shaded outer contour stroke along left & right edges
+    // Optional cel-shaded outer contour stroke along left, right, and bottom hem edges
     if let Some(oc) = ribbon.outline_color {
         let ocol = [
             oc[0] as f32 / 255.0,
@@ -339,7 +352,7 @@ pub fn evaluate_skinned_ribbon(
             oc[3] as f32 / 255.0,
         ];
         let ow = ribbon.outline_width.clamp(1.0, 8.0);
-        let cols = if ribbon.fold_intensity > 0.001 { 5 } else { 2 };
+        let cols = if ribbon.fold_intensity > 0.001 { 7 } else { 2 };
         for side in [0_usize, cols - 1] {
             let sign = if side == 0 { 1.0_f32 } else { -1.0_f32 };
             let start_v = vertices.len() as u32;
@@ -365,6 +378,31 @@ pub fn evaluate_skinned_ribbon(
                 let b = start_v + i * 2;
                 indices.extend_from_slice(&[b, b + 1, b + 2, b + 2, b + 1, b + 3]);
             }
+        }
+
+        // Bottom hem contour line
+        let hem_start = vertices.len() as u32;
+        for c in 0..cols {
+            let p = vertices[segs * cols + c].position;
+            let prev = vertices[segs * cols + c.saturating_sub(1)].position;
+            let next = vertices[segs * cols + (c + 1).min(cols - 1)].position;
+            let tx = next[0] - prev[0];
+            let ty = next[1] - prev[1];
+            let len = tx.hypot(ty).max(1e-4);
+            let onx = ty / len;
+            let ony = -tx / len;
+            vertices.push(DeformedVertex {
+                position: [p[0] - onx * (ow * 0.4), p[1] - ony * (ow * 0.4)],
+                color: ocol,
+            });
+            vertices.push(DeformedVertex {
+                position: [p[0] + onx * ow, p[1] + ony * ow],
+                color: ocol,
+            });
+        }
+        for c in 0..(cols - 1) as u32 {
+            let b = hem_start + c * 2;
+            indices.extend_from_slice(&[b, b + 1, b + 2, b + 2, b + 1, b + 3]);
         }
     }
 
@@ -545,6 +583,7 @@ mod tests {
             fold_intensity: 0.0,
             outline_color: None,
             outline_width: 2.5,
+            hem_wave: 0.0,
         };
         let mesh = evaluate_skinned_ribbon(&ribbon, &eval).unwrap();
         assert_eq!(mesh.vertices.len(), 18);

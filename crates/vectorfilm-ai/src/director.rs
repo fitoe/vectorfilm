@@ -1042,6 +1042,7 @@ fn append_rigged_hero_layers(
         fold_intensity: 0.24,
         outline_color: Some([48, 14, 16, 230]),
         outline_width: 2.2,
+        hem_wave: 10.0,
     });
     layers.push(cape);
 
@@ -1061,6 +1062,7 @@ fn append_rigged_hero_layers(
             fold_intensity: 0.12,
             outline_color: Some([62, 38, 26, 225]),
             outline_width: 1.8,
+            hem_wave: 0.0,
         });
         layers.push(arm);
         if let Some(hid) = hand_id {
@@ -1097,6 +1099,7 @@ fn append_rigged_hero_layers(
         fold_intensity: 0.26,
         outline_color: Some([78, 48, 16, 225]),
         outline_width: 2.2,
+        hem_wave: 12.0,
     });
     layers.push(skirt);
 
