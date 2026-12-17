@@ -210,6 +210,8 @@ pub struct Layer {
     pub text: Option<TextStyle>,
     #[serde(default)]
     pub particles: Option<ParticleEmitter>,
+    #[serde(default)]
+    pub clip_rect: Option<[f32; 4]>,
     pub transform: Transform,
     pub visibility: Visibility,
     #[serde(default)]
@@ -488,6 +490,7 @@ pub struct EvaluatedLayer {
     pub text: Option<TextStyle>,
     pub blend_mode: BlendMode,
     pub active_viseme: Option<Viseme>,
+    pub clip_rect: Option<[f32; 4]>,
     pub transform: EvaluatedTransform,
 }
 
@@ -852,6 +855,7 @@ impl Project {
                             text: layer.text.clone(),
                             blend_mode: layer.blend_mode,
                             active_viseme,
+                            clip_rect: layer.clip_rect,
                             transform: EvaluatedTransform {
                                 position: [px, py],
                                 scale: [
@@ -874,6 +878,7 @@ impl Project {
                         text: layer.text.clone(),
                         blend_mode: layer.blend_mode,
                         active_viseme,
+                        clip_rect: layer.clip_rect,
                         transform: world_transform,
                     });
                 }
@@ -1034,6 +1039,7 @@ mod tests {
                     visibility: Visibility { from: 0.0, to: 8.0 },
                     text: None,
                     particles: None,
+                    clip_rect: None,
                     blend_mode: BlendMode::Normal,
                     lip_sync: None,
                 }],
@@ -1150,6 +1156,7 @@ mod tests {
             asset: "fox".to_string(),
             text: None,
             particles: None,
+            clip_rect: None,
             transform: Transform {
                 position: Animated::Static([10.0, -20.0]),
                 scale: Animated::Static([0.5, 0.5]),
@@ -1195,6 +1202,7 @@ mod tests {
                 scale_range: [0.3, 0.05],
                 rotation_speed: 45.0,
             }),
+            clip_rect: None,
             transform: Transform {
                 position: Animated::Static([640.0, 100.0]),
                 scale: default_scale_animated(),

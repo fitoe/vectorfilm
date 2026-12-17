@@ -480,7 +480,7 @@ impl VectorRenderer for WgpuRenderer {
 
         // Build contiguous instanced batches + viewport culling.
         let mut instances: Vec<InstanceData> = Vec::with_capacity(scene.layers.len());
-        let mut batches: Vec<(String, u32, u32)> = Vec::new();
+        let mut batches: Vec<(String, u32, u32, Option<[u32; 4]>)> = Vec::new();
 
         for (layer, maybe_key) in scene.layers.iter().zip(layer_keys.into_iter()) {
             let Some(mesh_key) = maybe_key else {
@@ -511,6 +511,14 @@ impl VectorRenderer for WgpuRenderer {
                 continue;
             }
 
+            let scissor = layer.clip_rect.map(|[cx, cy, cw, ch]| {
+                let sx = (cx * scale_x).clamp(0.0, width as f32) as u32;
+                let sy = (cy * scale_y).clamp(0.0, height as f32) as u32;
+                let sw = ((cw * scale_x).max(0.0) as u32).min(width.saturating_sub(sx));
+                let sh = ((ch * scale_y).max(0.0) as u32).min(height.saturating_sub(sy));
+                [sx, sy, sw, sh]
+            });
+
             let idx = instances.len() as u32;
             instances.push(InstanceData {
                 col0: ndc[0],
@@ -520,13 +528,13 @@ impl VectorRenderer for WgpuRenderer {
                 opacity: [layer.transform.opacity * scene.shot_fade, 0.0, 0.0, 0.0],
             });
 
-            if let Some((last_key, _, count)) = batches.last_mut() {
-                if *last_key == mesh_key {
+            if let Some((last_key, _, count, last_scissor)) = batches.last_mut() {
+                if *last_key == mesh_key && *last_scissor == scissor {
                     *count += 1;
                     continue;
                 }
             }
-            batches.push((mesh_key, idx, 1));
+            batches.push((mesh_key, idx, 1, scissor));
         }
 
         self.ensure_instance_buffer(&instances);
@@ -566,7 +574,15 @@ impl VectorRenderer for WgpuRenderer {
             if !batches.is_empty() {
                 pass.set_pipeline(&self.pipeline);
                 pass.set_vertex_buffer(1, inst_buf.slice(..));
-                for (mesh_key, start_inst, count) in &batches {
+                for (mesh_key, start_inst, count, scissor) in &batches {
+                    if let Some([sx, sy, sw, sh]) = *scissor {
+                        if sw == 0 || sh == 0 {
+                            continue;
+                        }
+                        pass.set_scissor_rect(sx, sy, sw, sh);
+                    } else {
+                        pass.set_scissor_rect(0, 0, width, height);
+                    }
                     let mesh = self.mesh_cache.get(mesh_key).unwrap();
                     pass.set_vertex_buffer(0, mesh.vertex_buffer.slice(..));
                     pass.set_index_buffer(mesh.index_buffer.slice(..), wgpu::IndexFormat::Uint32);

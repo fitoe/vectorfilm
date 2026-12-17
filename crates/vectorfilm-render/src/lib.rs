@@ -261,14 +261,40 @@ impl VectorRenderer for ResvgRenderer {
                 .pre_concat(camera_transform)
                 .pre_concat(layer_local);
 
-            if layer.transform.opacity >= 1.0 - f32::EPSILON
-                && layer.blend_mode == BlendMode::Normal
-            {
+            let needs_offscreen = layer.transform.opacity < 1.0 - f32::EPSILON
+                || layer.blend_mode != BlendMode::Normal
+                || layer.clip_rect.is_some();
+
+            if !needs_offscreen {
                 resvg::render(tree, final_transform, &mut pixmap.as_mut());
             } else {
                 let mut layer_pixmap = Pixmap::new(width, height)
                     .ok_or(RenderError::PixmapAlloc { width, height })?;
                 resvg::render(tree, final_transform, &mut layer_pixmap.as_mut());
+
+                let mut mask = None;
+                if let Some([cx, cy, cw, ch]) = layer.clip_rect {
+                    if let Some(mut m) = resvg::tiny_skia::Mask::new(width, height) {
+                        let sx = (cx * scale_x).max(0.0);
+                        let sy = (cy * scale_y).max(0.0);
+                        let sw = (cw * scale_x).max(0.0);
+                        let sh = (ch * scale_y).max(0.0);
+                        if let Some(r) = Rect::from_xywh(sx, sy, sw, sh) {
+                            let mut pb = resvg::tiny_skia::PathBuilder::new();
+                            pb.push_rect(r);
+                            if let Some(path) = pb.finish() {
+                                m.fill_path(
+                                    &path,
+                                    resvg::tiny_skia::FillRule::Winding,
+                                    false,
+                                    SkiaTransform::identity(),
+                                );
+                                mask = Some(m);
+                            }
+                        }
+                    }
+                }
+
                 let paint = PixmapPaint {
                     opacity: layer.transform.opacity,
                     blend_mode: map_blend_mode(layer.blend_mode),
@@ -280,7 +306,7 @@ impl VectorRenderer for ResvgRenderer {
                     layer_pixmap.as_ref(),
                     &paint,
                     SkiaTransform::identity(),
-                    None,
+                    mask.as_ref(),
                 );
             }
         }

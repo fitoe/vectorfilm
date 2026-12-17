@@ -120,3 +120,136 @@ pub fn save_generated_svg(asset: &GeneratedSvgAsset, out_path: &Path) -> Result<
     fs::write(out_path, &asset.svg)?;
     Ok(())
 }
+
+/// Generates a multi-part rigged character (body, head, waving arm) with `Layer.parent` hierarchy.
+pub fn generate_rigged_character(
+    char_id: &str,
+    duration: f32,
+) -> (Vec<GeneratedSvgAsset>, Vec<vectorfilm_core::Layer>) {
+    use vectorfilm_core::{
+        Animated, BlendMode, Easing, Keyframe, Keyframes, Layer, Transform, Visibility,
+    };
+
+    let body_id = format!("{char_id}-body");
+    let head_id = format!("{char_id}-head");
+    let arm_id = format!("{char_id}-arm");
+
+    let assets = vec![
+        GeneratedSvgAsset {
+            id: body_id.clone(),
+            kind: "character_part".to_string(),
+            svg: r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 140" width="120" height="140">
+  <rect x="25" y="10" width="70" height="110" rx="28" fill="#f97316"/>
+  <ellipse cx="60" cy="70" rx="22" ry="34" fill="#ffedd5"/>
+</svg>"##.to_string(),
+        },
+        GeneratedSvgAsset {
+            id: head_id.clone(),
+            kind: "character_part".to_string(),
+            svg: r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 110" width="120" height="110">
+  <polygon points="22,38 34,6 50,32" fill="#ea580c"/>
+  <polygon points="70,32 86,6 98,38" fill="#ea580c"/>
+  <ellipse cx="60" cy="60" rx="40" ry="34" fill="#f97316"/>
+  <circle cx="46" cy="56" r="4.5" fill="#0f172a"/>
+  <circle cx="74" cy="56" r="4.5" fill="#0f172a"/>
+  <ellipse cx="60" cy="70" rx="5.5" ry="4" fill="#0f172a"/>
+</svg>"##.to_string(),
+        },
+        GeneratedSvgAsset {
+            id: arm_id.clone(),
+            kind: "character_part".to_string(),
+            svg: r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 90" width="40" height="90">
+  <rect x="10" y="6" width="20" height="78" rx="10" fill="#ea580c"/>
+</svg>"##.to_string(),
+        },
+    ];
+
+    let body_layer = format!("{char_id}-body-layer");
+    let layers = vec![
+        Layer {
+            id: body_layer.clone(),
+            parent: None,
+            asset: body_id,
+            text: None,
+            particles: None,
+            clip_rect: None,
+            transform: Transform {
+                position: Animated::Keyframes(Keyframes {
+                    keyframes: vec![
+                        Keyframe::new(0.0, [200.0, 360.0]),
+                        Keyframe::with_easing(duration, [560.0, 360.0], Easing::EaseInOut),
+                    ],
+                }),
+                scale: Animated::Static([1.0, 1.0]),
+                rotation: Animated::Static(0.0),
+                opacity: Animated::Static(1.0),
+            },
+            visibility: Visibility { from: 0.0, to: duration },
+            blend_mode: BlendMode::Normal,
+            lip_sync: None,
+        },
+        Layer {
+            id: format!("{char_id}-head-layer"),
+            parent: Some(body_layer.clone()),
+            asset: head_id,
+            text: None,
+            particles: None,
+            clip_rect: None,
+            transform: Transform {
+                position: Animated::Static([0.0, -78.0]),
+                scale: Animated::Static([1.0, 1.0]),
+                rotation: Animated::Keyframes(Keyframes {
+                    keyframes: vec![
+                        Keyframe::new(0.0, -6.0),
+                        Keyframe::with_easing(duration * 0.5, 6.0, Easing::EaseInOut),
+                        Keyframe::with_easing(duration, -4.0, Easing::EaseInOut),
+                    ],
+                }),
+                opacity: Animated::Static(1.0),
+            },
+            visibility: Visibility { from: 0.0, to: duration },
+            blend_mode: BlendMode::Normal,
+            lip_sync: None,
+        },
+        Layer {
+            id: format!("{char_id}-arm-layer"),
+            parent: Some(body_layer),
+            asset: arm_id,
+            text: None,
+            particles: None,
+            clip_rect: None,
+            transform: Transform {
+                position: Animated::Static([46.0, -10.0]),
+                scale: Animated::Static([1.0, 1.0]),
+                rotation: Animated::Keyframes(Keyframes {
+                    keyframes: vec![
+                        Keyframe::new(0.0, -25.0),
+                        Keyframe::with_easing(duration * 0.5, 35.0, Easing::EaseInOut),
+                        Keyframe::with_easing(duration, -25.0, Easing::EaseInOut),
+                    ],
+                }),
+                opacity: Animated::Static(1.0),
+            },
+            visibility: Visibility { from: 0.0, to: duration },
+            blend_mode: BlendMode::Normal,
+            lip_sync: None,
+        },
+    ];
+
+    (assets, layers)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn generates_valid_rigged_character_hierarchy() {
+        let (assets, layers) = generate_rigged_character("hero", 4.0);
+        assert_eq!(assets.len(), 3);
+        assert_eq!(layers.len(), 3);
+        assert_eq!(layers[0].parent, None);
+        assert_eq!(layers[1].parent.as_deref(), Some("hero-body-layer"));
+        assert_eq!(layers[2].parent.as_deref(), Some("hero-body-layer"));
+    }
+}

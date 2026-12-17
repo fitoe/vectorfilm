@@ -133,12 +133,14 @@ const VIEWER_HTML: &str = r#"<!doctype html>
     }
     .stage-frame {
       flex: 1; min-height: 0; max-width: 100%;
-      display: flex; align-items: center; justify-content: center;
+      display: flex; align-items: center; justify-content: center; gap: 10px;
       border-radius: 10px; overflow: hidden;
       box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
       border: 1px solid var(--border);
     }
-    #stage { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
+    #stage, #stagePrev { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
+    .compare-mode #stage, .compare-mode #stagePrev { max-width: 49%; }
+    #stagePrev.hidden { display: none; }
     .transport {
       display: flex; align-items: center; gap: 8px;
       background: var(--surface); border: 1px solid var(--border);
@@ -248,6 +250,7 @@ const VIEWER_HTML: &str = r#"<!doctype html>
       <span id="projTitle" class="proj-meta">加载中...</span>
     </div>
     <div class="header-actions">
+      <button id="compareBtn" class="btn" disabled>对比上一版</button>
       <button id="undoBtn" class="btn" disabled>撤销上一版</button>
       <button id="exportFrameBtn" class="btn">导出当前帧</button>
     </div>
@@ -269,7 +272,8 @@ const VIEWER_HTML: &str = r#"<!doctype html>
   </aside>
 
   <main class="monitor">
-    <div class="stage-frame">
+    <div id="stageFrame" class="stage-frame">
+      <img id="stagePrev" class="hidden" alt="上一版" />
       <img id="stage" alt="作品预览" />
     </div>
     <div class="transport">
@@ -328,6 +332,9 @@ const VIEWER_HTML: &str = r#"<!doctype html>
 
   <script>
     const stage = document.getElementById('stage');
+    const stagePrev = document.getElementById('stagePrev');
+    const stageFrame = document.getElementById('stageFrame');
+    const compareBtn = document.getElementById('compareBtn');
     const playBtn = document.getElementById('playBtn');
     const startBtn = document.getElementById('startBtn');
     const endBtn = document.getElementById('endBtn');
@@ -360,11 +367,13 @@ const VIEWER_HTML: &str = r#"<!doctype html>
     const modalPath = document.getElementById('modalPath');
     const modalClose = document.getElementById('modalClose');
 
-    let meta = { duration: 8, shots: [], assets: [], canvas: { width: 1280, height: 720 } };
+    let meta = { duration: 8, shots: [], assets: [], audio: [], canvas: { width: 1280, height: 720 } };
     let revision = 0;
     let currentTime = 0;
     let playing = false;
     let looping = true;
+    let compareMode = false;
+    let audioPlayers = [];
     let speed = 1.0;
     let inFlight = false;
     let scrubbing = false;
@@ -452,10 +461,36 @@ const VIEWER_HTML: &str = r#"<!doctype html>
       }
     }
 
+    function syncAudio(isPlaying, timeNow) {
+      for (const item of audioPlayers) {
+        const local = timeNow - item.start;
+        if (isPlaying && local >= 0) {
+          if (Math.abs(item.el.currentTime - local) > 0.25) item.el.currentTime = local;
+          item.el.playbackRate = speed;
+          if (item.el.paused) item.el.play().catch(() => {});
+        } else if (!item.el.paused) {
+          item.el.pause();
+        }
+      }
+    }
+
     function applyProjectMeta(data) {
       meta = data.project;
       if (typeof data.revision === 'number') revision = data.revision;
       undoBtn.disabled = !data.can_undo;
+      compareBtn.disabled = !data.can_undo;
+      if (!data.can_undo && compareMode) {
+        compareMode = false;
+        compareBtn.classList.remove('active');
+        stageFrame.classList.remove('compare-mode');
+        stagePrev.classList.add('hidden');
+      }
+      audioPlayers.forEach(p => p.el.pause());
+      audioPlayers = (meta.audio || []).map(tr => {
+        const el = new Audio(`/api/audio?id=${encodeURIComponent(tr.id)}`);
+        el.volume = Math.max(0, Math.min(1, tr.volume));
+        return { start: tr.start || 0, el };
+      });
       if (Array.isArray(data.projects)) {
         projectSelect.innerHTML = '';
         for (const p of data.projects) {
@@ -511,6 +546,7 @@ const VIEWER_HTML: &str = r#"<!doctype html>
       playing = false;
       playBtn.textContent = '播放';
       currentTime = Math.max(0, Math.min(meta.duration, t));
+      syncAudio(false, currentTime);
       renderAt(currentTime);
     }
 
@@ -520,16 +556,25 @@ const VIEWER_HTML: &str = r#"<!doctype html>
       if (inFlight) return;
       inFlight = true;
       try {
-        const [frameRes, evalRes] = await Promise.all([
+        const reqs = [
           fetch(`/api/frame?t=${t.toFixed(3)}`),
           fetch(`/api/evaluate?t=${t.toFixed(3)}`)
-        ]);
-        const blob = await frameRes.blob();
+        ];
+        if (compareMode) reqs.push(fetch(`/api/frame?t=${t.toFixed(3)}&ver=prev`));
+        const resps = await Promise.all(reqs);
+        const blob = await resps[0].blob();
         const url = URL.createObjectURL(blob);
         if (stage.dataset.url) URL.revokeObjectURL(stage.dataset.url);
         stage.dataset.url = url;
         stage.src = url;
-        updateInspector(await evalRes.json());
+        updateInspector(await resps[1].json());
+        if (compareMode && resps[2] && resps[2].ok) {
+          const pblob = await resps[2].blob();
+          const purl = URL.createObjectURL(pblob);
+          if (stagePrev.dataset.url) URL.revokeObjectURL(stagePrev.dataset.url);
+          stagePrev.dataset.url = purl;
+          stagePrev.src = purl;
+        }
       } finally {
         inFlight = false;
       }
@@ -614,7 +659,19 @@ const VIEWER_HTML: &str = r#"<!doctype html>
     }
 
     assetSearch.oninput = (e) => renderAssets(e.target.value);
-    playBtn.onclick = () => { playing = !playing; playBtn.textContent = playing ? '暂停' : '播放'; lastTick = performance.now(); };
+    compareBtn.onclick = () => {
+      compareMode = !compareMode;
+      compareBtn.classList.toggle('active', compareMode);
+      stageFrame.classList.toggle('compare-mode', compareMode);
+      stagePrev.classList.toggle('hidden', !compareMode);
+      renderAt(currentTime);
+    };
+    playBtn.onclick = () => {
+      playing = !playing;
+      playBtn.textContent = playing ? '暂停' : '播放';
+      lastTick = performance.now();
+      syncAudio(playing, currentTime);
+    };
     startBtn.onclick = () => seekTo(0);
     endBtn.onclick = () => seekTo(meta.duration);
     prevBtn.onclick = () => seekTo(currentTime - 0.1);
@@ -907,12 +964,34 @@ fn handle_client<R: VectorRenderer + ?Sized>(
         let scene = project.evaluate_at(t);
         let json = serde_json::to_vec(&scene).unwrap_or_else(|_| b"{}".to_vec());
         write_response(&mut stream, "200 OK", "application/json", &json)?;
+    } else if let Some(query) = path.strip_prefix("/api/audio") {
+        if let Some(track_id) = parse_query_param(query, "id") {
+            if let Some(track) = project.audio.iter().find(|a| a.id == track_id) {
+                let audio_path = base_dir.join(&track.source);
+                if let Ok(bytes) = fs::read(&audio_path) {
+                    let mime = match audio_path.extension().and_then(|e| e.to_str()) {
+                        Some("mp3") => "audio/mpeg",
+                        Some("ogg") => "audio/ogg",
+                        _ => "audio/wav",
+                    };
+                    write_response(&mut stream, "200 OK", mime, &bytes)?;
+                    return Ok(());
+                }
+            }
+        }
+        write_response(&mut stream, "404 Not Found", "text/plain", b"audio not found")?;
     } else if let Some(query) = path.strip_prefix("/api/frame") {
         let t = parse_query_param(query, "t")
             .and_then(|v| v.parse::<f32>().ok())
             .filter(|v| v.is_finite())
             .unwrap_or(0.0);
-        let png = renderer.render_frame_to_png_bytes(project, t, override_size)?;
+        let ver = parse_query_param(query, "ver");
+        let target_proj = if ver.as_deref() == Some("prev") {
+            undo_stack.last().unwrap_or(project)
+        } else {
+            project
+        };
+        let png = renderer.render_frame_to_png_bytes(target_proj, t, override_size)?;
         write_response(&mut stream, "200 OK", "image/png", &png)?;
     } else {
         write_response(&mut stream, "404 Not Found", "text/plain", b"not found")?;

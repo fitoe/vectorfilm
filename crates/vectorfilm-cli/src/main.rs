@@ -13,7 +13,7 @@ use vectorfilm_ai::{
     IntentRequest, OpenAiCompatiblePlanner, RuleBasedPlanner,
 };
 use vectorfilm_core::Project;
-use vectorfilm_export::{export_gif, export_lottie, export_video_ffmpeg};
+use vectorfilm_export::{export_gif, export_lottie, export_video_ffmpeg, export_web_bundle};
 use vectorfilm_render::gpu::WgpuRenderer;
 use vectorfilm_render::{render_frames_parallel, ResvgRenderer, VectorRenderer};
 use vectorfilm_viewer::serve_preview;
@@ -324,6 +324,9 @@ fn run(args: Args) -> Result<(), String> {
                     .map_err(|e| e.to_string())?
             } else if ext == "json" {
                 export_lottie(&project, fps, &out).map_err(|e| e.to_string())?
+            } else if ext == "html" {
+                export_web_bundle(&project, project_base_dir(&file), fps, &out)
+                    .map_err(|e| e.to_string())?
             } else {
                 export_video_ffmpeg(
                     &project,

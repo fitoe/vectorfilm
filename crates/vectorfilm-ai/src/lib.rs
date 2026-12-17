@@ -136,6 +136,7 @@ impl ScenePlanner for RuleBasedPlanner {
                     },
                     text: None,
                     particles: None,
+                    clip_rect: None,
                     blend_mode: BlendMode::Normal,
                     lip_sync: None,
                 });
@@ -161,6 +162,7 @@ impl ScenePlanner for RuleBasedPlanner {
                 },
                 text: None,
                 particles: None,
+                clip_rect: None,
                 blend_mode: BlendMode::Normal,
                 lip_sync: None,
             });
@@ -210,6 +212,7 @@ impl ScenePlanner for RuleBasedPlanner {
                     },
                     text: None,
                     particles: None,
+                    clip_rect: None,
                     blend_mode: BlendMode::Normal,
                     lip_sync: None,
                 });
@@ -235,6 +238,7 @@ impl ScenePlanner for RuleBasedPlanner {
                 },
                 text: None,
                 particles: None,
+                clip_rect: None,
                 blend_mode: BlendMode::Normal,
                 lip_sync: None,
             });
@@ -270,6 +274,7 @@ impl ScenePlanner for RuleBasedPlanner {
                         },
                         text: None,
                         particles: None,
+                        clip_rect: None,
                         blend_mode: BlendMode::Normal,
                         lip_sync: None,
                     });
@@ -288,6 +293,7 @@ impl ScenePlanner for RuleBasedPlanner {
                         },
                         text: None,
                         particles: None,
+                        clip_rect: None,
                         blend_mode: BlendMode::Normal,
                         lip_sync: None,
                     });
@@ -314,6 +320,7 @@ impl ScenePlanner for RuleBasedPlanner {
                 },
                 text: None,
                 particles: None,
+                clip_rect: None,
                 blend_mode: BlendMode::Normal,
                 lip_sync: None,
             });

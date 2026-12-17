@@ -289,6 +289,124 @@ pub fn export_lottie(
     Ok(total_frames)
 }
 
+/// Export a self-contained standalone HTML5 player embedding all evaluated frames and SVG assets.
+pub fn export_web_bundle(
+    project: &Project,
+    base_dir: &Path,
+    fps: f32,
+    output_path: &Path,
+) -> Result<usize, ExportError> {
+    if !fps.is_finite() || fps <= 0.0 {
+        return Err(ExportError::InvalidFps(fps));
+    }
+    if let Some(parent) = output_path.parent() {
+        if !parent.as_os_str().is_empty() {
+            fs::create_dir_all(parent)?;
+        }
+    }
+
+    let mut svg_map = std::collections::HashMap::new();
+    for asset in &project.assets {
+        if let Ok(svg) = fs::read_to_string(base_dir.join(&asset.source)) {
+            svg_map.insert(asset.id.clone(), svg);
+        }
+    }
+
+    let total_frames = ((project.duration * fps).round() as usize).max(1);
+    let mut frames = Vec::with_capacity(total_frames);
+    for idx in 0..total_frames {
+        let t = (idx as f32 / fps).min(project.duration);
+        frames.push(project.evaluate_at(t));
+    }
+
+    let payload = serde_json::json!({
+        "project": project.project,
+        "canvas": project.canvas,
+        "duration": project.duration,
+        "fps": fps,
+        "assets": svg_map,
+        "frames": frames
+    });
+    let json_data = serde_json::to_string(&payload).map_err(std::io::Error::other)?;
+
+    let html = format!(
+        r#"<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/>
+<title>{title} — VectorFilm Player</title>
+<style>
+  body {{ margin:0; background:#090b10; color:#f1f5f9; font-family:system-ui,sans-serif; display:flex; flex-direction:column; align-items:center; justify-content:center; height:100vh; gap:12px; }}
+  svg {{ max-width:92vw; max-height:78vh; border-radius:10px; border:1px solid rgba(255,255,255,0.1); background:#000; }}
+  .bar {{ display:flex; align-items:center; gap:10px; background:#12151d; padding:8px 14px; border-radius:10px; border:1px solid rgba(255,255,255,0.08); }}
+  button {{ background:#3b82f6; color:#fff; border:none; padding:6px 14px; border-radius:6px; cursor:pointer; font-weight:600; }}
+</style>
+</head>
+<body>
+<svg id="stage" viewBox="0 0 {w} {h}"></svg>
+<div class="bar">
+  <button id="play">播放</button>
+  <input id="scrub" type="range" min="0" max="{max_idx}" value="0" style="width:320px;"/>
+  <span id="lbl">0.00s</span>
+</div>
+<script>
+const DATA = {json_data};
+const stage = document.getElementById('stage');
+const scrub = document.getElementById('scrub');
+const lbl = document.getElementById('lbl');
+const playBtn = document.getElementById('play');
+let idx = 0, playing = false, timer = null;
+
+function draw(i) {{
+  idx = Math.max(0, Math.min(DATA.frames.length - 1, i));
+  const f = DATA.frames[idx];
+  scrub.value = idx;
+  lbl.textContent = f.time.toFixed(2) + 's';
+  const [r,g,b,a] = f.background;
+  stage.style.background = `rgba(${{r}},${{g}},${{b}},${{a/255}})`;
+  let out = '';
+  const cam = f.camera || {{ position:[0,0], zoom:1 }};
+  const cx = DATA.canvas.width/2, cy = DATA.canvas.height/2;
+  out += `<g transform="translate(${{cx}},${{cy}}) scale(${{cam.zoom}}) translate(${{-cx-cam.position[0]}},${{-cy-cam.position[1]}})">`;
+  for (const l of f.layers) {{
+    const t = l.transform;
+    const svgText = DATA.assets[l.asset_id] || '';
+    const inner = svgText.replace(/<\/?svg[^>]*>/g, '');
+    out += `<g transform="translate(${{t.position[0]}},${{t.position[1]}}) rotate(${{t.rotation}}) scale(${{t.scale[0]}},${{t.scale[1]}})" opacity="${{t.opacity * f.shot_fade}}">`;
+    if (l.text) {{
+      const [tr,tg,tb,ta] = l.text.color;
+      out += `<text x="0" y="${{l.text.font_size}}" font-size="${{l.text.font_size}}" fill="rgba(${{tr}},${{tg}},${{tb}},${{ta/255}})">${{l.text.content}}</text>`;
+    }} else {{
+      out += inner;
+    }}
+    out += '</g>';
+  }}
+  out += '</g>';
+  stage.innerHTML = out;
+}}
+
+playBtn.onclick = () => {{
+  playing = !playing;
+  playBtn.textContent = playing ? '暂停' : '播放';
+  if (playing) timer = setInterval(() => draw((idx + 1) % DATA.frames.length), 1000 / DATA.fps);
+  else clearInterval(timer);
+}};
+scrub.oninput = (e) => {{ if (playing) playBtn.click(); draw(parseInt(e.target.value, 10)); }};
+draw(0);
+</script>
+</body>
+</html>"#,
+        title = project.project,
+        w = project.canvas.width,
+        h = project.canvas.height,
+        max_idx = total_frames.saturating_sub(1),
+        json_data = json_data,
+    );
+
+    fs::write(output_path, html)?;
+    Ok(total_frames)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -328,6 +446,7 @@ mod tests {
                     asset: "fox".to_string(),
                     text: None,
                     particles: None,
+                    clip_rect: None,
                     transform: Transform {
                         position: Animated::Keyframes(Keyframes {
                             keyframes: vec![
