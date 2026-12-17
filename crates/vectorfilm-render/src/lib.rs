@@ -247,10 +247,15 @@ impl VectorRenderer for ResvgRenderer {
             let svg_size = tree.size();
             let half_w = svg_size.width() * 0.5;
             let half_h = svg_size.height() * 0.5;
+            let anchor_offset = match layer.anchor {
+                vectorfilm_core::Anchor::TopLeft => [0.0, 0.0],
+                vectorfilm_core::Anchor::Center => [-half_w, -half_h],
+                vectorfilm_core::Anchor::BottomCenter => [-half_w, -svg_size.height()],
+            };
 
             let layer_local = SkiaTransform::from_translate(
-                layer.transform.position[0],
-                layer.transform.position[1],
+                layer.transform.position[0] + anchor_offset[0],
+                layer.transform.position[1] + anchor_offset[1],
             )
             .pre_translate(half_w, half_h)
             .pre_rotate(layer.transform.rotation)

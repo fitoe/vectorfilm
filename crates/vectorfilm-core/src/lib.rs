@@ -199,6 +199,41 @@ fn default_particle_scale_range() -> [f32; 2] {
     [0.25, 0.05]
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum Anchor {
+    #[default]
+    TopLeft,
+    Center,
+    BottomCenter,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum BehaviorKind {
+    Walk,
+    IdleBreathe,
+    Float,
+    Pulse,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+pub struct Behavior {
+    pub kind: BehaviorKind,
+    #[serde(default = "default_behavior_speed")]
+    pub speed: f32,
+    #[serde(default = "default_behavior_amp")]
+    pub amplitude: f32,
+}
+
+fn default_behavior_speed() -> f32 {
+    1.5
+}
+
+fn default_behavior_amp() -> f32 {
+    1.0
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Layer {
     pub id: String,
@@ -212,6 +247,10 @@ pub struct Layer {
     pub particles: Option<ParticleEmitter>,
     #[serde(default)]
     pub clip_rect: Option<[f32; 4]>,
+    #[serde(default)]
+    pub anchor: Anchor,
+    #[serde(default)]
+    pub behaviors: Vec<Behavior>,
     pub transform: Transform,
     pub visibility: Visibility,
     #[serde(default)]
@@ -491,6 +530,7 @@ pub struct EvaluatedLayer {
     pub blend_mode: BlendMode,
     pub active_viseme: Option<Viseme>,
     pub clip_rect: Option<[f32; 4]>,
+    pub anchor: Anchor,
     pub transform: EvaluatedTransform,
 }
 
@@ -773,10 +813,9 @@ impl Project {
             let mut parent_map: HashMap<&str, Option<&str>> =
                 HashMap::with_capacity(shot.layers.len());
             for layer in &shot.layers {
-                local_evals.insert(
-                    layer.id.as_str(),
-                    evaluate_transform(&layer.transform, local_time),
-                );
+                let mut eval = evaluate_transform(&layer.transform, local_time);
+                apply_behaviors(&mut eval, &layer.behaviors, local_time);
+                local_evals.insert(layer.id.as_str(), eval);
                 parent_map.insert(layer.id.as_str(), layer.parent.as_deref());
             }
 
@@ -856,6 +895,7 @@ impl Project {
                             blend_mode: layer.blend_mode,
                             active_viseme,
                             clip_rect: layer.clip_rect,
+                            anchor: layer.anchor,
                             transform: EvaluatedTransform {
                                 position: [px, py],
                                 scale: [
@@ -879,6 +919,7 @@ impl Project {
                         blend_mode: layer.blend_mode,
                         active_viseme,
                         clip_rect: layer.clip_rect,
+                        anchor: layer.anchor,
                         transform: world_transform,
                     });
                 }
@@ -950,6 +991,33 @@ fn resolve_world_transform(
         acc.opacity = (acc.opacity * child.opacity).clamp(0.0, 1.0);
     }
     acc
+}
+
+fn apply_behaviors(eval: &mut EvaluatedTransform, behaviors: &[Behavior], local_time: f32) {
+    for b in behaviors {
+        let phase = local_time * b.speed * std::f32::consts::TAU;
+        match b.kind {
+            BehaviorKind::Walk => {
+                // Stepping vertical bounce + rhythmic body sway.
+                eval.position[1] -= phase.sin().abs() * 10.0 * b.amplitude;
+                eval.rotation += (phase * 0.5).sin() * 4.5 * b.amplitude;
+            }
+            BehaviorKind::IdleBreathe => {
+                let s = 1.0 + phase.sin() * 0.025 * b.amplitude;
+                eval.scale[0] *= s;
+                eval.scale[1] *= 2.0 - s;
+            }
+            BehaviorKind::Float => {
+                eval.position[1] += phase.sin() * 12.0 * b.amplitude;
+                eval.rotation += (phase * 0.5).cos() * 3.0 * b.amplitude;
+            }
+            BehaviorKind::Pulse => {
+                let s = 1.0 + phase.sin() * 0.08 * b.amplitude;
+                eval.scale[0] *= s;
+                eval.scale[1] *= s;
+            }
+        }
+    }
 }
 
 fn evaluate_transform(transform: &Transform, local_time: f32) -> EvaluatedTransform {
@@ -1025,6 +1093,8 @@ mod tests {
                     id: "fox-main".to_string(),
                     parent: None,
                     asset: "fox".to_string(),
+                    anchor: Anchor::TopLeft,
+                    behaviors: Vec::new(),
                     transform: Transform {
                         position: Animated::Keyframes(Keyframes {
                             keyframes: vec![
@@ -1157,6 +1227,8 @@ mod tests {
             text: None,
             particles: None,
             clip_rect: None,
+            anchor: Anchor::TopLeft,
+            behaviors: Vec::new(),
             transform: Transform {
                 position: Animated::Static([10.0, -20.0]),
                 scale: Animated::Static([0.5, 0.5]),
@@ -1203,6 +1275,8 @@ mod tests {
                 rotation_speed: 45.0,
             }),
             clip_rect: None,
+            anchor: Anchor::TopLeft,
+            behaviors: Vec::new(),
             transform: Transform {
                 position: Animated::Static([640.0, 100.0]),
                 scale: default_scale_animated(),

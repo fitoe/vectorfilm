@@ -447,6 +447,8 @@ mod tests {
                     text: None,
                     particles: None,
                     clip_rect: None,
+                    anchor: Default::default(),
+                    behaviors: Vec::new(),
                     transform: Transform {
                         position: Animated::Keyframes(Keyframes {
                             keyframes: vec![

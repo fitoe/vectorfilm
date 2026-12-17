@@ -173,6 +173,8 @@ pub fn generate_rigged_character(
             text: None,
             particles: None,
             clip_rect: None,
+            anchor: Default::default(),
+            behaviors: Vec::new(),
             transform: Transform {
                 position: Animated::Keyframes(Keyframes {
                     keyframes: vec![
@@ -195,6 +197,8 @@ pub fn generate_rigged_character(
             text: None,
             particles: None,
             clip_rect: None,
+            anchor: Default::default(),
+            behaviors: Vec::new(),
             transform: Transform {
                 position: Animated::Static([0.0, -78.0]),
                 scale: Animated::Static([1.0, 1.0]),
@@ -218,6 +222,8 @@ pub fn generate_rigged_character(
             text: None,
             particles: None,
             clip_rect: None,
+            anchor: Default::default(),
+            behaviors: Vec::new(),
             transform: Transform {
                 position: Animated::Static([46.0, -10.0]),
                 scale: Animated::Static([1.0, 1.0]),

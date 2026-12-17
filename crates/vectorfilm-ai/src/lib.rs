@@ -1,3 +1,4 @@
+pub mod director;
 pub mod patch;
 pub mod svg_gen;
 
@@ -137,6 +138,8 @@ impl ScenePlanner for RuleBasedPlanner {
                     text: None,
                     particles: None,
                     clip_rect: None,
+                    anchor: Default::default(),
+                    behaviors: Vec::new(),
                     blend_mode: BlendMode::Normal,
                     lip_sync: None,
                 });
@@ -163,6 +166,8 @@ impl ScenePlanner for RuleBasedPlanner {
                 text: None,
                 particles: None,
                 clip_rect: None,
+                anchor: Default::default(),
+                behaviors: Vec::new(),
                 blend_mode: BlendMode::Normal,
                 lip_sync: None,
             });
@@ -213,6 +218,8 @@ impl ScenePlanner for RuleBasedPlanner {
                     text: None,
                     particles: None,
                     clip_rect: None,
+                    anchor: Default::default(),
+                    behaviors: Vec::new(),
                     blend_mode: BlendMode::Normal,
                     lip_sync: None,
                 });
@@ -239,6 +246,8 @@ impl ScenePlanner for RuleBasedPlanner {
                 text: None,
                 particles: None,
                 clip_rect: None,
+                anchor: Default::default(),
+                behaviors: Vec::new(),
                 blend_mode: BlendMode::Normal,
                 lip_sync: None,
             });
@@ -275,6 +284,8 @@ impl ScenePlanner for RuleBasedPlanner {
                         text: None,
                         particles: None,
                         clip_rect: None,
+                        anchor: Default::default(),
+                        behaviors: Vec::new(),
                         blend_mode: BlendMode::Normal,
                         lip_sync: None,
                     });
@@ -294,6 +305,8 @@ impl ScenePlanner for RuleBasedPlanner {
                         text: None,
                         particles: None,
                         clip_rect: None,
+                        anchor: Default::default(),
+                        behaviors: Vec::new(),
                         blend_mode: BlendMode::Normal,
                         lip_sync: None,
                     });
@@ -321,6 +334,8 @@ impl ScenePlanner for RuleBasedPlanner {
                 text: None,
                 particles: None,
                 clip_rect: None,
+                anchor: Default::default(),
+                behaviors: Vec::new(),
                 blend_mode: BlendMode::Normal,
                 lip_sync: None,
             });

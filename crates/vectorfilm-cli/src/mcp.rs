@@ -4,7 +4,9 @@ use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
 use vectorfilm_ai::patch::{apply_patch_atomic, ScenePatch, VersionStore};
 use vectorfilm_ai::{
-    compile_with_repair, discover_svg_assets, scene_dsl_contract,
+    compile_with_repair,
+    director::direct_film,
+    discover_svg_assets, scene_dsl_contract,
     svg_gen::{generate_rigged_character, generate_svg_from_prompt, save_generated_svg},
     IntentRequest, RuleBasedPlanner,
 };
@@ -183,6 +185,21 @@ fn tool_definitions() -> Value {
                     "duration": { "type": "number" }
                 },
                 "required": ["prompt", "id", "out_dir"]
+            }
+        },
+        {
+            "name": "vectorfilm_direct",
+            "description": "Run the 4-stage AI Director Pipeline (Storyboard -> Art -> Animate with Anchors & Behaviors -> Critic) from a single sentence.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "prompt": { "type": "string" },
+                    "assets_dir": { "type": "string" },
+                    "asset_prefix": { "type": "string" },
+                    "duration": { "type": "number" },
+                    "out": { "type": "string" }
+                },
+                "required": ["prompt", "out"]
             }
         }
     ])
@@ -379,6 +396,50 @@ fn call_tool(name: &str, args: &Value) -> Result<String, String> {
                 .map_err(|e| e.to_string())
             }
         }
+        "vectorfilm_direct" => {
+            let prompt = args
+                .get("prompt")
+                .and_then(|v| v.as_str())
+                .ok_or("missing required argument: prompt")?;
+            let out = Path::new(
+                args.get("out")
+                    .and_then(|v| v.as_str())
+                    .ok_or("missing required argument: out")?,
+            );
+            let assets_dir = Path::new(
+                args.get("assets_dir")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("examples/assets"),
+            );
+            let asset_prefix = args
+                .get("asset_prefix")
+                .and_then(|v| v.as_str())
+                .unwrap_or("assets");
+            let duration = args
+                .get("duration")
+                .and_then(|v| v.as_f64())
+                .unwrap_or(9.0) as f32;
+
+            let report = direct_film(prompt, assets_dir, asset_prefix, duration)
+                .map_err(|e| e.to_string())?;
+            if let Some(p) = out.parent() {
+                if !p.as_os_str().is_empty() {
+                    fs::create_dir_all(p).map_err(|e| e.to_string())?;
+                }
+            }
+            fs::write(
+                out,
+                serde_json::to_string_pretty(&report.project).map_err(|e| e.to_string())?,
+            )
+            .map_err(|e| e.to_string())?;
+            serde_json::to_string_pretty(&json!({
+                "out": out.display().to_string(),
+                "stages": report.stages_completed,
+                "generated_assets": report.generated_assets,
+                "critic_adjustments": report.critic_adjustments
+            }))
+            .map_err(|e| e.to_string())
+        }
         _ => Err(format!("unknown tool: {name}")),
     }
 }
@@ -405,7 +466,7 @@ mod tests {
         }))
         .unwrap();
         let tools = list["result"]["tools"].as_array().unwrap();
-        assert_eq!(tools.len(), 6);
+        assert_eq!(tools.len(), 7);
 
         let schema = handle_request(&json!({
             "jsonrpc": "2.0",

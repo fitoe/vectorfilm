@@ -8,7 +8,9 @@ mod mcp;
 use std::time::Instant;
 use vectorfilm_ai::patch::{apply_patch_atomic, ScenePatch, VersionStore};
 use vectorfilm_ai::{
-    compile_with_repair, discover_svg_assets, scene_dsl_contract,
+    compile_with_repair,
+    director::direct_film,
+    discover_svg_assets, scene_dsl_contract,
     svg_gen::{generate_svg_from_prompt, save_generated_svg},
     IntentRequest, OpenAiCompatiblePlanner, RuleBasedPlanner,
 };
@@ -149,6 +151,18 @@ enum Command {
         prompt: String,
         #[arg(long, default_value = "custom-asset")]
         id: String,
+        #[arg(long)]
+        out: PathBuf,
+    },
+    /// Run the 4-stage AI Director Pipeline (Storyboard -> Art -> Animate -> Critic).
+    Direct {
+        prompt: String,
+        #[arg(long, default_value = "examples/assets")]
+        assets_dir: PathBuf,
+        #[arg(long, default_value = "assets")]
+        asset_prefix: String,
+        #[arg(long, default_value_t = 9.0)]
+        duration: f32,
         #[arg(long)]
         out: PathBuf,
     },
@@ -596,6 +610,29 @@ fn run(args: Args) -> Result<(), String> {
             let asset = generate_svg_from_prompt(&prompt, &id);
             save_generated_svg(&asset, &out).map_err(|e| e.to_string())?;
             println!("generated {} SVG asset '{}' -> {}", asset.kind, asset.id, out.display());
+            Ok(())
+        }
+        Command::Direct {
+            prompt,
+            assets_dir,
+            asset_prefix,
+            duration,
+            out,
+        } => {
+            let report = direct_film(&prompt, &assets_dir, &asset_prefix, duration)
+                .map_err(|e| e.to_string())?;
+            if let Some(parent) = out.parent() {
+                if !parent.as_os_str().is_empty() {
+                    fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+                }
+            }
+            let json = serde_json::to_string_pretty(&report.project)
+                .map_err(|e| e.to_string())?;
+            fs::write(&out, json).map_err(|e| e.to_string())?;
+            for stage in &report.stages_completed {
+                println!("  [director] {stage}");
+            }
+            println!("directed film -> {}", out.display());
             Ok(())
         }
         Command::Mcp => mcp::serve_stdio(),

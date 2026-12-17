@@ -78,7 +78,16 @@ pub struct WgpuRenderer {
     queue: wgpu::Queue,
     pipeline: wgpu::RenderPipeline,
     mesh_cache: HashMap<String, GpuMesh>,
-    target_cache: Option<(u32, u32, wgpu::Texture, wgpu::TextureView, wgpu::Buffer, u32)>,
+    target_cache: Option<(
+        u32,
+        u32,
+        wgpu::Texture,
+        wgpu::TextureView,
+        wgpu::Texture,
+        wgpu::TextureView,
+        wgpu::Buffer,
+        u32,
+    )>,
     instance_buffer: Option<(usize, wgpu::Buffer)>,
 }
 
@@ -181,7 +190,11 @@ impl WgpuRenderer {
             }),
             primitive: wgpu::PrimitiveState::default(),
             depth_stencil: None,
-            multisample: wgpu::MultisampleState::default(),
+            multisample: wgpu::MultisampleState {
+                count: 4,
+                mask: !0,
+                alpha_to_coverage_enabled: false,
+            },
             multiview: None,
             cache: None,
         });
@@ -199,7 +212,7 @@ impl WgpuRenderer {
 
     fn ensure_target(&mut self, width: u32, height: u32) -> u32 {
         let needs_alloc = match &self.target_cache {
-            Some((w, h, _, _, _, _)) => *w != width || *h != height,
+            Some((w, h, _, _, _, _, _, _)) => *w != width || *h != height,
             None => true,
         };
         if needs_alloc {
@@ -218,6 +231,21 @@ impl WgpuRenderer {
                 view_formats: &[],
             });
             let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+            let msaa_texture = self.device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("offscreen_msaa_4x"),
+                size: wgpu::Extent3d {
+                    width,
+                    height,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 4,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Rgba8Unorm,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+                view_formats: &[],
+            });
+            let msaa_view = msaa_texture.create_view(&wgpu::TextureViewDescriptor::default());
             let unpadded_bytes_per_row = width * 4;
             let align = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
             let padded_bytes_per_row = unpadded_bytes_per_row.div_ceil(align) * align;
@@ -227,9 +255,18 @@ impl WgpuRenderer {
                 usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
                 mapped_at_creation: false,
             });
-            self.target_cache = Some((width, height, texture, view, readback, padded_bytes_per_row));
+            self.target_cache = Some((
+                width,
+                height,
+                texture,
+                view,
+                msaa_texture,
+                msaa_view,
+                readback,
+                padded_bytes_per_row,
+            ));
         }
-        self.target_cache.as_ref().unwrap().5
+        self.target_cache.as_ref().unwrap().7
     }
 
     fn ensure_instance_buffer(&mut self, instances: &[InstanceData]) {
@@ -395,7 +432,7 @@ impl WgpuRenderer {
         self.ensure_instance_buffer(&visible_instances);
         let _ = self.ensure_target(width, height);
 
-        let (_, _, _, view, _, _) = self.target_cache.as_ref().unwrap();
+        let (_, _, _, view, _, msaa_view, _, _) = self.target_cache.as_ref().unwrap();
         let (_, inst_buf) = self.instance_buffer.as_ref().unwrap();
         let mesh = self.mesh_cache.get(asset_path).unwrap();
 
@@ -408,11 +445,11 @@ impl WgpuRenderer {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("bench_inst_pass"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view,
-                    resolve_target: None,
+                    view: msaa_view,
+                    resolve_target: Some(view),
                     ops: wgpu::Operations {
                         load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                        store: wgpu::StoreOp::Store,
+                        store: wgpu::StoreOp::Discard,
                     },
                 })],
                 depth_stencil_attachment: None,
@@ -493,9 +530,14 @@ impl VectorRenderer for WgpuRenderer {
 
             let half_w = mesh.svg_size[0] * 0.5;
             let half_h = mesh.svg_size[1] * 0.5;
+            let anchor_offset = match layer.anchor {
+                vectorfilm_core::Anchor::TopLeft => [0.0, 0.0],
+                vectorfilm_core::Anchor::Center => [-half_w, -half_h],
+                vectorfilm_core::Anchor::BottomCenter => [-half_w, -mesh.svg_size[1]],
+            };
             let layer_local = SkiaTransform::from_translate(
-                layer.transform.position[0],
-                layer.transform.position[1],
+                layer.transform.position[0] + anchor_offset[0],
+                layer.transform.position[1] + anchor_offset[1],
             )
             .pre_translate(half_w, half_h)
             .pre_rotate(layer.transform.rotation)
@@ -539,7 +581,7 @@ impl VectorRenderer for WgpuRenderer {
 
         self.ensure_instance_buffer(&instances);
         let padded_bytes_per_row = self.ensure_target(width, height);
-        let (_, _, tex, view, readback, _) = self.target_cache.as_ref().unwrap();
+        let (_, _, tex, view, _, msaa_view, readback, _) = self.target_cache.as_ref().unwrap();
         let (_, inst_buf) = self.instance_buffer.as_ref().unwrap();
 
         let [r, g, b, a] = scene.background;
@@ -560,11 +602,11 @@ impl VectorRenderer for WgpuRenderer {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("main_pass"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view,
-                    resolve_target: None,
+                    view: msaa_view,
+                    resolve_target: Some(view),
                     ops: wgpu::Operations {
                         load: wgpu::LoadOp::Clear(clear),
-                        store: wgpu::StoreOp::Store,
+                        store: wgpu::StoreOp::Discard,
                     },
                 })],
                 depth_stencil_attachment: None,

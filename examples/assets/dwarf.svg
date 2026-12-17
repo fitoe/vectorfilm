@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 200" width="160" height="200">
+  <!-- Tunic -->
+  <rect x="44" y="106" width="72" height="74" rx="22" fill="#15803d"/>
+  <rect x="44" y="138" width="72" height="10" fill="#78350f"/>
+  <rect x="74" y="136" width="12" height="14" rx="2" fill="#facc15"/>
+  <!-- Face -->
+  <circle cx="80" cy="82" r="28" fill="#fed7aa"/>
+  <!-- Fluffy White Beard -->
+  <path d="M50 86 Q50 132 80 138 Q110 132 110 86 Q95 96 80 96 Q65 96 50 86 Z" fill="#f8fafc"/>
+  <!-- Pointed Hat -->
+  <polygon points="44,70 80,14 116,70" fill="#ea580c"/>
+  <ellipse cx="80" cy="70" rx="38" ry="8" fill="#c2410c"/>
+  <!-- Eyes & Nose -->
+  <circle cx="70" cy="78" r="3.2" fill="#0f172a"/>
+  <circle cx="90" cy="78" r="3.2" fill="#0f172a"/>
+  <circle cx="80" cy="88" r="6" fill="#fb7185"/>
+</svg>

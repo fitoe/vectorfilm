@@ -1,0 +1,304 @@
+{
+  "schema": "vectorfilm.scene/v0",
+  "project": "snow-white-and-seven-dwarfs",
+  "duration": 16.0,
+  "canvas": {
+    "width": 1280,
+    "height": 720,
+    "background": [224, 242, 254, 255]
+  },
+  "assets": [
+    { "id": "snow_white", "kind": "character", "source": "assets/snow_white.svg" },
+    { "id": "dwarf", "kind": "character", "source": "assets/dwarf.svg" },
+    { "id": "cottage", "kind": "background", "source": "assets/cottage.svg" },
+    { "id": "apple", "kind": "prop", "source": "assets/apple.svg" },
+    { "id": "forest", "kind": "background", "source": "assets/forest.svg" },
+    { "id": "star", "kind": "prop", "source": "assets/star.svg" }
+  ],
+  "shots": [
+    {
+      "id": "shot-1-forest",
+      "start": 0.0,
+      "duration": 4.0,
+      "background": [219, 234, 254, 255],
+      "transition_in": { "kind": "fade", "duration": 0.6 },
+      "camera": {
+        "position": { "keyframes": [[0.0, [0.0, 0.0]], [4.0, [30.0, 0.0], "ease_in_out"]] },
+        "zoom": { "keyframes": [[0.0, 1.0], [4.0, 1.14, "ease_in_out"]] }
+      },
+      "layers": [
+        {
+          "id": "s1-forest-bg",
+          "asset": "forest",
+          "transform": { "position": [0.0, 0.0] },
+          "visibility": { "from": 0.0, "to": 4.0 }
+        },
+        {
+          "id": "s1-snow-white",
+          "asset": "snow_white",
+          "transform": {
+            "position": {
+              "keyframes": [
+                [0.0, [140.0, 340.0]],
+                [2.0, [360.0, 325.0], "ease_in_out"],
+                [4.0, [560.0, 340.0], "ease_out"]
+              ]
+            },
+            "rotation": {
+              "keyframes": [[0.0, -4.0], [2.0, 4.0, "ease_in_out"], [4.0, 0.0]]
+            }
+          },
+          "visibility": { "from": 0.0, "to": 4.0 }
+        },
+        {
+          "id": "s1-caption",
+          "text": {
+            "content": "1. Snow White wandered into the enchanted forest...",
+            "font_size": 30.0,
+            "color": [15, 23, 42, 235]
+          },
+          "transform": {
+            "position": [60.0, 640.0],
+            "opacity": { "keyframes": [[0.0, 0.0], [0.5, 1.0], [3.5, 1.0], [4.0, 0.0]] }
+          },
+          "visibility": { "from": 0.0, "to": 4.0 }
+        }
+      ]
+    },
+    {
+      "id": "shot-2-cottage",
+      "start": 4.0,
+      "duration": 4.5,
+      "background": [254, 243, 199, 255],
+      "camera": {
+        "position": [0.0, 0.0],
+        "zoom": { "keyframes": [[0.0, 1.0], [4.5, 1.08, "ease_out"]] }
+      },
+      "layers": [
+        {
+          "id": "s2-forest-bg",
+          "asset": "forest",
+          "transform": { "position": [0.0, 0.0], "opacity": 0.8 },
+          "visibility": { "from": 0.0, "to": 4.5 }
+        },
+        {
+          "id": "s2-cottage",
+          "asset": "cottage",
+          "transform": { "position": [760.0, 220.0], "scale": [1.05, 1.05] },
+          "visibility": { "from": 0.0, "to": 4.5 }
+        },
+        {
+          "id": "s2-snow-white",
+          "asset": "snow_white",
+          "transform": {
+            "position": { "keyframes": [[0.0, [90.0, 340.0]], [2.2, [190.0, 340.0], "ease_out"]] }
+          },
+          "visibility": { "from": 0.0, "to": 4.5 }
+        },
+        {
+          "id": "s2-dwarf-1",
+          "asset": "dwarf",
+          "transform": { "position": [380.0, 410.0], "scale": [0.75, 0.75], "rotation": { "keyframes": [[0.0, -5.0], [2.0, 5.0], [4.5, -3.0]] } },
+          "visibility": { "from": 0.0, "to": 4.5 }
+        },
+        {
+          "id": "s2-dwarf-2",
+          "asset": "dwarf",
+          "transform": { "position": [470.0, 420.0], "scale": [0.75, 0.75], "rotation": { "keyframes": [[0.0, 5.0], [2.2, -5.0], [4.5, 4.0]] } },
+          "visibility": { "from": 0.0, "to": 4.5 }
+        },
+        {
+          "id": "s2-dwarf-3",
+          "asset": "dwarf",
+          "transform": { "position": [560.0, 405.0], "scale": [0.75, 0.75], "rotation": { "keyframes": [[0.0, -4.0], [2.5, 6.0], [4.5, -2.0]] } },
+          "visibility": { "from": 0.0, "to": 4.5 }
+        },
+        {
+          "id": "s2-dwarf-4",
+          "asset": "dwarf",
+          "transform": { "position": [650.0, 420.0], "scale": [0.75, 0.75], "rotation": { "keyframes": [[0.0, 4.0], [2.0, -6.0], [4.5, 3.0]] } },
+          "visibility": { "from": 0.0, "to": 4.5 }
+        },
+        {
+          "id": "s2-dwarf-5",
+          "asset": "dwarf",
+          "transform": { "position": [740.0, 410.0], "scale": [0.75, 0.75], "rotation": { "keyframes": [[0.0, -6.0], [2.3, 5.0], [4.5, -4.0]] } },
+          "visibility": { "from": 0.0, "to": 4.5 }
+        },
+        {
+          "id": "s2-dwarf-6",
+          "asset": "dwarf",
+          "transform": { "position": [830.0, 425.0], "scale": [0.75, 0.75], "rotation": { "keyframes": [[0.0, 6.0], [2.1, -5.0], [4.5, 3.0]] } },
+          "visibility": { "from": 0.0, "to": 4.5 }
+        },
+        {
+          "id": "s2-dwarf-7",
+          "asset": "dwarf",
+          "transform": { "position": [920.0, 415.0], "scale": [0.75, 0.75], "rotation": { "keyframes": [[0.0, -5.0], [2.4, 5.0], [4.5, 0.0]] } },
+          "visibility": { "from": 0.0, "to": 4.5 }
+        },
+        {
+          "id": "s2-caption",
+          "text": {
+            "content": "2. She met the Seven Dwarfs at their cozy cottage!",
+            "font_size": 30.0,
+            "color": [15, 23, 42, 235]
+          },
+          "transform": {
+            "position": [60.0, 640.0],
+            "opacity": { "keyframes": [[0.0, 0.0], [0.5, 1.0], [4.0, 1.0], [4.5, 0.0]] }
+          },
+          "visibility": { "from": 0.0, "to": 4.5 }
+        }
+      ]
+    },
+    {
+      "id": "shot-3-apple",
+      "start": 8.5,
+      "duration": 4.0,
+      "background": [30, 27, 75, 255],
+      "camera": {
+        "position": [0.0, 0.0],
+        "zoom": { "keyframes": [[0.0, 1.05], [4.0, 1.25, "ease_in_out"]] }
+      },
+      "layers": [
+        {
+          "id": "s3-magic-sparks",
+          "asset": "star",
+          "particles": {
+            "seed": 777,
+            "rate": 18.0,
+            "lifetime": 2.0,
+            "spread": [320.0, 220.0],
+            "velocity": [0.0, -35.0],
+            "velocity_jitter": [25.0, 20.0],
+            "gravity": [0.0, -10.0],
+            "scale_range": [0.16, 0.03],
+            "rotation_speed": 90.0
+          },
+          "transform": { "position": [720.0, 320.0] },
+          "visibility": { "from": 0.0, "to": 4.0 }
+        },
+        {
+          "id": "s3-snow-white",
+          "asset": "snow_white",
+          "transform": {
+            "position": { "keyframes": [[0.0, [280.0, 290.0]], [4.0, [420.0, 290.0], "ease_in_out"]] }
+          },
+          "visibility": { "from": 0.0, "to": 4.0 }
+        },
+        {
+          "id": "s3-apple",
+          "asset": "apple",
+          "transform": {
+            "position": { "keyframes": [[0.0, [740.0, 290.0]], [2.0, [700.0, 260.0], "ease_in_out"], [4.0, [660.0, 285.0]]] },
+            "scale": { "keyframes": [[0.0, [0.9, 0.9]], [2.0, [1.25, 1.25], "ease_out"], [4.0, [1.1, 1.1]]] },
+            "rotation": { "keyframes": [[0.0, -10.0], [2.0, 12.0], [4.0, -6.0]] }
+          },
+          "visibility": { "from": 0.0, "to": 4.0 }
+        },
+        {
+          "id": "s3-caption",
+          "text": {
+            "content": "3. Beware the enchanted crimson apple...",
+            "font_size": 30.0,
+            "color": [248, 250, 252, 235]
+          },
+          "transform": {
+            "position": [60.0, 640.0],
+            "opacity": { "keyframes": [[0.0, 0.0], [0.5, 1.0], [3.5, 1.0], [4.0, 0.0]] }
+          },
+          "visibility": { "from": 0.0, "to": 4.0 }
+        }
+      ]
+    },
+    {
+      "id": "shot-4-finale",
+      "start": 12.5,
+      "duration": 3.5,
+      "background": [15, 23, 42, 255],
+      "transition_out": { "kind": "fade", "duration": 0.8 },
+      "camera": {
+        "position": [0.0, 0.0],
+        "zoom": { "keyframes": [[0.0, 1.08], [3.5, 1.0, "ease_out"]] }
+      },
+      "layers": [
+        {
+          "id": "s4-stardust",
+          "asset": "star",
+          "particles": {
+            "seed": 2026,
+            "rate": 24.0,
+            "lifetime": 3.0,
+            "spread": [1200.0, 120.0],
+            "velocity": [0.0, 55.0],
+            "velocity_jitter": [25.0, 15.0],
+            "gravity": [0.0, 12.0],
+            "scale_range": [0.18, 0.04],
+            "rotation_speed": 60.0
+          },
+          "transform": { "position": [600.0, 20.0] },
+          "visibility": { "from": 0.0, "to": 3.5 }
+        },
+        {
+          "id": "s4-snow-white",
+          "asset": "snow_white",
+          "transform": { "position": [520.0, 240.0], "scale": [1.05, 1.05] },
+          "visibility": { "from": 0.0, "to": 3.5 }
+        },
+        {
+          "id": "s4-dwarf-1",
+          "asset": "dwarf",
+          "transform": { "position": [170.0, 410.0], "scale": [0.72, 0.72] },
+          "visibility": { "from": 0.0, "to": 3.5 }
+        },
+        {
+          "id": "s4-dwarf-2",
+          "asset": "dwarf",
+          "transform": { "position": [280.0, 420.0], "scale": [0.72, 0.72] },
+          "visibility": { "from": 0.0, "to": 3.5 }
+        },
+        {
+          "id": "s4-dwarf-3",
+          "asset": "dwarf",
+          "transform": { "position": [390.0, 410.0], "scale": [0.72, 0.72] },
+          "visibility": { "from": 0.0, "to": 3.5 }
+        },
+        {
+          "id": "s4-dwarf-4",
+          "asset": "dwarf",
+          "transform": { "position": [560.0, 430.0], "scale": [0.72, 0.72] },
+          "visibility": { "from": 0.0, "to": 3.5 }
+        },
+        {
+          "id": "s4-dwarf-5",
+          "asset": "dwarf",
+          "transform": { "position": [730.0, 410.0], "scale": [0.72, 0.72] },
+          "visibility": { "from": 0.0, "to": 3.5 }
+        },
+        {
+          "id": "s4-dwarf-6",
+          "asset": "dwarf",
+          "transform": { "position": [840.0, 420.0], "scale": [0.72, 0.72] },
+          "visibility": { "from": 0.0, "to": 3.5 }
+        },
+        {
+          "id": "s4-dwarf-7",
+          "asset": "dwarf",
+          "transform": { "position": [950.0, 410.0], "scale": [0.72, 0.72] },
+          "visibility": { "from": 0.0, "to": 3.5 }
+        },
+        {
+          "id": "s4-caption",
+          "text": {
+            "content": "4. And they lived happily ever after.",
+            "font_size": 32.0,
+            "color": [254, 240, 138, 240]
+          },
+          "transform": { "position": [60.0, 640.0] },
+          "visibility": { "from": 0.0, "to": 3.5 }
+        }
+      ]
+    }
+  ]
+}
