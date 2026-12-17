@@ -203,7 +203,8 @@ pub fn bind_semantic_vfx(shot: &mut Shot, context_text: &str, mood: &str) -> Bou
         } else {
             [253, 186, 116, 255]
         };
-        // Sweeping glowing anime katana slash crescent
+        // Sweeping double-layer anime katana slash crescent (outer neon halo + white-hot inner core)
+        let slash_d = "M 340 520 C 480 285 735 245 955 435".to_string();
         vfx_layers.push(make_vfx_layer(
             format!("{}_vfx_slash_arc", shot.id),
             dur,
@@ -212,13 +213,13 @@ pub fn bind_semantic_vfx(shot: &mut Shot, context_text: &str, mood: &str) -> Bou
             BlendMode::Add,
             |l| {
                 l.vector_shape = Some(VectorShape {
-                    d: Some("M 370 505 Q 640 245 920 445".to_string()),
+                    d: Some(slash_d.clone()),
                     path_keyframes: Vec::new(),
                     loop_mode: LoopMode::None,
                     fill: None,
                     stroke: Some(VectorStroke {
                         color: Animated::Static(slash_color),
-                        width: Animated::Static(14.0),
+                        width: Animated::Static(22.0),
                         trim_start: Animated::Keyframes(Keyframes {
                             keyframes: vec![
                                 Keyframe { time: 0.0, value: 0.0, easing: Easing::Linear },
@@ -235,29 +236,67 @@ pub fn bind_semantic_vfx(shot: &mut Shot, context_text: &str, mood: &str) -> Bou
                             ],
                         }),
                         trim_offset: Animated::Static(0.0),
-                        taper_start: 0.35,
-                        taper_end: 0.45,
+                        taper_start: 0.38,
+                        taper_end: 0.48,
                     }),
                     deforms: Vec::new(),
                 });
                 l.filters.push(LayerFilter::Glow {
                     color: Animated::Static(slash_color),
-                    blur: 18.0,
+                    blur: 22.0,
                     strength: 1.0,
                 });
             },
         ));
-        // Radiating clash spark burst at blade intersection
+        vfx_layers.push(make_vfx_layer(
+            format!("{}_vfx_slash_core", shot.id),
+            dur,
+            [0.0, 0.0],
+            96.0,
+            BlendMode::Add,
+            |l| {
+                l.vector_shape = Some(VectorShape {
+                    d: Some(slash_d),
+                    path_keyframes: Vec::new(),
+                    loop_mode: LoopMode::None,
+                    fill: None,
+                    stroke: Some(VectorStroke {
+                        color: Animated::Static([255, 255, 255, 250]),
+                        width: Animated::Static(7.0),
+                        trim_start: Animated::Keyframes(Keyframes {
+                            keyframes: vec![
+                                Keyframe { time: 0.0, value: 0.0, easing: Easing::Linear },
+                                Keyframe { time: dur * 0.35, value: 0.0, easing: Easing::EaseOut },
+                                Keyframe { time: dur * 0.72, value: 0.55, easing: Easing::EaseInOut },
+                                Keyframe { time: dur, value: 1.0, easing: Easing::Linear },
+                            ],
+                        }),
+                        trim_end: Animated::Keyframes(Keyframes {
+                            keyframes: vec![
+                                Keyframe { time: 0.0, value: 0.05, easing: Easing::EaseOut },
+                                Keyframe { time: dur * 0.45, value: 1.0, easing: Easing::EaseOut },
+                                Keyframe { time: dur, value: 1.0, easing: Easing::Linear },
+                            ],
+                        }),
+                        trim_offset: Animated::Static(0.0),
+                        taper_start: 0.32,
+                        taper_end: 0.45,
+                    }),
+                    deforms: Vec::new(),
+                });
+            },
+        ));
+        // Asymmetric jagged anime lightning tendrils + directional clash sparks
         vfx_layers.push(make_vfx_layer(
             format!("{}_vfx_clash_sparks", shot.id),
             dur,
-            [640.0, 410.0],
+            [635.0, 415.0],
             98.0,
             BlendMode::Add,
             |l| {
                 l.vector_shape = Some(VectorShape {
                     d: Some(
-                        "M -90 -18 L -28 -5 M 28 5 L 95 22 M -42 -78 L -14 -24 M 16 26 L 54 84 M -68 58 L -20 18 M 22 -20 L 76 -64 M 0 -92 L 0 -30 M 0 30 L 0 86"
+                        "M -15 -10 L -68 -54 L -52 -32 L -128 -78 M 12 -18 L 62 -76 L 44 -48 L 116 -96 M 18 12 L 88 28 L 64 40 L 136 62 M -20 16 L -84 52 L -60 36 L -124 88 M -8 -24 L 6 -66 L 20 -114 M 26 -6 L 84 -14"
                             .to_string(),
                     ),
                     path_keyframes: Vec::new(),
@@ -265,27 +304,27 @@ pub fn bind_semantic_vfx(shot: &mut Shot, context_text: &str, mood: &str) -> Bou
                     fill: None,
                     stroke: Some(VectorStroke {
                         color: Animated::Static(spark_color),
-                        width: Animated::Static(4.5),
+                        width: Animated::Static(3.6),
                         trim_start: Animated::Static(0.0),
                         trim_end: Animated::Static(1.0),
                         trim_offset: Animated::Static(0.0),
-                        taper_start: 0.25,
-                        taper_end: 0.4,
+                        taper_start: 0.15,
+                        taper_end: 0.55,
                     }),
                     deforms: Vec::new(),
                 });
                 l.transform.scale = Animated::Keyframes(Keyframes {
                     keyframes: vec![
-                        Keyframe { time: 0.0, value: [0.3, 0.3], easing: Easing::EaseOut },
-                        Keyframe { time: dur * 0.48, value: [1.35, 1.35], easing: Easing::EaseOut },
-                        Keyframe { time: dur, value: [0.5, 0.5], easing: Easing::EaseIn },
+                        Keyframe { time: 0.0, value: [0.25, 0.25], easing: Easing::EaseOut },
+                        Keyframe { time: dur * 0.48, value: [1.28, 1.28], easing: Easing::EaseOut },
+                        Keyframe { time: dur, value: [0.45, 0.45], easing: Easing::EaseIn },
                     ],
                 });
                 l.transform.opacity = Animated::Keyframes(Keyframes {
                     keyframes: vec![
                         Keyframe { time: 0.0, value: 0.0, easing: Easing::EaseOut },
-                        Keyframe { time: dur * 0.42, value: 0.95, easing: Easing::EaseOut },
-                        Keyframe { time: dur * 0.80, value: 0.25, easing: Easing::EaseIn },
+                        Keyframe { time: dur * 0.42, value: 0.96, easing: Easing::EaseOut },
+                        Keyframe { time: dur * 0.80, value: 0.22, easing: Easing::EaseIn },
                         Keyframe { time: dur, value: 0.0, easing: Easing::Linear },
                     ],
                 });

@@ -30,6 +30,9 @@ pub struct TraceOptions {
     /// Optional target height in canvas pixels (e.g. `Some(270.0)` for standing characters).
     /// When set, tightly crops empty margins and scales the traced symbol to this exact height!
     pub target_height: Option<f32>,
+    /// Optional full-bleed background canvas size (e.g. `Some([1280.0, 720.0])`) mapping `[0..w, 0..h]`
+    /// directly onto `[-overscan..W+overscan, -overscan..H+overscan]` for 2.5D camera pan/roll!
+    pub target_canvas_cover: Option<[f32; 2]>,
 }
 
 impl Default for TraceOptions {
@@ -44,8 +47,56 @@ impl Default for TraceOptions {
             pivot_bottom_center: true,
             max_dimension: 280,
             target_height: None,
+            target_canvas_cover: None,
         }
     }
+}
+
+/// Slices a uniform `cols x rows` multi-pose character sprite sheet PNG into `cols * rows`
+/// individual pure-vector `VectorSymbol`s (`{base_id}_pose_0`, `{base_id}_pose_1`, ...).
+pub fn trace_pose_sheet_png(
+    png_path: &Path,
+    base_id: &str,
+    cols: u32,
+    rows: u32,
+    options: &TraceOptions,
+) -> Result<Vec<VectorSymbol>, RenderError> {
+    let bytes = fs::read(png_path).map_err(|source| RenderError::AssetRead {
+        path: png_path.to_path_buf(),
+        source,
+    })?;
+    let sheet = Pixmap::decode_png(&bytes).map_err(|e| RenderError::PngEncode {
+        message: format!("failed to decode pose sheet PNG: {e}"),
+    })?;
+    let cols = cols.max(1);
+    let rows = rows.max(1);
+    let cell_w = (sheet.width() / cols).max(1);
+    let cell_h = (sheet.height() / rows).max(1);
+    let mut symbols = Vec::with_capacity((cols * rows) as usize);
+    let src = sheet.data();
+    let sw = sheet.width() as usize;
+
+    for r in 0..rows {
+        for c in 0..cols {
+            let mut cell = Pixmap::new(cell_w, cell_h).ok_or(RenderError::PixmapAlloc {
+                width: cell_w,
+                height: cell_h,
+            })?;
+            let dst = cell.data_mut();
+            let ox = (c * cell_w) as usize;
+            let oy = (r * cell_h) as usize;
+            for y in 0..(cell_h as usize) {
+                let s_off = ((oy + y) * sw + ox) * 4;
+                let d_off = y * (cell_w as usize) * 4;
+                let row_bytes = (cell_w as usize) * 4;
+                dst[d_off..d_off + row_bytes].copy_from_slice(&src[s_off..s_off + row_bytes]);
+            }
+            let idx = (r * cols + c) as usize;
+            let sym = trace_pixmap_as_symbol(&cell, &format!("{base_id}_pose_{idx}"), options);
+            symbols.push(sym);
+        }
+    }
+    Ok(symbols)
 }
 
 /// Traces a PNG image file into a native, live-deformable pure-vector `VectorSymbol`.
@@ -197,7 +248,16 @@ pub fn trace_pixmap_as_symbol(
             max_y = max_y.max((py + 1) as f32);
         }
     }
-    let (out_sx, out_sy, pivot) = if let Some(th) = options.target_height {
+    let (out_sx, out_sy, pivot) = if let Some([cw, ch]) = options.target_canvas_cover {
+        // Scale to cover canvas with 12% overscan on each side so camera Dutch roll/pan never shows black edges!
+        let ov_w = cw * 1.24;
+        let ov_h = ch * 1.24;
+        let s = (ov_w / w as f32).max(ov_h / h as f32);
+        let scaled_w = w as f32 * s;
+        let scaled_h = h as f32 * s;
+        // Center traced background at local origin (0, 0) so placing at canvas center [640, 360] aligns perfectly
+        (s, s, [scaled_w * 0.5, scaled_h * 0.5])
+    } else if let Some(th) = options.target_height {
         if max_y > min_y {
             let s = th / (max_y - min_y);
             let cx = (min_x + max_x) * 0.5 * s;

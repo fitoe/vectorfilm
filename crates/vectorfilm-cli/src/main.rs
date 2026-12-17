@@ -192,9 +192,15 @@ enum Command {
         /// Optional PNG image to auto-trace into a pure-vector lead character symbol.
         #[arg(long)]
         trace_png: Option<PathBuf>,
+        /// Optional 2x2 4-pose character sheet PNG to auto-split into 4 per-shot pure-vector poses!
+        #[arg(long)]
+        trace_pose_sheet: Option<PathBuf>,
         /// Optional second PNG image to auto-trace into a pure-vector rival/co-star symbol.
         #[arg(long)]
         trace_rival: Option<PathBuf>,
+        /// Optional 16:9 background illustration PNG to auto-trace into a full-bleed pure-vector 2.5D background!
+        #[arg(long)]
+        trace_bg: Option<PathBuf>,
         /// Optional output path to render a multi-shot keyframe Contact Sheet PNG (and run VLM critic if configured).
         #[arg(long)]
         contact_sheet: Option<PathBuf>,
@@ -754,7 +760,9 @@ fn run(args: Args) -> Result<(), String> {
             out,
             with_audio,
             trace_png,
+            trace_pose_sheet,
             trace_rival,
+            trace_bg,
             contact_sheet,
             backend,
         } => {
@@ -765,6 +773,31 @@ fn run(args: Args) -> Result<(), String> {
                     fs::create_dir_all(parent).map_err(|e| e.to_string())?;
                 }
                 opts.audio_dir = Some(parent.join("assets").join("story_audio"));
+            }
+            if let Some(sheet_png) = trace_pose_sheet {
+                let mut t_opts = vectorfilm_render::trace_image::TraceOptions::default();
+                t_opts.chroma_key_bg = true;
+                t_opts.pivot_bottom_center = true;
+                t_opts.max_colors = 16;
+                t_opts.target_height = Some(285.0);
+                opts.lead_poses = vectorfilm_render::trace_image::trace_pose_sheet_png(
+                    &sheet_png, "hero_sheet", 2, 2, &t_opts,
+                )
+                .map_err(|e| e.to_string())?;
+            }
+            if let Some(bg_png) = trace_bg {
+                let mut bg_opts = vectorfilm_render::trace_image::TraceOptions::default();
+                bg_opts.chroma_key_bg = false;
+                bg_opts.max_colors = 26;
+                bg_opts.max_dimension = 340;
+                bg_opts.min_region_area = 10;
+                bg_opts.simplify_epsilon = 1.1;
+                bg_opts.target_canvas_cover = Some([1280.0, 720.0]);
+                let bg_sym = vectorfilm_render::trace_image::trace_png_file_as_symbol(
+                    &bg_png, "traced_bg", &bg_opts,
+                )
+                .map_err(|e| e.to_string())?;
+                opts.custom_bg_symbol = Some(bg_sym);
             }
             for (slot_id, maybe_png) in [("custom_lead", trace_png), ("custom_rival", trace_rival)] {
                 if let Some(png_path) = maybe_png {

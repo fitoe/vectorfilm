@@ -50,6 +50,10 @@ pub struct CreateFilmOptions {
     pub audio_prefix: String,
     /// Optional pre-traced or SVG-imported custom symbols to cast into the film.
     pub custom_symbols: Vec<VectorSymbol>,
+    /// Optional multi-pose sequence for the lead actor (`pose_0` -> shot 1, `pose_1` -> shot 2, ...).
+    pub lead_poses: Vec<VectorSymbol>,
+    /// Optional full-bleed traced pure-vector illustrated background symbol (`--trace-bg`).
+    pub custom_bg_symbol: Option<VectorSymbol>,
 }
 
 impl CreateFilmOptions {
@@ -60,6 +64,8 @@ impl CreateFilmOptions {
             audio_dir: None,
             audio_prefix: "assets/story_audio".to_string(),
             custom_symbols: Vec::new(),
+            lead_poses: Vec::new(),
+            custom_bg_symbol: None,
         }
     }
 }
@@ -85,15 +91,103 @@ pub fn create_film_from_prompt(opts: &CreateFilmOptions) -> Result<CreateFilmRes
     let genre = DetectedGenre::detect(&opts.prompt);
     let mut screenplay = expand_prompt_to_screenplay(&opts.prompt, genre, &opts.custom_symbols);
 
-    // Register any user-supplied traced/imported symbols
+    // Register any user-supplied traced/imported symbols, multi-pose sheets, and traced background
     for sym in &opts.custom_symbols {
         if !screenplay.custom_symbols.iter().any(|s| s.id == sym.id) {
             screenplay.custom_symbols.push(sym.clone());
         }
     }
+    for pose in &opts.lead_poses {
+        if !screenplay.custom_symbols.iter().any(|s| s.id == pose.id) {
+            screenplay.custom_symbols.push(pose.clone());
+        }
+    }
+    if let Some(bg_sym) = &opts.custom_bg_symbol {
+        if !screenplay.custom_symbols.iter().any(|s| s.id == bg_sym.id) {
+            screenplay.custom_symbols.push(bg_sym.clone());
+        }
+    }
+
+    // If a 4-pose sheet was supplied, assign distinct poses to the lead actor across shots!
+    if !opts.lead_poses.is_empty() {
+        for (s_idx, sb) in screenplay.shots.iter_mut().enumerate() {
+            if let Some(lead) = sb.actors.first_mut() {
+                let pose_sym = &opts.lead_poses[s_idx % opts.lead_poses.len()];
+                lead.role = pose_sym.id.clone();
+            }
+        }
+    }
 
     let mut project = compile_screenplay_to_project(&screenplay);
     project.project = format!("create-{:?}", genre).to_lowercase();
+
+    // If a full-bleed traced illustrated background was supplied, replace hand-coded background layers!
+    if let Some(bg_sym) = &opts.custom_bg_symbol {
+        for shot in &mut project.shots {
+            // Remove hand-coded static vector set layers behind z=0, keeping actors, subtitles & VFX
+            shot.layers.retain(|l| {
+                l.symbol_instance.is_some()
+                    || l.screen_space
+                    || l.text.is_some()
+                    || l.weather.is_some()
+                    || l.god_rays.is_some()
+                    || l.water.is_some()
+            });
+            let bg_layer = vectorfilm_core::Layer {
+                id: format!("{}_traced_bg", shot.id),
+                parent: None,
+                bone: None,
+                rigid_body: None,
+                spring: None,
+                look_at: None,
+                face_rig: None,
+                skinned_ribbon: None,
+                water: None,
+                sph_fluid: None,
+                god_rays: None,
+                trail: None,
+                light: None,
+                weather: None,
+                vector_shape: None,
+                symbol_instance: Some(vectorfilm_core::vector::SymbolInstance {
+                    symbol: bg_sym.id.clone(),
+                    color_overrides: HashMap::new(),
+                    time_offset: 0.0,
+                    speed: 1.0,
+                    play_mode: vectorfilm_core::vector::SymbolPlayMode::Loop,
+                    frame_time: None,
+                }),
+                follow_path: None,
+                clip_mask_d: None,
+                is_mask: false,
+                masked_by: None,
+                filters: vec![LayerFilter::Blur { radius: 2.2 }],
+                screen_space: false,
+                asset: String::new(),
+                transform: vectorfilm_core::Transform {
+                    position: Animated::Static([640.0, 360.0]),
+                    scale: Animated::Static([1.0, 1.0]),
+                    rotation: Animated::Static(0.0),
+                    opacity: Animated::Static(1.0),
+                    z: Animated::Static(-120.0),
+                    rotation_x: Animated::Static(0.0),
+                    rotation_y: Animated::Static(0.0),
+                },
+                visibility: vectorfilm_core::Visibility {
+                    from: 0.0,
+                    to: shot.duration,
+                },
+                text: None,
+                particles: None,
+                clip_rect: None,
+                anchor: Default::default(),
+                behaviors: Vec::new(),
+                blend_mode: vectorfilm_core::BlendMode::Normal,
+                lip_sync: None,
+            };
+            shot.layers.insert(0, bg_layer);
+        }
+    }
 
     // Stage 2b & 3: Upgrade character motion with Disney-12-Principles acting + bind semantic VFX
     let mut vfx_bound = Vec::new();
@@ -209,8 +303,15 @@ pub fn expand_prompt_to_screenplay(
     genre: DetectedGenre,
     custom_symbols: &[VectorSymbol],
 ) -> Screenplay {
-    let lead_custom = custom_symbols.first().map(|s| s.id.clone());
-    let rival_custom = custom_symbols.get(1).map(|s| s.id.clone());
+    let lead_custom = custom_symbols
+        .iter()
+        .find(|s| s.id != "custom_rival")
+        .map(|s| s.id.clone());
+    let rival_custom = custom_symbols
+        .iter()
+        .find(|s| s.id == "custom_rival")
+        .or_else(|| custom_symbols.get(1))
+        .map(|s| s.id.clone());
 
     match genre {
         DetectedGenre::Cyberpunk => {
