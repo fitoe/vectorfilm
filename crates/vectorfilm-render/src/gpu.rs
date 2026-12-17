@@ -845,6 +845,9 @@ impl VectorRenderer for WgpuRenderer {
                 } else if layer.asset_source.to_ascii_lowercase().ends_with(".png") {
                     let _ = self.load_texture(&layer.asset_source)?;
                     layer_targets.push(Some(BatchTarget::Texture(layer.asset_source.clone())));
+                } else if layer.asset_source.is_empty() {
+                    // Empty group/pivot container layer (used for parent-child transform hierarchies).
+                    layer_targets.push(None);
                 } else {
                     let _ = self.load_mesh(&layer.asset_source)?;
                     layer_targets.push(Some(BatchTarget::Mesh(layer.asset_source.clone())));

@@ -501,6 +501,8 @@ impl VectorRenderer for ResvgRenderer {
 
             let tree = if let Some(txt) = &layer.text {
                 self.load_text(txt)?
+            } else if layer.asset_source.is_empty() {
+                continue;
             } else {
                 self.load_svg(&layer.asset_source)?
             };
