@@ -1,0 +1,1217 @@
+use serde::de::{self, SeqAccess, Visitor};
+use serde::ser::SerializeSeq;
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use std::collections::{HashMap, HashSet};
+use std::fmt;
+use std::marker::PhantomData;
+use std::path::{Path, PathBuf};
+use thiserror::Error;
+
+pub mod rig;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Project {
+    pub schema: String,
+    pub project: String,
+    pub duration: f32,
+    #[serde(default = "default_canvas")]
+    pub canvas: Canvas,
+    pub assets: Vec<Asset>,
+    #[serde(default)]
+    pub audio: Vec<AudioTrack>,
+    pub shots: Vec<Shot>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct AudioTrack {
+    pub id: String,
+    pub source: String,
+    #[serde(default)]
+    pub start: f32,
+    #[serde(default = "default_volume")]
+    pub volume: f32,
+    #[serde(default = "default_audio_kind")]
+    pub kind: String,
+}
+
+fn default_volume() -> f32 {
+    1.0
+}
+
+fn default_audio_kind() -> String {
+    "bgm".to_string()
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Canvas {
+    pub width: u32,
+    pub height: u32,
+    #[serde(default = "default_background")]
+    pub background: [u8; 4],
+}
+
+fn default_background() -> [u8; 4] {
+    [248, 250, 252, 255]
+}
+
+fn default_canvas() -> Canvas {
+    Canvas {
+        width: 1280,
+        height: 720,
+        background: default_background(),
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Asset {
+    pub id: String,
+    pub kind: String,
+    pub source: String,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum TransitionKind {
+    #[default]
+    Fade,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+pub struct Transition {
+    #[serde(default)]
+    pub kind: TransitionKind,
+    pub duration: f32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Shot {
+    pub id: String,
+    pub start: f32,
+    pub duration: f32,
+    #[serde(default)]
+    pub background: Option<[u8; 4]>,
+    #[serde(default)]
+    pub transition_in: Option<Transition>,
+    #[serde(default)]
+    pub transition_out: Option<Transition>,
+    pub camera: Camera,
+    pub layers: Vec<Layer>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Camera {
+    pub position: Animated<[f32; 2]>,
+    pub zoom: Animated<f32>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum BlendMode {
+    #[default]
+    Normal,
+    Multiply,
+    Screen,
+    Overlay,
+    Darken,
+    Lighten,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum Viseme {
+    #[default]
+    Rest,
+    A,
+    E,
+    I,
+    O,
+    U,
+    M,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+pub struct VisemeCue {
+    pub time: f32,
+    pub viseme: Viseme,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
+pub struct LipSyncTrack {
+    pub cues: Vec<VisemeCue>,
+    #[serde(default)]
+    pub mouth_assets: HashMap<Viseme, String>,
+}
+
+impl LipSyncTrack {
+    pub fn viseme_at(&self, local_time: f32) -> Viseme {
+        let mut current = Viseme::Rest;
+        for cue in &self.cues {
+            if cue.time <= local_time + f32::EPSILON {
+                current = cue.viseme;
+            } else {
+                break;
+            }
+        }
+        current
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct TextStyle {
+    pub content: String,
+    #[serde(default = "default_font_size")]
+    pub font_size: f32,
+    #[serde(default = "default_text_color")]
+    pub color: [u8; 4],
+    #[serde(default)]
+    pub font_family: Option<String>,
+}
+
+fn default_font_size() -> f32 {
+    36.0
+}
+
+fn default_text_color() -> [u8; 4] {
+    [15, 23, 42, 255]
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+pub struct ParticleEmitter {
+    #[serde(default)]
+    pub seed: u64,
+    pub rate: f32,
+    pub lifetime: f32,
+    #[serde(default)]
+    pub spread: [f32; 2],
+    #[serde(default)]
+    pub velocity: [f32; 2],
+    #[serde(default)]
+    pub velocity_jitter: [f32; 2],
+    #[serde(default)]
+    pub gravity: [f32; 2],
+    #[serde(default = "default_particle_scale_range")]
+    pub scale_range: [f32; 2],
+    #[serde(default)]
+    pub rotation_speed: f32,
+}
+
+fn default_particle_scale_range() -> [f32; 2] {
+    [0.25, 0.05]
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Layer {
+    pub id: String,
+    #[serde(default)]
+    pub parent: Option<String>,
+    #[serde(default)]
+    pub asset: String,
+    #[serde(default)]
+    pub text: Option<TextStyle>,
+    #[serde(default)]
+    pub particles: Option<ParticleEmitter>,
+    pub transform: Transform,
+    pub visibility: Visibility,
+    #[serde(default)]
+    pub blend_mode: BlendMode,
+    #[serde(default)]
+    pub lip_sync: Option<LipSyncTrack>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Transform {
+    pub position: Animated<[f32; 2]>,
+    #[serde(default = "default_scale_animated")]
+    pub scale: Animated<[f32; 2]>,
+    #[serde(default = "default_rotation_animated")]
+    pub rotation: Animated<f32>,
+    #[serde(default = "default_opacity_animated")]
+    pub opacity: Animated<f32>,
+}
+
+fn default_scale_animated() -> Animated<[f32; 2]> {
+    Animated::Static([1.0, 1.0])
+}
+
+fn default_rotation_animated() -> Animated<f32> {
+    Animated::Static(0.0)
+}
+
+fn default_opacity_animated() -> Animated<f32> {
+    Animated::Static(1.0)
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct Visibility {
+    pub from: f32,
+    pub to: f32,
+}
+
+impl Visibility {
+    pub fn is_visible_at(&self, local_time: f32) -> bool {
+        local_time >= self.from && local_time <= self.to
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum Easing {
+    #[default]
+    Linear,
+    EaseIn,
+    EaseOut,
+    EaseInOut,
+    Step,
+    CubicBezier(f32, f32, f32, f32),
+}
+
+impl Easing {
+    pub fn apply(self, t: f32) -> f32 {
+        let t = t.clamp(0.0, 1.0);
+        match self {
+            Easing::Linear => t,
+            Easing::EaseIn => t * t * t,
+            Easing::EaseOut => {
+                let u = 1.0 - t;
+                1.0 - u * u * u
+            }
+            Easing::EaseInOut => {
+                if t < 0.5 {
+                    4.0 * t * t * t
+                } else {
+                    1.0 - (-2.0 * t + 2.0).powi(3) / 2.0
+                }
+            }
+            Easing::Step => {
+                if t < 1.0 {
+                    0.0
+                } else {
+                    1.0
+                }
+            }
+            Easing::CubicBezier(x1, y1, x2, y2) => solve_cubic_bezier(t, x1, y1, x2, y2),
+        }
+    }
+}
+
+fn solve_cubic_bezier(x: f32, x1: f32, y1: f32, x2: f32, y2: f32) -> f32 {
+    let mut lo = 0.0_f32;
+    let mut hi = 1.0_f32;
+    for _ in 0..16 {
+        let mid = 0.5 * (lo + hi);
+        let u = 1.0 - mid;
+        let bx = 3.0 * u * u * mid * x1 + 3.0 * u * mid * mid * x2 + mid * mid * mid;
+        if bx < x {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    let s = 0.5 * (lo + hi);
+    let u = 1.0 - s;
+    3.0 * u * u * s * y1 + 3.0 * u * s * s * y2 + s * s * s
+}
+
+/// A single keyframe serialized as `[time, value]` or `[time, value, easing]`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Keyframe<T> {
+    pub time: f32,
+    pub value: T,
+    pub easing: Easing,
+}
+
+impl<T> Keyframe<T> {
+    pub fn new(time: f32, value: T) -> Self {
+        Self {
+            time,
+            value,
+            easing: Easing::Linear,
+        }
+    }
+
+    pub fn with_easing(time: f32, value: T, easing: Easing) -> Self {
+        Self {
+            time,
+            value,
+            easing,
+        }
+    }
+}
+
+impl<T: Serialize> Serialize for Keyframe<T> {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        let len = if self.easing == Easing::Linear { 2 } else { 3 };
+        let mut seq = serializer.serialize_seq(Some(len))?;
+        seq.serialize_element(&self.time)?;
+        seq.serialize_element(&self.value)?;
+        if self.easing != Easing::Linear {
+            seq.serialize_element(&self.easing)?;
+        }
+        seq.end()
+    }
+}
+
+impl<'de, T: Deserialize<'de>> Deserialize<'de> for Keyframe<T> {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        struct KeyframeVisitor<T>(PhantomData<T>);
+
+        impl<'de, T: Deserialize<'de>> Visitor<'de> for KeyframeVisitor<T> {
+            type Value = Keyframe<T>;
+
+            fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+                formatter.write_str("a keyframe array [time, value] or [time, value, easing]")
+            }
+
+            fn visit_seq<A>(self, mut seq: A) -> Result<Self::Value, A::Error>
+            where
+                A: SeqAccess<'de>,
+            {
+                let time: f32 = seq
+                    .next_element()?
+                    .ok_or_else(|| de::Error::invalid_length(0, &self))?;
+                let value: T = seq
+                    .next_element()?
+                    .ok_or_else(|| de::Error::invalid_length(1, &self))?;
+                let easing: Easing = seq.next_element()?.unwrap_or_default();
+                if seq.next_element::<serde::de::IgnoredAny>()?.is_some() {
+                    return Err(de::Error::invalid_length(4, &self));
+                }
+                Ok(Keyframe {
+                    time,
+                    value,
+                    easing,
+                })
+            }
+        }
+
+        deserializer.deserialize_seq(KeyframeVisitor(PhantomData))
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Keyframes<T> {
+    pub keyframes: Vec<Keyframe<T>>,
+}
+
+impl<T> Default for Keyframes<T> {
+    fn default() -> Self {
+        Self {
+            keyframes: Vec::new(),
+        }
+    }
+}
+
+/// Either a static value or an animated keyframe track.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(untagged)]
+pub enum Animated<T> {
+    Keyframes(Keyframes<T>),
+    Static(T),
+}
+
+pub trait Interpolate: Copy {
+    fn lerp(a: Self, b: Self, alpha: f32) -> Self;
+}
+
+impl Interpolate for f32 {
+    fn lerp(a: Self, b: Self, alpha: f32) -> Self {
+        a + (b - a) * alpha
+    }
+}
+
+impl Interpolate for [f32; 2] {
+    fn lerp(a: Self, b: Self, alpha: f32) -> Self {
+        [a[0] + (b[0] - a[0]) * alpha, a[1] + (b[1] - a[1]) * alpha]
+    }
+}
+
+impl<T: Interpolate> Keyframes<T> {
+    pub fn sample(&self, time: f32) -> Option<T> {
+        let first = self.keyframes.first()?;
+        if time <= first.time {
+            return Some(first.value);
+        }
+        for pair in self.keyframes.windows(2) {
+            let k0 = &pair[0];
+            let k1 = &pair[1];
+            if time <= k1.time {
+                let span = k1.time - k0.time;
+                let linear_alpha = if span <= f32::EPSILON {
+                    1.0
+                } else {
+                    ((time - k0.time) / span).clamp(0.0, 1.0)
+                };
+                // Use the destination keyframe's easing curve for the incoming segment.
+                let eased = k1.easing.apply(linear_alpha);
+                return Some(T::lerp(k0.value, k1.value, eased));
+            }
+        }
+        self.keyframes.last().map(|k| k.value)
+    }
+}
+
+impl<T: Interpolate> Animated<T> {
+    pub fn sample(&self, time: f32) -> Option<T> {
+        match self {
+            Animated::Static(v) => Some(*v),
+            Animated::Keyframes(kf) => kf.sample(time),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct EvaluatedCamera {
+    pub position: [f32; 2],
+    pub zoom: f32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct EvaluatedTransform {
+    pub position: [f32; 2],
+    pub scale: [f32; 2],
+    pub rotation: f32,
+    pub opacity: f32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct EvaluatedLayer {
+    pub shot_id: String,
+    pub layer_id: String,
+    pub asset_id: String,
+    pub asset_source: String,
+    pub text: Option<TextStyle>,
+    pub blend_mode: BlendMode,
+    pub active_viseme: Option<Viseme>,
+    pub transform: EvaluatedTransform,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct EvaluatedScene {
+    pub time: f32,
+    pub canvas: Canvas,
+    pub background: [u8; 4],
+    pub shot_fade: f32,
+    pub camera: Option<EvaluatedCamera>,
+    pub layers: Vec<EvaluatedLayer>,
+}
+
+#[derive(Debug, Error, PartialEq, Eq)]
+pub enum ValidationError {
+    #[error("schema must start with vectorfilm.scene/")]
+    UnsupportedSchema,
+    #[error("project duration must be positive")]
+    InvalidDuration,
+    #[error("canvas dimensions must be positive")]
+    InvalidCanvas,
+    #[error("duplicate id: {0}")]
+    DuplicateId(String),
+    #[error("asset reference not found: {0}")]
+    MissingAsset(String),
+    #[error("shot interval is outside project duration: {0}")]
+    ShotOutsideProject(String),
+    #[error("invalid transition in shot: {0}")]
+    InvalidTransition(String),
+    #[error("invalid camera in shot: {0}")]
+    InvalidCamera(String),
+    #[error("invalid visibility range in layer: {0}")]
+    InvalidVisibility(String),
+    #[error("invalid keyframe data in layer: {0}")]
+    InvalidKeyframes(String),
+    #[error("invalid audio track: {0}")]
+    InvalidAudio(String),
+    #[error("invalid lip sync track in layer: {0}")]
+    InvalidLipSync(String),
+    #[error("invalid text layer: {0}")]
+    InvalidText(String),
+    #[error("invalid parent hierarchy or cycle in layer: {0}")]
+    InvalidHierarchy(String),
+    #[error("invalid particle emitter in layer: {0}")]
+    InvalidParticles(String),
+}
+
+impl Project {
+    pub fn validate(&self) -> Result<(), Vec<ValidationError>> {
+        let mut errors = Vec::new();
+        if !self.schema.starts_with("vectorfilm.scene/") {
+            errors.push(ValidationError::UnsupportedSchema);
+        }
+        if !self.duration.is_finite() || self.duration <= 0.0 {
+            errors.push(ValidationError::InvalidDuration);
+        }
+        if self.canvas.width == 0 || self.canvas.height == 0 {
+            errors.push(ValidationError::InvalidCanvas);
+        }
+
+        let mut ids = HashSet::new();
+        let mut assets = HashSet::new();
+        for asset in &self.assets {
+            if !ids.insert(asset.id.clone()) {
+                errors.push(ValidationError::DuplicateId(asset.id.clone()));
+            }
+            assets.insert(asset.id.clone());
+        }
+
+        for track in &self.audio {
+            if !ids.insert(track.id.clone()) {
+                errors.push(ValidationError::DuplicateId(track.id.clone()));
+            }
+            if !track.start.is_finite()
+                || track.start < 0.0
+                || track.start > self.duration
+                || !track.volume.is_finite()
+                || !(0.0..=2.0).contains(&track.volume)
+            {
+                errors.push(ValidationError::InvalidAudio(track.id.clone()));
+            }
+        }
+
+        for shot in &self.shots {
+            if !ids.insert(shot.id.clone()) {
+                errors.push(ValidationError::DuplicateId(shot.id.clone()));
+            }
+            if !shot.start.is_finite()
+                || !shot.duration.is_finite()
+                || shot.start < 0.0
+                || shot.duration <= 0.0
+                || shot.start + shot.duration > self.duration + f32::EPSILON
+            {
+                errors.push(ValidationError::ShotOutsideProject(shot.id.clone()));
+            }
+
+            if let Some(t) = shot.transition_in {
+                if !t.duration.is_finite() || t.duration < 0.0 || t.duration > shot.duration {
+                    errors.push(ValidationError::InvalidTransition(shot.id.clone()));
+                }
+            }
+            if let Some(t) = shot.transition_out {
+                if !t.duration.is_finite() || t.duration < 0.0 || t.duration > shot.duration {
+                    errors.push(ValidationError::InvalidTransition(shot.id.clone()));
+                }
+            }
+
+            let valid_cam_pos = valid_animated(&shot.camera.position, shot.duration, |p| {
+                p[0].is_finite() && p[1].is_finite()
+            });
+            let valid_cam_zoom = valid_animated(&shot.camera.zoom, shot.duration, |z| {
+                z.is_finite() && *z > 0.0
+            });
+            if !(valid_cam_pos && valid_cam_zoom) {
+                errors.push(ValidationError::InvalidCamera(shot.id.clone()));
+            }
+
+            for layer in &shot.layers {
+                if !ids.insert(layer.id.clone()) {
+                    errors.push(ValidationError::DuplicateId(layer.id.clone()));
+                }
+                if let Some(txt) = &layer.text {
+                    if txt.content.trim().is_empty()
+                        || !txt.font_size.is_finite()
+                        || txt.font_size <= 0.0
+                    {
+                        errors.push(ValidationError::InvalidText(layer.id.clone()));
+                    }
+                } else if !assets.contains(&layer.asset) {
+                    errors.push(ValidationError::MissingAsset(layer.asset.clone()));
+                }
+                if !layer.visibility.from.is_finite()
+                    || !layer.visibility.to.is_finite()
+                    || layer.visibility.from < 0.0
+                    || layer.visibility.from > layer.visibility.to
+                    || layer.visibility.to > shot.duration + f32::EPSILON
+                {
+                    errors.push(ValidationError::InvalidVisibility(layer.id.clone()));
+                }
+
+                let valid_pos = valid_animated(&layer.transform.position, shot.duration, |p| {
+                    p[0].is_finite() && p[1].is_finite()
+                });
+                let valid_scale = valid_animated(&layer.transform.scale, shot.duration, |s| {
+                    s[0].is_finite() && s[1].is_finite()
+                });
+                let valid_rot = valid_animated(&layer.transform.rotation, shot.duration, |r| {
+                    r.is_finite()
+                });
+                let valid_opacity =
+                    valid_animated(&layer.transform.opacity, shot.duration, |o| {
+                        o.is_finite() && (0.0..=1.0).contains(o)
+                    });
+
+                if !(valid_pos && valid_scale && valid_rot && valid_opacity) {
+                    errors.push(ValidationError::InvalidKeyframes(layer.id.clone()));
+                }
+
+                if let Some(lip) = &layer.lip_sync {
+                    let mut prev_t = -f32::INFINITY;
+                    let valid_cues = lip.cues.iter().all(|c| {
+                        let ok = c.time.is_finite()
+                            && c.time >= 0.0
+                            && c.time <= shot.duration + f32::EPSILON
+                            && c.time >= prev_t;
+                        prev_t = c.time;
+                        ok
+                    });
+                    let valid_assets = lip.mouth_assets.values().all(|aid| assets.contains(aid));
+                    if !(valid_cues && valid_assets) {
+                        errors.push(ValidationError::InvalidLipSync(layer.id.clone()));
+                    }
+                }
+
+                if let Some(p) = &layer.particles {
+                    let valid = p.rate.is_finite()
+                        && p.rate > 0.0
+                        && p.lifetime.is_finite()
+                        && p.lifetime > 0.0
+                        && (p.rate * p.lifetime) <= 5000.0;
+                    if !valid {
+                        errors.push(ValidationError::InvalidParticles(layer.id.clone()));
+                    }
+                }
+            }
+
+            // Validate parent-child layer hierarchy within the shot (existence & no cycles).
+            let shot_layer_map: HashMap<&str, Option<&str>> = shot
+                .layers
+                .iter()
+                .map(|l| (l.id.as_str(), l.parent.as_deref()))
+                .collect();
+            for layer in &shot.layers {
+                if let Some(mut cur_parent) = layer.parent.as_deref() {
+                    let mut visited = HashSet::new();
+                    visited.insert(layer.id.as_str());
+                    loop {
+                        if !shot_layer_map.contains_key(cur_parent) || !visited.insert(cur_parent) {
+                            errors.push(ValidationError::InvalidHierarchy(layer.id.clone()));
+                            break;
+                        }
+                        match shot_layer_map.get(cur_parent).copied().flatten() {
+                            Some(next_parent) => cur_parent = next_parent,
+                            None => break,
+                        }
+                    }
+                }
+            }
+        }
+
+        if errors.is_empty() {
+            Ok(())
+        } else {
+            Err(errors)
+        }
+    }
+
+    pub fn validate_assets_exist(&self, base_dir: &Path) -> Vec<PathBuf> {
+        self.assets
+            .iter()
+            .map(|a| base_dir.join(&a.source))
+            .filter(|p| !p.exists())
+            .collect()
+    }
+
+    pub fn sample_position(&self, shot_id: &str, layer_id: &str, time: f32) -> Option<[f32; 2]> {
+        let shot = self.shots.iter().find(|s| s.id == shot_id)?;
+        let layer = shot.layers.iter().find(|l| l.id == layer_id)?;
+        layer.transform.position.sample(time)
+    }
+
+    pub fn sample_layer(
+        &self,
+        shot_id: &str,
+        layer_id: &str,
+        local_time: f32,
+    ) -> Option<EvaluatedTransform> {
+        let shot = self.shots.iter().find(|s| s.id == shot_id)?;
+        let layer = shot.layers.iter().find(|l| l.id == layer_id)?;
+        Some(evaluate_transform(&layer.transform, local_time))
+    }
+
+    pub fn evaluate_at(&self, global_time: f32) -> EvaluatedScene {
+        let time = global_time.clamp(0.0, self.duration);
+        let mut active_camera = None;
+        let mut background = self.canvas.background;
+        let mut shot_fade = 1.0_f32;
+        let mut evaluated_layers = Vec::new();
+
+        // Pick the active shot (if multiple overlap, prefer the latest shot starting <= time).
+        let active_shot = self.shots.iter().rev().find(|shot| {
+            let shot_end = shot.start + shot.duration;
+            time >= shot.start && time <= shot_end + f32::EPSILON
+        });
+
+        if let Some(shot) = active_shot {
+            let local_time = (time - shot.start).clamp(0.0, shot.duration);
+            if let Some(bg) = shot.background {
+                background = bg;
+            }
+            active_camera = Some(EvaluatedCamera {
+                position: shot.camera.position.sample(local_time).unwrap_or([0.0, 0.0]),
+                zoom: shot.camera.zoom.sample(local_time).unwrap_or(1.0).max(0.01),
+            });
+
+            if let Some(t_in) = shot.transition_in {
+                if t_in.duration > 0.0 && local_time < t_in.duration {
+                    shot_fade = shot_fade.min((local_time / t_in.duration).clamp(0.0, 1.0));
+                }
+            }
+            if let Some(t_out) = shot.transition_out {
+                let remaining = shot.duration - local_time;
+                if t_out.duration > 0.0 && remaining < t_out.duration {
+                    shot_fade = shot_fade.min((remaining / t_out.duration).clamp(0.0, 1.0));
+                }
+            }
+
+            let mut local_evals: HashMap<&str, EvaluatedTransform> =
+                HashMap::with_capacity(shot.layers.len());
+            let mut parent_map: HashMap<&str, Option<&str>> =
+                HashMap::with_capacity(shot.layers.len());
+            for layer in &shot.layers {
+                local_evals.insert(
+                    layer.id.as_str(),
+                    evaluate_transform(&layer.transform, local_time),
+                );
+                parent_map.insert(layer.id.as_str(), layer.parent.as_deref());
+            }
+
+            for layer in &shot.layers {
+                if !layer.visibility.is_visible_at(local_time) {
+                    continue;
+                }
+                let active_viseme = layer
+                    .lip_sync
+                    .as_ref()
+                    .map(|lip| lip.viseme_at(local_time));
+                let effective_asset_id = active_viseme
+                    .and_then(|v| {
+                        layer
+                            .lip_sync
+                            .as_ref()
+                            .and_then(|lip| lip.mouth_assets.get(&v))
+                    })
+                    .cloned()
+                    .unwrap_or_else(|| layer.asset.clone());
+
+                let asset_source = self
+                    .assets
+                    .iter()
+                    .find(|a| a.id == effective_asset_id)
+                    .map(|a| a.source.clone())
+                    .unwrap_or_default();
+
+                let world_transform =
+                    resolve_world_transform(layer.id.as_str(), &local_evals, &parent_map);
+
+                if let Some(emitter) = &layer.particles {
+                    let emit_start = layer.visibility.from;
+                    let emit_local_t = (local_time - emit_start).max(0.0);
+                    let first_idx = ((emit_local_t - emitter.lifetime) * emitter.rate)
+                        .floor()
+                        .max(0.0) as u64;
+                    let last_idx = (emit_local_t * emitter.rate).floor().max(0.0) as u64;
+
+                    for idx in first_idx..=last_idx {
+                        let spawn_t = idx as f32 / emitter.rate;
+                        let age = emit_local_t - spawn_t;
+                        if age < 0.0 || age >= emitter.lifetime {
+                            continue;
+                        }
+                        let progress = (age / emitter.lifetime).clamp(0.0, 1.0);
+                        let rx = rand_signed(emitter.seed, idx, 1);
+                        let ry = rand_signed(emitter.seed, idx, 2);
+                        let rvx = rand_signed(emitter.seed, idx, 3);
+                        let rvy = rand_signed(emitter.seed, idx, 4);
+                        let rrot = rand_unit(emitter.seed, idx, 5) * 360.0;
+
+                        let vx = emitter.velocity[0] + rvx * emitter.velocity_jitter[0];
+                        let vy = emitter.velocity[1] + rvy * emitter.velocity_jitter[1];
+                        let px = world_transform.position[0]
+                            + rx * emitter.spread[0] * 0.5
+                            + vx * age
+                            + 0.5 * emitter.gravity[0] * age * age;
+                        let py = world_transform.position[1]
+                            + ry * emitter.spread[1] * 0.5
+                            + vy * age
+                            + 0.5 * emitter.gravity[1] * age * age;
+                        let scale = emitter.scale_range[0]
+                            + (emitter.scale_range[1] - emitter.scale_range[0]) * progress;
+                        let fade = if progress < 0.1 {
+                            progress / 0.1
+                        } else {
+                            1.0 - (progress - 0.1) / 0.9
+                        };
+
+                        evaluated_layers.push(EvaluatedLayer {
+                            shot_id: shot.id.clone(),
+                            layer_id: format!("{}_p{idx}", layer.id),
+                            asset_id: effective_asset_id.clone(),
+                            asset_source: asset_source.clone(),
+                            text: layer.text.clone(),
+                            blend_mode: layer.blend_mode,
+                            active_viseme,
+                            transform: EvaluatedTransform {
+                                position: [px, py],
+                                scale: [
+                                    world_transform.scale[0] * scale,
+                                    world_transform.scale[1] * scale,
+                                ],
+                                rotation: world_transform.rotation
+                                    + rrot
+                                    + emitter.rotation_speed * age,
+                                opacity: (world_transform.opacity * fade).clamp(0.0, 1.0),
+                            },
+                        });
+                    }
+                } else {
+                    evaluated_layers.push(EvaluatedLayer {
+                        shot_id: shot.id.clone(),
+                        layer_id: layer.id.clone(),
+                        asset_id: effective_asset_id,
+                        asset_source,
+                        text: layer.text.clone(),
+                        blend_mode: layer.blend_mode,
+                        active_viseme,
+                        transform: world_transform,
+                    });
+                }
+            }
+        }
+
+        EvaluatedScene {
+            time,
+            canvas: self.canvas,
+            background,
+            shot_fade,
+            camera: active_camera,
+            layers: evaluated_layers,
+        }
+    }
+}
+
+fn splitmix64(mut x: u64) -> u64 {
+    x = x.wrapping_add(0x9e3779b97f4a7c15);
+    x = (x ^ (x >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
+    x = (x ^ (x >> 27)).wrapping_mul(0x94d049bb133111eb);
+    x ^ (x >> 31)
+}
+
+fn rand_unit(seed: u64, idx: u64, channel: u64) -> f32 {
+    let h = splitmix64(seed ^ idx.wrapping_mul(0x517cc1b727220a95) ^ channel.wrapping_mul(0x9e3779b9));
+    ((h >> 40) as f32) / ((1u64 << 24) as f32)
+}
+
+fn rand_signed(seed: u64, idx: u64, channel: u64) -> f32 {
+    rand_unit(seed, idx, channel) * 2.0 - 1.0
+}
+
+fn resolve_world_transform(
+    layer_id: &str,
+    local_evals: &HashMap<&str, EvaluatedTransform>,
+    parent_map: &HashMap<&str, Option<&str>>,
+) -> EvaluatedTransform {
+    let mut chain = Vec::new();
+    let mut visited = HashSet::new();
+    let mut cur = Some(layer_id);
+    while let Some(id) = cur {
+        if !visited.insert(id) {
+            break;
+        }
+        if let Some(t) = local_evals.get(id) {
+            chain.push(*t);
+        }
+        cur = parent_map.get(id).copied().flatten();
+    }
+    chain.reverse();
+    let mut acc = EvaluatedTransform {
+        position: [0.0, 0.0],
+        scale: [1.0, 1.0],
+        rotation: 0.0,
+        opacity: 1.0,
+    };
+    for child in chain {
+        let sx = child.position[0] * acc.scale[0];
+        let sy = child.position[1] * acc.scale[1];
+        let rad = acc.rotation.to_radians();
+        let (sin_r, cos_r) = rad.sin_cos();
+        acc.position = [
+            acc.position[0] + sx * cos_r - sy * sin_r,
+            acc.position[1] + sx * sin_r + sy * cos_r,
+        ];
+        acc.scale = [acc.scale[0] * child.scale[0], acc.scale[1] * child.scale[1]];
+        acc.rotation += child.rotation;
+        acc.opacity = (acc.opacity * child.opacity).clamp(0.0, 1.0);
+    }
+    acc
+}
+
+fn evaluate_transform(transform: &Transform, local_time: f32) -> EvaluatedTransform {
+    EvaluatedTransform {
+        position: transform.position.sample(local_time).unwrap_or([0.0, 0.0]),
+        scale: transform.scale.sample(local_time).unwrap_or([1.0, 1.0]),
+        rotation: transform.rotation.sample(local_time).unwrap_or(0.0),
+        opacity: transform
+            .opacity
+            .sample(local_time)
+            .unwrap_or(1.0)
+            .clamp(0.0, 1.0),
+    }
+}
+
+fn valid_animated<T, F>(anim: &Animated<T>, duration: f32, check_value: F) -> bool
+where
+    F: Fn(&T) -> bool,
+{
+    match anim {
+        Animated::Static(v) => check_value(v),
+        Animated::Keyframes(kf) => valid_keyframes(kf, duration, check_value),
+    }
+}
+
+fn valid_keyframes<T, F>(frames: &Keyframes<T>, duration: f32, check_value: F) -> bool
+where
+    F: Fn(&T) -> bool,
+{
+    if frames.keyframes.is_empty() {
+        return false;
+    }
+    let mut previous = -f32::INFINITY;
+    frames.keyframes.iter().all(|kf| {
+        let valid = kf.time.is_finite()
+            && kf.time >= 0.0
+            && kf.time <= duration + f32::EPSILON
+            && kf.time >= previous
+            && check_value(&kf.value);
+        previous = kf.time;
+        valid
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample_project() -> Project {
+        Project {
+            schema: "vectorfilm.scene/v0".to_string(),
+            project: "test-proj".to_string(),
+            duration: 8.0,
+            canvas: default_canvas(),
+            assets: vec![Asset {
+                id: "fox".to_string(),
+                kind: "character".to_string(),
+                source: "assets/fox.svg".to_string(),
+            }],
+            audio: Vec::new(),
+            shots: vec![Shot {
+                id: "shot-001".to_string(),
+                start: 0.0,
+                duration: 8.0,
+                background: None,
+                transition_in: None,
+                transition_out: None,
+                camera: Camera {
+                    position: Animated::Static([0.0, 0.0]),
+                    zoom: Animated::Static(1.0),
+                },
+                layers: vec![Layer {
+                    id: "fox-main".to_string(),
+                    parent: None,
+                    asset: "fox".to_string(),
+                    transform: Transform {
+                        position: Animated::Keyframes(Keyframes {
+                            keyframes: vec![
+                                Keyframe::new(0.0, [0.0, 0.0]),
+                                Keyframe::new(8.0, [120.0, 40.0]),
+                            ],
+                        }),
+                        scale: default_scale_animated(),
+                        rotation: default_rotation_animated(),
+                        opacity: default_opacity_animated(),
+                    },
+                    visibility: Visibility { from: 0.0, to: 8.0 },
+                    text: None,
+                    particles: None,
+                    blend_mode: BlendMode::Normal,
+                    lip_sync: None,
+                }],
+            }],
+        }
+    }
+
+    #[test]
+    fn validates_and_samples_position() {
+        let project = sample_project();
+        assert!(project.validate().is_ok());
+        assert_eq!(
+            project.sample_position("shot-001", "fox-main", 4.0),
+            Some([60.0, 20.0])
+        );
+    }
+
+    #[test]
+    fn evaluates_visibility_and_camera() {
+        let mut project = sample_project();
+        project.shots[0].layers[0].visibility = Visibility { from: 2.0, to: 6.0 };
+
+        let before = project.evaluate_at(1.0);
+        assert!(before.layers.is_empty());
+
+        let during = project.evaluate_at(4.0);
+        assert_eq!(during.layers.len(), 1);
+        assert_eq!(during.layers[0].transform.position, [60.0, 20.0]);
+        assert_eq!(during.layers[0].transform.opacity, 1.0);
+
+        let after = project.evaluate_at(7.0);
+        assert!(after.layers.is_empty());
+    }
+
+    #[test]
+    fn catches_invalid_visibility_and_camera() {
+        let mut project = sample_project();
+        project.shots[0].camera.zoom = Animated::Static(0.0);
+        project.shots[0].layers[0].visibility = Visibility {
+            from: 5.0,
+            to: 3.0,
+        };
+        let errs = project.validate().unwrap_err();
+        assert!(errs.contains(&ValidationError::InvalidCamera("shot-001".to_string())));
+        assert!(errs.contains(&ValidationError::InvalidVisibility("fox-main".to_string())));
+    }
+
+    #[test]
+    fn supports_easing_and_fade_transitions() {
+        let kf = Keyframes {
+            keyframes: vec![
+                Keyframe::new(0.0, 0.0_f32),
+                Keyframe::with_easing(2.0, 100.0_f32, Easing::EaseInOut),
+            ],
+        };
+        // Midpoint of ease-in-out is 50.0, quarter point is < 25.0 (slow start)
+        assert!((kf.sample(1.0).unwrap() - 50.0).abs() < 1e-4);
+        assert!(kf.sample(0.5).unwrap() < 20.0);
+
+        let mut project = sample_project();
+        project.shots[0].transition_in = Some(Transition {
+            kind: TransitionKind::Fade,
+            duration: 2.0,
+        });
+        assert!((project.evaluate_at(1.0).shot_fade - 0.5).abs() < 1e-4);
+        assert!((project.evaluate_at(3.0).shot_fade - 1.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn evaluates_lip_sync_blend_mode_and_audio_validation() {
+        let mut project = sample_project();
+        project.assets.push(Asset {
+            id: "fox-mouth-a".to_string(),
+            kind: "prop".to_string(),
+            source: "assets/fox-a.svg".to_string(),
+        });
+        project.audio.push(AudioTrack {
+            id: "bgm".to_string(),
+            source: "audio/theme.wav".to_string(),
+            start: 0.0,
+            volume: 0.8,
+            kind: "bgm".to_string(),
+        });
+        project.shots[0].layers[0].blend_mode = BlendMode::Multiply;
+        let mut mouth_assets = HashMap::new();
+        mouth_assets.insert(Viseme::A, "fox-mouth-a".to_string());
+        project.shots[0].layers[0].lip_sync = Some(LipSyncTrack {
+            cues: vec![
+                VisemeCue {
+                    time: 0.0,
+                    viseme: Viseme::Rest,
+                },
+                VisemeCue {
+                    time: 1.5,
+                    viseme: Viseme::A,
+                },
+            ],
+            mouth_assets,
+        });
+
+        assert!(project.validate().is_ok());
+        let at_2s = project.evaluate_at(2.0);
+        assert_eq!(at_2s.layers[0].blend_mode, BlendMode::Multiply);
+        assert_eq!(at_2s.layers[0].active_viseme, Some(Viseme::A));
+        assert_eq!(at_2s.layers[0].asset_id, "fox-mouth-a");
+    }
+
+    #[test]
+    fn evaluates_parent_hierarchy_and_catches_cycles() {
+        let mut project = sample_project();
+        project.shots[0].layers.push(Layer {
+            id: "fox-hat".to_string(),
+            parent: Some("fox-main".to_string()),
+            asset: "fox".to_string(),
+            text: None,
+            particles: None,
+            transform: Transform {
+                position: Animated::Static([10.0, -20.0]),
+                scale: Animated::Static([0.5, 0.5]),
+                rotation: Animated::Static(15.0),
+                opacity: Animated::Static(0.8),
+            },
+            visibility: Visibility { from: 0.0, to: 8.0 },
+            blend_mode: BlendMode::Normal,
+            lip_sync: None,
+        });
+
+        assert!(project.validate().is_ok());
+        // At t=4.0s, fox-main is at [60.0, 20.0], so fox-hat inherits [70.0, 0.0]
+        let eval = project.evaluate_at(4.0);
+        assert_eq!(eval.layers[1].transform.position, [70.0, 0.0]);
+        assert_eq!(eval.layers[1].transform.scale, [0.5, 0.5]);
+        assert_eq!(eval.layers[1].transform.rotation, 15.0);
+        assert!((eval.layers[1].transform.opacity - 0.8).abs() < 1e-5);
+
+        // Introduce cycle: fox-main -> fox-hat -> fox-main
+        project.shots[0].layers[0].parent = Some("fox-hat".to_string());
+        let errs = project.validate().unwrap_err();
+        assert!(errs.contains(&ValidationError::InvalidHierarchy("fox-main".to_string())));
+        assert!(errs.contains(&ValidationError::InvalidHierarchy("fox-hat".to_string())));
+    }
+
+    #[test]
+    fn evaluates_deterministic_particles() {
+        let mut project = sample_project();
+        project.shots[0].layers.push(Layer {
+            id: "stardust".to_string(),
+            parent: None,
+            asset: "fox".to_string(),
+            text: None,
+            particles: Some(ParticleEmitter {
+                seed: 42,
+                rate: 10.0,
+                lifetime: 2.0,
+                spread: [200.0, 40.0],
+                velocity: [0.0, 50.0],
+                velocity_jitter: [20.0, 10.0],
+                gravity: [0.0, 30.0],
+                scale_range: [0.3, 0.05],
+                rotation_speed: 45.0,
+            }),
+            transform: Transform {
+                position: Animated::Static([640.0, 100.0]),
+                scale: default_scale_animated(),
+                rotation: default_rotation_animated(),
+                opacity: default_opacity_animated(),
+            },
+            visibility: Visibility { from: 0.0, to: 8.0 },
+            blend_mode: BlendMode::Normal,
+            lip_sync: None,
+        });
+
+        assert!(project.validate().is_ok());
+        let first = project.evaluate_at(3.5);
+        let _other = project.evaluate_at(1.2);
+        let second = project.evaluate_at(3.5);
+        assert_eq!(first.layers.len(), second.layers.len());
+        assert!(first.layers.len() > 15);
+        assert_eq!(first.layers, second.layers);
+    }
+}

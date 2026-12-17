@@ -1,0 +1,15 @@
+[workspace]
+members = [
+    "crates/vectorfilm-core",
+    "crates/vectorfilm-render",
+    "crates/vectorfilm-export",
+    "crates/vectorfilm-viewer",
+    "crates/vectorfilm-ai",
+    "crates/vectorfilm-cli",
+]
+resolver = "2"
+
+[workspace.package]
+edition = "2024"
+license = "Apache-2.0"
+version = "0.1.0"

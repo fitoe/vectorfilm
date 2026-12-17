@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" width="240" height="240">
+  <!-- Tail -->
+  <path d="M55 170 C20 155, 18 115, 48 105 C62 125, 70 150, 75 172 Z" fill="#ea580c"/>
+  <path d="M34 114 C24 112, 20 122, 26 132 C34 126, 40 120, 44 114 Z" fill="#fff7ed"/>
+  <!-- Body -->
+  <ellipse cx="115" cy="162" rx="46" ry="34" fill="#f97316"/>
+  <ellipse cx="122" cy="168" rx="26" ry="22" fill="#ffedd5"/>
+  <!-- Ears -->
+  <polygon points="78,76 92,32 114,68" fill="#ea580c"/>
+  <polygon points="86,69 94,43 107,65" fill="#fed7aa"/>
+  <polygon points="128,68 150,32 164,76" fill="#ea580c"/>
+  <polygon points="135,65 148,43 156,69" fill="#fed7aa"/>
+  <!-- Head -->
+  <ellipse cx="121" cy="96" rx="44" ry="36" fill="#f97316"/>
+  <path d="M79 98 C92 120, 110 128, 121 128 C132 128, 150 120, 163 98 C148 108, 134 112, 121 112 C108 112, 94 108, 79 98 Z" fill="#fff7ed"/>
+  <!-- Eyes & Nose -->
+  <circle cx="105" cy="90" r="5" fill="#1e293b"/>
+  <circle cx="137" cy="90" r="5" fill="#1e293b"/>
+  <circle cx="106.5" cy="88.5" r="1.6" fill="#ffffff"/>
+  <circle cx="138.5" cy="88.5" r="1.6" fill="#ffffff"/>
+  <ellipse cx="121" cy="108" rx="6" ry="4.5" fill="#0f172a"/>
+</svg>

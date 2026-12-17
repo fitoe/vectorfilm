@@ -1,0 +1,362 @@
+use serde_json::{json, Value};
+use std::fs;
+use std::io::{self, BufRead, Write};
+use std::path::{Path, PathBuf};
+use vectorfilm_ai::patch::{apply_patch_atomic, ScenePatch, VersionStore};
+use vectorfilm_ai::{
+    compile_with_repair, discover_svg_assets, scene_dsl_contract, IntentRequest, RuleBasedPlanner,
+};
+use vectorfilm_core::Project;
+use vectorfilm_export::export_gif;
+use vectorfilm_render::gpu::WgpuRenderer;
+use vectorfilm_render::{ResvgRenderer, VectorRenderer};
+
+pub fn serve_stdio() -> Result<(), String> {
+    let stdin = io::stdin();
+    let stdout = io::stdout();
+    let mut out = stdout.lock();
+
+    for line in stdin.lock().lines() {
+        let line = line.map_err(|e| format!("mcp stdin read error: {e}"))?;
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let req: Value = match serde_json::from_str(trimmed) {
+            Ok(v) => v,
+            Err(e) => {
+                let err_resp = json!({
+                    "jsonrpc": "2.0",
+                    "id": Value::Null,
+                    "error": { "code": -32700, "message": format!("Parse error: {e}") }
+                });
+                writeln!(out, "{err_resp}").map_err(|e| e.to_string())?;
+                out.flush().map_err(|e| e.to_string())?;
+                continue;
+            }
+        };
+
+        if let Some(resp) = handle_request(&req) {
+            writeln!(out, "{resp}").map_err(|e| e.to_string())?;
+            out.flush().map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
+}
+
+pub fn handle_request(req: &Value) -> Option<Value> {
+    let id = req.get("id").cloned();
+    let method = req.get("method").and_then(|m| m.as_str()).unwrap_or("");
+    let params = req.get("params").cloned().unwrap_or_else(|| json!({}));
+
+    // JSON-RPC notifications have no id and expect no response.
+    let id = id?;
+
+    let response = match method {
+        "initialize" => json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "result": {
+                "protocolVersion": "2024-11-05",
+                "capabilities": { "tools": {} },
+                "serverInfo": {
+                    "name": "vectorfilm-mcp",
+                    "version": env!("CARGO_PKG_VERSION")
+                }
+            }
+        }),
+        "ping" => json!({ "jsonrpc": "2.0", "id": id, "result": {} }),
+        "tools/list" => json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "result": { "tools": tool_definitions() }
+        }),
+        "tools/call" => {
+            let name = params.get("name").and_then(|n| n.as_str()).unwrap_or("");
+            let args = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
+            match call_tool(name, &args) {
+                Ok(text) => json!({
+                    "jsonrpc": "2.0",
+                    "id": id,
+                    "result": {
+                        "content": [{ "type": "text", "text": text }],
+                        "isError": false
+                    }
+                }),
+                Err(err) => json!({
+                    "jsonrpc": "2.0",
+                    "id": id,
+                    "result": {
+                        "content": [{ "type": "text", "text": err }],
+                        "isError": true
+                    }
+                }),
+            }
+        }
+        _ => json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "error": { "code": -32601, "message": format!("Method not found: {method}") }
+        }),
+    };
+
+    Some(response)
+}
+
+fn tool_definitions() -> Value {
+    json!([
+        {
+            "name": "vectorfilm_schema",
+            "description": "Return the VectorFilm scene DSL v0 contract, validation rules, and patch operations.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {}
+            }
+        },
+        {
+            "name": "vectorfilm_validate",
+            "description": "Validate a VectorFilm scene JSON file and optionally verify asset file existence.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "file": { "type": "string" },
+                    "check_assets": { "type": "boolean" }
+                },
+                "required": ["file"]
+            }
+        },
+        {
+            "name": "vectorfilm_plan",
+            "description": "Plan a validated VectorFilm scene JSON from a natural language prompt and local SVG assets.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "prompt": { "type": "string" },
+                    "assets_dir": { "type": "string" },
+                    "asset_prefix": { "type": "string" },
+                    "duration": { "type": "number" },
+                    "out": { "type": "string" }
+                },
+                "required": ["prompt"]
+            }
+        },
+        {
+            "name": "vectorfilm_patch",
+            "description": "Atomically apply a structured ScenePatch to a project JSON file and optionally commit a version snapshot.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "file": { "type": "string" },
+                    "patch": { "type": "object" },
+                    "history_dir": { "type": "string" }
+                },
+                "required": ["file", "patch"]
+            }
+        },
+        {
+            "name": "vectorfilm_render",
+            "description": "Render a single PNG frame (when time is set) or export an animated GIF using CPU or GPU backend.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "file": { "type": "string" },
+                    "out": { "type": "string" },
+                    "time": { "type": "number" },
+                    "fps": { "type": "number" },
+                    "backend": { "type": "string", "enum": ["cpu", "gpu"] }
+                },
+                "required": ["file", "out"]
+            }
+        }
+    ])
+}
+
+fn call_tool(name: &str, args: &Value) -> Result<String, String> {
+    match name {
+        "vectorfilm_schema" => serde_json::to_string_pretty(&scene_dsl_contract())
+            .map_err(|e| e.to_string()),
+        "vectorfilm_validate" => {
+            let file = args
+                .get("file")
+                .and_then(|v| v.as_str())
+                .ok_or("missing required argument: file")?;
+            let path = Path::new(file);
+            let text = fs::read_to_string(path).map_err(|e| e.to_string())?;
+            let project: Project = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+            project.validate().map_err(|errs| {
+                errs.into_iter()
+                    .map(|e| e.to_string())
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            })?;
+            let check_assets = args
+                .get("check_assets")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            if check_assets {
+                let base = path.parent().unwrap_or_else(|| Path::new("."));
+                let missing = project.validate_assets_exist(base);
+                if !missing.is_empty() {
+                    return Err(format!("missing assets: {missing:?}"));
+                }
+            }
+            Ok(format!(
+                "valid project: {} ({}x{}, {}s, {} shots)",
+                project.project,
+                project.canvas.width,
+                project.canvas.height,
+                project.duration,
+                project.shots.len()
+            ))
+        }
+        "vectorfilm_plan" => {
+            let prompt = args
+                .get("prompt")
+                .and_then(|v| v.as_str())
+                .ok_or("missing required argument: prompt")?
+                .to_string();
+            let assets_dir = args
+                .get("assets_dir")
+                .and_then(|v| v.as_str())
+                .unwrap_or("examples/assets");
+            let asset_prefix = args
+                .get("asset_prefix")
+                .and_then(|v| v.as_str())
+                .unwrap_or("assets");
+            let duration = args
+                .get("duration")
+                .and_then(|v| v.as_f64())
+                .unwrap_or(8.0) as f32;
+
+            let assets = discover_svg_assets(Path::new(assets_dir), asset_prefix);
+            let req = IntentRequest {
+                prompt,
+                duration_hint: duration,
+                available_assets: assets,
+            };
+            let project =
+                compile_with_repair(&RuleBasedPlanner, &req, 2).map_err(|e| e.to_string())?;
+            let json_str = serde_json::to_string_pretty(&project).map_err(|e| e.to_string())?;
+            if let Some(out) = args.get("out").and_then(|v| v.as_str()) {
+                let out_path = PathBuf::from(out);
+                if let Some(p) = out_path.parent() {
+                    if !p.as_os_str().is_empty() {
+                        fs::create_dir_all(p).map_err(|e| e.to_string())?;
+                    }
+                }
+                fs::write(&out_path, &json_str).map_err(|e| e.to_string())?;
+            }
+            Ok(json_str)
+        }
+        "vectorfilm_patch" => {
+            let file = args
+                .get("file")
+                .and_then(|v| v.as_str())
+                .ok_or("missing required argument: file")?;
+            let patch_val = args
+                .get("patch")
+                .ok_or("missing required argument: patch")?;
+            let patch: ScenePatch =
+                serde_json::from_value(patch_val.clone()).map_err(|e| e.to_string())?;
+            let text = fs::read_to_string(file).map_err(|e| e.to_string())?;
+            let mut project: Project = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+            let summary = apply_patch_atomic(&mut project, &patch).map_err(|e| e.to_string())?;
+            fs::write(
+                file,
+                serde_json::to_string_pretty(&project).map_err(|e| e.to_string())?,
+            )
+            .map_err(|e| e.to_string())?;
+            if let Some(hist) = args.get("history_dir").and_then(|v| v.as_str()) {
+                let entry = VersionStore::new(hist)
+                    .commit(&project, &patch.description)
+                    .map_err(|e| e.to_string())?;
+                return Ok(format!(
+                    "applied ({}) -> committed v{:04}",
+                    summary.join(", "),
+                    entry.version
+                ));
+            }
+            Ok(format!("applied ({})", summary.join(", ")))
+        }
+        "vectorfilm_render" => {
+            let file = args
+                .get("file")
+                .and_then(|v| v.as_str())
+                .ok_or("missing required argument: file")?;
+            let out = args
+                .get("out")
+                .and_then(|v| v.as_str())
+                .ok_or("missing required argument: out")?;
+            let backend = args
+                .get("backend")
+                .and_then(|v| v.as_str())
+                .unwrap_or("cpu");
+            let path = Path::new(file);
+            let text = fs::read_to_string(path).map_err(|e| e.to_string())?;
+            let project: Project = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+            project.validate().map_err(|errs| {
+                errs.into_iter()
+                    .map(|e| e.to_string())
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            })?;
+            let base = path.parent().unwrap_or_else(|| Path::new("."));
+            let mut renderer: Box<dyn VectorRenderer> = match backend {
+                "gpu" => Box::new(WgpuRenderer::new(base).map_err(|e| e.to_string())?),
+                _ => Box::new(ResvgRenderer::new(base)),
+            };
+            if let Some(t) = args.get("time").and_then(|v| v.as_f64()) {
+                renderer
+                    .render_frame_to_png(&project, t as f32, Path::new(out), None)
+                    .map_err(|e| e.to_string())?;
+                Ok(format!("rendered frame ({}) -> {out}", renderer.backend_name()))
+            } else {
+                let fps = args.get("fps").and_then(|v| v.as_f64()).unwrap_or(12.0) as f32;
+                let count = export_gif(&project, renderer.as_mut(), fps, Path::new(out), None)
+                    .map_err(|e| e.to_string())?;
+                Ok(format!(
+                    "exported {count} frames ({}, {fps} fps) -> {out}",
+                    renderer.backend_name()
+                ))
+            }
+        }
+        _ => Err(format!("unknown tool: {name}")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mcp_initialize_list_and_schema_call_work() {
+        let init = handle_request(&json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "initialize",
+            "params": {}
+        }))
+        .unwrap();
+        assert_eq!(init["result"]["serverInfo"]["name"], "vectorfilm-mcp");
+
+        let list = handle_request(&json!({
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "tools/list"
+        }))
+        .unwrap();
+        let tools = list["result"]["tools"].as_array().unwrap();
+        assert_eq!(tools.len(), 5);
+
+        let schema = handle_request(&json!({
+            "jsonrpc": "2.0",
+            "id": 3,
+            "method": "tools/call",
+            "params": { "name": "vectorfilm_schema", "arguments": {} }
+        }))
+        .unwrap();
+        assert_eq!(schema["result"]["isError"], false);
+        let text = schema["result"]["content"][0]["text"].as_str().unwrap();
+        assert!(text.contains("vectorfilm.scene/v0"));
+    }
+}

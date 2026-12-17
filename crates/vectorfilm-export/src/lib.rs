@@ -1,0 +1,358 @@
+use gif::{Encoder, Frame, Repeat};
+use std::fs::{self, File};
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use thiserror::Error;
+use vectorfilm_core::Project;
+use vectorfilm_render::{Pixmap, RenderError, VectorRenderer};
+
+#[derive(Debug, Error)]
+pub enum ExportError {
+    #[error("render error: {0}")]
+    Render(#[from] RenderError),
+    #[error("gif encoding error: {0}")]
+    Gif(#[from] gif::EncodingError),
+    #[error("invalid fps: {0}")]
+    InvalidFps(f32),
+    #[error("dimensions must fit in u16 for GIF export ({width}x{height})")]
+    DimensionsTooLarge { width: u32, height: u32 },
+    #[error("ffmpeg binary not found ({bin}); install ffmpeg or export to .gif instead")]
+    FfmpegNotFound { bin: String },
+    #[error("ffmpeg failed with status {code:?}: {stderr}")]
+    FfmpegFailed { code: Option<i32>, stderr: String },
+    #[error("io error: {0}")]
+    Io(#[from] std::io::Error),
+}
+
+pub fn export_gif<R: VectorRenderer + ?Sized>(
+    project: &Project,
+    renderer: &mut R,
+    fps: f32,
+    output_path: &Path,
+    override_size: Option<(u32, u32)>,
+) -> Result<usize, ExportError> {
+    if !fps.is_finite() || fps <= 0.0 {
+        return Err(ExportError::InvalidFps(fps));
+    }
+    if let Some(parent) = output_path.parent() {
+        if !parent.as_os_str().is_empty() {
+            fs::create_dir_all(parent)?;
+        }
+    }
+
+    let (width, height) = override_size.unwrap_or((project.canvas.width, project.canvas.height));
+    let w_u16 = u16::try_from(width).map_err(|_| ExportError::DimensionsTooLarge { width, height })?;
+    let h_u16 = u16::try_from(height).map_err(|_| ExportError::DimensionsTooLarge { width, height })?;
+
+    let file = File::create(output_path)?;
+    let mut encoder = Encoder::new(file, w_u16, h_u16, &[])?;
+    encoder.set_repeat(Repeat::Infinite)?;
+
+    let total_frames = ((project.duration * fps).round() as usize).max(1);
+    // GIF frame delay is in units of 10ms (centiseconds).
+    let delay_cs = ((100.0 / fps).round() as u16).max(2);
+
+    for frame_idx in 0..total_frames {
+        let time = (frame_idx as f32 / fps).min(project.duration);
+        let scene = project.evaluate_at(time);
+        let pixmap = renderer.render_scene(&scene, Some((width, height)))?;
+        let mut rgba = pixmap_to_unpremul_rgba(&pixmap);
+        let mut frame = Frame::from_rgba_speed(w_u16, h_u16, &mut rgba, 10);
+        frame.delay = delay_cs;
+        encoder.write_frame(&frame)?;
+    }
+
+    Ok(total_frames)
+}
+
+pub fn export_video_ffmpeg<R: VectorRenderer + ?Sized>(
+    project: &Project,
+    renderer: &mut R,
+    fps: f32,
+    output_path: &Path,
+    override_size: Option<(u32, u32)>,
+    ffmpeg_bin: Option<&Path>,
+    asset_base_dir: Option<&Path>,
+) -> Result<usize, ExportError> {
+    if !fps.is_finite() || fps <= 0.0 {
+        return Err(ExportError::InvalidFps(fps));
+    }
+    if let Some(parent) = output_path.parent() {
+        if !parent.as_os_str().is_empty() {
+            fs::create_dir_all(parent)?;
+        }
+    }
+
+    let (width, height) = override_size.unwrap_or((project.canvas.width, project.canvas.height));
+    let bin = ffmpeg_bin
+        .map(|p| p.to_path_buf())
+        .unwrap_or_else(|| PathBuf::from("ffmpeg"));
+
+    let mut cmd = Command::new(&bin);
+    cmd.args([
+        "-y",
+        "-f",
+        "rawvideo",
+        "-pix_fmt",
+        "rgba",
+        "-s",
+        &format!("{width}x{height}"),
+        "-r",
+        &format!("{fps}"),
+        "-i",
+        "-",
+    ]);
+
+    let base_dir = asset_base_dir.unwrap_or_else(|| Path::new("."));
+    let mut audio_inputs = Vec::new();
+    for track in &project.audio {
+        let p = base_dir.join(&track.source);
+        if p.exists() {
+            cmd.arg("-i").arg(&p);
+            audio_inputs.push((track.start, track.volume));
+        }
+    }
+
+    if !audio_inputs.is_empty() {
+        let mut filters = Vec::new();
+        let mut labels = Vec::new();
+        for (i, (start, vol)) in audio_inputs.iter().enumerate() {
+            let input_idx = i + 1;
+            let delay_ms = (start * 1000.0).round() as u64;
+            let label = format!("a{i}");
+            filters.push(format!(
+                "[{input_idx}:a]adelay={delay_ms}|{delay_ms},volume={vol}[{label}]"
+            ));
+            labels.push(format!("[{label}]"));
+        }
+        let mix = format!(
+            "{}amix=inputs={}:duration=longest[aout]",
+            labels.join(""),
+            audio_inputs.len()
+        );
+        filters.push(mix);
+        cmd.args(["-filter_complex", &filters.join(";")]);
+        cmd.args(["-map", "0:v", "-map", "[aout]", "-shortest"]);
+    }
+
+    let is_webm = output_path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.eq_ignore_ascii_case("webm"))
+        .unwrap_or(false);
+
+    if is_webm {
+        cmd.args(["-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p"]);
+    } else {
+        cmd.args(["-c:v", "libx264", "-pix_fmt", "yuv420p"]);
+    }
+    cmd.arg(output_path);
+    cmd.stdin(Stdio::piped()).stderr(Stdio::piped());
+
+    let mut child = cmd.spawn().map_err(|e| {
+        if e.kind() == std::io::ErrorKind::NotFound {
+            ExportError::FfmpegNotFound {
+                bin: bin.display().to_string(),
+            }
+        } else {
+            ExportError::Io(e)
+        }
+    })?;
+
+    let total_frames = ((project.duration * fps).round() as usize).max(1);
+    {
+        let mut stdin = child
+            .stdin
+            .take()
+            .ok_or_else(|| std::io::Error::other("failed to open ffmpeg stdin"))?;
+
+        for frame_idx in 0..total_frames {
+            let time = (frame_idx as f32 / fps).min(project.duration);
+            let scene = project.evaluate_at(time);
+            let pixmap = renderer.render_scene(&scene, Some((width, height)))?;
+            let rgba = pixmap_to_unpremul_rgba(&pixmap);
+            stdin.write_all(&rgba)?;
+        }
+    }
+
+    let output = child.wait_with_output()?;
+    if !output.status.success() {
+        return Err(ExportError::FfmpegFailed {
+            code: output.status.code(),
+            stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
+        });
+    }
+
+    Ok(total_frames)
+}
+
+fn pixmap_to_unpremul_rgba(pixmap: &Pixmap) -> Vec<u8> {
+    let src = pixmap.data();
+    let mut out = Vec::with_capacity(src.len());
+    for px in src.chunks_exact(4) {
+        let a = px[3];
+        if a == 255 || a == 0 {
+            out.extend_from_slice(px);
+        } else {
+            let alpha = a as f32 / 255.0;
+            out.push(((px[0] as f32 / alpha).min(255.0)) as u8);
+            out.push(((px[1] as f32 / alpha).min(255.0)) as u8);
+            out.push(((px[2] as f32 / alpha).min(255.0)) as u8);
+            out.push(a);
+        }
+    }
+    out
+}
+
+/// Export a VectorFilm project into a Lottie v5.7.4 JSON animation file.
+pub fn export_lottie(
+    project: &Project,
+    fps: f32,
+    output_path: &Path,
+) -> Result<usize, ExportError> {
+    if !fps.is_finite() || fps <= 0.0 {
+        return Err(ExportError::InvalidFps(fps));
+    }
+    if let Some(parent) = output_path.parent() {
+        if !parent.as_os_str().is_empty() {
+            fs::create_dir_all(parent)?;
+        }
+    }
+
+    let total_frames = ((project.duration * fps).round() as usize).max(1);
+    let mut lottie_layers = Vec::new();
+    let mut ind = 1_usize;
+
+    for shot in &project.shots {
+        let shot_in = (shot.start * fps).round();
+        let shot_out = ((shot.start + shot.duration) * fps).round();
+        for layer in &shot.layers {
+            let mut pos_kfs = Vec::new();
+            let mut scale_kfs = Vec::new();
+            let mut rot_kfs = Vec::new();
+            let mut op_kfs = Vec::new();
+
+            let sample_count = ((shot.duration * fps).round() as usize).max(2);
+            for f in 0..=sample_count {
+                let local_t = (f as f32 / fps).min(shot.duration);
+                let frame_num = shot_in + f as f32;
+                if let Some(tr) = project.sample_layer(&shot.id, &layer.id, local_t) {
+                    pos_kfs.push(serde_json::json!({ "t": frame_num, "s": [tr.position[0], tr.position[1], 0] }));
+                    scale_kfs.push(serde_json::json!({ "t": frame_num, "s": [tr.scale[0] * 100.0, tr.scale[1] * 100.0, 100] }));
+                    rot_kfs.push(serde_json::json!({ "t": frame_num, "s": [tr.rotation] }));
+                    op_kfs.push(serde_json::json!({ "t": frame_num, "s": [tr.opacity * 100.0] }));
+                }
+            }
+
+            lottie_layers.push(serde_json::json!({
+                "ddd": 0,
+                "ind": ind,
+                "ty": 4,
+                "nm": format!("{}/{}", shot.id, layer.id),
+                "sr": 1,
+                "ks": {
+                    "o": { "a": 1, "k": op_kfs },
+                    "r": { "a": 1, "k": rot_kfs },
+                    "p": { "a": 1, "k": pos_kfs },
+                    "a": { "a": 0, "k": [0, 0, 0] },
+                    "s": { "a": 1, "k": scale_kfs }
+                },
+                "ao": 0,
+                "shapes": [],
+                "ip": shot_in,
+                "op": shot_out,
+                "st": shot_in,
+                "bm": 0
+            }));
+            ind += 1;
+        }
+    }
+
+    let lottie = serde_json::json!({
+        "v": "5.7.4",
+        "fr": fps,
+        "ip": 0,
+        "op": total_frames,
+        "w": project.canvas.width,
+        "h": project.canvas.height,
+        "nm": project.project,
+        "ddd": 0,
+        "assets": [],
+        "layers": lottie_layers
+    });
+
+    fs::write(
+        output_path,
+        serde_json::to_string_pretty(&lottie).map_err(std::io::Error::other)?,
+    )?;
+    Ok(total_frames)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use vectorfilm_core::{Animated, Asset, Camera, Canvas, Keyframe, Keyframes, Layer, Shot, Transform, Visibility};
+
+    #[test]
+    fn exports_valid_lottie_json() {
+        let project = Project {
+            schema: "vectorfilm.scene/v0".to_string(),
+            project: "lottie-test".to_string(),
+            duration: 2.0,
+            canvas: Canvas {
+                width: 640,
+                height: 360,
+                background: [255, 255, 255, 255],
+            },
+            assets: vec![Asset {
+                id: "fox".to_string(),
+                kind: "character".to_string(),
+                source: "assets/fox.svg".to_string(),
+            }],
+            audio: Vec::new(),
+            shots: vec![Shot {
+                id: "s1".to_string(),
+                start: 0.0,
+                duration: 2.0,
+                background: None,
+                transition_in: None,
+                transition_out: None,
+                camera: Camera {
+                    position: Animated::Static([0.0, 0.0]),
+                    zoom: Animated::Static(1.0),
+                },
+                layers: vec![Layer {
+                    id: "l1".to_string(),
+                    parent: None,
+                    asset: "fox".to_string(),
+                    text: None,
+                    particles: None,
+                    transform: Transform {
+                        position: Animated::Keyframes(Keyframes {
+                            keyframes: vec![
+                                Keyframe::new(0.0, [0.0, 0.0]),
+                                Keyframe::new(2.0, [100.0, 0.0]),
+                            ],
+                        }),
+                        scale: Animated::Static([1.0, 1.0]),
+                        rotation: Animated::Static(0.0),
+                        opacity: Animated::Static(1.0),
+                    },
+                    visibility: Visibility { from: 0.0, to: 2.0 },
+                    blend_mode: Default::default(),
+                    lip_sync: None,
+                }],
+            }],
+        };
+
+        let temp = std::env::temp_dir().join("vectorfilm_lottie_test.json");
+        let frames = export_lottie(&project, 12.0, &temp).expect("export lottie");
+        assert_eq!(frames, 24);
+        let text = fs::read_to_string(&temp).unwrap();
+        let parsed: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(parsed["v"], "5.7.4");
+        assert_eq!(parsed["layers"].as_array().unwrap().len(), 1);
+        let _ = fs::remove_file(temp);
+    }
+}

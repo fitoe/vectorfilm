@@ -1,0 +1,647 @@
+pub mod patch;
+pub mod svg_gen;
+
+use serde::{Deserialize, Serialize};
+use std::fs;
+use std::path::Path;
+use std::process::Command;
+use thiserror::Error;
+use vectorfilm_core::{
+    Animated, Asset, BlendMode, Camera, Canvas, Easing, Keyframe, Keyframes, Layer, LipSyncTrack,
+    Project, Shot, Transform, Transition, TransitionKind, ValidationError, Viseme, VisemeCue,
+    Visibility,
+};
+
+#[derive(Debug, Error)]
+pub enum AiError {
+    #[error("failed to parse generated scene JSON: {0}")]
+    InvalidJson(#[from] serde_json::Error),
+    #[error("validation failed after {attempts} repair attempt(s): {diagnostics:?}")]
+    ValidationFailed {
+        attempts: usize,
+        diagnostics: Vec<String>,
+    },
+    #[error("planner error: {0}")]
+    Planner(String),
+    #[error("io error: {0}")]
+    Io(#[from] std::io::Error),
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct IntentRequest {
+    pub prompt: String,
+    #[serde(default = "default_duration")]
+    pub duration_hint: f32,
+    #[serde(default)]
+    pub available_assets: Vec<Asset>,
+}
+
+fn default_duration() -> f32 {
+    8.0
+}
+
+pub fn scene_dsl_contract() -> serde_json::Value {
+    serde_json::json!({
+        "schema": "vectorfilm.scene/v0",
+        "description": "Structured AI-editable vector film DSL",
+        "constraints": [
+            "All asset, shot, and layer IDs must be globally unique.",
+            "Shot start >= 0, duration > 0, and start + duration <= project.duration.",
+            "Camera zoom > 0.0; both position and zoom may be static or keyframed.",
+            "Keyframe times must be monotonically non-decreasing within [0.0, shot.duration].",
+            "Supported easings: linear, ease_in, ease_out, ease_in_out, step.",
+            "Layer opacity must be within [0.0, 1.0]."
+        ],
+        "patch_operations": [
+            "set_duration",
+            "add_shot",
+            "remove_shot",
+            "update_camera",
+            "update_layer_transform",
+            "set_shot_background",
+            "set_shot_transitions"
+        ]
+    })
+}
+
+pub trait ScenePlanner {
+    fn plan_scene(&self, request: &IntentRequest) -> Result<Project, AiError>;
+
+    fn repair_scene(
+        &self,
+        _request: &IntentRequest,
+        mut broken: Project,
+        _diagnostics: &[String],
+    ) -> Result<Project, AiError> {
+        auto_repair_project(&mut broken);
+        Ok(broken)
+    }
+}
+
+/// Deterministic offline planner that maps natural-language prompts and local SVG assets
+/// into a valid `vectorfilm.scene/v0` project.
+pub struct RuleBasedPlanner;
+
+impl ScenePlanner for RuleBasedPlanner {
+    fn plan_scene(&self, request: &IntentRequest) -> Result<Project, AiError> {
+        let prompt_lower = request.prompt.to_lowercase();
+        let duration = request.duration_hint.max(2.0);
+
+        let mut assets = request.available_assets.clone();
+        if assets.is_empty() {
+            assets.push(Asset {
+                id: "fox".to_string(),
+                kind: "character".to_string(),
+                source: "assets/fox.svg".to_string(),
+            });
+        }
+
+        let has_night = request.prompt.contains("夜")
+            || request.prompt.contains("星")
+            || prompt_lower.contains("night")
+            || prompt_lower.contains("star");
+        let has_forest = request.prompt.contains("森")
+            || request.prompt.contains("林")
+            || request.prompt.contains("草")
+            || prompt_lower.contains("forest");
+
+        let fox_asset = assets
+            .iter()
+            .find(|a| a.id.contains("fox") || a.kind == "character")
+            .unwrap_or(&assets[0])
+            .id
+            .clone();
+        let forest_asset = assets
+            .iter()
+            .find(|a| a.id.contains("forest") || a.kind == "background")
+            .map(|a| a.id.clone());
+        let star_asset = assets
+            .iter()
+            .find(|a| a.id.contains("star") || a.kind == "prop")
+            .map(|a| a.id.clone());
+
+        let mut shots = Vec::new();
+        if has_night && has_forest {
+            let half = duration * 0.5;
+            let mut day_layers = Vec::new();
+            if let Some(bg_id) = &forest_asset {
+                day_layers.push(Layer {
+                    id: "shot1-bg".to_string(),
+                    parent: None,
+                    asset: bg_id.clone(),
+                    transform: static_transform([0.0, 0.0]),
+                    visibility: Visibility {
+                        from: 0.0,
+                        to: half,
+                    },
+                    text: None,
+                    particles: None,
+                    blend_mode: BlendMode::Normal,
+                    lip_sync: None,
+                });
+            }
+            day_layers.push(Layer {
+                id: "shot1-main".to_string(),
+                parent: None,
+                asset: fox_asset.clone(),
+                transform: Transform {
+                    position: Animated::Keyframes(Keyframes {
+                        keyframes: vec![
+                            Keyframe::new(0.0, [140.0, 380.0]),
+                            Keyframe::with_easing(half, [540.0, 370.0], Easing::EaseInOut),
+                        ],
+                    }),
+                    scale: Animated::Static([1.0, 1.0]),
+                    rotation: Animated::Static(0.0),
+                    opacity: Animated::Static(1.0),
+                },
+                visibility: Visibility {
+                    from: 0.0,
+                    to: half,
+                },
+                text: None,
+                particles: None,
+                blend_mode: BlendMode::Normal,
+                lip_sync: None,
+            });
+
+            shots.push(Shot {
+                id: "shot-day".to_string(),
+                start: 0.0,
+                duration: half,
+                background: Some([224, 242, 254, 255]),
+                transition_in: Some(Transition {
+                    kind: TransitionKind::Fade,
+                    duration: (half * 0.15).min(0.6),
+                }),
+                transition_out: None,
+                camera: Camera {
+                    position: Animated::Static([0.0, 0.0]),
+                    zoom: Animated::Keyframes(Keyframes {
+                        keyframes: vec![
+                            Keyframe::new(0.0, 1.0),
+                            Keyframe::with_easing(half, 1.15, Easing::EaseInOut),
+                        ],
+                    }),
+                },
+                layers: day_layers,
+            });
+
+            let mut night_layers = Vec::new();
+            if let Some(star_id) = &star_asset {
+                night_layers.push(Layer {
+                    id: "shot2-star".to_string(),
+                    parent: None,
+                    asset: star_id.clone(),
+                    transform: Transform {
+                        position: Animated::Static([840.0, 110.0]),
+                        scale: Animated::Static([1.0, 1.0]),
+                        rotation: Animated::Keyframes(Keyframes {
+                            keyframes: vec![
+                                Keyframe::new(0.0, 0.0),
+                                Keyframe::new(half, 180.0),
+                            ],
+                        }),
+                        opacity: Animated::Static(1.0),
+                    },
+                    visibility: Visibility {
+                        from: 0.0,
+                        to: half,
+                    },
+                    text: None,
+                    particles: None,
+                    blend_mode: BlendMode::Normal,
+                    lip_sync: None,
+                });
+            }
+            night_layers.push(Layer {
+                id: "shot2-main".to_string(),
+                parent: None,
+                asset: fox_asset,
+                transform: Transform {
+                    position: Animated::Static([520.0, 360.0]),
+                    scale: Animated::Keyframes(Keyframes {
+                        keyframes: vec![
+                            Keyframe::new(0.0, [1.0, 1.0]),
+                            Keyframe::with_easing(half, [1.18, 1.18], Easing::EaseOut),
+                        ],
+                    }),
+                    rotation: Animated::Static(-6.0),
+                    opacity: Animated::Static(1.0),
+                },
+                visibility: Visibility {
+                    from: 0.0,
+                    to: half,
+                },
+                text: None,
+                particles: None,
+                blend_mode: BlendMode::Normal,
+                lip_sync: None,
+            });
+
+            shots.push(Shot {
+                id: "shot-night".to_string(),
+                start: half,
+                duration: half,
+                background: Some([15, 23, 42, 255]),
+                transition_in: None,
+                transition_out: Some(Transition {
+                    kind: TransitionKind::Fade,
+                    duration: (half * 0.15).min(0.6),
+                }),
+                camera: Camera {
+                    position: Animated::Static([0.0, 0.0]),
+                    zoom: Animated::Static(1.1),
+                },
+                layers: night_layers,
+            });
+        } else {
+            let mut layers = Vec::new();
+            if has_forest {
+                if let Some(bg_id) = &forest_asset {
+                    layers.push(Layer {
+                        id: "shot1-bg".to_string(),
+                        parent: None,
+                        asset: bg_id.clone(),
+                        transform: static_transform([0.0, 0.0]),
+                        visibility: Visibility {
+                            from: 0.0,
+                            to: duration,
+                        },
+                        text: None,
+                        particles: None,
+                        blend_mode: BlendMode::Normal,
+                        lip_sync: None,
+                    });
+                }
+            }
+            if has_night {
+                if let Some(star_id) = &star_asset {
+                    layers.push(Layer {
+                        id: "shot1-star".to_string(),
+                        parent: None,
+                        asset: star_id.clone(),
+                        transform: static_transform([860.0, 110.0]),
+                        visibility: Visibility {
+                            from: 0.0,
+                            to: duration,
+                        },
+                        text: None,
+                        particles: None,
+                        blend_mode: BlendMode::Normal,
+                        lip_sync: None,
+                    });
+                }
+            }
+            layers.push(Layer {
+                id: "shot1-main".to_string(),
+                parent: None,
+                asset: fox_asset,
+                transform: Transform {
+                    position: Animated::Keyframes(Keyframes {
+                        keyframes: vec![
+                            Keyframe::new(0.0, [160.0, 360.0]),
+                            Keyframe::with_easing(duration, [640.0, 360.0], Easing::EaseInOut),
+                        ],
+                    }),
+                    scale: Animated::Static([1.0, 1.0]),
+                    rotation: Animated::Static(0.0),
+                    opacity: Animated::Static(1.0),
+                },
+                visibility: Visibility {
+                    from: 0.0,
+                    to: duration,
+                },
+                text: None,
+                particles: None,
+                blend_mode: BlendMode::Normal,
+                lip_sync: None,
+            });
+
+            let bg_color = if has_night {
+                [15, 23, 42, 255]
+            } else {
+                [224, 242, 254, 255]
+            };
+
+            shots.push(Shot {
+                id: "shot-001".to_string(),
+                start: 0.0,
+                duration,
+                background: Some(bg_color),
+                transition_in: Some(Transition {
+                    kind: TransitionKind::Fade,
+                    duration: 0.5_f32.min(duration * 0.2),
+                }),
+                transition_out: Some(Transition {
+                    kind: TransitionKind::Fade,
+                    duration: 0.5_f32.min(duration * 0.2),
+                }),
+                camera: Camera {
+                    position: Animated::Static([0.0, 0.0]),
+                    zoom: Animated::Static(1.0),
+                },
+                layers,
+            });
+        }
+
+        Ok(Project {
+            schema: "vectorfilm.scene/v0".to_string(),
+            project: "ai-planned-scene".to_string(),
+            duration,
+            canvas: Canvas {
+                width: 1280,
+                height: 720,
+                background: [248, 250, 252, 255],
+            },
+            assets,
+            audio: Vec::new(),
+            shots,
+        })
+    }
+}
+
+fn static_transform(pos: [f32; 2]) -> Transform {
+    Transform {
+        position: Animated::Static(pos),
+        scale: Animated::Static([1.0, 1.0]),
+        rotation: Animated::Static(0.0),
+        opacity: Animated::Static(1.0),
+    }
+}
+
+pub fn discover_svg_assets(assets_dir: &Path, relative_prefix: &str) -> Vec<Asset> {
+    let Ok(entries) = fs::read_dir(assets_dir) else {
+        return Vec::new();
+    };
+    let mut assets = Vec::new();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.extension().and_then(|e| e.to_str()) == Some("svg") {
+            if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
+                let kind = if stem.contains("forest") || stem.contains("bg") {
+                    "background"
+                } else if stem.contains("fox") {
+                    "character"
+                } else {
+                    "prop"
+                };
+                let file_name = path
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or_default();
+                let source = if relative_prefix.is_empty() {
+                    file_name.to_string()
+                } else {
+                    format!("{relative_prefix}/{file_name}")
+                };
+                assets.push(Asset {
+                    id: stem.to_string(),
+                    kind: kind.to_string(),
+                    source,
+                });
+            }
+        }
+    }
+    assets.sort_by(|a, b| a.id.cmp(&b.id));
+    assets
+}
+
+/// Compile-Validate-Repair loop: generates a project and repairs mechanical validation errors.
+pub fn compile_with_repair<P: ScenePlanner>(
+    planner: &P,
+    request: &IntentRequest,
+    max_repairs: usize,
+) -> Result<Project, AiError> {
+    let mut project = planner.plan_scene(request)?;
+    for attempt in 0..=max_repairs {
+        match project.validate() {
+            Ok(()) => return Ok(project),
+            Err(errors) => {
+                let diagnostics: Vec<String> = errors.iter().map(|e| e.to_string()).collect();
+                if attempt == max_repairs {
+                    return Err(AiError::ValidationFailed {
+                        attempts: max_repairs,
+                        diagnostics,
+                    });
+                }
+                project = planner.repair_scene(request, project, &diagnostics)?;
+            }
+        }
+    }
+    unreachable!()
+}
+
+/// Deterministically repairs common mechanical DSL errors (camera zoom, visibility bounds,
+/// keyframe ordering/clamping, opacity range).
+pub fn auto_repair_project(project: &mut Project) -> Vec<String> {
+    let mut notes = Vec::new();
+    if !project.schema.starts_with("vectorfilm.scene/") {
+        project.schema = "vectorfilm.scene/v0".to_string();
+        notes.push("reset schema to vectorfilm.scene/v0".to_string());
+    }
+    if !project.duration.is_finite() || project.duration <= 0.0 {
+        project.duration = 8.0;
+        notes.push("reset invalid project duration to 8.0".to_string());
+    }
+    if project.canvas.width == 0 || project.canvas.height == 0 {
+        project.canvas.width = 1280;
+        project.canvas.height = 720;
+        notes.push("reset canvas dimensions to 1280x720".to_string());
+    }
+
+    for shot in &mut project.shots {
+        if shot.start < 0.0 {
+            shot.start = 0.0;
+        }
+        if shot.duration <= 0.0 {
+            shot.duration = 1.0;
+        }
+        if shot.start + shot.duration > project.duration {
+            shot.duration = (project.duration - shot.start).max(0.1);
+            notes.push(format!("clamped shot {} duration", shot.id));
+        }
+        if let Animated::Static(z) = &mut shot.camera.zoom {
+            if !z.is_finite() || *z <= 0.0 {
+                *z = 1.0;
+                notes.push(format!("fixed camera zoom in {}", shot.id));
+            }
+        }
+        for layer in &mut shot.layers {
+            layer.visibility.from = layer.visibility.from.clamp(0.0, shot.duration);
+            layer.visibility.to = layer
+                .visibility
+                .to
+                .clamp(layer.visibility.from, shot.duration);
+            clamp_keyframes(&mut layer.transform.position, shot.duration);
+            clamp_keyframes(&mut layer.transform.scale, shot.duration);
+            clamp_keyframes(&mut layer.transform.rotation, shot.duration);
+            clamp_keyframes(&mut layer.transform.opacity, shot.duration);
+            if let Animated::Keyframes(kf) = &mut layer.transform.opacity {
+                for frame in &mut kf.keyframes {
+                    frame.value = frame.value.clamp(0.0, 1.0);
+                }
+            } else if let Animated::Static(o) = &mut layer.transform.opacity {
+                *o = o.clamp(0.0, 1.0);
+            }
+        }
+    }
+    notes
+}
+
+fn clamp_keyframes<T>(anim: &mut Animated<T>, duration: f32) {
+    if let Animated::Keyframes(kf) = anim {
+        for frame in &mut kf.keyframes {
+            frame.time = frame.time.clamp(0.0, duration);
+        }
+        kf.keyframes
+            .sort_by(|a, b| a.time.partial_cmp(&b.time).unwrap_or(std::cmp::Ordering::Equal));
+    }
+}
+
+pub fn format_validation_diagnostics(errors: &[ValidationError]) -> Vec<String> {
+    errors.iter().map(|e| e.to_string()).collect()
+}
+
+/// Generates deterministic `LipSyncTrack` viseme cues from dialogue text over `[start_time, start_time + duration]`.
+pub fn text_to_lip_sync(dialogue: &str, start_time: f32, duration: f32) -> LipSyncTrack {
+    let chars: Vec<char> = dialogue
+        .chars()
+        .filter(|c| !c.is_whitespace() && !c.is_ascii_punctuation())
+        .collect();
+    if chars.is_empty() || duration <= 0.0 {
+        return LipSyncTrack::default();
+    }
+    let step = duration / (chars.len() as f32 + 1.0);
+    let mut cues = Vec::with_capacity(chars.len() + 1);
+    for (i, ch) in chars.iter().enumerate() {
+        let viseme = match ch.to_ascii_lowercase() {
+            'a' | '啊' | '哈' | '拉' => Viseme::A,
+            'e' | '鹅' | '得' | '的' => Viseme::E,
+            'i' | '衣' | '一' | '你' | '星' => Viseme::I,
+            'o' | '哦' | '我' | '多' => Viseme::O,
+            'u' | '乌' | '不' | '狐' => Viseme::U,
+            'm' | 'p' | 'b' | '吗' | '吧' | '妈' => Viseme::M,
+            _ => match i % 5 {
+                0 => Viseme::A,
+                1 => Viseme::E,
+                2 => Viseme::O,
+                3 => Viseme::I,
+                _ => Viseme::U,
+            },
+        };
+        cues.push(VisemeCue {
+            time: start_time + i as f32 * step,
+            viseme,
+        });
+    }
+    cues.push(VisemeCue {
+        time: start_time + duration,
+        viseme: Viseme::Rest,
+    });
+    LipSyncTrack {
+        cues,
+        mouth_assets: Default::default(),
+    }
+}
+
+/// Optional OpenAI-compatible Chat Completions planner using system `curl` (zero extra crates).
+/// Configured via `endpoint`, `api_key`, and `model` (e.g. from env vars).
+pub struct OpenAiCompatiblePlanner {
+    pub endpoint: String,
+    pub api_key: String,
+    pub model: String,
+}
+
+impl OpenAiCompatiblePlanner {
+    pub fn from_env() -> Result<Self, AiError> {
+        let endpoint = std::env::var("VECTORFILM_LLM_URL")
+            .unwrap_or_else(|_| "https://api.openai.com/v1/chat/completions".to_string());
+        let api_key = std::env::var("VECTORFILM_LLM_API_KEY")
+            .map_err(|_| AiError::Planner("VECTORFILM_LLM_API_KEY is not set".to_string()))?;
+        let model =
+            std::env::var("VECTORFILM_LLM_MODEL").unwrap_or_else(|_| "gpt-4o-mini".to_string());
+        Ok(Self {
+            endpoint,
+            api_key,
+            model,
+        })
+    }
+
+    fn call_chat(&self, system: &str, user: &str) -> Result<Project, AiError> {
+        let body = serde_json::json!({
+            "model": self.model,
+            "temperature": 0.2,
+            "response_format": { "type": "json_object" },
+            "messages": [
+                { "role": "system", "content": system },
+                { "role": "user", "content": user }
+            ]
+        });
+        let output = Command::new("curl")
+            .args([
+                "-sS",
+                "-X",
+                "POST",
+                &self.endpoint,
+                "-H",
+                "Content-Type: application/json",
+                "-H",
+                &format!("Authorization: Bearer {}", self.api_key),
+                "-d",
+                &body.to_string(),
+            ])
+            .output()
+            .map_err(|e| AiError::Planner(format!("failed to invoke curl: {e}")))?;
+
+        if !output.status.success() {
+            return Err(AiError::Planner(format!(
+                "LLM HTTP request failed: {}",
+                String::from_utf8_lossy(&output.stderr)
+            )));
+        }
+
+        let resp: serde_json::Value = serde_json::from_slice(&output.stdout)?;
+        let content = resp["choices"][0]["message"]["content"]
+            .as_str()
+            .ok_or_else(|| AiError::Planner(format!("unexpected LLM response: {resp}")))?;
+        let project: Project = serde_json::from_str(content)?;
+        Ok(project)
+    }
+}
+
+impl ScenePlanner for OpenAiCompatiblePlanner {
+    fn plan_scene(&self, request: &IntentRequest) -> Result<Project, AiError> {
+        let system = format!(
+            "You are VectorFilm AI Director. Output ONLY valid JSON matching this contract:\n{}",
+            serde_json::to_string_pretty(&scene_dsl_contract())?
+        );
+        let user = format!(
+            "Prompt: {}\nDuration hint: {}s\nAvailable assets: {}",
+            request.prompt,
+            request.duration_hint,
+            serde_json::to_string(&request.available_assets)?
+        );
+        self.call_chat(&system, &user)
+    }
+
+    fn repair_scene(
+        &self,
+        request: &IntentRequest,
+        mut broken: Project,
+        diagnostics: &[String],
+    ) -> Result<Project, AiError> {
+        auto_repair_project(&mut broken);
+        if broken.validate().is_ok() {
+            return Ok(broken);
+        }
+        let system = "Repair the VectorFilm JSON so it passes all validation diagnostics. Output ONLY valid JSON.";
+        let user = format!(
+            "Original prompt: {}\nDiagnostics: {:?}\nBroken JSON:\n{}",
+            request.prompt,
+            diagnostics,
+            serde_json::to_string(&broken)?
+        );
+        self.call_chat(system, &user)
+    }
+}

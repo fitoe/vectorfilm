@@ -130,10 +130,44 @@ AI 应生成可验证、可修改的动画描述，例如：
 5. 加入 AI 生成结构化场景和镜头的接口
 6. 再扩展骨骼、口型、编辑器、音频和视频导出
 
-## 当前状态
+## 当前实现状态
 
-仓库已创建并克隆到：
+仓库已从初始化阶段演进为可运行的 6-crate Rust Workspace 原型，覆盖 **DSL 校验求值 -> SVG 渲染 -> 基准测试 -> 实时只读预览 -> GIF/MP4 导出 -> AI 规划与 Patch 版本管理** 完整链路：
 
-`C:\Users\imjzq\Projects\vectorfilm`
+### Workspace 结构
 
-当前仓库处于初始化阶段，尚未确定具体渲染后端、前端框架和 AI 服务提供商。
+| Crate | 职责 |
+|---|---|
+| `crates/vectorfilm-core` | 强类型 `vectorfilm.scene/v0` DSL、静态校验诊断、缓动关键帧、摄像机动画、转场、混合模式、口型同步与音频轨道求值 |
+| `crates/vectorfilm-render` | 统一 `VectorRenderer` 接口、`resvg` CPU 渲染后端与零依赖多线程并行渲染 |
+| `crates/vectorfilm-export` | 内置纯 Rust GIF 导出与 FFmpeg 管道 MP4/WebM + 多轨音频合流导出 |
+| `crates/vectorfilm-viewer` | 轻量本地 HTTP 只读预览器（播放/暂停、时间轴拖动、镜头跳转与实时求值诊断） |
+| `crates/vectorfilm-ai` | DSL 契约导出、离线规划器、OpenAI 兼容 `--llm` 适配器、校验修复环、`ScenePatch` 原子修改与版本快照 |
+| `crates/vectorfilm-cli` | 统一 CLI 与 stdio MCP Server 入口（`validate` / `sample` / `evaluate` / `render` / `export` / `bench` / `preview` / `schema` / `plan` / `patch` / `mcp`） |
+
+### 快速开始
+
+```powershell
+# 运行全工作区单元测试
+cargo test --offline
+
+# 校验多镜头示例工程与资产
+cargo run --offline -p vectorfilm-cli -- validate examples/fox-adventure.json --check-assets
+
+# 导出动画 GIF（支持 --backend cpu | gpu）
+cargo run --release --offline -p vectorfilm-cli -- export examples/fox-adventure.json --fps 12 --backend gpu --out fox-adventure.gif
+
+# 启动只读实时预览器（浏览器打开 http://127.0.0.1:7878）
+cargo run --release --offline -p vectorfilm-cli -- preview examples/fox-adventure.json --port 7878 --backend gpu
+
+# 运行 12 秒 720p 24fps 基准测试（支持 --threads N 或 --backend gpu）
+cargo run --release --offline -p vectorfilm-cli -- bench examples/benchmark-12s.json --fps 24 --backend gpu
+
+# 从自然语言生成工程（加 --llm 并设置 VECTORFILM_LLM_API_KEY 可调用外部大模型）
+cargo run --offline -p vectorfilm-cli -- plan "小狐狸在森林里散步，然后夜晚看星星" --assets-dir examples/assets --out planned.json
+
+# 作为 MCP Server 运行（JSON-RPC 2.0 over stdio）
+cargo run --release --offline -p vectorfilm-cli -- mcp
+```
+
+完整架构与演进路线见 [docs/ROADMAP.md](docs/ROADMAP.md)。

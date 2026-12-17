@@ -1,0 +1,867 @@
+use crate::{parse_text_svg, Pixmap, RenderError, VectorRenderer};
+use bytemuck::{Pod, Zeroable};
+use lyon_tessellation::math::point;
+use lyon_tessellation::path::Path as LyonPath;
+use lyon_tessellation::{
+    BuffersBuilder, FillOptions, FillTessellator, FillVertex, StrokeOptions, StrokeTessellator,
+    StrokeVertex, VertexBuffers,
+};
+use resvg::tiny_skia::Transform as SkiaTransform;
+use resvg::usvg;
+use std::borrow::Cow;
+use std::collections::HashMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use vectorfilm_core::{EvaluatedScene, TextStyle};
+use wgpu::util::DeviceExt;
+
+#[repr(C)]
+#[derive(Copy, Clone, Pod, Zeroable)]
+struct Vertex {
+    position: [f32; 2],
+    color: [f32; 4],
+}
+
+#[repr(C)]
+#[derive(Copy, Clone, Pod, Zeroable)]
+pub struct InstanceData {
+    pub col0: [f32; 4],
+    pub col1: [f32; 4],
+    pub col2: [f32; 4],
+    pub col3: [f32; 4],
+    pub opacity: [f32; 4],
+}
+
+struct GpuMesh {
+    vertex_buffer: wgpu::Buffer,
+    index_buffer: wgpu::Buffer,
+    index_count: u32,
+    svg_size: [f32; 2],
+    /// Local bounding box `[min_x, min_y, max_x, max_y]` for fast viewport culling.
+    bounds: [f32; 4],
+}
+
+const WGSL_SHADER: &str = r#"
+struct VsIn {
+    @location(0) position: vec2<f32>,
+    @location(1) color: vec4<f32>,
+    @location(2) col0: vec4<f32>,
+    @location(3) col1: vec4<f32>,
+    @location(4) col2: vec4<f32>,
+    @location(5) col3: vec4<f32>,
+    @location(6) opacity: vec4<f32>,
+};
+
+struct VsOut {
+    @builtin(position) pos: vec4<f32>,
+    @location(0) color: vec4<f32>,
+};
+
+@vertex
+fn vs_main(in: VsIn) -> VsOut {
+    let m = mat4x4<f32>(in.col0, in.col1, in.col2, in.col3);
+    var out: VsOut;
+    out.pos = m * vec4<f32>(in.position, 0.0, 1.0);
+    out.color = vec4<f32>(in.color.rgb, in.color.a * in.opacity.x);
+    return out;
+}
+
+@fragment
+fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
+    return in.color;
+}
+"#;
+
+pub struct WgpuRenderer {
+    base_dir: PathBuf,
+    device: wgpu::Device,
+    queue: wgpu::Queue,
+    pipeline: wgpu::RenderPipeline,
+    mesh_cache: HashMap<String, GpuMesh>,
+    target_cache: Option<(u32, u32, wgpu::Texture, wgpu::TextureView, wgpu::Buffer, u32)>,
+    instance_buffer: Option<(usize, wgpu::Buffer)>,
+}
+
+impl WgpuRenderer {
+    pub fn new(base_dir: impl AsRef<Path>) -> Result<Self, RenderError> {
+        let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor::default());
+        let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+            power_preference: wgpu::PowerPreference::HighPerformance,
+            compatible_surface: None,
+            force_fallback_adapter: false,
+        }))
+        .ok_or_else(|| RenderError::PngEncode {
+            message: "no suitable GPU adapter found".to_string(),
+        })?;
+
+        let (device, queue) = pollster::block_on(
+            adapter.request_device(&wgpu::DeviceDescriptor::default(), None),
+        )
+        .map_err(|e| RenderError::PngEncode {
+            message: format!("failed to request GPU device: {e}"),
+        })?;
+
+        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("vectorfilm_instanced_shader"),
+            source: wgpu::ShaderSource::Wgsl(Cow::Borrowed(WGSL_SHADER)),
+        });
+
+        let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("vectorfilm_instanced_layout"),
+            bind_group_layouts: &[],
+            push_constant_ranges: &[],
+        });
+
+        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("vectorfilm_instanced_pipeline"),
+            layout: Some(&pipeline_layout),
+            vertex: wgpu::VertexState {
+                module: &shader,
+                entry_point: Some("vs_main"),
+                buffers: &[
+                    wgpu::VertexBufferLayout {
+                        array_stride: std::mem::size_of::<Vertex>() as wgpu::BufferAddress,
+                        step_mode: wgpu::VertexStepMode::Vertex,
+                        attributes: &[
+                            wgpu::VertexAttribute {
+                                offset: 0,
+                                shader_location: 0,
+                                format: wgpu::VertexFormat::Float32x2,
+                            },
+                            wgpu::VertexAttribute {
+                                offset: std::mem::size_of::<[f32; 2]>() as wgpu::BufferAddress,
+                                shader_location: 1,
+                                format: wgpu::VertexFormat::Float32x4,
+                            },
+                        ],
+                    },
+                    wgpu::VertexBufferLayout {
+                        array_stride: std::mem::size_of::<InstanceData>() as wgpu::BufferAddress,
+                        step_mode: wgpu::VertexStepMode::Instance,
+                        attributes: &[
+                            wgpu::VertexAttribute {
+                                offset: 0,
+                                shader_location: 2,
+                                format: wgpu::VertexFormat::Float32x4,
+                            },
+                            wgpu::VertexAttribute {
+                                offset: 16,
+                                shader_location: 3,
+                                format: wgpu::VertexFormat::Float32x4,
+                            },
+                            wgpu::VertexAttribute {
+                                offset: 32,
+                                shader_location: 4,
+                                format: wgpu::VertexFormat::Float32x4,
+                            },
+                            wgpu::VertexAttribute {
+                                offset: 48,
+                                shader_location: 5,
+                                format: wgpu::VertexFormat::Float32x4,
+                            },
+                            wgpu::VertexAttribute {
+                                offset: 64,
+                                shader_location: 6,
+                                format: wgpu::VertexFormat::Float32x4,
+                            },
+                        ],
+                    },
+                ],
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &shader,
+                entry_point: Some("fs_main"),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: wgpu::TextureFormat::Rgba8Unorm,
+                    blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+            }),
+            primitive: wgpu::PrimitiveState::default(),
+            depth_stencil: None,
+            multisample: wgpu::MultisampleState::default(),
+            multiview: None,
+            cache: None,
+        });
+
+        Ok(Self {
+            base_dir: base_dir.as_ref().to_path_buf(),
+            device,
+            queue,
+            pipeline,
+            mesh_cache: HashMap::new(),
+            target_cache: None,
+            instance_buffer: None,
+        })
+    }
+
+    fn ensure_target(&mut self, width: u32, height: u32) -> u32 {
+        let needs_alloc = match &self.target_cache {
+            Some((w, h, _, _, _, _)) => *w != width || *h != height,
+            None => true,
+        };
+        if needs_alloc {
+            let texture = self.device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("offscreen_target"),
+                size: wgpu::Extent3d {
+                    width,
+                    height,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Rgba8Unorm,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+                view_formats: &[],
+            });
+            let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+            let unpadded_bytes_per_row = width * 4;
+            let align = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
+            let padded_bytes_per_row = unpadded_bytes_per_row.div_ceil(align) * align;
+            let readback = self.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("readback_buffer"),
+                size: (padded_bytes_per_row * height) as u64,
+                usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+                mapped_at_creation: false,
+            });
+            self.target_cache = Some((width, height, texture, view, readback, padded_bytes_per_row));
+        }
+        self.target_cache.as_ref().unwrap().5
+    }
+
+    fn ensure_instance_buffer(&mut self, instances: &[InstanceData]) {
+        let needed = instances.len().max(1);
+        let needs_alloc = match &self.instance_buffer {
+            Some((cap, _)) => *cap < needed,
+            None => true,
+        };
+        if needs_alloc {
+            let cap = needed.next_power_of_two();
+            let buf = self.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("instance_vb"),
+                size: (cap * std::mem::size_of::<InstanceData>()) as u64,
+                usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            });
+            self.instance_buffer = Some((cap, buf));
+        }
+        if !instances.is_empty() {
+            let (_, buf) = self.instance_buffer.as_ref().unwrap();
+            self.queue.write_buffer(buf, 0, bytemuck::cast_slice(instances));
+        }
+    }
+
+    fn upload_tree(&self, tree: &usvg::Tree) -> GpuMesh {
+        let mut buffers: VertexBuffers<Vertex, u32> = VertexBuffers::new();
+        let mut fill_tess = FillTessellator::new();
+        let mut stroke_tess = StrokeTessellator::new();
+        tessellate_group(tree.root(), &mut fill_tess, &mut stroke_tess, &mut buffers);
+
+        let mut bounds = [f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY];
+        for v in &buffers.vertices {
+            bounds[0] = bounds[0].min(v.position[0]);
+            bounds[1] = bounds[1].min(v.position[1]);
+            bounds[2] = bounds[2].max(v.position[0]);
+            bounds[3] = bounds[3].max(v.position[1]);
+        }
+        if !bounds[0].is_finite() {
+            bounds = [0.0, 0.0, tree.size().width(), tree.size().height()];
+        }
+
+        let vertex_buffer = self
+            .device
+            .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("svg_vb"),
+                contents: bytemuck::cast_slice(&buffers.vertices),
+                usage: wgpu::BufferUsages::VERTEX,
+            });
+        let index_buffer = self
+            .device
+            .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("svg_ib"),
+                contents: bytemuck::cast_slice(&buffers.indices),
+                usage: wgpu::BufferUsages::INDEX,
+            });
+
+        GpuMesh {
+            vertex_buffer,
+            index_buffer,
+            index_count: buffers.indices.len() as u32,
+            svg_size: [tree.size().width(), tree.size().height()],
+            bounds,
+        }
+    }
+
+    fn load_text_mesh(&mut self, text: &TextStyle) -> Result<String, RenderError> {
+        let key = format!(
+            "__text__:{}|{}|{:?}|{:?}",
+            text.content, text.font_size, text.color, text.font_family
+        );
+        if !self.mesh_cache.contains_key(&key) {
+            let tree = parse_text_svg(text)?;
+            let mesh = self.upload_tree(&tree);
+            self.mesh_cache.insert(key.clone(), mesh);
+        }
+        Ok(key)
+    }
+
+    fn load_mesh(&mut self, relative_path: &str) -> Result<&GpuMesh, RenderError> {
+        if !self.mesh_cache.contains_key(relative_path) {
+            let full_path = self.base_dir.join(relative_path);
+            let bytes = fs::read(&full_path).map_err(|source| RenderError::AssetRead {
+                path: full_path.clone(),
+                source,
+            })?;
+            let mut options = usvg::Options::default();
+            options.resources_dir = full_path.parent().map(|p| p.to_path_buf());
+            let tree =
+                usvg::Tree::from_data(&bytes, &options).map_err(|source| RenderError::SvgParse {
+                    path: full_path,
+                    source,
+                })?;
+            let mesh = self.upload_tree(&tree);
+            self.mesh_cache.insert(relative_path.to_string(), mesh);
+        }
+        Ok(self.mesh_cache.get(relative_path).unwrap())
+    }
+
+    /// Stress-benchmarks GPU instancing + SpatialGrid viewport culling on `total_instances` items.
+    /// Returns `(total_instances, visible_count, index_build_ms, frame_render_ms)`.
+    pub fn benchmark_instancing(
+        &mut self,
+        asset_path: &str,
+        total_instances: usize,
+        width: u32,
+        height: u32,
+    ) -> Result<(usize, usize, f64, f64), RenderError> {
+        let _ = self.load_mesh(asset_path)?;
+        let bounds = self.mesh_cache.get(asset_path).unwrap().bounds;
+        let svg_size = self.mesh_cache.get(asset_path).unwrap().svg_size;
+
+        let build_t0 = std::time::Instant::now();
+        let cols = (total_instances as f32).sqrt().ceil().max(1.0);
+        let cell_size = 256.0_f32;
+        let mut all_instances = Vec::with_capacity(total_instances);
+        let mut grid: HashMap<(i32, i32), Vec<u32>> = HashMap::new();
+
+        for i in 0..total_instances {
+            let gx = (i as f32) % cols;
+            let gy = ((i as f32) / cols).floor();
+            let x = (gx - cols * 0.25) * 28.0;
+            let y = (gy - cols * 0.25) * 28.0;
+            let local = SkiaTransform::from_translate(x, y)
+                .pre_scale(0.12, 0.12)
+                .pre_translate(-svg_size[0] * 0.5, -svg_size[1] * 0.5);
+            let ndc = to_ndc_matrix(local, width as f32, height as f32);
+            all_instances.push(InstanceData {
+                col0: ndc[0],
+                col1: ndc[1],
+                col2: ndc[2],
+                col3: ndc[3],
+                opacity: [0.85, 0.0, 0.0, 0.0],
+            });
+            // Index world-space center into uniform spatial grid cells.
+            let cx = (x / cell_size).floor() as i32;
+            let cy = (y / cell_size).floor() as i32;
+            grid.entry((cx, cy)).or_default().push(i as u32);
+        }
+        let build_ms = build_t0.elapsed().as_secs_f64() * 1000.0;
+
+        let frame_t0 = std::time::Instant::now();
+        let mut visible_instances = Vec::with_capacity(2048);
+        let min_cx = ((-svg_size[0] * 0.2) / cell_size).floor() as i32;
+        let max_cx = ((width as f32 + svg_size[0] * 0.2) / cell_size).ceil() as i32;
+        let min_cy = ((-svg_size[1] * 0.2) / cell_size).floor() as i32;
+        let max_cy = ((height as f32 + svg_size[1] * 0.2) / cell_size).ceil() as i32;
+
+        for cy in min_cy..=max_cy {
+            for cx in min_cx..=max_cx {
+                if let Some(bucket) = grid.get(&(cx, cy)) {
+                    for &idx in bucket {
+                        let inst = all_instances[idx as usize];
+                        let ndc = [inst.col0, inst.col1, inst.col2, inst.col3];
+                        if is_visible_in_ndc(&ndc, bounds) {
+                            visible_instances.push(inst);
+                        }
+                    }
+                }
+            }
+        }
+
+        let visible_count = visible_instances.len();
+        self.ensure_instance_buffer(&visible_instances);
+        let _ = self.ensure_target(width, height);
+
+        let (_, _, _, view, _, _) = self.target_cache.as_ref().unwrap();
+        let (_, inst_buf) = self.instance_buffer.as_ref().unwrap();
+        let mesh = self.mesh_cache.get(asset_path).unwrap();
+
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("bench_inst_encoder"),
+            });
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("bench_inst_pass"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: None,
+                occlusion_query_set: None,
+                timestamp_writes: None,
+            });
+            if visible_count > 0 && mesh.index_count > 0 {
+                pass.set_pipeline(&self.pipeline);
+                pass.set_vertex_buffer(0, mesh.vertex_buffer.slice(..));
+                pass.set_vertex_buffer(1, inst_buf.slice(..));
+                pass.set_index_buffer(mesh.index_buffer.slice(..), wgpu::IndexFormat::Uint32);
+                pass.draw_indexed(0..mesh.index_count, 0, 0..visible_count as u32);
+            }
+        }
+        self.queue.submit(std::iter::once(encoder.finish()));
+        self.device.poll(wgpu::Maintain::Wait);
+        let frame_ms = frame_t0.elapsed().as_secs_f64() * 1000.0;
+
+        Ok((total_instances, visible_count, build_ms, frame_ms))
+    }
+}
+
+impl VectorRenderer for WgpuRenderer {
+    fn backend_name(&self) -> &'static str {
+        "gpu-wgpu"
+    }
+
+    fn clear_cache(&mut self) {
+        self.mesh_cache.clear();
+    }
+
+    fn render_scene(
+        &mut self,
+        scene: &EvaluatedScene,
+        override_size: Option<(u32, u32)>,
+    ) -> Result<Pixmap, RenderError> {
+        let (width, height) = override_size.unwrap_or((scene.canvas.width, scene.canvas.height));
+        let mut layer_keys = Vec::with_capacity(scene.layers.len());
+        for layer in &scene.layers {
+            if layer.transform.opacity > 0.0 {
+                if let Some(txt) = &layer.text {
+                    layer_keys.push(Some(self.load_text_mesh(txt)?));
+                } else {
+                    let _ = self.load_mesh(&layer.asset_source)?;
+                    layer_keys.push(Some(layer.asset_source.clone()));
+                }
+            } else {
+                layer_keys.push(None);
+            }
+        }
+
+        let scale_x = width as f32 / scene.canvas.width.max(1) as f32;
+        let scale_y = height as f32 / scene.canvas.height.max(1) as f32;
+        let canvas_scale = SkiaTransform::from_scale(scale_x, scale_y);
+
+        let camera_transform = if let Some(cam) = scene.camera {
+            let cx = scene.canvas.width as f32 * 0.5;
+            let cy = scene.canvas.height as f32 * 0.5;
+            SkiaTransform::from_translate(cx, cy)
+                .pre_scale(cam.zoom, cam.zoom)
+                .pre_translate(-cx - cam.position[0], -cy - cam.position[1])
+        } else {
+            SkiaTransform::identity()
+        };
+
+        // Build contiguous instanced batches + viewport culling.
+        let mut instances: Vec<InstanceData> = Vec::with_capacity(scene.layers.len());
+        let mut batches: Vec<(String, u32, u32)> = Vec::new();
+
+        for (layer, maybe_key) in scene.layers.iter().zip(layer_keys.into_iter()) {
+            let Some(mesh_key) = maybe_key else {
+                continue;
+            };
+            let mesh = self.mesh_cache.get(&mesh_key).unwrap();
+            if mesh.index_count == 0 {
+                continue;
+            }
+
+            let half_w = mesh.svg_size[0] * 0.5;
+            let half_h = mesh.svg_size[1] * 0.5;
+            let layer_local = SkiaTransform::from_translate(
+                layer.transform.position[0],
+                layer.transform.position[1],
+            )
+            .pre_translate(half_w, half_h)
+            .pre_rotate(layer.transform.rotation)
+            .pre_scale(layer.transform.scale[0], layer.transform.scale[1])
+            .pre_translate(-half_w, -half_h);
+
+            let t = canvas_scale
+                .pre_concat(camera_transform)
+                .pre_concat(layer_local);
+            let ndc = to_ndc_matrix(t, width as f32, height as f32);
+
+            if !is_visible_in_ndc(&ndc, mesh.bounds) {
+                continue;
+            }
+
+            let idx = instances.len() as u32;
+            instances.push(InstanceData {
+                col0: ndc[0],
+                col1: ndc[1],
+                col2: ndc[2],
+                col3: ndc[3],
+                opacity: [layer.transform.opacity * scene.shot_fade, 0.0, 0.0, 0.0],
+            });
+
+            if let Some((last_key, _, count)) = batches.last_mut() {
+                if *last_key == mesh_key {
+                    *count += 1;
+                    continue;
+                }
+            }
+            batches.push((mesh_key, idx, 1));
+        }
+
+        self.ensure_instance_buffer(&instances);
+        let padded_bytes_per_row = self.ensure_target(width, height);
+        let (_, _, tex, view, readback, _) = self.target_cache.as_ref().unwrap();
+        let (_, inst_buf) = self.instance_buffer.as_ref().unwrap();
+
+        let [r, g, b, a] = scene.background;
+        let clear = wgpu::Color {
+            r: (r as f64 / 255.0) * scene.shot_fade as f64,
+            g: (g as f64 / 255.0) * scene.shot_fade as f64,
+            b: (b as f64 / 255.0) * scene.shot_fade as f64,
+            a: a as f64 / 255.0,
+        };
+
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("render_encoder"),
+            });
+
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("main_pass"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(clear),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: None,
+                occlusion_query_set: None,
+                timestamp_writes: None,
+            });
+            if !batches.is_empty() {
+                pass.set_pipeline(&self.pipeline);
+                pass.set_vertex_buffer(1, inst_buf.slice(..));
+                for (mesh_key, start_inst, count) in &batches {
+                    let mesh = self.mesh_cache.get(mesh_key).unwrap();
+                    pass.set_vertex_buffer(0, mesh.vertex_buffer.slice(..));
+                    pass.set_index_buffer(mesh.index_buffer.slice(..), wgpu::IndexFormat::Uint32);
+                    pass.draw_indexed(
+                        0..mesh.index_count,
+                        0,
+                        *start_inst..(*start_inst + *count),
+                    );
+                }
+            }
+        }
+
+        encoder.copy_texture_to_buffer(
+            wgpu::TexelCopyTextureInfo {
+                texture: tex,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            wgpu::TexelCopyBufferInfo {
+                buffer: readback,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(padded_bytes_per_row),
+                    rows_per_image: Some(height),
+                },
+            },
+            wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+        );
+        self.queue.submit(std::iter::once(encoder.finish()));
+
+        let slice = readback.slice(..);
+        let (tx, rx) = std::sync::mpsc::channel();
+        slice.map_async(wgpu::MapMode::Read, move |res| {
+            let _ = tx.send(res);
+        });
+        self.device.poll(wgpu::Maintain::Wait);
+        rx.recv()
+            .map_err(|e| RenderError::PngEncode {
+                message: format!("gpu readback channel error: {e}"),
+            })?
+            .map_err(|e| RenderError::PngEncode {
+                message: format!("gpu buffer map error: {e}"),
+            })?;
+
+        let mapped = slice.get_mapped_range();
+        let mut pixmap =
+            Pixmap::new(width, height).ok_or(RenderError::PixmapAlloc { width, height })?;
+        let dst = pixmap.data_mut();
+        let row_bytes = (width * 4) as usize;
+        for y in 0..height as usize {
+            let src_start = y * padded_bytes_per_row as usize;
+            let dst_start = y * row_bytes;
+            dst[dst_start..dst_start + row_bytes]
+                .copy_from_slice(&mapped[src_start..src_start + row_bytes]);
+        }
+        drop(mapped);
+        readback.unmap();
+
+        Ok(pixmap)
+    }
+}
+
+fn is_visible_in_ndc(m: &[[f32; 4]; 4], bounds: [f32; 4]) -> bool {
+    let corners = [
+        [bounds[0], bounds[1]],
+        [bounds[2], bounds[1]],
+        [bounds[0], bounds[3]],
+        [bounds[2], bounds[3]],
+    ];
+    let mut min_x = f32::INFINITY;
+    let mut max_x = f32::NEG_INFINITY;
+    let mut min_y = f32::INFINITY;
+    let mut max_y = f32::NEG_INFINITY;
+    for [x, y] in corners {
+        let nx = m[0][0] * x + m[1][0] * y + m[3][0];
+        let ny = m[0][1] * x + m[1][1] * y + m[3][1];
+        min_x = min_x.min(nx);
+        max_x = max_x.max(nx);
+        min_y = min_y.min(ny);
+        max_y = max_y.max(ny);
+    }
+    max_x >= -1.0 && min_x <= 1.0 && max_y >= -1.0 && min_y <= 1.0
+}
+
+fn to_ndc_matrix(t: SkiaTransform, width: f32, height: f32) -> [[f32; 4]; 4] {
+    let sx = 2.0 / width.max(1.0);
+    let sy = -2.0 / height.max(1.0);
+    [
+        [t.sx * sx, t.ky * sy, 0.0, 0.0],
+        [t.kx * sx, t.sy * sy, 0.0, 0.0],
+        [0.0, 0.0, 1.0, 0.0],
+        [t.tx * sx - 1.0, t.ty * sy + 1.0, 0.0, 1.0],
+    ]
+}
+
+fn tessellate_group(
+    group: &usvg::Group,
+    fill_tess: &mut FillTessellator,
+    stroke_tess: &mut StrokeTessellator,
+    buffers: &mut VertexBuffers<Vertex, u32>,
+) {
+    for node in group.children() {
+        match node {
+            usvg::Node::Group(sub) => tessellate_group(sub, fill_tess, stroke_tess, buffers),
+            usvg::Node::Path(path) => {
+                if !path.is_visible() {
+                    continue;
+                }
+                let lyon_path = build_lyon_path(path.data());
+                let abs_t = path.abs_transform();
+
+                match path.paint_order() {
+                    usvg::PaintOrder::FillAndStroke => {
+                        tessellate_fill(path, &lyon_path, abs_t, fill_tess, buffers);
+                        tessellate_stroke(path, &lyon_path, abs_t, stroke_tess, buffers);
+                    }
+                    usvg::PaintOrder::StrokeAndFill => {
+                        tessellate_stroke(path, &lyon_path, abs_t, stroke_tess, buffers);
+                        tessellate_fill(path, &lyon_path, abs_t, fill_tess, buffers);
+                    }
+                }
+            }
+            usvg::Node::Text(text) => {
+                tessellate_group(text.flattened(), fill_tess, stroke_tess, buffers);
+            }
+            _ => {}
+        }
+    }
+}
+
+fn build_lyon_path(data: &resvg::tiny_skia::Path) -> LyonPath {
+    let mut builder = LyonPath::builder();
+    let mut started = false;
+    for seg in data.segments() {
+        match seg {
+            resvg::tiny_skia::PathSegment::MoveTo(p) => {
+                if started {
+                    builder.end(false);
+                }
+                builder.begin(point(p.x, p.y));
+                started = true;
+            }
+            resvg::tiny_skia::PathSegment::LineTo(p) => {
+                builder.line_to(point(p.x, p.y));
+            }
+            resvg::tiny_skia::PathSegment::QuadTo(c, p) => {
+                builder.quadratic_bezier_to(point(c.x, c.y), point(p.x, p.y));
+            }
+            resvg::tiny_skia::PathSegment::CubicTo(c1, c2, p) => {
+                builder.cubic_bezier_to(point(c1.x, c1.y), point(c2.x, c2.y), point(p.x, p.y));
+            }
+            resvg::tiny_skia::PathSegment::Close => {
+                if started {
+                    builder.close();
+                    started = false;
+                }
+            }
+        }
+    }
+    if started {
+        builder.end(false);
+    }
+    builder.build()
+}
+
+fn sample_stops(stops: &[usvg::Stop], t: f32, opacity: f32) -> [f32; 4] {
+    if stops.is_empty() {
+        return [0.5, 0.5, 0.5, opacity];
+    }
+    let t = t.clamp(0.0, 1.0);
+    if t <= stops[0].offset().get() {
+        let c = stops[0].color();
+        return [
+            c.red as f32 / 255.0,
+            c.green as f32 / 255.0,
+            c.blue as f32 / 255.0,
+            stops[0].opacity().get() * opacity,
+        ];
+    }
+    for pair in stops.windows(2) {
+        let t0 = pair[0].offset().get();
+        let t1 = pair[1].offset().get();
+        if t <= t1 {
+            let span = (t1 - t0).max(1e-5);
+            let a = ((t - t0) / span).clamp(0.0, 1.0);
+            let c0 = pair[0].color();
+            let c1 = pair[1].color();
+            let o0 = pair[0].opacity().get();
+            let o1 = pair[1].opacity().get();
+            return [
+                (c0.red as f32 + (c1.red as f32 - c0.red as f32) * a) / 255.0,
+                (c0.green as f32 + (c1.green as f32 - c0.green as f32) * a) / 255.0,
+                (c0.blue as f32 + (c1.blue as f32 - c0.blue as f32) * a) / 255.0,
+                (o0 + (o1 - o0) * a) * opacity,
+            ];
+        }
+    }
+    let last = stops.last().unwrap();
+    let c = last.color();
+    [
+        c.red as f32 / 255.0,
+        c.green as f32 / 255.0,
+        c.blue as f32 / 255.0,
+        last.opacity().get() * opacity,
+    ]
+}
+
+fn paint_rgba_at(paint: &usvg::Paint, opacity: f32, x: f32, y: f32) -> [f32; 4] {
+    match paint {
+        usvg::Paint::Color(c) => [
+            c.red as f32 / 255.0,
+            c.green as f32 / 255.0,
+            c.blue as f32 / 255.0,
+            opacity,
+        ],
+        usvg::Paint::LinearGradient(lg) => {
+            let inv = lg.transform().invert().unwrap_or_default();
+            let gx = inv.sx * x + inv.kx * y + inv.tx;
+            let gy = inv.ky * x + inv.sy * y + inv.ty;
+            let dx = lg.x2() - lg.x1();
+            let dy = lg.y2() - lg.y1();
+            let len_sq = (dx * dx + dy * dy).max(1e-6);
+            let t = ((gx - lg.x1()) * dx + (gy - lg.y1()) * dy) / len_sq;
+            sample_stops(lg.stops(), t, opacity)
+        }
+        usvg::Paint::RadialGradient(rg) => {
+            let inv = rg.transform().invert().unwrap_or_default();
+            let gx = inv.sx * x + inv.kx * y + inv.tx;
+            let gy = inv.ky * x + inv.sy * y + inv.ty;
+            let r = rg.r().get().max(1e-6);
+            let t = ((gx - rg.cx()).powi(2) + (gy - rg.cy()).powi(2)).sqrt() / r;
+            sample_stops(rg.stops(), t, opacity)
+        }
+        _ => [0.5, 0.5, 0.5, opacity],
+    }
+}
+
+fn tessellate_fill(
+    path: &usvg::Path,
+    lyon_path: &LyonPath,
+    abs_t: usvg::Transform,
+    fill_tess: &mut FillTessellator,
+    buffers: &mut VertexBuffers<Vertex, u32>,
+) {
+    let Some(fill) = path.fill() else {
+        return;
+    };
+    let paint = fill.paint();
+    let opacity = fill.opacity().get();
+    let _ = fill_tess.tessellate_path(
+        lyon_path,
+        &FillOptions::default(),
+        &mut BuffersBuilder::new(buffers, |v: FillVertex| {
+            let p = v.position();
+            Vertex {
+                position: [
+                    abs_t.sx * p.x + abs_t.kx * p.y + abs_t.tx,
+                    abs_t.ky * p.x + abs_t.sy * p.y + abs_t.ty,
+                ],
+                color: paint_rgba_at(paint, opacity, p.x, p.y),
+            }
+        }),
+    );
+}
+
+fn tessellate_stroke(
+    path: &usvg::Path,
+    lyon_path: &LyonPath,
+    abs_t: usvg::Transform,
+    stroke_tess: &mut StrokeTessellator,
+    buffers: &mut VertexBuffers<Vertex, u32>,
+) {
+    let Some(stroke) = path.stroke() else {
+        return;
+    };
+    let paint = stroke.paint();
+    let opacity = stroke.opacity().get();
+    let options = StrokeOptions::default().with_line_width(stroke.width().get());
+    let _ = stroke_tess.tessellate_path(
+        lyon_path,
+        &options,
+        &mut BuffersBuilder::new(buffers, |v: StrokeVertex| {
+            let p = v.position();
+            Vertex {
+                position: [
+                    abs_t.sx * p.x + abs_t.kx * p.y + abs_t.tx,
+                    abs_t.ky * p.x + abs_t.sy * p.y + abs_t.ty,
+                ],
+                color: paint_rgba_at(paint, opacity, p.x, p.y),
+            }
+        }),
+    );
+}

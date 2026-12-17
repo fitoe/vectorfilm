@@ -1,0 +1,407 @@
+pub use resvg::tiny_skia::Pixmap;
+use resvg::tiny_skia::{
+    BlendMode as SkiaBlendMode, Color, Paint, PixmapPaint, Rect, Transform as SkiaTransform,
+};
+use resvg::usvg;
+use std::collections::HashMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, OnceLock};
+use thiserror::Error;
+use vectorfilm_core::{BlendMode, EvaluatedScene, Project, TextStyle};
+
+pub mod gpu;
+
+#[derive(Debug, Error)]
+pub enum RenderError {
+    #[error("failed to read asset {path}: {source}")]
+    AssetRead {
+        path: PathBuf,
+        source: std::io::Error,
+    },
+    #[error("failed to parse SVG {path}: {source}")]
+    SvgParse {
+        path: PathBuf,
+        source: usvg::Error,
+    },
+    #[error("failed to allocate pixmap ({width}x{height})")]
+    PixmapAlloc { width: u32, height: u32 },
+    #[error("failed to encode PNG: {message}")]
+    PngEncode { message: String },
+    #[error("failed to save PNG {path}: {message}")]
+    PngSave { path: PathBuf, message: String },
+    #[error("invalid fps: {0}")]
+    InvalidFps(f32),
+    #[error("io error: {0}")]
+    Io(#[from] std::io::Error),
+}
+
+/// Unified renderer interface for CPU (resvg) and future GPU (lyon + wgpu) backends.
+pub trait VectorRenderer {
+    fn backend_name(&self) -> &'static str;
+
+    fn clear_cache(&mut self) {}
+
+    fn render_scene(
+        &mut self,
+        scene: &EvaluatedScene,
+        override_size: Option<(u32, u32)>,
+    ) -> Result<Pixmap, RenderError>;
+
+    fn render_frame_to_png_bytes(
+        &mut self,
+        project: &Project,
+        time: f32,
+        override_size: Option<(u32, u32)>,
+    ) -> Result<Vec<u8>, RenderError> {
+        let scene = project.evaluate_at(time);
+        let pixmap = self.render_scene(&scene, override_size)?;
+        pixmap
+            .encode_png()
+            .map_err(|e| RenderError::PngEncode { message: e.to_string() })
+    }
+
+    fn render_frame_to_png(
+        &mut self,
+        project: &Project,
+        time: f32,
+        output_path: &Path,
+        override_size: Option<(u32, u32)>,
+    ) -> Result<(), RenderError> {
+        if let Some(parent) = output_path.parent() {
+            if !parent.as_os_str().is_empty() {
+                fs::create_dir_all(parent)?;
+            }
+        }
+        let scene = project.evaluate_at(time);
+        let pixmap = self.render_scene(&scene, override_size)?;
+        pixmap
+            .save_png(output_path)
+            .map_err(|e| RenderError::PngSave {
+                path: output_path.to_path_buf(),
+                message: e.to_string(),
+            })?;
+        Ok(())
+    }
+
+    fn render_sequence_to_png(
+        &mut self,
+        project: &Project,
+        fps: f32,
+        output_dir: &Path,
+        override_size: Option<(u32, u32)>,
+    ) -> Result<Vec<PathBuf>, RenderError> {
+        if !fps.is_finite() || fps <= 0.0 {
+            return Err(RenderError::InvalidFps(fps));
+        }
+        fs::create_dir_all(output_dir)?;
+        let total_frames = ((project.duration * fps).round() as usize).max(1);
+        let mut paths = Vec::with_capacity(total_frames);
+
+        for frame_idx in 0..total_frames {
+            let time = (frame_idx as f32 / fps).min(project.duration);
+            let file_path = output_dir.join(format!("frame_{:04}.png", frame_idx));
+            self.render_frame_to_png(project, time, &file_path, override_size)?;
+            paths.push(file_path);
+        }
+
+        Ok(paths)
+    }
+}
+
+pub(crate) fn shared_fontdb() -> Arc<usvg::fontdb::Database> {
+    static DB: OnceLock<Arc<usvg::fontdb::Database>> = OnceLock::new();
+    DB.get_or_init(|| {
+        let mut db = usvg::fontdb::Database::new();
+        db.load_system_fonts();
+        Arc::new(db)
+    })
+    .clone()
+}
+
+pub(crate) fn parse_text_svg(text: &TextStyle) -> Result<usvg::Tree, RenderError> {
+    let escaped = text
+        .content
+        .replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;");
+    let [r, g, b, a] = text.color;
+    let alpha = a as f32 / 255.0;
+    let family = text
+        .font_family
+        .as_deref()
+        .unwrap_or("Microsoft YaHei, Segoe UI, Arial, sans-serif");
+    let width = (text.content.chars().count() as f32 * text.font_size * 0.9).max(text.font_size * 2.0);
+    let height = text.font_size * 1.5;
+    let svg = format!(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}">
+  <text x="0" y="{}" font-family="{family}" font-size="{}" fill="rgb({r},{g},{b})" fill-opacity="{alpha}">{escaped}</text>
+</svg>"#,
+        text.font_size * 1.05,
+        text.font_size
+    );
+    let mut options = usvg::Options::default();
+    options.fontdb = shared_fontdb();
+    usvg::Tree::from_str(&svg, &options).map_err(|source| RenderError::SvgParse {
+        path: PathBuf::from("<inline-text>"),
+        source,
+    })
+}
+
+pub struct ResvgRenderer {
+    base_dir: PathBuf,
+    asset_cache: HashMap<String, usvg::Tree>,
+    text_cache: HashMap<String, usvg::Tree>,
+}
+
+pub type SceneRenderer = ResvgRenderer;
+
+impl ResvgRenderer {
+    pub fn new(base_dir: impl AsRef<Path>) -> Self {
+        Self {
+            base_dir: base_dir.as_ref().to_path_buf(),
+            asset_cache: HashMap::new(),
+            text_cache: HashMap::new(),
+        }
+    }
+
+    fn load_text(&mut self, text: &TextStyle) -> Result<&usvg::Tree, RenderError> {
+        let key = format!(
+            "{}|{}|{:?}|{:?}",
+            text.content, text.font_size, text.color, text.font_family
+        );
+        if !self.text_cache.contains_key(&key) {
+            let tree = parse_text_svg(text)?;
+            self.text_cache.insert(key.clone(), tree);
+        }
+        Ok(self.text_cache.get(&key).unwrap())
+    }
+
+    fn load_svg(&mut self, relative_path: &str) -> Result<&usvg::Tree, RenderError> {
+        if !self.asset_cache.contains_key(relative_path) {
+            let full_path = self.base_dir.join(relative_path);
+            let bytes = fs::read(&full_path).map_err(|source| RenderError::AssetRead {
+                path: full_path.clone(),
+                source,
+            })?;
+            let mut options = usvg::Options::default();
+            options.resources_dir = full_path.parent().map(|p| p.to_path_buf());
+            let tree =
+                usvg::Tree::from_data(&bytes, &options).map_err(|source| RenderError::SvgParse {
+                    path: full_path,
+                    source,
+                })?;
+            self.asset_cache.insert(relative_path.to_string(), tree);
+        }
+        Ok(self
+            .asset_cache
+            .get(relative_path)
+            .expect("inserted into asset_cache"))
+    }
+}
+
+impl VectorRenderer for ResvgRenderer {
+    fn backend_name(&self) -> &'static str {
+        "cpu-resvg"
+    }
+
+    fn clear_cache(&mut self) {
+        self.asset_cache.clear();
+        self.text_cache.clear();
+    }
+
+    fn render_scene(
+        &mut self,
+        scene: &EvaluatedScene,
+        override_size: Option<(u32, u32)>,
+    ) -> Result<Pixmap, RenderError> {
+        let (width, height) = override_size.unwrap_or((scene.canvas.width, scene.canvas.height));
+        let mut pixmap =
+            Pixmap::new(width, height).ok_or(RenderError::PixmapAlloc { width, height })?;
+        let [r, g, b, a] = scene.background;
+        pixmap.fill(Color::from_rgba8(r, g, b, a));
+
+        let scale_x = width as f32 / scene.canvas.width.max(1) as f32;
+        let scale_y = height as f32 / scene.canvas.height.max(1) as f32;
+        let canvas_scale = SkiaTransform::from_scale(scale_x, scale_y);
+
+        let camera_transform = if let Some(cam) = scene.camera {
+            let cx = scene.canvas.width as f32 * 0.5;
+            let cy = scene.canvas.height as f32 * 0.5;
+            SkiaTransform::from_translate(cx, cy)
+                .pre_scale(cam.zoom, cam.zoom)
+                .pre_translate(-cx - cam.position[0], -cy - cam.position[1])
+        } else {
+            SkiaTransform::identity()
+        };
+
+        for layer in &scene.layers {
+            if layer.transform.opacity <= 0.0 {
+                continue;
+            }
+            let tree = if let Some(txt) = &layer.text {
+                self.load_text(txt)?
+            } else {
+                self.load_svg(&layer.asset_source)?
+            };
+            let svg_size = tree.size();
+            let half_w = svg_size.width() * 0.5;
+            let half_h = svg_size.height() * 0.5;
+
+            let layer_local = SkiaTransform::from_translate(
+                layer.transform.position[0],
+                layer.transform.position[1],
+            )
+            .pre_translate(half_w, half_h)
+            .pre_rotate(layer.transform.rotation)
+            .pre_scale(layer.transform.scale[0], layer.transform.scale[1])
+            .pre_translate(-half_w, -half_h);
+
+            let final_transform = canvas_scale
+                .pre_concat(camera_transform)
+                .pre_concat(layer_local);
+
+            if layer.transform.opacity >= 1.0 - f32::EPSILON
+                && layer.blend_mode == BlendMode::Normal
+            {
+                resvg::render(tree, final_transform, &mut pixmap.as_mut());
+            } else {
+                let mut layer_pixmap = Pixmap::new(width, height)
+                    .ok_or(RenderError::PixmapAlloc { width, height })?;
+                resvg::render(tree, final_transform, &mut layer_pixmap.as_mut());
+                let paint = PixmapPaint {
+                    opacity: layer.transform.opacity,
+                    blend_mode: map_blend_mode(layer.blend_mode),
+                    ..PixmapPaint::default()
+                };
+                pixmap.draw_pixmap(
+                    0,
+                    0,
+                    layer_pixmap.as_ref(),
+                    &paint,
+                    SkiaTransform::identity(),
+                    None,
+                );
+            }
+        }
+
+        if scene.shot_fade < 1.0 - f32::EPSILON {
+            let fade_alpha = ((1.0 - scene.shot_fade).clamp(0.0, 1.0) * 255.0).round() as u8;
+            if let Some(rect) = Rect::from_xywh(0.0, 0.0, width as f32, height as f32) {
+                let mut paint = Paint::default();
+                paint.set_color_rgba8(0, 0, 0, fade_alpha);
+                pixmap.fill_rect(rect, &paint, SkiaTransform::identity(), None);
+            }
+        }
+
+        Ok(pixmap)
+    }
+}
+
+fn map_blend_mode(mode: BlendMode) -> SkiaBlendMode {
+    match mode {
+        BlendMode::Normal => SkiaBlendMode::SourceOver,
+        BlendMode::Multiply => SkiaBlendMode::Multiply,
+        BlendMode::Screen => SkiaBlendMode::Screen,
+        BlendMode::Overlay => SkiaBlendMode::Overlay,
+        BlendMode::Darken => SkiaBlendMode::Darken,
+        BlendMode::Lighten => SkiaBlendMode::Lighten,
+    }
+}
+
+/// Render all frames of a project in parallel using `std::thread::scope`.
+pub fn render_frames_parallel(
+    project: &Project,
+    base_dir: &Path,
+    fps: f32,
+    override_size: Option<(u32, u32)>,
+    threads: usize,
+) -> Result<Vec<Pixmap>, RenderError> {
+    if !fps.is_finite() || fps <= 0.0 {
+        return Err(RenderError::InvalidFps(fps));
+    }
+    let total_frames = ((project.duration * fps).round() as usize).max(1);
+    let worker_count = threads.max(1).min(total_frames);
+    let chunk_size = total_frames.div_ceil(worker_count);
+
+    let mut chunk_results: Vec<Result<Vec<Pixmap>, RenderError>> = Vec::with_capacity(worker_count);
+    std::thread::scope(|scope| {
+        let mut handles = Vec::with_capacity(worker_count);
+        for worker_idx in 0..worker_count {
+            let start_idx = worker_idx * chunk_size;
+            let end_idx = ((worker_idx + 1) * chunk_size).min(total_frames);
+            if start_idx >= end_idx {
+                continue;
+            }
+            handles.push(scope.spawn(move || {
+                let mut renderer = ResvgRenderer::new(base_dir);
+                let mut frames = Vec::with_capacity(end_idx - start_idx);
+                for idx in start_idx..end_idx {
+                    let t = (idx as f32 / fps).min(project.duration);
+                    let scene = project.evaluate_at(t);
+                    frames.push(renderer.render_scene(&scene, override_size)?);
+                }
+                Ok(frames)
+            }));
+        }
+        for handle in handles {
+            chunk_results.push(
+                handle
+                    .join()
+                    .map_err(|_| RenderError::PngEncode {
+                        message: "render worker panicked".to_string(),
+                    })?,
+            );
+        }
+        Ok::<(), RenderError>(())
+    })?;
+
+    let mut all_frames = Vec::with_capacity(total_frames);
+    for chunk in chunk_results {
+        all_frames.extend(chunk?);
+    }
+    Ok(all_frames)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::gpu::WgpuRenderer;
+
+    #[test]
+    fn cpu_and_gpu_render_match_closely() {
+        let examples_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+        let project_text = fs::read_to_string(examples_dir.join("fox-adventure.json"))
+            .expect("read fox-adventure.json");
+        let project: Project = serde_json::from_str(&project_text).expect("parse project");
+        let scene = project.evaluate_at(6.0);
+
+        let mut cpu = ResvgRenderer::new(&examples_dir);
+        let cpu_pix = cpu
+            .render_scene(&scene, Some((320, 180)))
+            .expect("cpu render");
+
+        let Ok(mut gpu) = WgpuRenderer::new(&examples_dir) else {
+            // Skip GPU comparison cleanly if running on a headless machine without GPU adapter.
+            return;
+        };
+        let gpu_pix = gpu
+            .render_scene(&scene, Some((320, 180)))
+            .expect("gpu render");
+
+        assert_eq!(cpu_pix.width(), gpu_pix.width());
+        assert_eq!(cpu_pix.height(), gpu_pix.height());
+
+        let total_diff: u64 = cpu_pix
+            .data()
+            .iter()
+            .zip(gpu_pix.data().iter())
+            .map(|(&a, &b)| a.abs_diff(b) as u64)
+            .sum();
+        let mean_abs_diff = total_diff as f64 / cpu_pix.data().len() as f64;
+        assert!(
+            mean_abs_diff < 5.0,
+            "CPU vs GPU mean channel diff too high: {mean_abs_diff:.3}"
+        );
+    }
+}

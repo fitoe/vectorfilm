@@ -1,0 +1,17 @@
+[package]
+name = "vectorfilm-render"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+bytemuck = { version = "1", features = ["derive"] }
+lyon_tessellation = "1"
+pollster = "0.4"
+resvg = "0.45"
+thiserror = "2"
+vectorfilm-core = { path = "../vectorfilm-core" }
+wgpu = "24"
+
+[dev-dependencies]
+serde_json = "1"

@@ -1,0 +1,1032 @@
+use std::fs;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::path::{Path, PathBuf};
+use thiserror::Error;
+use vectorfilm_ai::patch::{apply_patch_atomic, PatchOp, ScenePatch};
+use vectorfilm_ai::svg_gen::{generate_svg_from_prompt, save_generated_svg};
+use vectorfilm_core::{Animated, Asset, Camera, Project, Transition, TransitionKind};
+use vectorfilm_render::{RenderError, VectorRenderer};
+
+#[derive(Debug, Error)]
+pub enum ViewerError {
+    #[error("render error: {0}")]
+    Render(#[from] RenderError),
+    #[error("io error: {0}")]
+    Io(#[from] std::io::Error),
+}
+
+const VIEWER_HTML: &str = r#"<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <title>VectorFilm Studio</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", sans-serif;
+      --bg: #0b0d12;
+      --surface: #12151d;
+      --surface-2: #181c26;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-hover: rgba(255, 255, 255, 0.18);
+      --accent: #3b82f6;
+      --text: #f1f5f9;
+      --muted: #8b95a7;
+    }
+    * { box-sizing: border-box; user-select: none; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      display: grid;
+      grid-template-rows: 48px 1fr 140px;
+      grid-template-columns: 244px 1fr 252px;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    header {
+      grid-column: 1 / -1;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 20px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 14px; }
+    .proj-select {
+      background: var(--surface-2); color: var(--text); border: 1px solid var(--border);
+      padding: 5px 10px; border-radius: 8px; font-size: 12px; font-weight: 500; outline: none; cursor: pointer;
+    }
+    .proj-select:hover, .proj-select:focus { border-color: var(--accent); }
+    .logo {
+      width: 20px; height: 20px; border-radius: 6px;
+      background: linear-gradient(135deg, #3b82f6, #6366f1);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 11px; font-weight: 800; color: #fff;
+    }
+    .proj-meta { font-size: 12px; color: var(--muted); }
+    .header-actions { display: flex; align-items: center; gap: 8px; }
+    .btn {
+      background: var(--surface-2); color: var(--text); border: 1px solid var(--border);
+      padding: 6px 12px; border-radius: 8px; cursor: pointer; font-size: 12px; font-weight: 500;
+      display: inline-flex; align-items: center; gap: 6px; transition: all 0.15s ease;
+    }
+    .btn:hover { background: #202634; border-color: var(--border-hover); }
+    .btn:disabled { opacity: 0.4; cursor: default; }
+    .btn.primary { background: var(--accent); border-color: transparent; color: #fff; }
+    .btn.primary:hover { background: #2563eb; }
+    .btn.icon { width: 32px; height: 32px; padding: 0; justify-content: center; border-radius: 8px; }
+    .btn.active { background: rgba(59, 130, 246, 0.16); border-color: rgba(59, 130, 246, 0.5); color: #93c5fd; }
+
+    /* Left: Asset Library */
+    .assets-panel {
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+    .panel-title {
+      padding: 12px 14px; font-size: 12px; font-weight: 600; color: var(--muted);
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .search-wrap { padding: 0 12px 10px; display: flex; flex-direction: column; gap: 6px; }
+    input[type=text] {
+      width: 100%; background: var(--bg); border: 1px solid var(--border); color: var(--text);
+      padding: 7px 10px; border-radius: 8px; font-size: 12px; outline: none; user-select: text;
+    }
+    input[type=text]:focus { border-color: var(--accent); }
+    .asset-grid {
+      flex: 1; overflow: auto; padding: 0 12px 12px;
+      display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; align-content: start;
+    }
+    .asset-card {
+      background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px;
+      padding: 8px; cursor: pointer; transition: all 0.15s ease;
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .asset-card:hover { border-color: var(--accent); transform: translateY(-1px); }
+    .checker {
+      background-color: #141821;
+      background-image: linear-gradient(45deg, #1b202c 25%, transparent 25%),
+        linear-gradient(-45deg, #1b202c 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #1b202c 75%),
+        linear-gradient(-45deg, transparent 75%, #1b202c 75%);
+      background-size: 12px 12px;
+      background-position: 0 0, 0 6px, 6px -6px, -6px 0;
+    }
+    .asset-thumb {
+      width: 100%; height: 72px; border-radius: 6px;
+      display: flex; align-items: center; justify-content: center; padding: 6px; overflow: hidden;
+    }
+    .asset-thumb img { max-width: 100%; max-height: 100%; object-fit: contain; }
+    .asset-name { font-size: 12px; font-weight: 500; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    /* Center: Monitor */
+    .monitor {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: 18px 24px 12px; gap: 12px; min-width: 0; min-height: 0;
+      background: radial-gradient(circle at center, #121622 0%, #090b10 100%);
+    }
+    .stage-frame {
+      flex: 1; min-height: 0; max-width: 100%;
+      display: flex; align-items: center; justify-content: center;
+      border-radius: 10px; overflow: hidden;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+      border: 1px solid var(--border);
+    }
+    #stage { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
+    .transport {
+      display: flex; align-items: center; gap: 8px;
+      background: var(--surface); border: 1px solid var(--border);
+      padding: 6px 12px; border-radius: 12px;
+    }
+    .timecode {
+      font-variant-numeric: tabular-nums; font-size: 12px; color: var(--muted);
+      padding: 0 8px; min-width: 102px; text-align: center;
+    }
+
+    /* Right: Scene & AI Director */
+    .inspector-panel {
+      background: var(--surface);
+      border-left: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+    .ai-box {
+      padding: 0 12px 10px; display: flex; flex-direction: column; gap: 6px;
+      border-bottom: 1px solid var(--border);
+    }
+    .ai-row { display: flex; gap: 6px; }
+    .ai-status { font-size: 11px; color: #93c5fd; min-height: 14px; }
+    .inspector-body { flex: 1; overflow: auto; padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 8px; }
+    .info-card {
+      background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px;
+    }
+    .info-card-title { font-size: 12px; font-weight: 600; margin-bottom: 6px; display: flex; justify-content: space-between; }
+    .info-row { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--muted); margin-top: 4px; }
+    .info-row span:last-child { color: var(--text); font-variant-numeric: tabular-nums; }
+
+    /* Bottom: Minimal Timeline */
+    .timeline {
+      grid-column: 1 / -1;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      padding: 8px 20px 12px;
+      gap: 6px;
+      min-height: 0;
+    }
+    .ruler {
+      height: 22px; position: relative; cursor: ew-resize;
+      border-bottom: 1px solid var(--border);
+    }
+    .tick {
+      position: absolute; top: 0; bottom: 0; border-left: 1px solid rgba(255,255,255,0.1);
+      font-size: 10px; color: var(--muted); padding-left: 5px; line-height: 20px; pointer-events: none;
+    }
+    .tracks {
+      flex: 1; position: relative; display: flex; flex-direction: column; gap: 6px; overflow-y: auto; padding-top: 4px;
+    }
+    .lane {
+      height: 30px; background: var(--bg); border-radius: 6px; position: relative; overflow: hidden;
+      border: 1px solid var(--border);
+    }
+    .clip {
+      position: absolute; top: 3px; bottom: 3px; border-radius: 4px; padding: 0 10px;
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 11px; font-weight: 500; color: #fff; cursor: pointer;
+      background: rgba(59, 130, 246, 0.35); border: 1px solid rgba(59, 130, 246, 0.6);
+      overflow: hidden; white-space: nowrap;
+    }
+    .clip.alt { background: rgba(139, 92, 246, 0.32); border-color: rgba(139, 92, 246, 0.6); }
+    .clip:hover { filter: brightness(1.18); }
+    .playhead {
+      position: absolute; top: 0; bottom: 0; width: 2px; background: #ef4444;
+      pointer-events: none; z-index: 10;
+    }
+    .playhead-knob {
+      position: absolute; top: -2px; left: -5px; width: 12px; height: 12px;
+      background: #ef4444; border-radius: 50%;
+    }
+
+    /* Asset Lightbox Modal */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0, 0, 0, 0.72); backdrop-filter: blur(6px);
+      display: none; align-items: center; justify-content: center; z-index: 50; padding: 24px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--surface); border: 1px solid var(--border-hover); border-radius: 14px;
+      width: 520px; max-width: 100%; overflow: hidden; box-shadow: 0 24px 64px rgba(0,0,0,0.65);
+    }
+    .modal-header {
+      padding: 14px 18px; border-bottom: 1px solid var(--border);
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .modal-stage {
+      height: 340px; display: flex; align-items: center; justify-content: center; padding: 24px;
+    }
+    .modal-stage img { max-width: 100%; max-height: 100%; object-fit: contain; }
+    .modal-footer {
+      padding: 12px 18px; border-top: 1px solid var(--border);
+      display: flex; justify-content: space-between; font-size: 12px; color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="logo">V</div>
+      <span>VectorFilm</span>
+      <select id="projectSelect" class="proj-select" title="切换工程项目"></select>
+      <span id="projTitle" class="proj-meta">加载中...</span>
+    </div>
+    <div class="header-actions">
+      <button id="undoBtn" class="btn" disabled>撤销上一版</button>
+      <button id="exportFrameBtn" class="btn">导出当前帧</button>
+    </div>
+  </header>
+
+  <aside class="assets-panel">
+    <div class="panel-title">
+      <span>素材库</span>
+      <span id="assetCount">0</span>
+    </div>
+    <div class="search-wrap">
+      <input id="assetSearch" type="text" placeholder="搜索素材..." />
+      <div style="display:flex;gap:6px;">
+        <input id="genAssetInput" type="text" placeholder="生成新素材 (如: 灰猫/月亮)" />
+        <button id="genAssetBtn" class="btn primary" style="white-space:nowrap;">生成</button>
+      </div>
+    </div>
+    <div id="assetGrid" class="asset-grid"></div>
+  </aside>
+
+  <main class="monitor">
+    <div class="stage-frame">
+      <img id="stage" alt="作品预览" />
+    </div>
+    <div class="transport">
+      <button id="startBtn" class="btn icon" title="回到开头">⏮</button>
+      <button id="prevBtn" class="btn icon" title="后退 0.1s">◀</button>
+      <button id="playBtn" class="btn primary" style="min-width:68px;justify-content:center;">播放</button>
+      <button id="nextBtn" class="btn icon" title="前进 0.1s">▶</button>
+      <button id="endBtn" class="btn icon" title="跳到结尾">⏭</button>
+      <div id="timeLabel" class="timecode">0.00s / 0.00s</div>
+      <button id="loopBtn" class="btn active">循环</button>
+      <button id="speedBtn" class="btn">1.0x</button>
+    </div>
+  </main>
+
+  <aside class="inspector-panel">
+    <div class="panel-title">
+      <span>当前画面</span>
+      <span id="activeShotName" style="color:#93c5fd;">-</span>
+    </div>
+    <div class="ai-box">
+      <div class="ai-row">
+        <input id="aiEditInput" type="text" placeholder="一句话调整 (如: 放大镜头 / 夜晚背景)" />
+        <button id="aiEditBtn" class="btn primary" style="white-space:nowrap;">应用</button>
+      </div>
+      <div id="aiStatus" class="ai-status"></div>
+    </div>
+    <div id="inspectorBody" class="inspector-body"></div>
+  </aside>
+
+  <section class="timeline">
+    <div id="timelineWrap" style="position:relative;flex:1;display:flex;flex-direction:column;gap:6px;">
+      <div id="ruler" class="ruler"></div>
+      <div class="tracks">
+        <div id="shotsLane" class="lane"></div>
+      </div>
+      <div id="playhead" class="playhead" style="left:0%;"><div class="playhead-knob"></div></div>
+    </div>
+  </section>
+
+  <!-- 单独查看素材弹窗 -->
+  <div id="assetModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-header">
+        <span id="modalTitle" style="font-weight:600;font-size:14px;">素材预览</span>
+        <button id="modalClose" class="btn">关闭</button>
+      </div>
+      <div class="modal-stage checker">
+        <img id="modalImg" alt="素材大图" />
+      </div>
+      <div class="modal-footer">
+        <span id="modalKind">-</span>
+        <span id="modalPath">-</span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const stage = document.getElementById('stage');
+    const playBtn = document.getElementById('playBtn');
+    const startBtn = document.getElementById('startBtn');
+    const endBtn = document.getElementById('endBtn');
+    const prevBtn = document.getElementById('prevBtn');
+    const nextBtn = document.getElementById('nextBtn');
+    const loopBtn = document.getElementById('loopBtn');
+    const speedBtn = document.getElementById('speedBtn');
+    const undoBtn = document.getElementById('undoBtn');
+    const exportFrameBtn = document.getElementById('exportFrameBtn');
+    const timeLabel = document.getElementById('timeLabel');
+    const projectSelect = document.getElementById('projectSelect');
+    const assetGrid = document.getElementById('assetGrid');
+    const assetSearch = document.getElementById('assetSearch');
+    const genAssetInput = document.getElementById('genAssetInput');
+    const genAssetBtn = document.getElementById('genAssetBtn');
+    const aiEditInput = document.getElementById('aiEditInput');
+    const aiEditBtn = document.getElementById('aiEditBtn');
+    const aiStatus = document.getElementById('aiStatus');
+    const assetCount = document.getElementById('assetCount');
+    const inspectorBody = document.getElementById('inspectorBody');
+    const activeShotName = document.getElementById('activeShotName');
+    const ruler = document.getElementById('ruler');
+    const shotsLane = document.getElementById('shotsLane');
+    const timelineWrap = document.getElementById('timelineWrap');
+    const playhead = document.getElementById('playhead');
+    const assetModal = document.getElementById('assetModal');
+    const modalImg = document.getElementById('modalImg');
+    const modalTitle = document.getElementById('modalTitle');
+    const modalKind = document.getElementById('modalKind');
+    const modalPath = document.getElementById('modalPath');
+    const modalClose = document.getElementById('modalClose');
+
+    let meta = { duration: 8, shots: [], assets: [], canvas: { width: 1280, height: 720 } };
+    let revision = 0;
+    let currentTime = 0;
+    let playing = false;
+    let looping = true;
+    let speed = 1.0;
+    let inFlight = false;
+    let scrubbing = false;
+    let lastTick = performance.now();
+
+    function openAssetModal(asset) {
+      modalTitle.textContent = asset.id;
+      modalKind.textContent = `类型: ${asset.kind}`;
+      modalPath.textContent = asset.source;
+      modalImg.src = `/api/asset?id=${encodeURIComponent(asset.id)}&v=${Date.now()}`;
+      assetModal.classList.add('open');
+    }
+
+    modalClose.onclick = () => assetModal.classList.remove('open');
+    assetModal.onclick = (e) => { if (e.target === assetModal) assetModal.classList.remove('open'); };
+
+    function renderAssets(filter = '') {
+      const q = filter.trim().toLowerCase();
+      const list = meta.assets.filter(a =>
+        !q || a.id.toLowerCase().includes(q) || a.kind.toLowerCase().includes(q)
+      );
+      assetCount.textContent = `${list.length}`;
+      assetGrid.innerHTML = '';
+      for (const a of list) {
+        const card = document.createElement('div');
+        card.className = 'asset-card';
+        card.innerHTML = `
+          <div class="asset-thumb checker">
+            <img src="/api/asset?id=${encodeURIComponent(a.id)}" alt="${a.id}" />
+          </div>
+          <div class="asset-name">${a.id}</div>
+        `;
+        card.onclick = () => openAssetModal(a);
+        assetGrid.appendChild(card);
+      }
+    }
+
+    function buildTimeline() {
+      ruler.innerHTML = '';
+      const step = meta.duration <= 10 ? 1 : 2;
+      for (let t = 0; t <= meta.duration; t += step) {
+        const tick = document.createElement('div');
+        tick.className = 'tick';
+        tick.style.left = `${(t / meta.duration) * 100}%`;
+        tick.textContent = `${t}s`;
+        ruler.appendChild(tick);
+      }
+      shotsLane.innerHTML = '';
+      meta.shots.forEach((s, idx) => {
+        const clip = document.createElement('div');
+        clip.className = `clip ${idx % 2 === 1 ? 'alt' : ''}`;
+        clip.style.left = `${(s.start / meta.duration) * 100}%`;
+        clip.style.width = `${(s.duration / meta.duration) * 100}%`;
+        clip.innerHTML = `<span>${s.id}</span><span style="opacity:0.75">${s.duration}s</span>`;
+        clip.onclick = (e) => { e.stopPropagation(); seekTo(s.start); };
+        shotsLane.appendChild(clip);
+      });
+    }
+
+    function updateInspector(evalJson) {
+      activeShotName.textContent = evalJson.layers[0]?.shot_id || '-';
+      inspectorBody.innerHTML = '';
+
+      if (evalJson.camera) {
+        const cam = document.createElement('div');
+        cam.className = 'info-card';
+        cam.innerHTML = `
+          <div class="info-card-title"><span>摄像机</span><span style="color:#8b95a7;font-weight:400;">缩放 ${evalJson.camera.zoom.toFixed(2)}x</span></div>
+          <div class="info-row"><span>位置</span><span>${evalJson.camera.position[0].toFixed(0)}, ${evalJson.camera.position[1].toFixed(0)}</span></div>
+        `;
+        inspectorBody.appendChild(cam);
+      }
+
+      for (const l of evalJson.layers) {
+        const card = document.createElement('div');
+        card.className = 'info-card';
+        const label = l.text ? l.text.content : l.asset_id;
+        card.innerHTML = `
+          <div class="info-card-title"><span>${l.layer_id}</span><span style="color:#93c5fd;font-weight:400;">${label}</span></div>
+          <div class="info-row"><span>位置</span><span>${l.transform.position[0].toFixed(0)}, ${l.transform.position[1].toFixed(0)}</span></div>
+          <div class="info-row"><span>缩放 / 旋转</span><span>${l.transform.scale[0].toFixed(2)}x · ${l.transform.rotation.toFixed(0)}°</span></div>
+          <div class="info-row"><span>不透明度</span><span>${Math.round(l.transform.opacity * 100)}%</span></div>
+        `;
+        inspectorBody.appendChild(card);
+      }
+    }
+
+    function applyProjectMeta(data) {
+      meta = data.project;
+      if (typeof data.revision === 'number') revision = data.revision;
+      undoBtn.disabled = !data.can_undo;
+      if (Array.isArray(data.projects)) {
+        projectSelect.innerHTML = '';
+        for (const p of data.projects) {
+          const opt = document.createElement('option');
+          opt.value = p.file;
+          opt.textContent = `${p.name} (${p.shots} 镜头 · ${p.duration}s)`;
+          if (p.file === data.active_file) opt.selected = true;
+          projectSelect.appendChild(opt);
+        }
+      }
+      document.getElementById('projTitle').textContent =
+        `${meta.canvas.width}×${meta.canvas.height} · ${meta.duration.toFixed(1)}s`;
+      renderAssets(assetSearch.value);
+      buildTimeline();
+      if (currentTime > meta.duration) currentTime = 0;
+      renderAt(currentTime);
+    }
+
+    projectSelect.onchange = async () => {
+      const file = projectSelect.value;
+      if (!file) return;
+      playing = false;
+      playBtn.textContent = '播放';
+      currentTime = 0;
+      const res = await fetch('/api/switch_project', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ file })
+      });
+      const data = await res.json();
+      if (data.ok) {
+        aiStatus.textContent = '';
+        applyProjectMeta(data);
+      }
+    };
+
+    async function loadMeta() {
+      const res = await fetch('/api/project');
+      applyProjectMeta(await res.json());
+    }
+
+    setInterval(async () => {
+      try {
+        const res = await fetch('/api/version');
+        const data = await res.json();
+        if (typeof data.revision === 'number' && data.revision !== revision) {
+          await loadMeta();
+        }
+      } catch (_) {}
+    }, 1000);
+
+    function seekTo(t) {
+      playing = false;
+      playBtn.textContent = '播放';
+      currentTime = Math.max(0, Math.min(meta.duration, t));
+      renderAt(currentTime);
+    }
+
+    async function renderAt(t) {
+      playhead.style.left = `${(t / meta.duration) * 100}%`;
+      timeLabel.textContent = `${t.toFixed(2)}s / ${meta.duration.toFixed(2)}s`;
+      if (inFlight) return;
+      inFlight = true;
+      try {
+        const [frameRes, evalRes] = await Promise.all([
+          fetch(`/api/frame?t=${t.toFixed(3)}`),
+          fetch(`/api/evaluate?t=${t.toFixed(3)}`)
+        ]);
+        const blob = await frameRes.blob();
+        const url = URL.createObjectURL(blob);
+        if (stage.dataset.url) URL.revokeObjectURL(stage.dataset.url);
+        stage.dataset.url = url;
+        stage.src = url;
+        updateInspector(await evalRes.json());
+      } finally {
+        inFlight = false;
+      }
+    }
+
+    genAssetBtn.onclick = async () => {
+      const prompt = genAssetInput.value.trim();
+      if (!prompt) return;
+      genAssetBtn.disabled = true;
+      try {
+        const res = await fetch('/api/generate_asset', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ prompt })
+        });
+        const data = await res.json();
+        if (data.project) {
+          applyProjectMeta(data);
+          genAssetInput.value = '';
+          if (data.created_asset) openAssetModal(data.created_asset);
+        }
+      } finally {
+        genAssetBtn.disabled = false;
+      }
+    };
+
+    aiEditBtn.onclick = async () => {
+      const prompt = aiEditInput.value.trim();
+      if (!prompt) return;
+      aiEditBtn.disabled = true;
+      aiStatus.textContent = '正在应用修改...';
+      try {
+        const res = await fetch('/api/ai_edit', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ prompt, time: currentTime })
+        });
+        const data = await res.json();
+        if (data.ok) {
+          aiStatus.textContent = data.message;
+          aiEditInput.value = '';
+          applyProjectMeta(data);
+        } else {
+          aiStatus.textContent = data.error || '未能识别的修改指令';
+        }
+      } finally {
+        aiEditBtn.disabled = false;
+      }
+    };
+
+    undoBtn.onclick = async () => {
+      const res = await fetch('/api/undo', { method: 'POST' });
+      const data = await res.json();
+      if (data.ok) {
+        aiStatus.textContent = '已恢复上一版本';
+        applyProjectMeta(data);
+      }
+    };
+
+    function scrubFromMouse(e) {
+      const rect = timelineWrap.getBoundingClientRect();
+      const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+      seekTo(ratio * meta.duration);
+    }
+
+    ruler.addEventListener('mousedown', (e) => { scrubbing = true; scrubFromMouse(e); });
+    window.addEventListener('mousemove', (e) => { if (scrubbing) scrubFromMouse(e); });
+    window.addEventListener('mouseup', () => { scrubbing = false; });
+
+    function loop(now) {
+      if (playing) {
+        const dt = ((now - lastTick) / 1000) * speed;
+        currentTime += dt;
+        if (currentTime > meta.duration) {
+          if (looping) currentTime = 0;
+          else { currentTime = meta.duration; playing = false; playBtn.textContent = '播放'; }
+        }
+        renderAt(currentTime);
+      }
+      lastTick = now;
+      requestAnimationFrame(loop);
+    }
+
+    assetSearch.oninput = (e) => renderAssets(e.target.value);
+    playBtn.onclick = () => { playing = !playing; playBtn.textContent = playing ? '暂停' : '播放'; lastTick = performance.now(); };
+    startBtn.onclick = () => seekTo(0);
+    endBtn.onclick = () => seekTo(meta.duration);
+    prevBtn.onclick = () => seekTo(currentTime - 0.1);
+    nextBtn.onclick = () => seekTo(currentTime + 0.1);
+    loopBtn.onclick = () => { looping = !looping; loopBtn.classList.toggle('active', looping); };
+    speedBtn.onclick = () => { speed = speed === 1.0 ? 2.0 : speed === 2.0 ? 0.5 : 1.0; speedBtn.textContent = `${speed.toFixed(1)}x`; };
+    exportFrameBtn.onclick = () => {
+      const a = document.createElement('a');
+      a.href = `/api/frame?t=${currentTime.toFixed(3)}`;
+      a.download = `${meta.project}_${currentTime.toFixed(2)}s.png`;
+      a.click();
+    };
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Escape') assetModal.classList.remove('open');
+      if (document.activeElement.tagName === 'INPUT') {
+        if (e.code === 'Enter' && document.activeElement === aiEditInput) aiEditBtn.click();
+        if (e.code === 'Enter' && document.activeElement === genAssetInput) genAssetBtn.click();
+        return;
+      }
+      if (e.code === 'Space') { e.preventDefault(); playBtn.click(); }
+      if (e.code === 'ArrowLeft') { e.preventDefault(); prevBtn.click(); }
+      if (e.code === 'ArrowRight') { e.preventDefault(); nextBtn.click(); }
+    });
+
+    loadMeta();
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
+"#;
+
+pub fn serve_preview<R: VectorRenderer + ?Sized>(
+    project: &Project,
+    project_file: Option<&Path>,
+    base_dir: &Path,
+    renderer: &mut R,
+    port: u16,
+    override_size: Option<(u32, u32)>,
+) -> Result<(), ViewerError> {
+    let addr = format!("127.0.0.1:{port}");
+    let listener = TcpListener::bind(&addr)?;
+    println!("VectorFilm Studio preview listening at http://{addr}");
+    println!("Press Ctrl+C to stop.");
+
+    let mut live_project = project.clone();
+    let mut active_file: Option<PathBuf> = project_file.map(|p| p.to_path_buf());
+    let mut undo_stack: Vec<Project> = Vec::new();
+    let mut revision: u64 = 1;
+    let mut last_stamp = compute_watch_stamp(active_file.as_deref(), &live_project, base_dir);
+
+    for stream in listener.incoming() {
+        match stream {
+            Ok(stream) => {
+                let new_stamp = compute_watch_stamp(active_file.as_deref(), &live_project, base_dir);
+                if new_stamp != last_stamp {
+                    if let Some(pf) = active_file.as_deref() {
+                        if let Ok(text) = fs::read_to_string(pf) {
+                            if let Ok(parsed) = serde_json::from_str::<Project>(&text) {
+                                if parsed.validate().is_ok() {
+                                    live_project = parsed;
+                                }
+                            }
+                        }
+                    }
+                    renderer.clear_cache();
+                    revision = revision.wrapping_add(1);
+                    last_stamp = compute_watch_stamp(active_file.as_deref(), &live_project, base_dir);
+                }
+
+                if let Err(err) = handle_client(
+                    stream,
+                    &mut live_project,
+                    &mut active_file,
+                    &mut undo_stack,
+                    &mut revision,
+                    base_dir,
+                    renderer,
+                    override_size,
+                ) {
+                    eprintln!("viewer request error: {err}");
+                }
+            }
+            Err(err) => eprintln!("viewer accept error: {err}"),
+        }
+    }
+    Ok(())
+}
+
+fn discover_projects(base_dir: &Path) -> Vec<serde_json::Value> {
+    let Ok(entries) = fs::read_dir(base_dir) else {
+        return Vec::new();
+    };
+    let mut list = Vec::new();
+    for entry in entries.flatten() {
+        let p = entry.path();
+        if p.extension().and_then(|e| e.to_str()) == Some("json") {
+            if let Ok(text) = fs::read_to_string(&p) {
+                if let Ok(proj) = serde_json::from_str::<Project>(&text) {
+                    if proj.validate().is_ok() {
+                        if let Some(fname) = p.file_name().and_then(|n| n.to_str()) {
+                            list.push((
+                                fname.to_string(),
+                                serde_json::json!({
+                                    "file": fname,
+                                    "name": proj.project,
+                                    "shots": proj.shots.len(),
+                                    "duration": proj.duration
+                                }),
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    list.sort_by(|a, b| a.0.cmp(&b.0));
+    list.into_iter().map(|(_, v)| v).collect()
+}
+
+fn file_mtime_nanos(path: &Path) -> u128 {
+    fs::metadata(path)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_nanos())
+        .unwrap_or(0)
+}
+
+fn compute_watch_stamp(project_file: Option<&Path>, project: &Project, base_dir: &Path) -> u128 {
+    let mut stamp = project_file.map(file_mtime_nanos).unwrap_or(0);
+    for asset in &project.assets {
+        stamp = stamp.wrapping_add(file_mtime_nanos(&base_dir.join(&asset.source)));
+    }
+    stamp
+}
+
+fn handle_client<R: VectorRenderer + ?Sized>(
+    mut stream: TcpStream,
+    project: &mut Project,
+    active_file: &mut Option<PathBuf>,
+    undo_stack: &mut Vec<Project>,
+    revision: &mut u64,
+    base_dir: &Path,
+    renderer: &mut R,
+    override_size: Option<(u32, u32)>,
+) -> Result<(), ViewerError> {
+    let mut reader = BufReader::new(stream.try_clone()?);
+    let mut request_line = String::new();
+    if reader.read_line(&mut request_line)? == 0 {
+        return Ok(());
+    }
+    let parts: Vec<&str> = request_line.split_whitespace().collect();
+    let method = parts.first().copied().unwrap_or("GET");
+    let path = parts.get(1).copied().unwrap_or("/");
+
+    let mut content_len: usize = 0;
+    loop {
+        let mut header_line = String::new();
+        if reader.read_line(&mut header_line)? == 0 || header_line.trim().is_empty() {
+            break;
+        }
+        if let Some((k, v)) = header_line.split_once(':') {
+            if k.eq_ignore_ascii_case("content-length") {
+                content_len = v.trim().parse().unwrap_or(0);
+            }
+        }
+    }
+    let mut body_bytes = vec![0u8; content_len];
+    if content_len > 0 {
+        reader.read_exact(&mut body_bytes)?;
+    }
+
+    if path == "/" {
+        write_response(
+            &mut stream,
+            "200 OK",
+            "text/html; charset=utf-8",
+            VIEWER_HTML.as_bytes(),
+        )?;
+    } else if path == "/api/version" {
+        let payload = serde_json::json!({ "revision": *revision });
+        let json = serde_json::to_vec(&payload).unwrap_or_else(|_| b"{}".to_vec());
+        write_response(&mut stream, "200 OK", "application/json", &json)?;
+    } else if path == "/api/project" {
+        let active_name = active_file
+            .as_ref()
+            .and_then(|p| p.file_name())
+            .and_then(|n| n.to_str())
+            .unwrap_or("");
+        let payload = serde_json::json!({
+            "backend": renderer.backend_name(),
+            "revision": *revision,
+            "can_undo": !undo_stack.is_empty(),
+            "active_file": active_name,
+            "projects": discover_projects(base_dir),
+            "project": project
+        });
+        let json = serde_json::to_vec(&payload).unwrap_or_else(|_| b"{}".to_vec());
+        write_response(&mut stream, "200 OK", "application/json", &json)?;
+    } else if method == "POST" && path == "/api/switch_project" {
+        let val: serde_json::Value = serde_json::from_slice(&body_bytes).unwrap_or_default();
+        let fname = val["file"].as_str().unwrap_or("");
+        let target = base_dir.join(Path::new(fname).file_name().unwrap_or_default());
+        let resp = if let Ok(text) = fs::read_to_string(&target) {
+            if let Ok(parsed) = serde_json::from_str::<Project>(&text) {
+                if parsed.validate().is_ok() {
+                    *project = parsed;
+                    *active_file = Some(target);
+                    undo_stack.clear();
+                    renderer.clear_cache();
+                    *revision = revision.wrapping_add(1);
+                    serde_json::json!({
+                        "ok": true,
+                        "backend": renderer.backend_name(),
+                        "revision": *revision,
+                        "can_undo": false,
+                        "active_file": fname,
+                        "projects": discover_projects(base_dir),
+                        "project": project
+                    })
+                } else {
+                    serde_json::json!({ "ok": false, "error": "project validation failed" })
+                }
+            } else {
+                serde_json::json!({ "ok": false, "error": "failed to parse project json" })
+            }
+        } else {
+            serde_json::json!({ "ok": false, "error": "project file not found" })
+        };
+        let json = serde_json::to_vec(&resp).unwrap_or_else(|_| b"{}".to_vec());
+        write_response(&mut stream, "200 OK", "application/json", &json)?;
+    } else if method == "POST" && path == "/api/generate_asset" {
+        let val: serde_json::Value = serde_json::from_slice(&body_bytes).unwrap_or_default();
+        let prompt = val["prompt"].as_str().unwrap_or("prop").trim();
+        let id = format!("gen-{}", project.assets.len() + 1);
+        let generated = generate_svg_from_prompt(prompt, &id);
+        let rel_path = format!("assets/{id}.svg");
+        let _ = save_generated_svg(&generated, &base_dir.join(&rel_path));
+        undo_stack.push(project.clone());
+        let asset = Asset {
+            id: generated.id,
+            kind: generated.kind,
+            source: rel_path,
+        };
+        project.assets.push(asset.clone());
+        let payload = serde_json::json!({
+            "ok": true,
+            "can_undo": !undo_stack.is_empty(),
+            "created_asset": asset,
+            "project": project
+        });
+        let json = serde_json::to_vec(&payload).unwrap_or_else(|_| b"{}".to_vec());
+        write_response(&mut stream, "200 OK", "application/json", &json)?;
+    } else if method == "POST" && path == "/api/ai_edit" {
+        let val: serde_json::Value = serde_json::from_slice(&body_bytes).unwrap_or_default();
+        let prompt = val["prompt"].as_str().unwrap_or("");
+        let time = val["time"].as_f64().unwrap_or(0.0) as f32;
+        let resp = apply_natural_language_edit(project, undo_stack, prompt, time);
+        let json = serde_json::to_vec(&resp).unwrap_or_else(|_| b"{}".to_vec());
+        write_response(&mut stream, "200 OK", "application/json", &json)?;
+    } else if method == "POST" && path == "/api/undo" {
+        let resp = if let Some(prev) = undo_stack.pop() {
+            *project = prev;
+            serde_json::json!({
+                "ok": true,
+                "can_undo": !undo_stack.is_empty(),
+                "project": project
+            })
+        } else {
+            serde_json::json!({ "ok": false, "can_undo": false })
+        };
+        let json = serde_json::to_vec(&resp).unwrap_or_else(|_| b"{}".to_vec());
+        write_response(&mut stream, "200 OK", "application/json", &json)?;
+    } else if let Some(query) = path.strip_prefix("/api/asset") {
+        if let Some(asset_id) = parse_query_param(query, "id") {
+            if let Some(asset) = project.assets.iter().find(|a| a.id == asset_id) {
+                let asset_path: PathBuf = base_dir.join(&asset.source);
+                if let Ok(bytes) = fs::read(&asset_path) {
+                    write_response(&mut stream, "200 OK", "image/svg+xml", &bytes)?;
+                    return Ok(());
+                }
+            }
+        }
+        write_response(&mut stream, "404 Not Found", "text/plain", b"asset not found")?;
+    } else if let Some(query) = path.strip_prefix("/api/evaluate") {
+        let t = parse_query_param(query, "t")
+            .and_then(|v| v.parse::<f32>().ok())
+            .filter(|v| v.is_finite())
+            .unwrap_or(0.0);
+        let scene = project.evaluate_at(t);
+        let json = serde_json::to_vec(&scene).unwrap_or_else(|_| b"{}".to_vec());
+        write_response(&mut stream, "200 OK", "application/json", &json)?;
+    } else if let Some(query) = path.strip_prefix("/api/frame") {
+        let t = parse_query_param(query, "t")
+            .and_then(|v| v.parse::<f32>().ok())
+            .filter(|v| v.is_finite())
+            .unwrap_or(0.0);
+        let png = renderer.render_frame_to_png_bytes(project, t, override_size)?;
+        write_response(&mut stream, "200 OK", "image/png", &png)?;
+    } else {
+        write_response(&mut stream, "404 Not Found", "text/plain", b"not found")?;
+    }
+    Ok(())
+}
+
+fn apply_natural_language_edit(
+    project: &mut Project,
+    undo_stack: &mut Vec<Project>,
+    prompt: &str,
+    time: f32,
+) -> serde_json::Value {
+    let active_shot = project
+        .shots
+        .iter()
+        .rev()
+        .find(|s| time >= s.start && time <= s.start + s.duration + f32::EPSILON)
+        .or_else(|| project.shots.first())
+        .map(|s| s.id.clone());
+
+    let Some(shot_id) = active_shot else {
+        return serde_json::json!({ "ok": false, "error": "没有可修改的镜头" });
+    };
+
+    let mut ops = Vec::new();
+    let lower = prompt.to_lowercase();
+    if prompt.contains("放大") || prompt.contains("推进") || lower.contains("zoom in") {
+        ops.push(PatchOp::UpdateCamera {
+            shot_id: shot_id.clone(),
+            camera: Camera {
+                position: Animated::Static([0.0, 0.0]),
+                zoom: Animated::Static(1.35),
+            },
+        });
+    } else if prompt.contains("拉远") || prompt.contains("缩小") || lower.contains("zoom out") {
+        ops.push(PatchOp::UpdateCamera {
+            shot_id: shot_id.clone(),
+            camera: Camera {
+                position: Animated::Static([0.0, 0.0]),
+                zoom: Animated::Static(0.85),
+            },
+        });
+    } else if prompt.contains("夜") || lower.contains("night") {
+        ops.push(PatchOp::SetShotBackground {
+            shot_id: shot_id.clone(),
+            background: Some([15, 23, 42, 255]),
+        });
+    } else if prompt.contains("白") || prompt.contains("晴") || lower.contains("day") {
+        ops.push(PatchOp::SetShotBackground {
+            shot_id: shot_id.clone(),
+            background: Some([224, 242, 254, 255]),
+        });
+    } else if prompt.contains("淡入") || prompt.contains("淡出") || lower.contains("fade") {
+        ops.push(PatchOp::SetShotTransitions {
+            shot_id: shot_id.clone(),
+            transition_in: Some(Transition {
+                kind: TransitionKind::Fade,
+                duration: 0.8,
+            }),
+            transition_out: Some(Transition {
+                kind: TransitionKind::Fade,
+                duration: 0.8,
+            }),
+        });
+    } else {
+        return serde_json::json!({
+            "ok": false,
+            "error": "试试: 放大镜头 / 拉远镜头 / 夜晚背景 / 白天背景 / 淡入淡出"
+        });
+    }
+
+    let snapshot = project.clone();
+    let patch = ScenePatch {
+        description: prompt.to_string(),
+        operations: ops,
+    };
+    match apply_patch_atomic(project, &patch) {
+        Ok(summary) => {
+            undo_stack.push(snapshot);
+            serde_json::json!({
+                "ok": true,
+                "message": summary.join(", "),
+                "can_undo": true,
+                "project": project
+            })
+        }
+        Err(e) => serde_json::json!({ "ok": false, "error": e.to_string() }),
+    }
+}
+
+fn parse_query_param(query: &str, key: &str) -> Option<String> {
+    let q = query.strip_prefix('?')?;
+    for pair in q.split('&') {
+        if let Some((k, v)) = pair.split_once('=') {
+            if k == key {
+                return Some(v.to_string());
+            }
+        }
+    }
+    None
+}
+
+fn write_response(
+    stream: &mut TcpStream,
+    status: &str,
+    content_type: &str,
+    body: &[u8],
+) -> std::io::Result<()> {
+    let header = format!(
+        "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n",
+        body.len()
+    );
+    stream.write_all(header.as_bytes())?;
+    stream.write_all(body)?;
+    stream.flush()
+}

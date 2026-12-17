@@ -1,0 +1,26 @@
+{
+  "schema": "vectorfilm.scene/v0",
+  "project": "first-shot",
+  "duration": 8.0,
+  "assets": [
+    { "id": "fox", "kind": "character", "source": "assets/fox.svg" }
+  ],
+  "shots": [
+    {
+      "id": "shot-001",
+      "start": 0.0,
+      "duration": 8.0,
+      "camera": { "position": [0.0, 0.0], "zoom": 1.0 },
+      "layers": [
+        {
+          "id": "fox-main",
+          "asset": "fox",
+          "transform": {
+            "position": { "keyframes": [[0.0, [0.0, 0.0]], [8.0, [120.0, 0.0]]] }
+          },
+          "visibility": { "from": 0.0, "to": 8.0 }
+        }
+      ]
+    }
+  ]
+}

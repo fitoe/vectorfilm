@@ -1,0 +1,7 @@
+/target
+/out_frames
+*.gif
+*.mp4
+*.webm
+*.png
+.vectorfilm/

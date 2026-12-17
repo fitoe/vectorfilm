@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720">
+  <!-- Distant hills -->
+  <path d="M0 520 Q320 420 640 500 T1280 480 L1280 720 L0 720 Z" fill="#86efac"/>
+  <path d="M0 580 Q400 520 820 580 T1280 560 L1280 720 L0 720 Z" fill="#4ade80"/>
+  <!-- Trees -->
+  <rect x="170" y="380" width="26" height="150" rx="6" fill="#78350f"/>
+  <polygon points="183,240 105,400 261,400" fill="#15803d"/>
+  <polygon points="183,180 120,310 246,310" fill="#16a34a"/>
+
+  <rect x="1040" y="360" width="30" height="170" rx="6" fill="#78350f"/>
+  <polygon points="1055,210 965,380 1145,380" fill="#15803d"/>
+  <polygon points="1055,145 985,290 1125,290" fill="#16a34a"/>
+
+  <!-- Sun -->
+  <circle cx="960" cy="140" r="56" fill="#fde047" opacity="0.9"/>
+</svg>

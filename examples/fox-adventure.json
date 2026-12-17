@@ -1,0 +1,193 @@
+{
+  "schema": "vectorfilm.scene/v0",
+  "project": "fox-adventure",
+  "duration": 8.0,
+  "canvas": {
+    "width": 1280,
+    "height": 720,
+    "background": [224, 242, 254, 255]
+  },
+  "assets": [
+    { "id": "fox", "kind": "character", "source": "assets/fox.svg" },
+    { "id": "forest", "kind": "background", "source": "assets/forest.svg" },
+    { "id": "star", "kind": "prop", "source": "assets/star.svg" }
+  ],
+  "shots": [
+    {
+      "id": "shot-day",
+      "start": 0.0,
+      "duration": 4.0,
+      "background": [224, 242, 254, 255],
+      "transition_in": { "kind": "fade", "duration": 0.6 },
+      "camera": {
+        "position": {
+          "keyframes": [
+            [0.0, [0.0, 0.0]],
+            [4.0, [40.0, 10.0], "ease_in_out"]
+          ]
+        },
+        "zoom": {
+          "keyframes": [
+            [0.0, 1.0],
+            [4.0, 1.18, "ease_in_out"]
+          ]
+        }
+      },
+      "layers": [
+        {
+          "id": "bg-forest",
+          "asset": "forest",
+          "transform": {
+            "position": [0.0, 0.0]
+          },
+          "visibility": { "from": 0.0, "to": 4.0 }
+        },
+        {
+          "id": "fox-walk",
+          "asset": "fox",
+          "transform": {
+            "position": {
+              "keyframes": [
+                [0.0, [140.0, 390.0]],
+                [2.0, [360.0, 360.0], "ease_out"],
+                [4.0, [560.0, 390.0], "ease_in_out"]
+              ]
+            },
+            "rotation": {
+              "keyframes": [
+                [0.0, -6.0],
+                [2.0, 5.0, "ease_in_out"],
+                [4.0, 0.0, "ease_out"]
+              ]
+            },
+            "scale": {
+              "keyframes": [
+                [0.0, [0.9, 0.9]],
+                [4.0, [1.1, 1.1], "ease_out"]
+              ]
+            }
+          },
+          "visibility": { "from": 0.0, "to": 4.0 }
+        },
+        {
+          "id": "day-caption",
+          "text": {
+            "content": "Dawn in the Forest",
+            "font_size": 34.0,
+            "color": [15, 23, 42, 235]
+          },
+          "transform": {
+            "position": [60.0, 635.0],
+            "opacity": {
+              "keyframes": [
+                [0.0, 0.0],
+                [0.6, 1.0, "ease_out"],
+                [3.5, 1.0],
+                [4.0, 0.0, "ease_in"]
+              ]
+            }
+          },
+          "visibility": { "from": 0.0, "to": 4.0 }
+        }
+      ]
+    },
+    {
+      "id": "shot-night",
+      "start": 4.0,
+      "duration": 4.0,
+      "background": [15, 23, 42, 255],
+      "transition_out": { "kind": "fade", "duration": 0.8 },
+      "camera": {
+        "position": [0.0, 0.0],
+        "zoom": {
+          "keyframes": [
+            [0.0, 1.05],
+            [4.0, 1.25, "ease_out"]
+          ]
+        }
+      },
+      "layers": [
+        {
+          "id": "stardust-particles",
+          "asset": "star",
+          "particles": {
+            "seed": 2026,
+            "rate": 14.0,
+            "lifetime": 2.4,
+            "spread": [1100.0, 120.0],
+            "velocity": [0.0, 48.0],
+            "velocity_jitter": [25.0, 18.0],
+            "gravity": [0.0, 16.0],
+            "scale_range": [0.18, 0.04],
+            "rotation_speed": 60.0
+          },
+          "transform": {
+            "position": [600.0, 40.0]
+          },
+          "visibility": { "from": 0.0, "to": 4.0 }
+        },
+        {
+          "id": "night-star",
+          "asset": "star",
+          "transform": {
+            "position": {
+              "keyframes": [
+                [0.0, [860.0, 120.0]],
+                [4.0, [820.0, 90.0], "ease_in_out"]
+              ]
+            },
+            "rotation": {
+              "keyframes": [
+                [0.0, 0.0],
+                [4.0, 180.0, "linear"]
+              ]
+            },
+            "opacity": {
+              "keyframes": [
+                [0.0, 0.2],
+                [2.0, 1.0, "ease_out"],
+                [4.0, 0.8, "ease_in"]
+              ]
+            }
+          },
+          "visibility": { "from": 0.0, "to": 4.0 }
+        },
+        {
+          "id": "fox-stargaze",
+          "asset": "fox",
+          "transform": {
+            "position": [520.0, 360.0],
+            "scale": {
+              "keyframes": [
+                [0.0, [1.1, 1.1]],
+                [4.0, [1.2, 1.2], "ease_in_out"]
+              ]
+            },
+            "rotation": -8.0
+          },
+          "visibility": { "from": 0.0, "to": 4.0 }
+        },
+        {
+          "id": "night-caption",
+          "text": {
+            "content": "Under the Starlight",
+            "font_size": 34.0,
+            "color": [248, 250, 252, 235]
+          },
+          "transform": {
+            "position": [60.0, 635.0],
+            "opacity": {
+              "keyframes": [
+                [0.0, 0.0],
+                [0.6, 1.0, "ease_out"],
+                [3.5, 1.0],
+                [4.0, 0.0, "ease_in"]
+              ]
+            }
+          },
+          "visibility": { "from": 0.0, "to": 4.0 }
+        }
+      ]
+    }
+  ]
+}

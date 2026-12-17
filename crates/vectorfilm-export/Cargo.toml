@@ -1,0 +1,12 @@
+[package]
+name = "vectorfilm-export"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+gif = "0.13"
+serde_json = "1"
+thiserror = "2"
+vectorfilm-core = { path = "../vectorfilm-core" }
+vectorfilm-render = { path = "../vectorfilm-render" }

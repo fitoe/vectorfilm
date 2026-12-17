@@ -1,0 +1,81 @@
+{
+  "schema": "vectorfilm.scene/v0",
+  "project": "benchmark-12s",
+  "duration": 12.0,
+  "canvas": {
+    "width": 1280,
+    "height": 720,
+    "background": [224, 242, 254, 255]
+  },
+  "assets": [
+    { "id": "fox", "kind": "character", "source": "assets/fox.svg" },
+    { "id": "forest", "kind": "background", "source": "assets/forest.svg" },
+    { "id": "star", "kind": "prop", "source": "assets/star.svg" }
+  ],
+  "shots": [
+    {
+      "id": "bench-shot-1",
+      "start": 0.0,
+      "duration": 4.0,
+      "background": [224, 242, 254, 255],
+      "transition_in": { "kind": "fade", "duration": 0.4 },
+      "camera": {
+        "position": { "keyframes": [[0.0, [0.0, 0.0]], [4.0, [30.0, 0.0], "ease_in_out"]] },
+        "zoom": { "keyframes": [[0.0, 1.0], [4.0, 1.12, "ease_in_out"]] }
+      },
+      "layers": [
+        { "id": "b1-bg", "asset": "forest", "transform": { "position": [0.0, 0.0] }, "visibility": { "from": 0.0, "to": 4.0 } },
+        { "id": "b1-fox-1", "asset": "fox", "transform": { "position": { "keyframes": [[0.0, [100.0, 380.0]], [4.0, [420.0, 360.0], "ease_in_out"]] } }, "visibility": { "from": 0.0, "to": 4.0 } },
+        { "id": "b1-fox-2", "asset": "fox", "transform": { "position": { "keyframes": [[0.0, [900.0, 400.0]], [4.0, [680.0, 380.0], "ease_out"]] }, "scale": [0.8, 0.8] }, "visibility": { "from": 0.0, "to": 4.0 } },
+        { "id": "b1-star-1", "asset": "star", "transform": { "position": [180.0, 80.0], "rotation": { "keyframes": [[0.0, 0.0], [4.0, 120.0]] }, "scale": [0.4, 0.4] }, "visibility": { "from": 0.0, "to": 4.0 } },
+        { "id": "b1-star-2", "asset": "star", "transform": { "position": [320.0, 110.0], "rotation": { "keyframes": [[0.0, 0.0], [4.0, -90.0]] }, "scale": [0.35, 0.35] }, "visibility": { "from": 0.0, "to": 4.0 } },
+        { "id": "b1-star-3", "asset": "star", "transform": { "position": [480.0, 70.0], "scale": [0.3, 0.3] }, "visibility": { "from": 0.0, "to": 4.0 } },
+        { "id": "b1-star-4", "asset": "star", "transform": { "position": [640.0, 95.0], "scale": [0.45, 0.45] }, "visibility": { "from": 0.0, "to": 4.0 } },
+        { "id": "b1-star-5", "asset": "star", "transform": { "position": [800.0, 65.0], "scale": [0.35, 0.35] }, "visibility": { "from": 0.0, "to": 4.0 } },
+        { "id": "b1-star-6", "asset": "star", "transform": { "position": [960.0, 120.0], "scale": [0.4, 0.4] }, "visibility": { "from": 0.0, "to": 4.0 } },
+        { "id": "b1-star-7", "asset": "star", "transform": { "position": [1100.0, 85.0], "scale": [0.3, 0.3] }, "visibility": { "from": 0.0, "to": 4.0 } },
+        { "id": "b1-star-8", "asset": "star", "transform": { "position": [240.0, 180.0], "scale": [0.25, 0.25], "opacity": { "keyframes": [[0.0, 0.3], [4.0, 1.0]] } }, "visibility": { "from": 0.0, "to": 4.0 } }
+      ]
+    },
+    {
+      "id": "bench-shot-2",
+      "start": 4.0,
+      "duration": 4.0,
+      "background": [15, 23, 42, 255],
+      "camera": { "position": [0.0, 0.0], "zoom": { "keyframes": [[0.0, 1.05], [4.0, 1.2, "ease_out"]] } },
+      "layers": [
+        { "id": "b2-fox-3", "asset": "fox", "transform": { "position": { "keyframes": [[0.0, [480.0, 360.0]], [4.0, [560.0, 340.0], "ease_in_out"]] }, "rotation": { "keyframes": [[0.0, -5.0], [4.0, 5.0]] } }, "visibility": { "from": 0.0, "to": 4.0 } },
+        { "id": "b2-star-1", "asset": "star", "transform": { "position": [120.0, 90.0], "scale": [0.5, 0.5] }, "visibility": { "from": 0.0, "to": 4.0 } },
+        { "id": "b2-star-2", "asset": "star", "transform": { "position": [260.0, 140.0], "scale": [0.4, 0.4] }, "visibility": { "from": 0.0, "to": 4.0 } },
+        { "id": "b2-star-3", "asset": "star", "transform": { "position": [400.0, 70.0], "scale": [0.6, 0.6] }, "visibility": { "from": 0.0, "to": 4.0 } },
+        { "id": "b2-star-4", "asset": "star", "transform": { "position": [540.0, 120.0], "scale": [0.35, 0.35] }, "visibility": { "from": 0.0, "to": 4.0 } },
+        { "id": "b2-star-5", "asset": "star", "transform": { "position": [680.0, 80.0], "scale": [0.55, 0.55] }, "visibility": { "from": 0.0, "to": 4.0 } },
+        { "id": "b2-star-6", "asset": "star", "transform": { "position": [820.0, 150.0], "scale": [0.45, 0.45] }, "visibility": { "from": 0.0, "to": 4.0 } },
+        { "id": "b2-star-7", "asset": "star", "transform": { "position": [960.0, 90.0], "scale": [0.5, 0.5] }, "visibility": { "from": 0.0, "to": 4.0 } },
+        { "id": "b2-star-8", "asset": "star", "transform": { "position": [1080.0, 130.0], "scale": [0.4, 0.4] }, "visibility": { "from": 0.0, "to": 4.0 } },
+        { "id": "b2-star-9", "asset": "star", "transform": { "position": [200.0, 220.0], "scale": [0.3, 0.3] }, "visibility": { "from": 0.0, "to": 4.0 } },
+        { "id": "b2-star-10", "asset": "star", "transform": { "position": [1000.0, 240.0], "scale": [0.35, 0.35] }, "visibility": { "from": 0.0, "to": 4.0 } }
+      ]
+    },
+    {
+      "id": "bench-shot-3",
+      "start": 8.0,
+      "duration": 4.0,
+      "background": [30, 41, 59, 255],
+      "transition_out": { "kind": "fade", "duration": 0.5 },
+      "camera": { "position": [0.0, 0.0], "zoom": 1.0 },
+      "layers": [
+        { "id": "b3-bg", "asset": "forest", "transform": { "position": [0.0, 0.0], "opacity": 0.65 }, "visibility": { "from": 0.0, "to": 4.0 } },
+        { "id": "b3-fox-4", "asset": "fox", "transform": { "position": { "keyframes": [[0.0, [540.0, 380.0]], [4.0, [620.0, 360.0], "ease_out"]] }, "scale": { "keyframes": [[0.0, [1.0, 1.0]], [4.0, [1.25, 1.25]]] } }, "visibility": { "from": 0.0, "to": 4.0 } },
+        { "id": "b3-star-1", "asset": "star", "transform": { "position": [150.0, 100.0], "scale": [0.4, 0.4] }, "visibility": { "from": 0.0, "to": 4.0 } },
+        { "id": "b3-star-2", "asset": "star", "transform": { "position": [310.0, 120.0], "scale": [0.5, 0.5] }, "visibility": { "from": 0.0, "to": 4.0 } },
+        { "id": "b3-star-3", "asset": "star", "transform": { "position": [470.0, 80.0], "scale": [0.45, 0.45] }, "visibility": { "from": 0.0, "to": 4.0 } },
+        { "id": "b3-star-4", "asset": "star", "transform": { "position": [630.0, 110.0], "scale": [0.6, 0.6] }, "visibility": { "from": 0.0, "to": 4.0 } },
+        { "id": "b3-star-5", "asset": "star", "transform": { "position": [790.0, 90.0], "scale": [0.35, 0.35] }, "visibility": { "from": 0.0, "to": 4.0 } },
+        { "id": "b3-star-6", "asset": "star", "transform": { "position": [950.0, 130.0], "scale": [0.5, 0.5] }, "visibility": { "from": 0.0, "to": 4.0 } },
+        { "id": "b3-star-7", "asset": "star", "transform": { "position": [1110.0, 100.0], "scale": [0.4, 0.4] }, "visibility": { "from": 0.0, "to": 4.0 } },
+        { "id": "b3-star-8", "asset": "star", "transform": { "position": [880.0, 210.0], "scale": [0.3, 0.3] }, "visibility": { "from": 0.0, "to": 4.0 } }
+      ]
+    }
+  ]
+}
