@@ -1,0 +1,617 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>VectorFilm — AI 时代的原生纯矢量 2.5D 动画引擎</title>
+  <meta name="description" content="VectorFilm 是基于 Rust + WebGPU 的纯矢量 2.5D 动画引擎与 AI 导演工作流：原生 Bézier 变形、Flash MovieClip 嵌套时间轴、GPU Stencil 硬件遮罩、两遍高斯模糊滤镜与 60fps HTML5/Lottie/MP4 导出。" />
+  <style>
+    :root {
+      --bg: #07090f;
+      --bg-elev: #0e121c;
+      --card: rgba(17, 22, 36, 0.72);
+      --border: rgba(148, 163, 184, 0.14);
+      --border-hi: rgba(99, 102, 241, 0.45);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #6366f1;
+      --cyan: #38bdf8;
+      --amber: #f59e0b;
+      --emerald: #10b981;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+    body {
+      background:
+        radial-gradient(900px 520px at 15% -5%, rgba(99, 102, 241, 0.18), transparent 60%),
+        radial-gradient(800px 460px at 85% 5%, rgba(56, 189, 248, 0.14), transparent 60%),
+        var(--bg);
+      color: var(--text);
+      font-family: "Inter", "Microsoft YaHei", "PingFang SC", system-ui, -apple-system, sans-serif;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: inherit; text-decoration: none; }
+
+    /* Nav */
+    .nav {
+      position: sticky; top: 0; z-index: 40;
+      backdrop-filter: blur(14px);
+      background: rgba(7, 9, 15, 0.78);
+      border-bottom: 1px solid var(--border);
+    }
+    .nav-inner {
+      max-width: 1180px; margin: 0 auto; padding: 14px 24px;
+      display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; letter-spacing: -0.02em; }
+    .logo {
+      width: 30px; height: 30px; border-radius: 8px;
+      background: linear-gradient(135deg, #6366f1, #38bdf8);
+      display: grid; place-items: center; font-weight: 800; color: #fff; font-size: 15px;
+      box-shadow: 0 4px 18px rgba(99, 102, 241, 0.45);
+    }
+    .nav-links { display: flex; align-items: center; gap: 24px; font-size: 14px; color: var(--muted); }
+    .nav-links a:hover { color: var(--text); }
+    .btn {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 9px 18px; border-radius: 9px; font-size: 14px; font-weight: 600;
+      border: 1px solid var(--border); background: rgba(255,255,255,0.04); color: var(--text);
+      cursor: pointer; transition: all .18s ease;
+    }
+    .btn:hover { border-color: rgba(255,255,255,0.28); background: rgba(255,255,255,0.08); }
+    .btn.primary {
+      background: linear-gradient(135deg, #6366f1, #3b82f6);
+      border-color: transparent; color: #fff;
+      box-shadow: 0 8px 26px rgba(99, 102, 241, 0.35);
+    }
+    .btn.primary:hover { filter: brightness(1.1); transform: translateY(-1px); }
+
+    /* Hero */
+    .hero {
+      max-width: 1180px; margin: 0 auto; padding: 64px 24px 48px;
+      text-align: center;
+    }
+    .pill {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 6px 14px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      background: rgba(99, 102, 241, 0.14); border: 1px solid rgba(99, 102, 241, 0.35); color: #c7d2fe;
+      margin-bottom: 20px;
+    }
+    .pill .dot { width: 7px; height: 7px; border-radius: 50%; background: #38bdf8; box-shadow: 0 0 10px #38bdf8; }
+    h1 {
+      font-size: clamp(36px, 5.4vw, 62px); line-height: 1.12; letter-spacing: -0.03em; font-weight: 800;
+      margin-bottom: 18px;
+    }
+    .grad-text {
+      background: linear-gradient(135deg, #fff 15%, #a5b4fc 55%, #38bdf8 95%);
+      -webkit-background-clip: text; background-clip: text; color: transparent;
+    }
+    .hero-sub {
+      max-width: 720px; margin: 0 auto 28px; color: var(--muted); font-size: 17px;
+    }
+    .hero-cta { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-bottom: 42px; }
+
+    /* Interactive Stage */
+    .stage-shell {
+      max-width: 1020px; margin: 0 auto;
+      background: var(--bg-elev); border: 1px solid var(--border); border-radius: 16px;
+      overflow: hidden; box-shadow: 0 28px 90px rgba(0, 0, 0, 0.65);
+    }
+    .stage-topbar {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 10px 16px; border-bottom: 1px solid var(--border); font-size: 12px; color: var(--muted);
+      background: rgba(255,255,255,0.02);
+    }
+    .lights { display: flex; gap: 6px; }
+    .lights span { width: 10px; height: 10px; border-radius: 50%; background: rgba(255,255,255,0.16); }
+    .lights span:nth-child(1) { background: #ef4444; }
+    .lights span:nth-child(2) { background: #f59e0b; }
+    .lights span:nth-child(3) { background: #10b981; }
+    .stage-wrap { position: relative; aspect-ratio: 16 / 9; background: #0a0e1f; cursor: crosshair; }
+    canvas#heroStage { width: 100%; height: 100%; display: block; }
+    .stage-controls {
+      display: flex; align-items: center; gap: 12px; padding: 10px 16px;
+      border-top: 1px solid var(--border); background: rgba(7, 9, 15, 0.85);
+      font-size: 12px; color: var(--muted);
+    }
+    .stage-controls input[type="range"] { flex: 1; accent-color: #6366f1; cursor: pointer; }
+    .tag-chip {
+      padding: 3px 9px; border-radius: 6px; font-size: 11px; font-weight: 600;
+      background: rgba(56, 189, 248, 0.12); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.25);
+    }
+
+    /* Sections */
+    .section { max-width: 1180px; margin: 0 auto; padding: 76px 24px; }
+    .sec-head { text-align: center; max-width: 680px; margin: 0 auto 44px; }
+    .sec-head h2 { font-size: clamp(26px, 3.4vw, 38px); letter-spacing: -0.025em; margin-bottom: 10px; }
+    .sec-head p { color: var(--muted); font-size: 15px; }
+
+    /* Bento Grid */
+    .grid {
+      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px;
+    }
+    @media (max-width: 900px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 600px) { .grid { grid-template-columns: 1fr; } .nav-links { display: none; } }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+      padding: 24px; transition: border-color .2s, transform .2s;
+    }
+    .card:hover { border-color: var(--border-hi); transform: translateY(-2px); }
+    .icon-box {
+      width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center;
+      font-size: 19px; margin-bottom: 14px;
+      background: rgba(99, 102, 241, 0.14); border: 1px solid rgba(99, 102, 241, 0.28);
+    }
+    .card h3 { font-size: 17px; margin-bottom: 8px; }
+    .card p { color: var(--muted); font-size: 14px; }
+
+    /* Comparison / Metrics */
+    .stats {
+      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px;
+      margin-top: 28px;
+    }
+    @media (max-width: 720px) { .stats { grid-template-columns: repeat(2, 1fr); } }
+    .stat {
+      background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+      padding: 20px; text-align: center;
+    }
+    .stat .num {
+      font-size: 30px; font-weight: 800; letter-spacing: -0.03em;
+      background: linear-gradient(135deg, #fff, #7dd3fc);
+      -webkit-background-clip: text; background-clip: text; color: transparent;
+    }
+    .stat .lbl { font-size: 12px; color: var(--muted); margin-top: 4px; }
+
+    /* Code / Quickstart */
+    .code-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+    @media (max-width: 860px) { .code-grid { grid-template-columns: 1fr; } }
+    .code-box {
+      background: #0b0f19; border: 1px solid var(--border); border-radius: 14px; overflow: hidden;
+    }
+    .code-head {
+      padding: 10px 16px; border-bottom: 1px solid var(--border);
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 12px; color: var(--muted); background: rgba(255,255,255,0.02);
+    }
+    pre {
+      padding: 18px; overflow-x: auto; font-size: 13px; line-height: 1.65;
+      font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace; color: #e2e8f0;
+    }
+    .kw { color: #818cf8; }
+    .str { color: #34d399; }
+    .cmt { color: #64748b; }
+
+    /* Footer */
+    footer {
+      border-top: 1px solid var(--border); padding: 36px 24px; text-align: center;
+      color: var(--muted); font-size: 13px;
+    }
+    footer a { color: #a5b4fc; }
+    footer a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <nav class="nav">
+    <div class="nav-inner">
+      <a class="brand" href="#">
+        <div class="logo">V</div>
+        <span>VectorFilm</span>
+      </a>
+      <div class="nav-links">
+        <a href="#demo">实时演示</a>
+        <a href="#features">核心引擎</a>
+        <a href="#workflow">AI &amp; MCP</a>
+        <a href="#quickstart">快速开始</a>
+      </div>
+      <div style="display:flex;gap:10px;">
+        <a class="btn" href="https://github.com/fitoe/vectorfilm" target="_blank" rel="noopener">GitHub</a>
+        <a class="btn primary" href="#quickstart">立即体验</a>
+      </div>
+    </div>
+  </nav>
+
+  <section class="hero" id="demo">
+    <div class="pill"><span class="dot"></span> Rust + WebGPU 4x MSAA · 现代 Adobe Flash 替代品</div>
+    <h1><span class="grad-text">AI 时代的原生纯矢量 2.5D 动画引擎</span></h1>
+    <p class="hero-sub">
+      用原生三次 Bézier 变形、Flash MovieClip 嵌套时间轴、GPU Stencil 硬件遮罩、两遍高斯模糊滤镜与 2.5D 多平面透视摄像机，让 AI 通过 MCP 与剧本编译器直接创作 60fps 无限清晰的纯矢量动画片。
+    </p>
+    <div class="hero-cta">
+      <a class="btn primary" href="https://github.com/fitoe/vectorfilm" target="_blank" rel="noopener">查看 GitHub 仓库 →</a>
+      <a class="btn" href="#quickstart">CLI &amp; MCP 快速上手</a>
+    </div>
+
+    <div class="stage-shell">
+      <div class="stage-topbar">
+        <div class="lights"><span></span><span></span><span></span></div>
+        <div>VectorFilm Live 2.5D Pure-Vector Stage · 移动鼠标体验多平面视差</div>
+        <span class="tag-chip">60 FPS · 零 PNG</span>
+      </div>
+      <div class="stage-wrap" id="stageWrap">
+        <canvas id="heroStage" width="1280" height="720"></canvas>
+      </div>
+      <div class="stage-controls">
+        <button id="playBtn" class="btn primary" style="padding:5px 14px;font-size:12px;">暂停</button>
+        <input id="scrub" type="range" min="0" max="800" value="0" />
+        <span id="timeLbl" style="font-variant-numeric:tabular-nums;min-width:48px;">0.00s</span>
+        <span style="display:none;" id="fpsLbl"></span>
+        <span>SVG d · Stencil Mask · 2.5D · Gaussian Glow · WindFlow</span>
+      </div>
+    </div>
+
+    <div class="stats">
+      <div class="stat"><div class="num">6 Crates</div><div class="lbl">纯 Rust 工作区架构</div></div>
+      <div class="stat"><div class="num">4x MSAA</div><div class="lbl">wgpu 硬件抗锯齿 + Stencil 遮罩</div></div>
+      <div class="stat"><div class="num">9 Tools</div><div class="lbl">原生 MCP 协议直连 AI 智能体</div></div>
+      <div class="stat"><div class="num">4 Formats</div><div class="lbl">60fps HTML5 · Lottie · MP4 · GIF</div></div>
+    </div>
+  </section>
+
+  <section class="section" id="features">
+    <div class="sec-head">
+      <h2>完整继承 Adobe Flash 灵魂，为 GPU 与 AI 重写</h2>
+      <p>告别僵硬的位图剪纸与手工逐帧拉手柄，所有图形均为实时计算的原生矢量路径与程序化物理。</p>
+    </div>
+    <div class="grid">
+      <div class="card">
+        <div class="icon-box">✒️</div>
+        <h3>原生 Bézier 变形与 SVG <code>d</code> 导入</h3>
+        <p>支持标准 SVG <code>d</code> 路径、复合孔洞（EvenOdd）、任意轮廓自动对齐 Shape Morph、<code>cycle/ping_pong</code> 循环与锥形变宽笔刷；支持将 Figma/Illustrator SVG 一键导入为可变形 <code>VectorSymbol</code>。</p>
+      </div>
+      <div class="card">
+        <div class="icon-box">🎞️</div>
+        <h3>Flash MovieClip 嵌套时间轴</h3>
+        <p>元件内置独立时间轴与多层关键帧，支持元件嵌套、<code>loop / play_once / single_frame</code>（口型/表情帧选择器）、错峰变速与按部件 <code>color_overrides</code> 换色批量实例化。</p>
+      </div>
+      <div class="card">
+        <div class="icon-box">✨</div>
+        <h3>GPU Stencil 遮罩与高斯模糊滤镜</h3>
+        <p>基于 <code>wgpu</code> Depth24PlusStencil8 实现任意 Bézier 硬件遮罩，内置 17-tap 两遍可分离 GPU 高斯模糊（<code>DropShadow / Glow / Blur</code> 零叠影）与 <code>Add / Screen / Multiply</code> 混合模式。</p>
+      </div>
+      <div class="card">
+        <div class="icon-box">🎥</div>
+        <h3>2.5D 多平面透视摄像机</h3>
+        <p>原生支持图层 <code>z</code> 深度、<code>rotation_x / rotation_y</code> 3D 卡片翻转与透视摄像机推拉摇移（<code>perspective / z / yaw / pitch</code>），自动深度排序，硬件遮罩同步 3D 透视。</p>
+      </div>
+      <div class="card">
+        <div class="icon-box">🎬</div>
+        <h3>剧本分镜编译器 &amp; 有声闭环</h3>
+        <p>结构化 <code>Screenplay</code> 支持多幕多镜、情绪色彩剧本、镜头缩放安全区自检、可插拔自定义元件/场景包，并内置纯 Rust 氛围 BGM 合成与离线 TTS 中文配音。</p>
+      </div>
+      <div class="card">
+        <div class="icon-box">🚀</div>
+        <h3>纯净 Studio 与全平台导出</h3>
+        <p>内置极简零代码只读 Studio 预览器（热更新、音画同步、一键成片导出），支持导出 60fps 自包含纯矢量 HTML5（现代 SWF）、真矢量 Lottie、MP4 与 GIF。</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="workflow" style="padding-top:20px;">
+    <div class="sec-head">
+      <h2>AI 驱动的端到端创作管线</h2>
+      <p>所有创造性工作由 AI 通过 MCP / 剧本 DSL 驱动，人类只需在纯净 Studio 中观看、拖拽进度条与一键导出。</p>
+    </div>
+    <div class="grid">
+      <div class="card">
+        <div class="icon-box">1️⃣</div>
+        <h3>剧本与分镜编排</h3>
+        <p>通过 <code>vectorfilm_story</code>（MCP）或 <code>Screenplay</code> JSON 定义多幕场景、情绪配色、2.5D 运镜、角色调度与对白字幕。</p>
+      </div>
+      <div class="card">
+        <div class="icon-box">2️⃣</div>
+        <h3>矢量元件与声画合成</h3>
+        <p>调用 <code>vectorfilm_import_svg</code> 导入高精度矢量角色，自动合成氛围 BGM 与对白配音，完成字幕安全区自检。</p>
+      </div>
+      <div class="card">
+        <div class="icon-box">3️⃣</div>
+        <h3>实时预览与 60fps 发布</h3>
+        <p>在 Studio 中实时预览与听音，一键导出 60fps 纯矢量 HTML5 互动播放器、真矢量 Lottie 或带混音的 MP4 视频。</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="quickstart" style="padding-top:20px;">
+    <div class="sec-head">
+      <h2>30 秒快速开始</h2>
+      <p>克隆仓库即可编译运行完整 Rust 工作区，零外部付费 API 依赖。</p>
+    </div>
+    <div class="code-grid">
+      <div class="code-box">
+        <div class="code-head"><span>CLI · 编译有声 3 幕故事并启动 Studio</span><span>PowerShell / Bash</span></div>
+        <pre><span class="cmt"># 1. 编译 Release 可执行文件</span>
+cargo build --release
+
+<span class="cmt"># 2. 一键编译 3 幕 8 镜纯矢量 2.5D 有声故事</span>
+./target/release/vectorfilm-cli story \
+  --out my-story.json --with-audio
+
+<span class="cmt"># 3. 启动 GPU 4x MSAA 实时 Studio 预览</span>
+./target/release/vectorfilm-cli preview \
+  my-story.json --port 7878 --backend gpu
+
+<span class="cmt"># 4. 导出 60fps 独立纯矢量 HTML5 / Lottie / GIF</span>
+./target/release/vectorfilm-cli export \
+  my-story.json --fps 24 --out story.html</pre>
+      </div>
+      <div class="code-box">
+        <div class="code-head"><span>MCP Server · 让 AI 直接导演动画</span><span>mcp_config.json</span></div>
+        <pre>{
+  <span class="str">"mcpServers"</span>: {
+    <span class="str">"vectorfilm"</span>: {
+      <span class="str">"command"</span>: <span class="str">"./target/release/vectorfilm-cli"</span>,
+      <span class="str">"args"</span>: [<span class="str">"mcp"</span>]
+    }
+  }
+}
+
+<span class="cmt">// 内置 9 个原生 MCP 工具：</span>
+<span class="cmt">// vectorfilm_story      · 编译多幕纯矢量 2.5D 剧本</span>
+<span class="cmt">// vectorfilm_import_svg · 外部 SVG 转原生 VectorSymbol</span>
+<span class="cmt">// vectorfilm_render     · GPU/CPU 渲染单帧或导出 GIF</span>
+<span class="cmt">// vectorfilm_patch      · 原子化修改场景并支持回滚</span>
+<span class="cmt">// vectorfilm_validate   · 校验 DSL 与资产完整性</span></pre>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <p>VectorFilm · Apache-2.0 / MIT · Built with Rust, wgpu &amp; Lyon · <a href="https://github.com/fitoe/vectorfilm" target="_blank" rel="noopener">github.com/fitoe/vectorfilm</a></p>
+  </footer>
+
+  <script>
+    // Live 60fps Pure-Vector 2.5D Showcase powered by VectorFilm's exact primitives
+    const canvas = document.getElementById('heroStage');
+    const ctx = canvas.getContext('2d');
+    const scrub = document.getElementById('scrub');
+    const timeLbl = document.getElementById('timeLbl');
+    const playBtn = document.getElementById('playBtn');
+    const wrap = document.getElementById('stageWrap');
+
+    let t = 0, playing = true, lastTs = 0;
+    let mx = 0, my = 0, smx = 0, smy = 0;
+    const DURATION = 8.0;
+
+    wrap.addEventListener('mousemove', (e) => {
+      const r = wrap.getBoundingClientRect();
+      mx = ((e.clientX - r.left) / r.width - 0.5) * 2;
+      my = ((e.clientY - r.top) / r.height - 0.5) * 2;
+    });
+    wrap.addEventListener('mouseleave', () => { mx = 0; my = 0; });
+
+    playBtn.onclick = () => { playing = !playing; playBtn.textContent = playing ? '暂停' : '播放'; };
+    scrub.oninput = (e) => { t = (parseInt(e.target.value, 10) / 800) * DURATION; };
+
+    function proj25D(x, y, z, camX, camY, camZ) {
+      const P = 920;
+      const zr = z - camZ;
+      const s = P / Math.max(120, P - zr);
+      return { x: 640 + (x - 640 - camX) * s, y: 360 + (y - 360 - camY) * s, s };
+    }
+
+    function drawPine(x, y, z, scale, camX, camY, camZ, time) {
+      const p = proj25D(x, y, z, camX, camY, camZ);
+      const sway = Math.sin(time * 1.6 + x * 0.01) * 8 * p.s * scale;
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.scale(p.s * scale, p.s * scale);
+      ctx.fillStyle = '#3b2820';
+      ctx.fillRect(-10, -75, 20, 75);
+      const g = ctx.createLinearGradient(0, -210, 0, -55);
+      g.addColorStop(0, '#368a6a');
+      g.addColorStop(1, '#123634');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(-78, -60);
+      ctx.bezierCurveTo(-45, -110, -22, -160, sway, -225);
+      ctx.bezierCurveTo(22, -160, 45, -110, 78, -60);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function render(time) {
+      smx += (mx - smx) * 0.08;
+      smy += (my - smy) * 0.08;
+      const camX = Math.sin(time * 0.6) * 42 + smx * 65;
+      const camY = Math.cos(time * 0.45) * 10 + smy * 28;
+      const camZ = Math.sin(time * 0.5) * 60;
+
+      // 1. Multi-stop animated Aurora Sky (z = -500)
+      const skyShift = 0.5 + 0.5 * Math.sin(time * 0.75);
+      const sky = ctx.createLinearGradient(0, 0, 0, 560);
+      sky.addColorStop(0, '#0c1030');
+      sky.addColorStop(0.42, `rgb(${Math.round(38 + skyShift * 26)}, ${Math.round(30 + skyShift * 18)}, ${Math.round(92 + skyShift * 34)})`);
+      sky.addColorStop(0.76, `rgb(${Math.round(44 + skyShift * 22)}, ${Math.round(108 + skyShift * 32)}, ${Math.round(138 + skyShift * 18)})`);
+      sky.addColorStop(1, `rgb(${Math.round(218 + skyShift * 26)}, ${Math.round(132 + skyShift * 24)}, ${Math.round(118 + skyShift * 16)})`);
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, 1280, 720);
+
+      // 2. Moon with silky Gaussian Glow (z = -460)
+      const mp = proj25D(310, 155, -460, camX, camY, camZ);
+      ctx.save();
+      ctx.shadowColor = 'rgba(255, 236, 168, 0.85)';
+      ctx.shadowBlur = 42;
+      ctx.fillStyle = '#fffbe0';
+      ctx.beginPath();
+      ctx.arc(mp.x, mp.y, 46 * mp.s, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // 3. Far Mountains (z = -340)
+      const mt = proj25D(640, 440, -340, camX, camY, camZ);
+      ctx.save();
+      ctx.translate(mt.x - 640 * mt.s, mt.y - 440 * mt.s);
+      ctx.scale(mt.s, mt.s);
+      const mg = ctx.createLinearGradient(0, 180, 0, 620);
+      mg.addColorStop(0, '#454882');
+      mg.addColorStop(1, '#1e2652');
+      ctx.fillStyle = mg;
+      ctx.beginPath();
+      ctx.moveTo(-400, 580);
+      ctx.bezierCurveTo(60, 260, 320, 340, 640, 220);
+      ctx.bezierCurveTo(920, 120, 1180, 320, 1680, 250);
+      ctx.lineTo(1680, 900); ctx.lineTo(-400, 900); ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      // 4. Multiplane Pine Forest (z = -210..-170)
+      drawPine(150, 560, -210, 1.15, camX, camY, camZ, time);
+      drawPine(355, 550, -230, 0.92, camX, camY, camZ, time);
+      drawPine(950, 555, -220, 0.98, camX, camY, camZ, time);
+      drawPine(1150, 568, -180, 1.22, camX, camY, camZ, time);
+
+      // 5. Meadow Ground (z = -50)
+      const gd = proj25D(640, 560, -50, camX, camY, camZ);
+      ctx.save();
+      ctx.translate(gd.x - 640 * gd.s, gd.y - 560 * gd.s);
+      ctx.scale(gd.s, gd.s);
+      const gg = ctx.createLinearGradient(0, 490, 0, 760);
+      gg.addColorStop(0, '#499c5e');
+      gg.addColorStop(0.55, '#256644');
+      gg.addColorStop(1, '#113328');
+      ctx.fillStyle = gg;
+      ctx.beginPath();
+      ctx.moveTo(-300, 540);
+      ctx.bezierCurveTo(220, 480, 640, 535, 1080, 490);
+      ctx.bezierCurveTo(1320, 468, 1480, 500, 1680, 535);
+      ctx.lineTo(1680, 900); ctx.lineTo(-300, 900); ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      // 6. 2.5D Rotating Magic Mirror with Stencil-Clipped Nebula & Sweep Beam (z = +15)
+      const mr = proj25D(890, 345, 15, camX, camY, camZ);
+      const rotY = Math.sin(time * 1.1) * 0.55;
+      const cosY = Math.cos(rotY);
+      ctx.save();
+      ctx.translate(mr.x, mr.y);
+      ctx.scale(mr.s * cosY, mr.s);
+
+      // Hardware-style clip mask
+      ctx.save();
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 82, 106, 0, 0, Math.PI * 2);
+      ctx.clip();
+      const neb = ctx.createLinearGradient(0, -110, 0, 110);
+      neb.addColorStop(0, '#181052');
+      neb.addColorStop(0.5, '#5b2ea8');
+      neb.addColorStop(1, '#1e94ba');
+      ctx.fillStyle = neb;
+      ctx.fillRect(-110, -130, 220, 260);
+
+      // Sweeping sheen beam
+      const sweepX = -150 + ((time * 95) % 300);
+      ctx.fillStyle = 'rgba(224, 248, 255, 0.42)';
+      ctx.beginPath();
+      ctx.moveTo(sweepX - 24, -140); ctx.lineTo(sweepX + 24, -140);
+      ctx.lineTo(sweepX - 22, 140); ctx.lineTo(sweepX - 70, 140);
+      ctx.closePath(); ctx.fill();
+
+      // Rotating 4-point star inside mirror
+      ctx.save();
+      ctx.rotate(time * 0.8);
+      ctx.fillStyle = '#fff5a2';
+      ctx.beginPath();
+      ctx.moveTo(-36, 0);
+      ctx.quadraticCurveTo(-8, -8, 0, -36);
+      ctx.quadraticCurveTo(8, -8, 36, 0);
+      ctx.quadraticCurveTo(8, 8, 0, 36);
+      ctx.quadraticCurveTo(-8, 8, -36, 0);
+      ctx.fill();
+      ctx.restore();
+      ctx.restore();
+
+      // Compound EvenOdd Hollow Gold Frame with Glow
+      ctx.save();
+      ctx.shadowColor = 'rgba(255, 224, 112, 0.72)';
+      ctx.shadowBlur = 22;
+      const fg = ctx.createLinearGradient(-95, -115, 95, 115);
+      fg.addColorStop(0, '#ffef98');
+      fg.addColorStop(0.5, '#d8a230');
+      fg.addColorStop(1, '#7e5014');
+      ctx.fillStyle = fg;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 102, 130, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 0, 80, 104, 0, 0, Math.PI * 2, true);
+      ctx.fill('evenodd');
+      ctx.restore();
+      ctx.restore();
+
+      // 7. Hero Vector Morphing Emblem (Droplet -> Lotus -> Star, z = 0)
+      const em = proj25D(430, 365, 0, camX, camY, camZ);
+      const pulse = 1 + Math.sin(time * 2.2) * 0.06;
+      const morph = 0.5 + 0.5 * Math.sin(time * 1.35);
+      ctx.save();
+      ctx.translate(em.x, em.y + Math.sin(time * 1.8) * 12);
+      ctx.scale(em.s * pulse, em.s * pulse);
+      ctx.shadowColor = 'rgba(56, 189, 248, 0.7)';
+      ctx.shadowBlur = 28;
+      const eg = ctx.createLinearGradient(-70, -90, 70, 90);
+      eg.addColorStop(0, '#7dd3fc');
+      eg.addColorStop(0.5, '#818cf8');
+      eg.addColorStop(1, '#f472b6');
+      ctx.fillStyle = eg;
+      ctx.beginPath();
+      const petals = 6;
+      for (let i = 0; i <= 60; i++) {
+        const a = (i / 60) * Math.PI * 2;
+        const rBase = 58 + Math.cos(a * petals + time * 1.2) * (12 + morph * 26);
+        const px = Math.cos(a) * rBase;
+        const py = Math.sin(a) * rBase;
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      // 8. Additive Magic Sparkles following smooth Bézier trajectories
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      for (let k = 0; k < 5; k++) {
+        const u = (time * 0.16 + k * 0.2) % 1;
+        const sx = 140 + u * 1000;
+        const sy = 360 + Math.sin(u * Math.PI * 3 + k) * 110;
+        const sz = 40 + Math.sin(k + time) * 40;
+        const sp = proj25D(sx, sy, sz, camX, camY, camZ);
+        const sr = (7 + Math.sin(time * 4 + k) * 3) * sp.s;
+        ctx.fillStyle = k % 2 === 0 ? 'rgba(255, 246, 152, 0.9)' : 'rgba(125, 211, 252, 0.9)';
+        ctx.beginPath();
+        ctx.moveTo(sp.x - sr * 1.6, sp.y);
+        ctx.quadraticCurveTo(sp.x, sp.y, sp.x, sp.y - sr * 1.6);
+        ctx.quadraticCurveTo(sp.x, sp.y, sp.x + sr * 1.6, sp.y);
+        ctx.quadraticCurveTo(sp.x, sp.y, sp.x, sp.y + sr * 1.6);
+        ctx.quadraticCurveTo(sp.x, sp.y, sp.x - sr * 1.6, sp.y);
+        ctx.fill();
+      }
+      ctx.restore();
+
+      // 9. Foreground 2.5D Blurred Framing Leaves (z = +165)
+      ctx.save();
+      ctx.filter = 'blur(9px)';
+      ctx.fillStyle = 'rgba(10, 34, 28, 0.92)';
+      const fl = proj25D(40, 710, 165, camX, camY, camZ);
+      ctx.beginPath();
+      ctx.moveTo(fl.x - 160, 740); ctx.bezierCurveTo(fl.x - 40, 540, fl.x + 90, 565, fl.x + 150, 740); ctx.closePath(); ctx.fill();
+      const fr = proj25D(1240, 710, 165, camX, camY, camZ);
+      ctx.beginPath();
+      ctx.moveTo(fr.x - 150, 740); ctx.bezierCurveTo(fr.x - 90, 560, fr.x + 40, 540, fr.x + 160, 740); ctx.closePath(); ctx.fill();
+      ctx.restore();
+
+      scrub.value = Math.round((time / DURATION) * 800);
+      timeLbl.textContent = time.toFixed(2) + 's';
+    }
+
+    function loop(ts) {
+      if (playing) {
+        if (lastTs) t = (t + (ts - lastTs) / 1000) % DURATION;
+        lastTs = ts;
+      } else {
+        lastTs = 0;
+      }
+      render(t);
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
