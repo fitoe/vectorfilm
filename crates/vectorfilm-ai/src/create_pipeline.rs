@@ -250,11 +250,24 @@ pub fn create_film_from_prompt(opts: &CreateFilmOptions) -> Result<CreateFilmRes
                 _ => {}
             }
 
-            // Apply procedural squash-and-stretch acting to custom actor layers
+            // Apply procedural Disney-12-Principles acting strictly per-actor & per-beat (never leaking global prompt!)
             for ab in &sb.actors {
                 if let Some(layer) = shot.layers.iter_mut().find(|l| l.id == ab.id) {
-                    let action_hint = format!("{} {}", sb.title, opts.prompt);
-                    let preset = ActionPreset::from_hint(&action_hint);
+                    let preset = if ab.id.contains("keepsake") || ab.role == "memory_lantern" {
+                        ActionPreset::CastSpell
+                    } else if ab.id.contains("recoil") || ab.id.contains("setback") {
+                        ActionPreset::ShockRecoil
+                    } else if ab.id.contains("slash") || ab.id.contains("climax") {
+                        ActionPreset::SwordSlash
+                    } else if ab.id.contains("walk") || ab.id.contains("march") {
+                        ActionPreset::WalkCycle
+                    } else if ab.id.contains("jump") {
+                        ActionPreset::JumpLand
+                    } else if sb.dialogue.is_empty() || ab.id.contains("silent") {
+                        ActionPreset::IdleBreathe
+                    } else {
+                        ActionPreset::from_hint(&sb.title)
+                    };
                     let z = ab.z;
                     layer.transform = build_acting_transform(
                         preset,
@@ -295,14 +308,49 @@ pub fn create_film_from_prompt(opts: &CreateFilmOptions) -> Result<CreateFilmRes
     })
 }
 
-/// Expands a single-sentence prompt into a structured 3-act 4-shot `Screenplay`
-/// with genre-matched 2.5D multiplane sets, bespoke pure-vector character symbols,
-/// dynamic cinematography, and timed dialogue.
+/// Narrative motifs extracted from a user's single-sentence prompt for emotional storytelling.
+#[derive(Debug, Clone)]
+struct StorySeeds {
+    keepsake: String,
+    vow: String,
+}
+
+impl StorySeeds {
+    fn extract(prompt: &str) -> Self {
+        let keepsake = if prompt.contains("灯笼") || prompt.contains("灯") {
+            "微光灯笼"
+        } else if prompt.contains("芯片") || prompt.contains("记忆") {
+            "记忆晶核"
+        } else if prompt.contains("信") || prompt.contains("怀表") {
+            "旧怀表"
+        } else if prompt.contains("玉") || prompt.contains("花") {
+            "灵光玉佩"
+        } else {
+            "微光信物"
+        };
+        let vow = if prompt.contains("妹妹") || prompt.contains("家人") || prompt.contains("守护") {
+            "「答应过她的约定，我绝不会在这里倒下。」"
+        } else if prompt.contains("重逢") || prompt.contains("寻找") {
+            "「哪怕穿越整片暴雨，我也要把这束光带回去。」"
+        } else {
+            "「这盏灯熄灭之前，我一步也不会退。」"
+        };
+        Self {
+            keepsake: keepsake.to_string(),
+            vow: vow.to_string(),
+        }
+    }
+}
+
+/// Expands a single-sentence prompt into a structured 6-Beat Dramatic Arc `Screenplay`
+/// (Hook -> Threat -> Setback -> Silent Turning Point -> Climax -> Emotional Payoff)
+/// with variable cinematic pacing, pure-vector emotional props, and zero forced narration.
 pub fn expand_prompt_to_screenplay(
     prompt: &str,
     genre: DetectedGenre,
     custom_symbols: &[VectorSymbol],
 ) -> Screenplay {
+    let seeds = StorySeeds::extract(prompt);
     let lead_custom = custom_symbols
         .iter()
         .find(|s| s.id != "custom_rival")
@@ -319,99 +367,219 @@ pub fn expand_prompt_to_screenplay(
             custom_sets.insert("cyber_rooftop".to_string(), build_cyber_rooftop_set());
             let hero_id = lead_custom.unwrap_or_else(|| "cyber_samurai".to_string());
             let rival_id = rival_custom.unwrap_or_else(|| "shadow_ronin".to_string());
-            let mut syms = vec![build_cyber_samurai_symbol(), build_shadow_ronin_symbol()];
+            let mut syms = vec![
+                build_cyber_samurai_symbol(),
+                build_shadow_ronin_symbol(),
+                build_keepsake_lantern_symbol(),
+            ];
             syms.extend(custom_symbols.iter().cloned());
 
             Screenplay {
-                title: format!("霓虹雨夜：{}", truncate_title(prompt)),
+                title: format!("雨夜守灯：{}", truncate_title(prompt)),
                 logline: prompt.to_string(),
                 custom_symbols: syms,
                 custom_sets,
                 shots: vec![
+                    // Beat 1 (4.8s): Hook & Emotional Anchor — Hero guards the glowing keepsake in the rain
                     StoryboardShot {
-                        id: "act1_rooftop_intro".to_string(),
+                        id: "beat1_hook".to_string(),
                         act: 1,
-                        title: "雨夜霓虹天台远景".to_string(),
+                        title: format!("第一幕 · 雨夜中的{}", seeds.keepsake),
                         location: LocationKind::DarkForest,
                         custom_location: Some("cyber_rooftop".to_string()),
                         mood: Mood::RoyalTwilight,
                         shot_type: ShotType::WideEstablishing,
-                        duration: 4.5,
-                        actors: vec![ActorBeat {
-                            id: "hero_intro".to_string(),
-                            role: hero_id.clone(),
-                            start_pos: [300.0, 575.0],
-                            end_pos: [430.0, 575.0],
-                            z: 20.0,
-                            scale: 1.0,
-                            acting: Some(ActingPreset::StandRegal),
-                            color_overrides: HashMap::new(),
-                            time_offset: 0.0,
-                        }],
-                        dialogue: vec![DialogueCue {
-                            speaker: "narrator".to_string(),
-                            text: format!("霓虹雨夜之下，{}", truncate_title(prompt)),
-                            from: 0.4,
-                            to: 4.0,
-                        }],
-                    },
-                    StoryboardShot {
-                        id: "act2_confrontation".to_string(),
-                        act: 2,
-                        title: "极近特写 · 护目镜寒光".to_string(),
-                        location: LocationKind::DarkForest,
-                        custom_location: Some("cyber_rooftop".to_string()),
-                        mood: Mood::JealousCrimson,
-                        shot_type: ShotType::ExtremeCloseUp,
-                        duration: 4.5,
+                        duration: 4.8,
                         actors: vec![
                             ActorBeat {
-                                id: "hero_standoff".to_string(),
+                                id: "hero_hook".to_string(),
                                 role: hero_id.clone(),
-                                start_pos: [430.0, 575.0],
-                                end_pos: [460.0, 575.0],
-                                z: 30.0,
-                                scale: 1.08,
+                                start_pos: [340.0, 575.0],
+                                end_pos: [410.0, 575.0],
+                                z: 20.0,
+                                scale: 1.0,
                                 acting: Some(ActingPreset::StandRegal),
                                 color_overrides: HashMap::new(),
                                 time_offset: 0.0,
                             },
                             ActorBeat {
-                                id: "rival_standoff".to_string(),
+                                id: "keepsake_hook".to_string(),
+                                role: "memory_lantern".to_string(),
+                                start_pos: [525.0, 455.0],
+                                end_pos: [575.0, 445.0],
+                                z: 32.0,
+                                scale: 0.92,
+                                acting: None,
+                                color_overrides: HashMap::new(),
+                                time_offset: 0.0,
+                            },
+                        ],
+                        dialogue: vec![DialogueCue {
+                            speaker: "samurai".to_string(),
+                            text: format!("「只要这盏{}还亮着，她就一定能找到回家的路……」", seeds.keepsake),
+                            from: 0.6,
+                            to: 4.2,
+                        }],
+                    },
+                    // Beat 2 (3.4s): Inciting Threat — Rival emerges to seize the keepsake
+                    StoryboardShot {
+                        id: "beat2_threat".to_string(),
+                        act: 1,
+                        title: "阴影逼近 · 夺灯之约".to_string(),
+                        location: LocationKind::DarkForest,
+                        custom_location: Some("cyber_rooftop".to_string()),
+                        mood: Mood::JealousCrimson,
+                        shot_type: ShotType::MediumTwoShot,
+                        duration: 3.4,
+                        actors: vec![
+                            ActorBeat {
+                                id: "hero_alert".to_string(),
+                                role: hero_id.clone(),
+                                start_pos: [390.0, 575.0],
+                                end_pos: [430.0, 575.0],
+                                z: 24.0,
+                                scale: 1.02,
+                                acting: Some(ActingPreset::StandRegal),
+                                color_overrides: HashMap::new(),
+                                time_offset: 0.0,
+                            },
+                            ActorBeat {
+                                id: "keepsake_threat".to_string(),
+                                role: "memory_lantern".to_string(),
+                                start_pos: [555.0, 448.0],
+                                end_pos: [570.0, 442.0],
+                                z: 30.0,
+                                scale: 0.88,
+                                acting: None,
+                                color_overrides: HashMap::new(),
+                                time_offset: 0.0,
+                            },
+                            ActorBeat {
+                                id: "rival_enter".to_string(),
                                 role: rival_id.clone(),
-                                start_pos: [940.0, 575.0],
-                                end_pos: [850.0, 575.0],
-                                z: 15.0,
-                                scale: 1.05,
+                                start_pos: [1040.0, 575.0],
+                                end_pos: [855.0, 575.0],
+                                z: 22.0,
+                                scale: 1.06,
                                 acting: Some(ActingPreset::StandRegal),
                                 color_overrides: HashMap::new(),
                                 time_offset: 0.2,
                             },
                         ],
                         dialogue: vec![DialogueCue {
-                            speaker: "samurai".to_string(),
-                            text: "「今夜的雨，就由这把等离子光刃来斩断！」".to_string(),
-                            from: 0.5,
-                            to: 4.0,
+                            speaker: "villain".to_string(),
+                            text: format!("「交出{}。这座雨城，容不下旧时代的微光。」", seeds.keepsake),
+                            from: 0.4,
+                            to: 3.1,
                         }],
                     },
+                    // Beat 3 (2.6s): Setback — Hero is knocked back in the first clash!
                     StoryboardShot {
-                        id: "act2_climax_duel".to_string(),
+                        id: "beat3_setback".to_string(),
                         act: 2,
-                        title: "雷鸣电光挥剑决斗".to_string(),
+                        title: "受挫击退 · 微光坠地".to_string(),
                         location: LocationKind::DarkForest,
                         custom_location: Some("cyber_rooftop".to_string()),
                         mood: Mood::StormPanic,
                         shot_type: ShotType::DollyThrough25D,
-                        duration: 4.5,
+                        duration: 2.6,
                         actors: vec![
                             ActorBeat {
-                                id: "hero_slash".to_string(),
+                                id: "hero_setback_recoil".to_string(),
                                 role: hero_id.clone(),
-                                start_pos: [320.0, 570.0],
-                                end_pos: [690.0, 555.0],
-                                z: 50.0,
-                                scale: 1.12,
+                                start_pos: [490.0, 570.0],
+                                end_pos: [275.0, 582.0],
+                                z: 26.0,
+                                scale: 1.04,
+                                acting: Some(ActingPreset::StandRegal),
+                                color_overrides: HashMap::new(),
+                                time_offset: 0.0,
+                            },
+                            ActorBeat {
+                                id: "keepsake_fallen".to_string(),
+                                role: "memory_lantern".to_string(),
+                                start_pos: [560.0, 470.0],
+                                end_pos: [470.0, 558.0],
+                                z: 36.0,
+                                scale: 0.78,
+                                acting: None,
+                                color_overrides: HashMap::new(),
+                                time_offset: 0.0,
+                            },
+                            ActorBeat {
+                                id: "rival_press".to_string(),
+                                role: rival_id.clone(),
+                                start_pos: [840.0, 570.0],
+                                end_pos: [670.0, 568.0],
+                                z: 30.0,
+                                scale: 1.1,
+                                acting: Some(ActingPreset::StandRegal),
+                                color_overrides: HashMap::new(),
+                                time_offset: 0.1,
+                            },
+                        ],
+                        dialogue: vec![DialogueCue {
+                            speaker: "samurai".to_string(),
+                            text: "「唔……好沉的刀锋！」".to_string(),
+                            from: 0.3,
+                            to: 2.2,
+                        }],
+                    },
+                    // Beat 4 (3.2s): SILENT Turning Point — Pure Visual Storytelling (NO dialogue/subtitles!)
+                    StoryboardShot {
+                        id: "beat4_silent_resolve".to_string(),
+                        act: 2,
+                        title: "静默抉择 · 凝望微光".to_string(),
+                        location: LocationKind::DarkForest,
+                        custom_location: Some("cyber_rooftop".to_string()),
+                        mood: Mood::MoonlitGrief,
+                        shot_type: ShotType::ExtremeCloseUp,
+                        duration: 3.2,
+                        actors: vec![
+                            ActorBeat {
+                                id: "hero_silent".to_string(),
+                                role: hero_id.clone(),
+                                start_pos: [420.0, 575.0],
+                                end_pos: [445.0, 570.0],
+                                z: 38.0,
+                                scale: 1.1,
+                                acting: Some(ActingPreset::StandRegal),
+                                color_overrides: HashMap::new(),
+                                time_offset: 0.0,
+                            },
+                            ActorBeat {
+                                id: "keepsake_silent".to_string(),
+                                role: "memory_lantern".to_string(),
+                                start_pos: [545.0, 455.0],
+                                end_pos: [545.0, 435.0],
+                                z: 44.0,
+                                scale: 0.96,
+                                acting: None,
+                                color_overrides: HashMap::new(),
+                                time_offset: 0.0,
+                            },
+                        ],
+                        // Pure visual beat: silence + rain + glowing lantern carries the emotion!
+                        dialogue: Vec::new(),
+                    },
+                    // Beat 5 (2.4s): Fast-Cut Climax & Turnaround — Explosive comeback slash!
+                    StoryboardShot {
+                        id: "beat5_climax_slash".to_string(),
+                        act: 3,
+                        title: "绝境逆转 · 雷鸣挥剑决斗".to_string(),
+                        location: LocationKind::DarkForest,
+                        custom_location: Some("cyber_rooftop".to_string()),
+                        mood: Mood::StormPanic,
+                        shot_type: ShotType::DollyThrough25D,
+                        duration: 2.4,
+                        actors: vec![
+                            ActorBeat {
+                                id: "hero_climax_slash".to_string(),
+                                role: hero_id.clone(),
+                                start_pos: [300.0, 565.0],
+                                end_pos: [710.0, 545.0],
+                                z: 52.0,
+                                scale: 1.14,
                                 acting: Some(ActingPreset::FleeRight),
                                 color_overrides: HashMap::new(),
                                 time_offset: 0.0,
@@ -419,9 +587,9 @@ pub fn expand_prompt_to_screenplay(
                             ActorBeat {
                                 id: "rival_recoil".to_string(),
                                 role: rival_id,
-                                start_pos: [840.0, 570.0],
-                                end_pos: [980.0, 575.0],
-                                z: 10.0,
+                                start_pos: [810.0, 565.0],
+                                end_pos: [1010.0, 578.0],
+                                z: 12.0,
                                 scale: 1.05,
                                 acting: Some(ActingPreset::StandRegal),
                                 color_overrides: HashMap::new(),
@@ -429,37 +597,51 @@ pub fn expand_prompt_to_screenplay(
                             },
                         ],
                         dialogue: vec![DialogueCue {
-                            speaker: "villain".to_string(),
-                            text: "「好快的斩击……霓虹城的传说名不虚传！」".to_string(),
-                            from: 0.6,
-                            to: 4.1,
+                            speaker: "samurai".to_string(),
+                            text: seeds.vow.clone(),
+                            from: 0.2,
+                            to: 2.1,
                         }],
                     },
+                    // Beat 6 (5.0s): Emotional Payoff — Storm clears, dawn light & brightly glowing keepsake
                     StoryboardShot {
-                        id: "act3_dawn_victory".to_string(),
+                        id: "beat6_payoff_dawn".to_string(),
                         act: 3,
-                        title: "破晓圣光收刀远眺".to_string(),
+                        title: format!("尾声 · 破晓与不灭的{}", seeds.keepsake),
                         location: LocationKind::DawnGlade,
                         custom_location: Some("cyber_rooftop".to_string()),
                         mood: Mood::DawnAwakening,
                         shot_type: ShotType::PullBackFinale,
-                        duration: 4.5,
-                        actors: vec![ActorBeat {
-                            id: "hero_finale".to_string(),
-                            role: hero_id,
-                            start_pos: [620.0, 560.0],
-                            end_pos: [640.0, 555.0],
-                            z: 35.0,
-                            scale: 1.12,
-                            acting: Some(ActingPreset::AwakenSmile),
-                            color_overrides: HashMap::new(),
-                            time_offset: 0.0,
-                        }],
+                        duration: 5.0,
+                        actors: vec![
+                            ActorBeat {
+                                id: "hero_payoff".to_string(),
+                                role: hero_id,
+                                start_pos: [600.0, 575.0],
+                                end_pos: [615.0, 572.0],
+                                z: 32.0,
+                                scale: 1.08,
+                                acting: Some(ActingPreset::AwakenSmile),
+                                color_overrides: HashMap::new(),
+                                time_offset: 0.0,
+                            },
+                            ActorBeat {
+                                id: "keepsake_payoff".to_string(),
+                                role: "memory_lantern".to_string(),
+                                start_pos: [730.0, 445.0],
+                                end_pos: [735.0, 415.0],
+                                z: 42.0,
+                                scale: 1.12,
+                                acting: None,
+                                color_overrides: HashMap::new(),
+                                time_offset: 0.0,
+                            },
+                        ],
                         dialogue: vec![DialogueCue {
-                            speaker: "narrator".to_string(),
-                            text: "暴雨初歇，破晓的第一缕微光映照在城市之巅。".to_string(),
-                            from: 0.5,
-                            to: 4.1,
+                            speaker: "samurai".to_string(),
+                            text: "「雨停了……灯还亮着。我们回家吧。」".to_string(),
+                            from: 0.9,
+                            to: 4.4,
                         }],
                     },
                 ],
@@ -1486,16 +1668,77 @@ fn build_astro_explorer_symbol() -> VectorSymbol {
     }
 }
 
+fn build_keepsake_lantern_symbol() -> VectorSymbol {
+    let ink = Some(([28, 16, 12, 240], 1.8));
+    VectorSymbol {
+        id: "memory_lantern".to_string(),
+        duration: 0.0,
+        parts: vec![
+            // Soft outer warm halo aura
+            solid_part(
+                "lantern_aura",
+                "M -46 -56 A 46 46 0 1 0 46 -56 A 46 46 0 1 0 -46 -56 Z",
+                [254, 240, 138, 65],
+            ),
+            // Flowing crimson silk tassel with live wind Wave deformation
+            cel_part(
+                "lantern_tassel",
+                "M -6 -18 L 6 -18 L 12 22 Q 0 30 -10 20 Z",
+                [244, 63, 94, 255],
+                [159, 18, 57, 255],
+                [0.0, -18.0],
+                [0.0, 26.0],
+                ink,
+                Some((5.0, 0.04, 5.2)),
+            ),
+            // Warm luminous lantern glass body
+            cel_part(
+                "lantern_body",
+                "M -22 -84 Q 0 -94 22 -84 Q 32 -56 20 -24 Q 0 -16 -20 -24 Q -32 -56 -22 -84 Z",
+                [255, 251, 235, 255],
+                [245, 158, 11, 255],
+                [0.0, -90.0],
+                [0.0, -20.0],
+                ink,
+                None,
+            ),
+            // White-hot memory core diamond inside
+            solid_part(
+                "lantern_core",
+                "M 0 -72 L 11 -56 L 0 -40 L -11 -56 Z",
+                [255, 255, 255, 245],
+            ),
+            // Top & bottom ornate dark-bronze lantern caps + ring
+            cel_part(
+                "lantern_caps",
+                "M -18 -90 L 18 -90 L 22 -82 L -22 -82 Z M -16 -26 L 16 -26 L 14 -18 L -14 -18 Z",
+                [71, 85, 105, 255],
+                [15, 23, 42, 255],
+                [0.0, -90.0],
+                [0.0, -18.0],
+                ink,
+                None,
+            ),
+            solid_part("lantern_ring", "M -7 -104 A 7 7 0 1 0 7 -104 A 7 7 0 1 0 -7 -104 Z", [250, 204, 21, 255]),
+        ],
+        layers: Vec::new(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn creates_complete_cyberpunk_film_from_one_sentence() {
-        let opts = CreateFilmOptions::new("做一个赛博朋克猫武士在雨夜屋顶挥剑决斗的动画");
+        let opts = CreateFilmOptions::new("雨夜霓虹天台，猫武士为守护妹妹留下的发光记忆灯笼，在受挫后绝境逆转");
         let res = create_film_from_prompt(&opts).expect("create film");
         assert_eq!(res.genre, DetectedGenre::Cyberpunk);
-        assert!(res.project.shots.len() >= 3);
+        assert_eq!(res.project.shots.len(), 6, "expected 6-beat dramatic arc");
+        // Verify Beat 4 is a pure visual silent storytelling beat (zero subtitles)
+        assert!(res.screenplay.shots[3].dialogue.is_empty(), "expected silent turning point beat");
+        // Verify variable cinematic pacing (not flat uniform durations)
+        assert_ne!(res.project.shots[0].duration, res.project.shots[4].duration);
         assert!(res.vfx_bound.contains(&"rain".to_string()));
         assert!(res.vfx_bound.contains(&"camera_shake".to_string()));
         assert!(res.project.validate().is_ok());
