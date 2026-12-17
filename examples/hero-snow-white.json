@@ -1,7 +1,7 @@
 {
   "schema": "vectorfilm.scene/v0",
   "project": "hero-snow-white",
-  "duration": 6.0,
+  "duration": 6.4,
   "canvas": {
     "width": 1280,
     "height": 720,
@@ -12,38 +12,40 @@
     { "id": "sw_head_hd", "kind": "character_part", "source": "assets/sw_head_hd.png" },
     { "id": "sw_torso_hd", "kind": "character_part", "source": "assets/sw_torso_hd.png" },
     { "id": "sw_neck_patch", "kind": "character_part", "source": "assets/sw_neck_patch.svg" },
-    { "id": "sw_hand", "kind": "character_part", "source": "assets/sw_hand.svg" },
+    { "id": "sw_hand_hd", "kind": "character_part", "source": "assets/sw_hand_hd.svg" },
     { "id": "apple_hd", "kind": "prop", "source": "assets/apple_hd.png" },
     { "id": "star", "kind": "prop", "source": "assets/star.svg" }
   ],
   "shots": [
     {
-      "id": "shot-hero-lookdev",
+      "id": "shot-hero-acting-lookdev",
       "start": 0.0,
-      "duration": 6.0,
+      "duration": 6.4,
       "background": [14, 22, 38, 255],
       "transition_in": { "kind": "fade", "duration": 0.3 },
       "transition_out": { "kind": "fade", "duration": 0.4 },
       "camera": {
         "position": {
           "keyframes": [
-            [0.0, [-35.0, -18.0]],
-            [3.0, [-10.0, -28.0], "ease_in_out"],
-            [6.0, [-25.0, -20.0], "ease_in_out"]
+            [0.0, [-42.0, -6.0]],
+            [2.0, [-24.0, -14.0], "ease_in_out"],
+            [4.2, [-14.0, -18.0], "ease_in_out"],
+            [6.4, [-26.0, -10.0], "ease_in_out"]
           ]
         },
         "zoom": {
           "keyframes": [
-            [0.0, 1.38],
-            [3.0, 1.56, "ease_in_out"],
-            [6.0, 1.44, "ease_in_out"]
+            [0.0, 1.24],
+            [2.4, 1.34, "ease_in_out"],
+            [4.2, 1.38, "ease_in_out"],
+            [6.4, 1.28, "ease_in_out"]
           ]
         }
       },
       "post_process": {
         "bloom_threshold": 0.72,
-        "bloom_intensity": 0.36,
-        "vignette": 0.34,
+        "bloom_intensity": 0.34,
+        "vignette": 0.32,
         "warmth": 0.12,
         "letterbox": 0.08
       },
@@ -52,11 +54,13 @@
           "id": "sw_rig",
           "origin": {
             "keyframes": [
-              [0.0, [560.0, 418.0]],
-              [1.5, [562.0, 414.0], "ease_in_out"],
-              [3.0, [565.0, 418.0], "ease_in_out"],
-              [4.5, [562.0, 414.0], "ease_in_out"],
-              [6.0, [560.0, 418.0], "ease_in_out"]
+              [0.0, [525.0, 412.0]],
+              [1.2, [555.0, 408.0], "ease_in_out"],
+              [1.8, [560.0, 412.0], "ease_in_out"],
+              [3.2, [574.0, 407.0], "ease_in_out"],
+              [4.2, [564.0, 404.0], "ease_out"],
+              [5.4, [560.0, 411.0], "ease_in_out"],
+              [6.4, [560.0, 410.0], "ease_in_out"]
             ]
           },
           "bones": [
@@ -68,9 +72,12 @@
               "pose_angle": {
                 "keyframes": [
                   [0.0, 2.0],
-                  [2.0, -2.0, "ease_in_out"],
-                  [4.0, 3.0, "ease_in_out"],
-                  [6.0, 2.0, "ease_in_out"]
+                  [1.6, -2.5, "ease_in_out"],
+                  [2.2, 1.0, "ease_in_out"],
+                  [3.3, 7.5, "ease_in_out"],
+                  [4.1, -4.5, "ease_out"],
+                  [5.2, 2.0, "ease_in_out"],
+                  [6.4, 1.0, "ease_in_out"]
                 ]
               }
             },
@@ -82,10 +89,12 @@
               "rest_angle": 0.0,
               "pose_angle": {
                 "keyframes": [
-                  [0.0, -4.0],
-                  [2.5, 5.0, "ease_in_out"],
-                  [4.8, 2.0, "ease_in_out"],
-                  [6.0, -4.0, "ease_in_out"]
+                  [0.0, -5.0],
+                  [1.6, 3.0, "ease_in_out"],
+                  [3.3, 6.0, "ease_in_out"],
+                  [4.1, -7.0, "ease_out"],
+                  [5.4, 2.0, "ease_in_out"],
+                  [6.4, -2.0, "ease_in_out"]
                 ]
               }
             },
@@ -93,7 +102,7 @@
               "id": "cape_1",
               "parent": "spine",
               "rest_pos": [-12.0, -8.0],
-              "length": 76.0,
+              "length": 78.0,
               "rest_angle": 202.0,
               "pose_angle": 0.0
             },
@@ -101,7 +110,7 @@
               "id": "cape_2",
               "parent": "cape_1",
               "rest_pos": [0.0, 0.0],
-              "length": 78.0,
+              "length": 82.0,
               "rest_angle": 8.0,
               "pose_angle": 0.0
             },
@@ -109,14 +118,14 @@
               "id": "cape_3",
               "parent": "cape_2",
               "rest_pos": [0.0, 0.0],
-              "length": 74.0,
+              "length": 78.0,
               "rest_angle": 8.0,
               "pose_angle": 0.0
             },
             {
               "id": "skirt_1",
-              "rest_pos": [0.0, -8.0],
-              "length": 78.0,
+              "rest_pos": [0.0, -10.0],
+              "length": 88.0,
               "rest_angle": 90.0,
               "pose_angle": 0.0
             },
@@ -124,21 +133,23 @@
               "id": "skirt_2",
               "parent": "skirt_1",
               "rest_pos": [0.0, 0.0],
-              "length": 84.0,
+              "length": 94.0,
               "rest_angle": 0.0,
               "pose_angle": 0.0
             },
             {
               "id": "arm_l_upper",
               "parent": "spine",
-              "rest_pos": [-14.0, -26.0],
+              "rest_pos": [-16.0, -26.0],
               "length": 50.0,
               "rest_angle": 196.0,
               "pose_angle": {
                 "keyframes": [
-                  [0.0, 6.0],
-                  [3.0, -10.0, "ease_in_out"],
-                  [6.0, 6.0, "ease_in_out"]
+                  [0.0, 12.0],
+                  [1.6, 18.0, "ease_in_out"],
+                  [3.3, -12.0, "ease_in_out"],
+                  [4.2, -20.0, "ease_out"],
+                  [6.4, 10.0, "ease_in_out"]
                 ]
               }
             },
@@ -147,20 +158,22 @@
               "parent": "arm_l_upper",
               "rest_pos": [0.0, 0.0],
               "length": 44.0,
-              "rest_angle": -26.0,
+              "rest_angle": -28.0,
               "pose_angle": {
                 "keyframes": [
-                  [0.0, -12.0],
-                  [3.0, -24.0, "ease_in_out"],
-                  [6.0, -12.0, "ease_in_out"]
+                  [0.0, -26.0],
+                  [1.6, -34.0, "ease_in_out"],
+                  [3.3, -14.0, "ease_in_out"],
+                  [4.2, -28.0, "ease_out"],
+                  [6.4, -22.0, "ease_in_out"]
                 ]
               }
             },
             {
               "id": "arm_r_upper",
               "parent": "spine",
-              "rest_pos": [-14.0, 24.0],
-              "length": 54.0,
+              "rest_pos": [-16.0, 24.0],
+              "length": 56.0,
               "rest_angle": 148.0,
               "pose_angle": 0.0
             },
@@ -168,7 +181,7 @@
               "id": "arm_r_lower",
               "parent": "arm_r_upper",
               "rest_pos": [0.0, 0.0],
-              "length": 50.0,
+              "length": 52.0,
               "rest_angle": -24.0,
               "pose_angle": 0.0
             }
@@ -180,10 +193,14 @@
               "bend_sign": 1.0,
               "target": {
                 "keyframes": [
-                  [0.0, [645.0, 395.0]],
-                  [2.5, [695.0, 345.0], "ease_in_out"],
-                  [4.5, [702.0, 342.0], "ease_in_out"],
-                  [6.0, [650.0, 390.0], "ease_in_out"]
+                  [0.0, [612.0, 392.0]],
+                  [1.5, [622.0, 384.0], "ease_in_out"],
+                  [1.9, [605.0, 396.0], "ease_in_out"],
+                  [3.3, [680.0, 344.0], "ease_in_out"],
+                  [3.8, [684.0, 342.0], "ease_in_out"],
+                  [4.3, [646.0, 368.0], "ease_out"],
+                  [5.5, [626.0, 386.0], "ease_in_out"],
+                  [6.4, [618.0, 390.0], "ease_in_out"]
                 ]
               }
             }
@@ -192,17 +209,17 @@
             {
               "bones": ["cape_1", "cape_2", "cape_3"],
               "gravity": 460.0,
-              "wind": [-265.0, -30.0],
-              "turbulence": 0.78,
+              "wind": [-260.0, -28.0],
+              "turbulence": 0.82,
               "stiffness": 0.14,
               "damping": 0.94,
               "seed": 42
             },
             {
               "bones": ["skirt_1", "skirt_2"],
-              "gravity": 640.0,
-              "wind": [-65.0, 0.0],
-              "turbulence": 0.28,
+              "gravity": 650.0,
+              "wind": [-58.0, 0.0],
+              "turbulence": 0.25,
               "stiffness": 0.42,
               "damping": 0.93,
               "seed": 99
@@ -215,7 +232,7 @@
           "id": "bg",
           "asset": "bg_enchanted_forest",
           "transform": { "position": [0.0, 0.0], "scale": [1.0, 1.0], "rotation": 0.0, "opacity": 0.96 },
-          "visibility": { "from": 0.0, "to": 6.0 }
+          "visibility": { "from": 0.0, "to": 6.4 }
         },
         {
           "id": "god-rays",
@@ -224,111 +241,139 @@
             "count": 5,
             "angle_range": [114.0, 150.0],
             "length": 800.0,
-            "color": [254, 243, 199, 64],
+            "color": [254, 243, 199, 62],
             "shimmer_speed": 1.0
           },
           "transform": { "position": [0.0, 0.0], "scale": [1.0, 1.0], "rotation": 0.0, "opacity": 1.0 },
-          "visibility": { "from": 0.0, "to": 6.0 }
+          "visibility": { "from": 0.0, "to": 6.4 }
         },
         {
           "id": "apple-light",
           "light": {
             "radius": 180.0,
-            "color": [254, 215, 170, 130],
+            "color": [254, 215, 170, 125],
             "intensity": 0.8,
             "flicker_speed": 2.0,
             "flicker_amount": 0.06
           },
-          "transform": { "position": [736.0, 336.0], "scale": [1.0, 1.0], "rotation": 0.0, "opacity": 1.0 },
-          "visibility": { "from": 0.0, "to": 6.0 }
+          "transform": { "position": [726.0, 336.0], "scale": [1.0, 1.0], "rotation": 0.0, "opacity": 1.0 },
+          "visibility": { "from": 0.0, "to": 6.4 }
         },
         {
           "id": "sw-cape",
           "skinned_ribbon": {
             "skeleton": "sw_rig",
             "bones": ["cape_1", "cape_2", "cape_3"],
-            "width_top": 62.0,
-            "width_bottom": 168.0,
-            "segments": 24,
+            "width_top": 60.0,
+            "width_bottom": 185.0,
+            "segments": 26,
             "color_top": [178, 28, 34, 252],
             "color_bottom": [94, 18, 26, 255],
-            "fold_intensity": 0.25,
+            "fold_intensity": 0.34,
             "outline_color": [46, 14, 18, 235],
             "outline_width": 2.2,
-            "hem_wave": 10.0
+            "hem_wave": 11.0,
+            "flare_curve": 0.78,
+            "pleat_count": 5
           },
           "transform": { "position": [0.0, 0.0], "scale": [1.0, 1.0], "rotation": 0.0, "opacity": 1.0 },
-          "visibility": { "from": 0.0, "to": 6.0 }
+          "visibility": { "from": 0.0, "to": 6.4 }
         },
         {
           "id": "sw-arm-l",
           "skinned_ribbon": {
             "skeleton": "sw_rig",
             "bones": ["arm_l_upper", "arm_l_lower"],
-            "width_top": 15.0,
-            "width_bottom": 10.5,
-            "segments": 14,
-            "color_top": [252, 224, 198, 255],
-            "color_bottom": [238, 196, 165, 255],
-            "fold_intensity": 0.1,
-            "outline_color": [74, 46, 36, 225],
-            "outline_width": 1.8,
-            "hem_wave": 0.0
+            "width_top": 14.0,
+            "width_bottom": 9.5,
+            "segments": 16,
+            "color_top": [248, 216, 190, 255],
+            "color_bottom": [235, 192, 162, 255],
+            "fold_intensity": 0.14,
+            "outline_color": [74, 46, 36, 220],
+            "outline_width": 1.7,
+            "hem_wave": 0.0,
+            "flare_curve": 1.0,
+            "pleat_count": 3
           },
           "transform": { "position": [0.0, 0.0], "scale": [1.0, 1.0], "rotation": 0.0, "opacity": 1.0 },
-          "visibility": { "from": 0.0, "to": 6.0 }
+          "visibility": { "from": 0.0, "to": 6.4 }
         },
         {
           "id": "sw-hand-l",
-          "asset": "sw_hand",
+          "asset": "sw_hand_hd",
           "anchor": "center",
           "bone": { "skeleton": "sw_rig", "bone": "arm_l_lower", "attach_to_end": true },
-          "transform": { "position": [0.0, 0.0], "scale": [0.78, 0.78], "rotation": 0.0, "opacity": 1.0 },
-          "visibility": { "from": 0.0, "to": 6.0 }
+          "transform": { "position": [6.0, 0.0], "scale": [0.76, 0.76], "rotation": 0.0, "opacity": 1.0 },
+          "visibility": { "from": 0.0, "to": 6.4 }
         },
         {
           "id": "sw-arm-r",
           "skinned_ribbon": {
             "skeleton": "sw_rig",
             "bones": ["arm_r_upper", "arm_r_lower"],
-            "width_top": 15.0,
-            "width_bottom": 10.5,
-            "segments": 14,
-            "color_top": [252, 224, 198, 255],
-            "color_bottom": [238, 196, 165, 255],
-            "fold_intensity": 0.1,
-            "outline_color": [74, 46, 36, 225],
-            "outline_width": 1.8,
-            "hem_wave": 0.0
+            "width_top": 14.0,
+            "width_bottom": 9.5,
+            "segments": 16,
+            "color_top": [250, 222, 196, 255],
+            "color_bottom": [238, 198, 168, 255],
+            "fold_intensity": 0.14,
+            "outline_color": [74, 46, 36, 220],
+            "outline_width": 1.7,
+            "hem_wave": 0.0,
+            "flare_curve": 1.0,
+            "pleat_count": 3
           },
           "transform": { "position": [0.0, 0.0], "scale": [1.0, 1.0], "rotation": 0.0, "opacity": 1.0 },
-          "visibility": { "from": 0.0, "to": 6.0 }
+          "visibility": { "from": 0.0, "to": 6.4 }
         },
         {
           "id": "sw-hand-r",
-          "asset": "sw_hand",
+          "asset": "sw_hand_hd",
           "anchor": "center",
           "bone": { "skeleton": "sw_rig", "bone": "arm_r_lower", "attach_to_end": true },
-          "transform": { "position": [0.0, 0.0], "scale": [0.78, 0.78], "rotation": 0.0, "opacity": 1.0 },
-          "visibility": { "from": 0.0, "to": 6.0 }
+          "transform": { "position": [6.0, 0.0], "scale": [0.78, 0.78], "rotation": -12.0, "opacity": 1.0 },
+          "visibility": { "from": 0.0, "to": 6.4 }
+        },
+        {
+          "id": "sw-petticoat",
+          "skinned_ribbon": {
+            "skeleton": "sw_rig",
+            "bones": ["skirt_1", "skirt_2"],
+            "width_top": 58.0,
+            "width_bottom": 196.0,
+            "segments": 24,
+            "color_top": [254, 249, 231, 255],
+            "color_bottom": [235, 224, 196, 255],
+            "fold_intensity": 0.22,
+            "outline_color": [92, 68, 42, 210],
+            "outline_width": 1.8,
+            "hem_wave": 16.0,
+            "flare_curve": 0.62,
+            "pleat_count": 8
+          },
+          "transform": { "position": [0.0, 0.0], "scale": [1.0, 1.0], "rotation": 0.0, "opacity": 1.0 },
+          "visibility": { "from": 0.0, "to": 6.4 }
         },
         {
           "id": "sw-skirt",
           "skinned_ribbon": {
             "skeleton": "sw_rig",
             "bones": ["skirt_1", "skirt_2"],
-            "width_top": 62.0,
-            "width_bottom": 168.0,
-            "segments": 22,
-            "color_top": [248, 206, 86, 255],
-            "color_bottom": [182, 128, 34, 255],
-            "fold_intensity": 0.28,
-            "outline_color": [78, 52, 24, 230],
+            "width_top": 56.0,
+            "width_bottom": 190.0,
+            "segments": 24,
+            "color_top": [248, 208, 92, 255],
+            "color_bottom": [194, 138, 38, 255],
+            "fold_intensity": 0.36,
+            "outline_color": [82, 52, 22, 235],
             "outline_width": 2.2,
-            "hem_wave": 12.0
+            "hem_wave": 13.0,
+            "flare_curve": 0.54,
+            "pleat_count": 7
           },
           "transform": { "position": [0.0, 0.0], "scale": [1.0, 1.0], "rotation": 0.0, "opacity": 1.0 },
-          "visibility": { "from": 0.0, "to": 6.0 }
+          "visibility": { "from": 0.0, "to": 6.4 }
         },
         {
           "id": "sw-neck-fill",
@@ -336,7 +381,7 @@
           "anchor": "bottom_center",
           "bone": { "skeleton": "sw_rig", "bone": "spine", "attach_to_end": false },
           "transform": { "position": [44.0, 2.0], "scale": [0.86, 0.86], "rotation": 90.0, "opacity": 1.0 },
-          "visibility": { "from": 0.0, "to": 6.0 }
+          "visibility": { "from": 0.0, "to": 6.4 }
         },
         {
           "id": "sw-torso",
@@ -344,7 +389,7 @@
           "anchor": "bottom_center",
           "bone": { "skeleton": "sw_rig", "bone": "spine", "attach_to_end": false },
           "transform": { "position": [-10.0, 0.0], "scale": [1.02, 1.02], "rotation": 90.0, "opacity": 1.0 },
-          "visibility": { "from": 0.0, "to": 6.0 }
+          "visibility": { "from": 0.0, "to": 6.4 }
         },
         {
           "id": "sw-head",
@@ -353,7 +398,7 @@
           "bone": { "skeleton": "sw_rig", "bone": "neck", "attach_to_end": true },
           "look_at": { "target_layer": "hero-apple", "max_angle_deg": 12.0, "max_shift": 0.0 },
           "transform": { "position": [-14.0, 2.0], "scale": [0.74, 0.74], "rotation": 90.0, "opacity": 1.0 },
-          "visibility": { "from": 0.0, "to": 6.0 }
+          "visibility": { "from": 0.0, "to": 6.4 }
         },
         {
           "id": "hero-apple",
@@ -363,8 +408,8 @@
             { "kind": "float", "speed": 1.3, "amplitude": 0.7 },
             { "kind": "pulse", "speed": 1.1, "amplitude": 0.5 }
           ],
-          "transform": { "position": [736.0, 336.0], "scale": [0.68, 0.68], "rotation": 0.0, "opacity": 1.0 },
-          "visibility": { "from": 0.0, "to": 6.0 }
+          "transform": { "position": [726.0, 336.0], "scale": [0.68, 0.68], "rotation": 0.0, "opacity": 1.0 },
+          "visibility": { "from": 0.0, "to": 6.4 }
         },
         {
           "id": "magic-dust",
@@ -383,19 +428,19 @@
             "turbulence_strength": 64.0,
             "turbulence_scale": 0.008
           },
-          "transform": { "position": [736.0, 336.0], "scale": [1.0, 1.0], "rotation": 0.0, "opacity": 0.85 },
-          "visibility": { "from": 0.0, "to": 6.0 }
+          "transform": { "position": [726.0, 336.0], "scale": [1.0, 1.0], "rotation": 0.0, "opacity": 0.85 },
+          "visibility": { "from": 0.0, "to": 6.4 }
         },
         {
           "id": "label",
           "screen_space": true,
           "text": {
-            "content": "主角精修 Lookdev · 手绘原画分件 + 2-Bone IK + Verlet 波浪褶皱披风裙摆",
-            "font_size": 21.0,
+            "content": "主角精修 v2 · 7 褶钟形蓬蓬礼服裙（含白衬裙）· 纤细五指 · 预备/试探/惊喜/收势 4 拍表演规划",
+            "font_size": 20.0,
             "color": [248, 250, 252, 235]
           },
-          "transform": { "position": [68.0, 616.0], "scale": [1.0, 1.0], "rotation": 0.0, "opacity": 0.92 },
-          "visibility": { "from": 0.0, "to": 6.0 }
+          "transform": { "position": [68.0, 618.0], "scale": [1.0, 1.0], "rotation": 0.0, "opacity": 0.92 },
+          "visibility": { "from": 0.0, "to": 6.4 }
         }
       ]
     }

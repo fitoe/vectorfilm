@@ -209,10 +209,22 @@ pub struct SkinnedRibbon {
     /// Optional wavy/scalloped hem amplitude in pixels along the bottom edge (e.g. 6.0 for ballgown skirts/capes).
     #[serde(default)]
     pub hem_wave: f32,
+    /// Bell-curve flare exponent (< 1.0 = puffy ballgown waist-out flare, 1.0 = linear, > 1.0 = narrow top flare).
+    #[serde(default = "default_flare_curve")]
+    pub flare_curve: f32,
+    /// Number of vertical cloth pleats/folds across the ribbon width (default 5).
+    #[serde(default = "default_pleat_count")]
+    pub pleat_count: u32,
 }
 
 fn default_outline_width() -> f32 {
     2.5
+}
+fn default_flare_curve() -> f32 {
+    1.0
+}
+fn default_pleat_count() -> u32 {
+    5
 }
 
 fn default_ribbon_segments() -> u32 {
@@ -269,7 +281,8 @@ pub fn evaluate_skinned_ribbon(
 
         let cx = b.start[0] + (b.end[0] - b.start[0]) * local_u;
         let cy = b.start[1] + (b.end[1] - b.start[1]) * local_u;
-        let half_w = (ribbon.width_top + (ribbon.width_bottom - ribbon.width_top) * u) * 0.5;
+        let flare_u = u.powf(ribbon.flare_curve.clamp(0.35, 2.5));
+        let half_w = (ribbon.width_top + (ribbon.width_bottom - ribbon.width_top) * flare_u) * 0.5;
         let nx = -angle_rad.sin();
         let ny = angle_rad.cos();
 
@@ -281,28 +294,41 @@ pub fn evaluate_skinned_ribbon(
         ];
 
         if ribbon.fold_intensity > 0.001 {
-            // Multi-column drapery mesh (7 columns) with organic cel-shaded cloth folds & wavy hem
-            let cols = 7_usize;
+            // High-resolution 15-column pleated drapery mesh with realistic crests, deep valleys,
+            // waist ambient occlusion shadow, directional rim lighting, and scalloped hem folds!
+            let cols = 15_usize;
             let fx = angle_rad.cos();
             let fy = angle_rad.sin();
+            let pleats = (ribbon.pleat_count.clamp(2, 9)) as f32;
+            let waist_ao = 0.80 + 0.20 * (u * 3.5).clamp(0.0, 1.0);
             for c in 0..cols {
                 let v = c as f32 / (cols - 1) as f32; // 0..1 across width
                 let s = 1.0 - 2.0 * v; // +1 .. -1
-                let fold_wave = ((v * 3.0 * std::f32::consts::PI).sin() * 0.55
-                    + (v * 5.0 * std::f32::consts::PI + u * 2.4).cos() * 0.45)
-                    * ribbon.fold_intensity
-                    * (0.35 + 0.65 * u);
-                let edge_shade = if c == 0 || c == cols - 1 { -0.14 } else { 0.0 };
-                let shade = (1.0 + fold_wave + edge_shade).clamp(0.45, 1.32);
+                let pleat_phase = v * pleats * std::f32::consts::PI;
+                let primary_fold = pleat_phase.sin();
+                let secondary_fold = (pleat_phase * 2.0 + u * 2.2).cos() * 0.28;
+                // Deeper valleys, crisp silk highlights on fold crests
+                let fold_term = (primary_fold + secondary_fold) * ribbon.fold_intensity * (0.28 + 0.72 * u);
+                // Directional studio lighting: right side warm rim light, left side soft shadow
+                let dir_light = (v - 0.45) * 0.16;
+                let edge_shade = if c == 0 || c == cols - 1 { -0.18 } else { 0.0 };
+                let shade = ((1.0 + fold_term + dir_light + edge_shade) * waist_ao).clamp(0.42, 1.36);
+
+                // Organic bell-curve hem scallop synced with each pleat crest
                 let hem_ext = if ribbon.hem_wave.abs() > 0.01 {
-                    (v * 3.0 * std::f32::consts::PI).sin().abs() * ribbon.hem_wave * u * u
+                    let scallop = (pleat_phase.sin().abs() * 0.75 + 0.25) * ribbon.hem_wave;
+                    // Slight center drape drop for natural gravity hang
+                    let drape_arc = (1.0 - s * s) * ribbon.hem_wave * 0.45;
+                    (scallop + drape_arc) * u * u
                 } else {
                     0.0
                 };
+                // Subtle lateral pinch at waist/pleat valleys
+                let pinch = 1.0 + primary_fold * 0.03 * u;
                 vertices.push(DeformedVertex {
                     position: [
-                        cx + nx * half_w * s + fx * hem_ext,
-                        cy + ny * half_w * s + fy * hem_ext,
+                        cx + nx * half_w * s * pinch + fx * hem_ext,
+                        cy + ny * half_w * s * pinch + fy * hem_ext,
                     ],
                     color: [
                         (base_col[0] * shade).clamp(0.0, 1.0),
@@ -352,7 +378,7 @@ pub fn evaluate_skinned_ribbon(
             oc[3] as f32 / 255.0,
         ];
         let ow = ribbon.outline_width.clamp(1.0, 8.0);
-        let cols = if ribbon.fold_intensity > 0.001 { 7 } else { 2 };
+        let cols = if ribbon.fold_intensity > 0.001 { 15 } else { 2 };
         for side in [0_usize, cols - 1] {
             let sign = if side == 0 { 1.0_f32 } else { -1.0_f32 };
             let start_v = vertices.len() as u32;
@@ -584,6 +610,8 @@ mod tests {
             outline_color: None,
             outline_width: 2.5,
             hem_wave: 0.0,
+            flare_curve: 1.0,
+            pleat_count: 5,
         };
         let mesh = evaluate_skinned_ribbon(&ribbon, &eval).unwrap();
         assert_eq!(mesh.vertices.len(), 18);
