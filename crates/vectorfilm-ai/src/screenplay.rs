@@ -95,6 +95,21 @@ pub struct DialogueCue {
     pub to: f32,
 }
 
+/// Custom pluggable 2.5D background layer for arbitrary user/AI-defined genres (sci-fi, fantasy, noir, etc.).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CustomSetLayer {
+    pub id: String,
+    pub d: String,
+    #[serde(default)]
+    pub fill: Option<VectorFill>,
+    #[serde(default)]
+    pub stroke: Option<VectorStroke>,
+    #[serde(default)]
+    pub z: f32,
+    #[serde(default)]
+    pub filters: Vec<LayerFilter>,
+}
+
 /// One storyboarded shot inside a dramatic act.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct StoryboardShot {
@@ -102,6 +117,9 @@ pub struct StoryboardShot {
     pub act: u8,
     pub title: String,
     pub location: LocationKind,
+    /// Optional key into `Screenplay.custom_sets` to override built-in `location` with a custom 2.5D set!
+    #[serde(default)]
+    pub custom_location: Option<String>,
     pub mood: Mood,
     pub shot_type: ShotType,
     pub duration: f32,
@@ -116,12 +134,28 @@ pub struct StoryboardShot {
 pub struct Screenplay {
     pub title: String,
     pub logline: String,
+    /// Optional pluggable Flash MovieClip / Graphic Symbol definitions for ANY custom characters or props!
+    #[serde(default)]
+    pub custom_symbols: Vec<VectorSymbol>,
+    /// Optional pluggable multiplane 2.5D background sets keyed by name (referenced via `shot.custom_location`).
+    #[serde(default)]
+    pub custom_sets: HashMap<String, Vec<CustomSetLayer>>,
     pub shots: Vec<StoryboardShot>,
 }
 
 /// Compiles a structured `Screenplay` into a complete, zero-PNG, pure-vector Flash 2.5D `Project`.
 pub fn compile_screenplay_to_project(screenplay: &Screenplay) -> Project {
-    let symbols = build_story_symbol_library();
+    let mut symbols = build_story_symbol_library();
+    let mut custom_symbol_ids: Vec<String> = Vec::new();
+    for sym in &screenplay.custom_symbols {
+        custom_symbol_ids.push(sym.id.clone());
+        if let Some(existing) = symbols.iter_mut().find(|s| s.id == sym.id) {
+            *existing = sym.clone();
+        } else {
+            symbols.push(sym.clone());
+        }
+    }
+
     let mut shots = Vec::with_capacity(screenplay.shots.len());
     let mut cursor = 0.0_f32;
 
@@ -129,16 +163,41 @@ pub fn compile_screenplay_to_project(screenplay: &Screenplay) -> Project {
         let dur = sb.duration.max(2.0);
         let mut layers: Vec<Layer> = Vec::new();
 
-        // 1. Environment set (distinct multiplane 2.5D vector location + mood color script)
-        append_location_layers(&mut layers, sb.location, sb.mood, dur);
+        // 1. Environment set (custom pluggable 2.5D set OR built-in location + mood color script)
+        if let Some(custom_set_layers) = sb
+            .custom_location
+            .as_deref()
+            .and_then(|k| screenplay.custom_sets.get(k))
+        {
+            for cl in custom_set_layers {
+                let mut l = blank_layer(&cl.id, dur);
+                l.vector_shape = Some(VectorShape {
+                    d: Some(cl.d.clone()),
+                    path_keyframes: Vec::new(),
+                    loop_mode: LoopMode::None,
+                    fill: cl.fill.clone(),
+                    stroke: cl.stroke.clone(),
+                    deforms: Vec::new(),
+                });
+                l.filters = cl.filters.clone();
+                l.transform.z = Animated::Static(cl.z);
+                layers.push(l);
+            }
+        } else {
+            append_location_layers(&mut layers, sb.location, sb.mood, dur);
+        }
 
-        // 2. Actors (MovieClip nested timelines, 3D rotating mirror with stencil mask, Graphic mouth picker, etc.)
+        // 2. Actors with automatic subtitle safe-zone composition guard!
+        let has_dialogue = !sb.dialogue.is_empty();
         for actor in &sb.actors {
-            append_actor_layers(&mut layers, actor, dur, !sb.dialogue.is_empty());
+            let safe_actor = enforce_subtitle_safe_zone(actor, has_dialogue);
+            append_actor_layers(&mut layers, &safe_actor, dur, has_dialogue, &custom_symbol_ids);
         }
 
         // 3. Foreground 2.5D framing silhouettes for dramatic parallax depth
-        append_foreground_layers(&mut layers, sb.location, dur);
+        if sb.custom_location.is_none() {
+            append_foreground_layers(&mut layers, sb.location, dur);
+        }
 
         // 4. Screen-space dialogue subtitles & act title card
         append_dialogue_and_titles(&mut layers, sb, idx == 0, idx + 1 == screenplay.shots.len());
@@ -310,12 +369,15 @@ pub fn build_snow_white_3act_screenplay() -> Screenplay {
     Screenplay {
         title: "snow-white-complete-story".to_string(),
         logline: "三幕八镜纯矢量 2.5D 童话短片：从魔镜嫉妒、黑森林逃亡、七个小矮人相逢、毒苹果危机到晨曦苏醒。".to_string(),
+        custom_symbols: Vec::new(),
+        custom_sets: HashMap::new(),
         shots: vec![
             StoryboardShot {
                 id: "s1_mirror_hall".to_string(),
                 act: 1,
                 title: "第一幕 · 魔镜殿堂".to_string(),
                 location: LocationKind::CastleMirrorHall,
+                custom_location: None,
                 mood: Mood::RoyalTwilight,
                 shot_type: ShotType::WideEstablishing,
                 duration: 4.5,
@@ -355,6 +417,7 @@ pub fn build_snow_white_3act_screenplay() -> Screenplay {
                 act: 1,
                 title: "嫉妒的回响".to_string(),
                 location: LocationKind::CastleMirrorHall,
+                custom_location: None,
                 mood: Mood::JealousCrimson,
                 shot_type: ShotType::CloseUp,
                 duration: 4.0,
@@ -381,6 +444,7 @@ pub fn build_snow_white_3act_screenplay() -> Screenplay {
                 act: 1,
                 title: "黑森林逃亡".to_string(),
                 location: LocationKind::DarkForest,
+                custom_location: None,
                 mood: Mood::StormPanic,
                 shot_type: ShotType::DollyThrough25D,
                 duration: 4.5,
@@ -407,6 +471,7 @@ pub fn build_snow_white_3act_screenplay() -> Screenplay {
                 act: 2,
                 title: "第二幕 · 七个小矮人的小屋".to_string(),
                 location: LocationKind::CottageMeadow,
+                custom_location: None,
                 mood: Mood::WarmHearth,
                 shot_type: ShotType::MediumTwoShot,
                 duration: 5.0,
@@ -423,6 +488,7 @@ pub fn build_snow_white_3act_screenplay() -> Screenplay {
                 act: 2,
                 title: "猩红诱惑".to_string(),
                 location: LocationKind::PoisonShadow,
+                custom_location: None,
                 mood: Mood::PoisonEerie,
                 shot_type: ShotType::ExtremeCloseUp,
                 duration: 4.0,
@@ -449,6 +515,7 @@ pub fn build_snow_white_3act_screenplay() -> Screenplay {
                 act: 2,
                 title: "沉睡的诅咒".to_string(),
                 location: LocationKind::DarkForest,
+                custom_location: None,
                 mood: Mood::MoonlitGrief,
                 shot_type: ShotType::MediumTwoShot,
                 duration: 4.5,
@@ -465,6 +532,7 @@ pub fn build_snow_white_3act_screenplay() -> Screenplay {
                 act: 3,
                 title: "第三幕 · 破晓苏醒".to_string(),
                 location: LocationKind::DawnGlade,
+                custom_location: None,
                 mood: Mood::DawnAwakening,
                 shot_type: ShotType::CloseUp,
                 duration: 4.5,
@@ -491,6 +559,7 @@ pub fn build_snow_white_3act_screenplay() -> Screenplay {
                 act: 3,
                 title: "重逢与新章".to_string(),
                 location: LocationKind::DawnGlade,
+                custom_location: None,
                 mood: Mood::JoyfulFinale,
                 shot_type: ShotType::PullBackFinale,
                 duration: 5.0,
@@ -684,6 +753,20 @@ fn build_story_symbol_library() -> Vec<VectorSymbol> {
         [252, 212, 184, 255],
     ));
 
+    let mut d_eyes = blank_layer("eyes", 0.9);
+    d_eyes.parent = Some("body_bob".to_string());
+    d_eyes.vector_shape = Some(shape_solid(
+        "M -9,-88 C -9,-91 -4,-91 -4,-88 C -4,-85 -9,-85 -9,-88 Z M 4,-88 C 4,-91 9,-91 9,-88 C 9,-85 4,-85 4,-88 Z",
+        [34, 26, 36, 255],
+    ));
+
+    let mut d_nose = blank_layer("nose", 0.9);
+    d_nose.parent = Some("body_bob".to_string());
+    d_nose.vector_shape = Some(shape_solid(
+        "M -6,-82 C -6,-87 6,-87 6,-82 C 6,-77 -6,-77 -6,-82 Z",
+        [238, 144, 126, 255],
+    ));
+
     let mut beard = blank_layer("beard", 0.9);
     beard.parent = Some("body_bob".to_string());
     beard.vector_shape = Some(shape_grad(
@@ -713,7 +796,7 @@ fn build_story_symbol_library() -> Vec<VectorSymbol> {
         id: "walking_dwarf".to_string(),
         duration: 0.9,
         parts: Vec::new(),
-        layers: vec![boot_l, boot_r, body_bob, tunic, belt, buckle, face, beard, hat],
+        layers: vec![boot_l, boot_r, body_bob, tunic, belt, buckle, face, d_eyes, d_nose, beard, hat],
     };
 
     // 3. Graphic Symbol: Expression Mouth Frame Picker
@@ -1115,7 +1198,35 @@ fn append_location_layers(layers: &mut Vec<Layer>, loc: LocationKind, mood: Mood
     }
 }
 
-fn append_actor_layers(layers: &mut Vec<Layer>, actor: &ActorBeat, dur: f32, has_dialogue: bool) {
+/// Composition Safe-Zone Critic: keeps characters cleanly above the bottom subtitle band (`y = 636..694`).
+fn enforce_subtitle_safe_zone(actor: &ActorBeat, has_dialogue: bool) -> ActorBeat {
+    let mut out = actor.clone();
+    if !has_dialogue {
+        return out;
+    }
+    let max_y = if actor.acting == Some(ActingPreset::CollapseSleep) {
+        548.0
+    } else if actor.role == "apple" {
+        595.0
+    } else {
+        608.0
+    };
+    if out.start_pos[1] > max_y {
+        out.start_pos[1] = max_y;
+    }
+    if out.end_pos[1] > max_y {
+        out.end_pos[1] = max_y;
+    }
+    out
+}
+
+fn append_actor_layers(
+    layers: &mut Vec<Layer>,
+    actor: &ActorBeat,
+    dur: f32,
+    has_dialogue: bool,
+    custom_symbol_ids: &[String],
+) {
     let pos_anim = if actor.start_pos == actor.end_pos {
         Animated::Static(actor.start_pos)
     } else {
@@ -1126,6 +1237,29 @@ fn append_actor_layers(layers: &mut Vec<Layer>, actor: &ActorBeat, dur: f32, has
             ],
         })
     };
+
+    // P1: Pluggable custom MovieClip/Graphic Symbol takes priority over built-in roles!
+    if custom_symbol_ids.iter().any(|id| id == &actor.role) {
+        let mut l = blank_layer(&actor.id, dur);
+        l.symbol_instance = Some(SymbolInstance {
+            symbol: actor.role.clone(),
+            color_overrides: actor.color_overrides.clone(),
+            play_mode: SymbolPlayMode::Loop,
+            time_offset: actor.time_offset,
+            speed: 1.0,
+            frame_time: None,
+        });
+        l.filters.push(LayerFilter::DropShadow {
+            offset: [6.0, 8.0],
+            blur: 8.0,
+            color: Animated::Static([10, 14, 24, 115]),
+        });
+        l.transform.position = pos_anim;
+        l.transform.scale = Animated::Static([actor.scale, actor.scale]);
+        l.transform.z = Animated::Static(actor.z);
+        layers.push(l);
+        return;
+    }
 
     match actor.role.as_str() {
         "dwarf" => {
@@ -1271,16 +1405,61 @@ fn append_actor_layers(layers: &mut Vec<Layer>, actor: &ActorBeat, dur: f32, has
             ));
             layers.push(collar);
 
+            let mut cowl = blank_layer(format!("{}_cowl", actor.id), dur);
+            cowl.parent = Some(root_id.clone());
+            cowl.vector_shape = Some(shape_solid(
+                "M -28,-228 C -30,-264 30,-264 28,-228 C 28,-198 -28,-198 -28,-228 Z",
+                [18, 14, 28, 255],
+            ));
+            layers.push(cowl);
+
             let mut face = blank_layer(format!("{}_face", actor.id), dur);
             face.parent = Some(root_id.clone());
             face.vector_shape = Some(shape_solid(
-                "M -22,-234 C -22,-260 22,-260 22,-234 C 22,-204 -22,-204 -22,-234 Z",
-                [246, 228, 224, 255],
+                "M -20,-234 C -20,-256 20,-256 20,-234 C 20,-206 -20,-206 -20,-234 Z",
+                [248, 230, 224, 255],
             ));
             layers.push(face);
 
+            // Queen's piercing emerald eyes, arched villain eyebrows & crimson lips
+            let mut q_eyes = blank_layer(format!("{}_eyes", actor.id), dur);
+            q_eyes.parent = Some(root_id.clone());
+            q_eyes.vector_shape = Some(shape_solid(
+                "M -13,-236 C -10,-240 -5,-240 -3,-236 C -5,-233 -10,-233 -13,-236 Z M 3,-236 C 5,-240 10,-240 13,-236 C 10,-233 5,-233 3,-236 Z",
+                [46, 168, 112, 255],
+            ));
+            layers.push(q_eyes);
+
+            let mut q_brows = blank_layer(format!("{}_brows", actor.id), dur);
+            q_brows.parent = Some(root_id.clone());
+            q_brows.vector_shape = Some(VectorShape {
+                d: Some("M -15,-244 L -3,-240 M 3,-240 L 15,-244".to_string()),
+                path_keyframes: Vec::new(),
+                loop_mode: LoopMode::None,
+                fill: None,
+                stroke: Some(VectorStroke {
+                    color: Animated::Static([32, 18, 38, 255]),
+                    width: Animated::Static(2.6),
+                    trim_start: Animated::Static(0.0),
+                    trim_end: Animated::Static(1.0),
+                    trim_offset: Animated::Static(0.0),
+                    taper_start: 0.25,
+                    taper_end: 0.25,
+                }),
+                deforms: Vec::new(),
+            });
+            layers.push(q_brows);
+
+            let mut q_lips = blank_layer(format!("{}_lips", actor.id), dur);
+            q_lips.parent = Some(root_id.clone());
+            q_lips.vector_shape = Some(shape_solid(
+                "M -7,-218 C -3,-221 3,-221 7,-218 C 3,-214 -3,-214 -7,-218 Z",
+                [186, 24, 52, 255],
+            ));
+            layers.push(q_lips);
+
             let mut crown = blank_layer(format!("{}_crown", actor.id), dur);
-            crown.parent = Some(root_id);
+            crown.parent = Some(root_id.clone());
             crown.vector_shape = Some(shape_grad(
                 "M -24,-256 L -28,-292 L -10,-272 L 0,-302 L 10,-272 L 28,-292 L 24,-256 Z",
                 [0.0, -302.0],
@@ -1288,14 +1467,71 @@ fn append_actor_layers(layers: &mut Vec<Layer>, actor: &ActorBeat, dur: f32, has
                 vec![(0.0, [255, 236, 134, 255]), (1.0, [196, 138, 32, 255])],
             ));
             crown.filters.push(LayerFilter::Glow {
-                blur: 8.0,
-                color: Animated::Static([255, 224, 112, 145]),
-                strength: 0.9,
+                blur: 10.0,
+                color: Animated::Static([255, 224, 112, 155]),
+                strength: 1.0,
             });
             layers.push(crown);
+
+            let mut ruby = blank_layer(format!("{}_ruby", actor.id), dur);
+            ruby.parent = Some(root_id);
+            ruby.vector_shape = Some(shape_solid(
+                "M 0,-278 L -5,-270 L 0,-262 L 5,-270 Z",
+                [238, 32, 68, 255],
+            ));
+            layers.push(ruby);
         }
         "apple" => {
-            let mut apple = blank_layer(&actor.id, dur);
+            let root_id = format!("{}_root", actor.id);
+            let mut root = blank_layer(&root_id, dur);
+            root.transform.position = pos_anim;
+            root.transform.scale = Animated::Static([actor.scale, actor.scale]);
+            root.transform.z = Animated::Static(actor.z);
+            if actor.acting == Some(ActingPreset::OfferApple) {
+                root.transform.rotation_y = Animated::Keyframes(Keyframes {
+                    keyframes: vec![
+                        Keyframe::with_easing(0.0, -22.0, Easing::EaseInOut),
+                        Keyframe::with_easing(dur, 22.0, Easing::EaseInOut),
+                    ],
+                });
+            }
+            layers.push(root);
+
+            if actor.acting == Some(ActingPreset::OfferApple) {
+                // Eerie green-purple poison vapor curling up from the apple!
+                let mut wisp = blank_layer(format!("{}_wisp", actor.id), dur);
+                wisp.parent = Some(root_id.clone());
+                wisp.vector_shape = Some(VectorShape {
+                    d: Some("M 0,-42 C -26,-78 28,-112 -12,-156 C -34,-184 18,-210 0,-236".to_string()),
+                    path_keyframes: Vec::new(),
+                    loop_mode: LoopMode::None,
+                    fill: None,
+                    stroke: Some(VectorStroke {
+                        color: Animated::Static([134, 246, 148, 175]),
+                        width: Animated::Static(14.0),
+                        trim_start: Animated::Static(0.0),
+                        trim_end: Animated::Static(1.0),
+                        trim_offset: Animated::Static(0.0),
+                        taper_start: 0.35,
+                        taper_end: 0.45,
+                    }),
+                    deforms: vec![VectorDeform::WindFlow {
+                        strength: 22.0,
+                        speed: 1.8,
+                        anchor_y: -42.0,
+                        span: 195.0,
+                    }],
+                });
+                wisp.filters.push(LayerFilter::Glow {
+                    blur: 14.0,
+                    color: Animated::Static([96, 232, 128, 165]),
+                    strength: 1.1,
+                });
+                layers.push(wisp);
+            }
+
+            let mut apple = blank_layer(format!("{}_body", actor.id), dur);
+            apple.parent = Some(root_id.clone());
             apple.vector_shape = Some(shape_grad(
                 "M 0,-46 C -34,-54 -56,-22 -48,18 C -42,46 -18,62 0,54 C 18,62 42,46 48,18 C 56,-22 34,-54 0,-46 Z",
                 [-20.0, -48.0],
@@ -1307,22 +1543,52 @@ fn append_actor_layers(layers: &mut Vec<Layer>, actor: &ActorBeat, dur: f32, has
                 ],
             ));
             apple.filters.push(LayerFilter::Glow {
-                blur: 22.0,
-                color: Animated::Static([255, 42, 68, 185]),
+                blur: 24.0,
+                color: Animated::Static([255, 42, 68, 195]),
                 strength: 1.35,
             });
-            apple.transform.position = pos_anim;
-            apple.transform.scale = Animated::Static([actor.scale, actor.scale]);
-            apple.transform.z = Animated::Static(actor.z);
-            if actor.acting == Some(ActingPreset::OfferApple) {
-                apple.transform.rotation_y = Animated::Keyframes(Keyframes {
-                    keyframes: vec![
-                        Keyframe::with_easing(0.0, -25.0, Easing::EaseInOut),
-                        Keyframe::with_easing(dur, 25.0, Easing::EaseInOut),
-                    ],
-                });
-            }
             layers.push(apple);
+
+            // Glossy crescent specular highlight
+            let mut sheen = blank_layer(format!("{}_sheen", actor.id), dur);
+            sheen.parent = Some(root_id.clone());
+            sheen.vector_shape = Some(shape_solid(
+                "M -28,-24 C -36,-6 -34,12 -22,22 C -26,8 -26,-8 -18,-22 C -21,-26 -25,-26 -28,-24 Z",
+                [255, 232, 236, 175],
+            ));
+            layers.push(sheen);
+
+            // Curved woody stem
+            let mut stem = blank_layer(format!("{}_stem", actor.id), dur);
+            stem.parent = Some(root_id.clone());
+            stem.vector_shape = Some(VectorShape {
+                d: Some("M 0,-44 C 2,-58 8,-68 16,-74".to_string()),
+                path_keyframes: Vec::new(),
+                loop_mode: LoopMode::None,
+                fill: None,
+                stroke: Some(VectorStroke {
+                    color: Animated::Static([98, 62, 34, 255]),
+                    width: Animated::Static(6.0),
+                    trim_start: Animated::Static(0.0),
+                    trim_end: Animated::Static(1.0),
+                    trim_offset: Animated::Static(0.0),
+                    taper_start: 0.1,
+                    taper_end: 0.3,
+                }),
+                deforms: Vec::new(),
+            });
+            layers.push(stem);
+
+            // Emerald leaf
+            let mut leaf = blank_layer(format!("{}_leaf", actor.id), dur);
+            leaf.parent = Some(root_id);
+            leaf.vector_shape = Some(shape_grad(
+                "M 6,-62 C 22,-76 42,-70 46,-54 C 30,-48 16,-50 6,-62 Z",
+                [6.0, -72.0],
+                [46.0, -52.0],
+                vec![(0.0, [94, 198, 92, 255]), (1.0, [36, 114, 52, 255])],
+            ));
+            layers.push(leaf);
         }
         _ => {
             // Heroine: Snow White (pure vector rig + wind-deforming skirt/cape + Graphic mouth frame picker!)
@@ -1335,12 +1601,18 @@ fn append_actor_layers(layers: &mut Vec<Layer>, actor: &ActorBeat, dur: f32, has
                 root.transform.rotation = Animated::Keyframes(Keyframes {
                     keyframes: vec![
                         Keyframe::with_easing(0.0, 0.0, Easing::EaseIn),
-                        Keyframe::with_easing(dur * 0.45, -72.0, Easing::EaseOut),
-                        Keyframe::new(dur, -72.0),
+                        Keyframe::with_easing(dur * 0.45, -48.0, Easing::EaseOut),
+                        Keyframe::new(dur, -48.0),
                     ],
                 });
             } else if actor.acting == Some(ActingPreset::FleeRight) {
-                root.transform.rotation = Animated::Static(8.0);
+                root.transform.rotation = Animated::Keyframes(Keyframes {
+                    keyframes: vec![
+                        Keyframe::with_easing(0.0, 9.0, Easing::EaseInOut),
+                        Keyframe::with_easing(dur * 0.5, 14.0, Easing::EaseInOut),
+                        Keyframe::with_easing(dur, 9.0, Easing::EaseInOut),
+                    ],
+                });
             }
             layers.push(root);
 
@@ -1405,6 +1677,23 @@ fn append_actor_layers(layers: &mut Vec<Layer>, actor: &ActorBeat, dur: f32, has
             ));
             layers.push(bodice);
 
+            // Royal puffed sleeves & high white collar
+            let mut sleeves = blank_layer(format!("{}_sleeves", actor.id), dur);
+            sleeves.parent = Some(root_id.clone());
+            sleeves.vector_shape = Some(shape_solid(
+                "M -22,-194 C -38,-194 -42,-168 -24,-166 Z M 22,-194 C 38,-194 42,-168 24,-166 Z",
+                [64, 112, 212, 255],
+            ));
+            layers.push(sleeves);
+
+            let mut sw_collar = blank_layer(format!("{}_collar", actor.id), dur);
+            sw_collar.parent = Some(root_id.clone());
+            sw_collar.vector_shape = Some(shape_solid(
+                "M -20,-196 C -34,-216 -22,-228 -8,-208 L 8,-208 C 22,-228 34,-216 20,-196 Z",
+                [252, 248, 242, 255],
+            ));
+            layers.push(sw_collar);
+
             if actor.acting == Some(ActingPreset::CelebrateWave) {
                 let mut arm = blank_layer(format!("{}_arm", actor.id), dur);
                 arm.parent = Some(root_id.clone());
@@ -1455,6 +1744,108 @@ fn append_actor_layers(layers: &mut Vec<Layer>, actor: &ActorBeat, dur: f32, has
                 [255, 226, 206, 255],
             ));
             layers.push(face);
+
+            // Rosy cheek blushes
+            let mut blush = blank_layer(format!("{}_blush", actor.id), dur);
+            blush.parent = Some(root_id.clone());
+            blush.vector_shape = Some(shape_solid(
+                "M -18,-219 C -18,-223 -10,-223 -10,-219 C -10,-215 -18,-215 -18,-219 Z M 10,-219 C 10,-223 18,-223 18,-219 C 18,-215 10,-215 10,-219 Z",
+                [248, 152, 162, 125],
+            ));
+            layers.push(blush);
+
+            // Expressive Eyes (peaceful closed lashes when sleeping; sparkling blinking eyes otherwise!)
+            if actor.acting == Some(ActingPreset::CollapseSleep) {
+                let mut closed_eyes = blank_layer(format!("{}_eyes_sleep", actor.id), dur);
+                closed_eyes.parent = Some(root_id.clone());
+                closed_eyes.vector_shape = Some(VectorShape {
+                    d: Some("M -14,-228 C -11,-224 -7,-224 -4,-228 M 4,-228 C 7,-224 11,-224 14,-228".to_string()),
+                    path_keyframes: Vec::new(),
+                    loop_mode: LoopMode::None,
+                    fill: None,
+                    stroke: Some(VectorStroke {
+                        color: Animated::Static([38, 28, 42, 255]),
+                        width: Animated::Static(2.8),
+                        trim_start: Animated::Static(0.0),
+                        trim_end: Animated::Static(1.0),
+                        trim_offset: Animated::Static(0.0),
+                        taper_start: 0.25,
+                        taper_end: 0.25,
+                    }),
+                    deforms: Vec::new(),
+                });
+                layers.push(closed_eyes);
+            } else {
+                let mut sclera = blank_layer(format!("{}_sclera", actor.id), dur);
+                sclera.parent = Some(root_id.clone());
+                sclera.vector_shape = Some(shape_solid(
+                    "M -14,-228 C -14,-234 -4,-234 -4,-228 C -4,-223 -14,-223 -14,-228 Z M 4,-228 C 4,-234 14,-234 14,-228 C 14,-223 4,-223 4,-228 Z",
+                    [255, 255, 255, 255],
+                ));
+                layers.push(sclera);
+
+                let mut irises = blank_layer(format!("{}_irises", actor.id), dur);
+                irises.parent = Some(root_id.clone());
+                irises.vector_shape = Some(shape_solid(
+                    "M -11,-228 C -11,-232 -6,-232 -6,-228 C -6,-224 -11,-224 -11,-228 Z M 6,-228 C 6,-232 11,-232 11,-228 C 11,-224 6,-224 6,-228 Z",
+                    [44, 30, 52, 255],
+                ));
+                layers.push(irises);
+
+                let mut catchlights = blank_layer(format!("{}_catchlights", actor.id), dur);
+                catchlights.parent = Some(root_id.clone());
+                catchlights.vector_shape = Some(shape_solid(
+                    "M -10,-230 C -10,-231.5 -8,-231.5 -8,-230 C -8,-228.5 -10,-228.5 -10,-230 Z M 7,-230 C 7,-231.5 9,-231.5 9,-230 C 9,-228.5 7,-228.5 7,-230 Z",
+                    [255, 255, 255, 255],
+                ));
+                layers.push(catchlights);
+
+                let mut brows = blank_layer(format!("{}_brows", actor.id), dur);
+                brows.parent = Some(root_id.clone());
+                let brow_d = if actor.acting == Some(ActingPreset::FleeRight) {
+                    "M -14,-236 C -10,-239 -6,-239 -4,-238 M 4,-238 C 6,-239 10,-239 14,-236"
+                } else {
+                    "M -14,-237 C -10,-240 -6,-240 -4,-237 M 4,-237 C 6,-240 10,-240 14,-237"
+                };
+                brows.vector_shape = Some(VectorShape {
+                    d: Some(brow_d.to_string()),
+                    path_keyframes: Vec::new(),
+                    loop_mode: LoopMode::None,
+                    fill: None,
+                    stroke: Some(VectorStroke {
+                        color: Animated::Static([38, 26, 36, 255]),
+                        width: Animated::Static(2.2),
+                        trim_start: Animated::Static(0.0),
+                        trim_end: Animated::Static(1.0),
+                        trim_offset: Animated::Static(0.0),
+                        taper_start: 0.2,
+                        taper_end: 0.2,
+                    }),
+                    deforms: Vec::new(),
+                });
+                layers.push(brows);
+            }
+
+            // Glossy hair highlight arc
+            let mut hair_sheen = blank_layer(format!("{}_hair_sheen", actor.id), dur);
+            hair_sheen.parent = Some(root_id.clone());
+            hair_sheen.vector_shape = Some(VectorShape {
+                d: Some("M -22,-252 C -10,-260 10,-260 22,-252".to_string()),
+                path_keyframes: Vec::new(),
+                loop_mode: LoopMode::None,
+                fill: None,
+                stroke: Some(VectorStroke {
+                    color: Animated::Static([112, 118, 158, 120]),
+                    width: Animated::Static(4.0),
+                    trim_start: Animated::Static(0.0),
+                    trim_end: Animated::Static(1.0),
+                    trim_offset: Animated::Static(0.0),
+                    taper_start: 0.35,
+                    taper_end: 0.35,
+                }),
+                deforms: Vec::new(),
+            });
+            layers.push(hair_sheen);
 
             let mut bow = blank_layer(format!("{}_bow", actor.id), dur);
             bow.parent = Some(root_id.clone());
@@ -1752,5 +2143,70 @@ mod tests {
         assert!(project.validate().is_ok(), "validation errors: {:?}", project.validate().err());
         let eval = project.evaluate_at(16.0);
         assert!(!eval.layers.is_empty());
+    }
+
+    #[test]
+    fn compiles_custom_scifi_screenplay_with_pluggable_symbols_and_sets() {
+        let drone_sym = VectorSymbol {
+            id: "cyber_drone".to_string(),
+            duration: 1.0,
+            parts: vec![SymbolPart {
+                id: "hull".to_string(),
+                offset: [0.0, 0.0],
+                shape: shape_solid("M -30,0 L 0,-20 L 30,0 L 0,20 Z", [56, 228, 255, 255]),
+            }],
+            layers: Vec::new(),
+        };
+        let mut custom_sets = HashMap::new();
+        custom_sets.insert(
+            "neon_city".to_string(),
+            vec![CustomSetLayer {
+                id: "neon_sky".to_string(),
+                d: "M 0,0 L 1280,0 L 1280,720 L 0,720 Z".to_string(),
+                fill: Some(VectorFill::Solid {
+                    color: Animated::Static([12, 10, 28, 255]),
+                }),
+                stroke: None,
+                z: -300.0,
+                filters: Vec::new(),
+            }],
+        );
+        let sp = Screenplay {
+            title: "cyber-noir-test".to_string(),
+            logline: "Custom genre test".to_string(),
+            custom_symbols: vec![drone_sym],
+            custom_sets,
+            shots: vec![StoryboardShot {
+                id: "neon_s1".to_string(),
+                act: 1,
+                title: "Neon Alley".to_string(),
+                location: LocationKind::DarkForest,
+                custom_location: Some("neon_city".to_string()),
+                mood: Mood::RoyalTwilight,
+                shot_type: ShotType::DollyThrough25D,
+                duration: 3.0,
+                actors: vec![ActorBeat {
+                    id: "drone_1".to_string(),
+                    role: "cyber_drone".to_string(),
+                    start_pos: [200.0, 320.0],
+                    end_pos: [1000.0, 280.0],
+                    z: 0.0,
+                    scale: 1.0,
+                    acting: None,
+                    color_overrides: HashMap::new(),
+                    time_offset: 0.0,
+                }],
+                dialogue: vec![DialogueCue {
+                    speaker: "Detective".to_string(),
+                    text: "Target spotted.".to_string(),
+                    from: 0.3,
+                    to: 2.5,
+                }],
+            }],
+        };
+        let project = compile_screenplay_to_project(&sp);
+        assert!(project.validate().is_ok());
+        assert!(project.symbols.iter().any(|s| s.id == "cyber_drone"));
+        assert!(project.shots[0].layers.iter().any(|l| l.id.contains("neon_sky")));
     }
 }
