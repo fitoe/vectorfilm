@@ -154,6 +154,14 @@ enum Command {
         #[arg(long)]
         out: PathBuf,
     },
+    /// Compile a structured multi-act Screenplay/Storyboard JSON (or built-in Snow White 3-act story) into a pure-vector Flash 2.5D film.
+    Story {
+        /// Optional Screenplay JSON file path (omit to compile the built-in 3-act 8-shot Snow White story).
+        #[arg(long)]
+        screenplay: Option<PathBuf>,
+        #[arg(long)]
+        out: PathBuf,
+    },
     /// Run the 4-stage AI Director Pipeline (Storyboard -> Art -> Animate -> Critic).
     Direct {
         prompt: String,
@@ -631,6 +639,33 @@ fn run(args: Args) -> Result<(), String> {
             let asset = generate_svg_from_prompt(&prompt, &id);
             save_generated_svg(&asset, &out).map_err(|e| e.to_string())?;
             println!("generated {} SVG asset '{}' -> {}", asset.kind, asset.id, out.display());
+            Ok(())
+        }
+        Command::Story { screenplay, out } => {
+            let sp = if let Some(sp_path) = screenplay {
+                let raw = fs::read_to_string(&sp_path)
+                    .map_err(|e| format!("read {}: {e}", sp_path.display()))?;
+                serde_json::from_str::<vectorfilm_ai::screenplay::Screenplay>(&raw)
+                    .map_err(|e| format!("parse {}: {e}", sp_path.display()))?
+            } else {
+                vectorfilm_ai::screenplay::build_snow_white_3act_screenplay()
+            };
+            let project = vectorfilm_ai::screenplay::compile_screenplay_to_project(&sp);
+            validate_project(&project)?;
+            if let Some(parent) = out.parent() {
+                if !parent.as_os_str().is_empty() {
+                    fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+                }
+            }
+            let json = serde_json::to_string_pretty(&project).map_err(|e| e.to_string())?;
+            fs::write(&out, json).map_err(|e| e.to_string())?;
+            println!(
+                "compiled pure-vector 2.5D story '{}' ({} shots, {:.1}s) -> {}",
+                sp.title,
+                project.shots.len(),
+                project.duration,
+                out.display()
+            );
             Ok(())
         }
         Command::Direct {

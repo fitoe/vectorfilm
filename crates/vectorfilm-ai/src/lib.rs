@@ -1,6 +1,7 @@
 pub mod critic;
 pub mod director;
 pub mod patch;
+pub mod screenplay;
 pub mod svg_gen;
 
 use serde::{Deserialize, Serialize};

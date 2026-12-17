@@ -201,6 +201,18 @@ fn tool_definitions() -> Value {
                 },
                 "required": ["prompt", "out"]
             }
+        },
+        {
+            "name": "vectorfilm_story",
+            "description": "Compile a structured multi-act Screenplay/Storyboard JSON (with locations, moods, 2.5D shot_type, actors, dialogue) into a 100% pure-vector Flash 2.5D film.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "screenplay": { "type": "object" },
+                    "out": { "type": "string" }
+                },
+                "required": ["out"]
+            }
         }
     ])
 }
@@ -396,6 +408,35 @@ fn call_tool(name: &str, args: &Value) -> Result<String, String> {
                 .map_err(|e| e.to_string())
             }
         }
+        "vectorfilm_story" => {
+            let out = Path::new(
+                args.get("out")
+                    .and_then(|v| v.as_str())
+                    .ok_or("missing required argument: out")?,
+            );
+            let sp = if let Some(sp_val) = args.get("screenplay") {
+                serde_json::from_value::<vectorfilm_ai::screenplay::Screenplay>(sp_val.clone())
+                    .map_err(|e| format!("invalid screenplay: {e}"))?
+            } else {
+                vectorfilm_ai::screenplay::build_snow_white_3act_screenplay()
+            };
+            let project = vectorfilm_ai::screenplay::compile_screenplay_to_project(&sp);
+            project.validate().map_err(|errs| format!("{errs:?}"))?;
+            if let Some(parent) = out.parent() {
+                if !parent.as_os_str().is_empty() {
+                    fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+                }
+            }
+            let json_str = serde_json::to_string_pretty(&project).map_err(|e| e.to_string())?;
+            fs::write(out, json_str).map_err(|e| e.to_string())?;
+            serde_json::to_string_pretty(&json!({
+                "title": sp.title,
+                "shots": project.shots.len(),
+                "duration": project.duration,
+                "out": out.display().to_string()
+            }))
+            .map_err(|e| e.to_string())
+        }
         "vectorfilm_direct" => {
             let prompt = args
                 .get("prompt")
@@ -466,7 +507,7 @@ mod tests {
         }))
         .unwrap();
         let tools = list["result"]["tools"].as_array().unwrap();
-        assert_eq!(tools.len(), 7);
+        assert_eq!(tools.len(), 8);
 
         let schema = handle_request(&json!({
             "jsonrpc": "2.0",
