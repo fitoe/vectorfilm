@@ -4,4 +4,5 @@
 *.mp4
 *.webm
 *.png
+!examples/assets/*.png
 .vectorfilm/
