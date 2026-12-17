@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 140 140" width="140" height="140">
+  <defs>
+    <radialGradient id="skinGrad" cx="45%" cy="40%" r="60%">
+      <stop offset="0%" stop-color="#fef3c7"/>
+      <stop offset="100%" stop-color="#fcd34d"/>
+    </radialGradient>
+    <linearGradient id="hairGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#334155"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </linearGradient>
+  </defs>
+  <!-- Wavy Bob Hair -->
+  <path d="M22 76 C16 40 38 14 70 14 C102 14 124 40 118 76 C122 98 112 114 96 114 L44 114 C28 114 18 98 22 76 Z" fill="url(#hairGrad)"/>
+  <!-- Neck & Face -->
+  <rect x="60" y="102" width="20" height="22" rx="8" fill="#fde68a"/>
+  <ellipse cx="70" cy="70" rx="33" ry="36" fill="url(#skinGrad)"/>
+  <!-- Parted Hair Bangs -->
+  <path d="M36 66 Q48 34 70 46 Q92 34 104 66 Q94 26 70 26 Q46 26 36 66 Z" fill="url(#hairGrad)"/>
+  <!-- Red Silk Bow -->
+  <path d="M44 26 Q56 14 68 28 Q56 38 44 26 Z" fill="#ef4444"/>
+  <path d="M96 26 Q84 14 72 28 Q84 38 96 26 Z" fill="#dc2626"/>
+  <circle cx="70" cy="28" r="6" fill="#991b1b"/>
+  <!-- Expressive Eyes with Highlights & Lashes -->
+  <ellipse cx="56" cy="68" rx="5.5" ry="6.5" fill="#0f172a"/>
+  <ellipse cx="84" cy="68" rx="5.5" ry="6.5" fill="#0f172a"/>
+  <circle cx="58" cy="65.5" r="2" fill="#ffffff"/>
+  <circle cx="86" cy="65.5" r="2" fill="#ffffff"/>
+  <path d="M49 62 Q56 58 62 62" fill="none" stroke="#1e293b" stroke-width="2" stroke-linecap="round"/>
+  <path d="M78 62 Q84 58 91 62" fill="none" stroke="#1e293b" stroke-width="2" stroke-linecap="round"/>
+  <!-- Rosy Cheeks & Smile -->
+  <ellipse cx="47" cy="78" rx="6" ry="3.8" fill="#fda4af" opacity="0.65"/>
+  <ellipse cx="93" cy="78" rx="6" ry="3.8" fill="#fda4af" opacity="0.65"/>
+  <path d="M62 86 Q70 93 78 86" fill="none" stroke="#be123c" stroke-width="2.5" stroke-linecap="round"/>
+</svg>

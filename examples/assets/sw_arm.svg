@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 180" width="60" height="180">
+  <!-- Shoulder pivot is at exact center (30, 90) -->
+  <ellipse cx="30" cy="90" rx="16" ry="16" fill="#2563eb"/>
+  <path d="M18 82 L25 98 M35 82 L42 98" stroke="#ef4444" stroke-width="3.5" stroke-linecap="round"/>
+  <path d="M24 102 L22 152 Q30 162 38 152 L36 102 Z" fill="#fde68a"/>
+  <circle cx="30" cy="156" r="7.5" fill="#fde68a"/>
+</svg>

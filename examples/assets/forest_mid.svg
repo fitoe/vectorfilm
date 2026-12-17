@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720">
+  <defs>
+    <linearGradient id="hillNear" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#22c55e"/>
+      <stop offset="100%" stop-color="#15803d"/>
+    </linearGradient>
+    <linearGradient id="pineDark" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#166534"/>
+      <stop offset="100%" stop-color="#14532d"/>
+    </linearGradient>
+    <linearGradient id="pineLight" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#22c55e"/>
+      <stop offset="100%" stop-color="#15803d"/>
+    </linearGradient>
+    <linearGradient id="trunk" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#78350f"/>
+      <stop offset="100%" stop-color="#451a03"/>
+    </linearGradient>
+  </defs>
+  <!-- Left detailed pine -->
+  <rect x="135" y="340" width="32" height="220" rx="8" fill="url(#trunk)"/>
+  <path d="M151 120 C115 210 75 260 45 310 L257 310 C227 260 187 210 151 120 Z" fill="url(#pineLight)"/>
+  <path d="M151 200 C105 290 55 340 20 400 L282 400 C247 340 197 290 151 200 Z" fill="url(#pineDark)"/>
+  <path d="M151 285 C95 365 40 420 5 480 L297 480 C262 420 207 365 151 285 Z" fill="url(#pineLight)"/>
+  <!-- Right detailed pine -->
+  <rect x="1095" y="310" width="36" height="250" rx="8" fill="url(#trunk)"/>
+  <path d="M1113 90 C1075 180 1030 235 995 285 L1231 285 C1196 235 1151 180 1113 90 Z" fill="url(#pineLight)"/>
+  <path d="M1113 180 C1065 270 1010 325 970 385 L1256 385 C1216 325 1161 270 1113 180 Z" fill="url(#pineDark)"/>
+  <path d="M1113 270 C1055 350 995 410 955 470 L1271 470 C1231 410 1171 350 1113 270 Z" fill="url(#pineLight)"/>
+  <!-- Foreground rolling meadow & path -->
+  <path d="M0 540 Q320 485 650 535 T1280 515 L1280 720 L0 720 Z" fill="url(#hillNear)"/>
+  <path d="M0 610 Q420 575 760 615 T1280 595 L1280 720 L0 720 Z" fill="#166534" opacity="0.55"/>
+  <!-- Wildflowers -->
+  <circle cx="240" cy="585" r="5" fill="#fef08a"/>
+  <circle cx="290" cy="602" r="4" fill="#f472b6"/>
+  <circle cx="480" cy="596" r="5" fill="#ffffff"/>
+  <circle cx="880" cy="582" r="5" fill="#fef08a"/>
+  <circle cx="960" cy="605" r="4.5" fill="#f472b6"/>
+</svg>

@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 360" width="460" height="360">
+  <defs>
+    <linearGradient id="roofGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#c2410c"/>
+      <stop offset="100%" stop-color="#7c2d12"/>
+    </linearGradient>
+    <linearGradient id="wallGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fef3c7"/>
+      <stop offset="100%" stop-color="#fde68a"/>
+    </linearGradient>
+    <radialGradient id="winGlow" cx="50%" cy="50%" r="60%">
+      <stop offset="0%" stop-color="#fef9c3"/>
+      <stop offset="100%" stop-color="#f59e0b"/>
+    </radialGradient>
+  </defs>
+  <!-- Stone Chimney -->
+  <rect x="318" y="34" width="44" height="92" rx="6" fill="#7f1d1d"/>
+  <rect x="312" y="28" width="56" height="14" rx="4" fill="#450a0a"/>
+  <!-- Thatched/Shingled Roof -->
+  <path d="M18 164 L230 22 L442 164 L416 178 L230 52 L44 178 Z" fill="#451a03"/>
+  <polygon points="36,162 230,36 424,162" fill="url(#roofGrad)"/>
+  <!-- Half-Timbered Walls -->
+  <rect x="64" y="162" width="332" height="182" rx="8" fill="url(#wallGrad)"/>
+  <rect x="64" y="162" width="14" height="182" fill="#78350f"/>
+  <rect x="382" y="162" width="14" height="182" fill="#78350f"/>
+  <rect x="64" y="242" width="332" height="10" fill="#78350f" opacity="0.7"/>
+  <!-- Arched Oak Door -->
+  <path d="M192 344 L192 238 A38 38 0 0 1 268 238 L268 344 Z" fill="#78350f"/>
+  <path d="M200 344 L200 242 A30 30 0 0 1 260 242 L260 344 Z" fill="#92400e"/>
+  <circle cx="248" cy="288" r="4.5" fill="#fde047"/>
+  <!-- Warm Glowing Windows -->
+  <rect x="96" y="196" width="66" height="60" rx="8" fill="url(#winGlow)" stroke="#78350f" stroke-width="6"/>
+  <line x1="129" y1="196" x2="129" y2="256" stroke="#78350f" stroke-width="4"/>
+  <line x1="96" y1="226" x2="162" y2="226" stroke="#78350f" stroke-width="4"/>
+  <rect x="298" y="196" width="66" height="60" rx="8" fill="url(#winGlow)" stroke="#78350f" stroke-width="6"/>
+  <line x1="331" y1="196" x2="331" y2="256" stroke="#78350f" stroke-width="4"/>
+  <line x1="298" y1="226" x2="364" y2="226" stroke="#78350f" stroke-width="4"/>
+</svg>
