@@ -3,28 +3,26 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>VectorFilm — AI 时代的原生纯矢量 2.5D 动画引擎</title>
-  <meta name="description" content="VectorFilm 是基于 Rust + WebGPU 的纯矢量 2.5D 动画引擎与 AI 导演工作流：原生 Bézier 变形、Flash MovieClip 嵌套时间轴、GPU Stencil 硬件遮罩、两遍高斯模糊滤镜与 60fps HTML5/Lottie/MP4 导出。" />
+  <title>VectorFilm — AI 时代的原生纯矢量 2.5D 物理与动画引擎</title>
+  <meta name="description" content="VectorFilm 是基于 Rust + WebGPU 的纯矢量 2.5D 动画引擎：实时 Verlet 仿真布料、浅水波纹与 SPH 流体、2D 刚体物理与骨骼 IK、GPU Stencil 硬件遮罩、两遍高斯模糊与 60fps 现代 SWF 导出。" />
   <style>
     :root {
       --bg: #07090f;
-      --bg-elev: #0e121c;
+      --bg-elev: #0d111b;
       --card: rgba(17, 22, 36, 0.72);
       --border: rgba(148, 163, 184, 0.14);
-      --border-hi: rgba(99, 102, 241, 0.45);
+      --border-hi: rgba(99, 102, 241, 0.5);
       --text: #f1f5f9;
       --muted: #94a3b8;
       --accent: #6366f1;
       --cyan: #38bdf8;
-      --amber: #f59e0b;
-      --emerald: #10b981;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html { scroll-behavior: smooth; }
     body {
       background:
-        radial-gradient(900px 520px at 15% -5%, rgba(99, 102, 241, 0.18), transparent 60%),
-        radial-gradient(800px 460px at 85% 5%, rgba(56, 189, 248, 0.14), transparent 60%),
+        radial-gradient(960px 540px at 15% -5%, rgba(99, 102, 241, 0.18), transparent 60%),
+        radial-gradient(840px 480px at 85% 5%, rgba(56, 189, 248, 0.14), transparent 60%),
         var(--bg);
       color: var(--text);
       font-family: "Inter", "Microsoft YaHei", "PingFang SC", system-ui, -apple-system, sans-serif;
@@ -37,7 +35,7 @@
     .nav {
       position: sticky; top: 0; z-index: 40;
       backdrop-filter: blur(14px);
-      background: rgba(7, 9, 15, 0.78);
+      background: rgba(7, 9, 15, 0.8);
       border-bottom: 1px solid var(--border);
     }
     .nav-inner {
@@ -55,7 +53,7 @@
     .nav-links a:hover { color: var(--text); }
     .btn {
       display: inline-flex; align-items: center; gap: 8px;
-      padding: 9px 18px; border-radius: 9px; font-size: 14px; font-weight: 600;
+      padding: 8px 16px; border-radius: 9px; font-size: 13px; font-weight: 600;
       border: 1px solid var(--border); background: rgba(255,255,255,0.04); color: var(--text);
       cursor: pointer; transition: all .18s ease;
     }
@@ -66,71 +64,89 @@
       box-shadow: 0 8px 26px rgba(99, 102, 241, 0.35);
     }
     .btn.primary:hover { filter: brightness(1.1); transform: translateY(-1px); }
+    .btn.active {
+      border-color: #38bdf8; color: #7dd3fc; background: rgba(56, 189, 248, 0.14);
+    }
 
     /* Hero */
-    .hero {
-      max-width: 1180px; margin: 0 auto; padding: 64px 24px 48px;
-      text-align: center;
-    }
+    .hero { max-width: 1180px; margin: 0 auto; padding: 54px 24px 44px; text-align: center; }
     .pill {
       display: inline-flex; align-items: center; gap: 8px;
       padding: 6px 14px; border-radius: 999px; font-size: 12px; font-weight: 600;
       background: rgba(99, 102, 241, 0.14); border: 1px solid rgba(99, 102, 241, 0.35); color: #c7d2fe;
-      margin-bottom: 20px;
+      margin-bottom: 18px;
     }
     .pill .dot { width: 7px; height: 7px; border-radius: 50%; background: #38bdf8; box-shadow: 0 0 10px #38bdf8; }
     h1 {
-      font-size: clamp(36px, 5.4vw, 62px); line-height: 1.12; letter-spacing: -0.03em; font-weight: 800;
-      margin-bottom: 18px;
+      font-size: clamp(34px, 5vw, 58px); line-height: 1.12; letter-spacing: -0.03em; font-weight: 800;
+      margin-bottom: 16px;
     }
     .grad-text {
       background: linear-gradient(135deg, #fff 15%, #a5b4fc 55%, #38bdf8 95%);
       -webkit-background-clip: text; background-clip: text; color: transparent;
     }
-    .hero-sub {
-      max-width: 720px; margin: 0 auto 28px; color: var(--muted); font-size: 17px;
+    .hero-sub { max-width: 760px; margin: 0 auto 26px; color: var(--muted); font-size: 16px; }
+    .hero-cta { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-bottom: 32px; }
+
+    /* Interactive Demo Tabs */
+    .demo-tabs {
+      display: flex; flex-wrap: wrap; justify-content: center; gap: 8px;
+      margin-bottom: 14px;
     }
-    .hero-cta { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-bottom: 42px; }
+    .tab-btn {
+      padding: 8px 15px; border-radius: 10px; font-size: 13px; font-weight: 600;
+      border: 1px solid var(--border); background: rgba(17, 22, 36, 0.78); color: var(--muted);
+      cursor: pointer; transition: all .18s ease; display: inline-flex; align-items: center; gap: 6px;
+    }
+    .tab-btn:hover { color: var(--text); border-color: rgba(255,255,255,0.24); }
+    .tab-btn.active {
+      background: linear-gradient(135deg, rgba(99,102,241,0.28), rgba(56,189,248,0.22));
+      border-color: rgba(99, 102, 241, 0.7); color: #fff;
+      box-shadow: 0 6px 22px rgba(99, 102, 241, 0.25);
+    }
 
     /* Interactive Stage */
     .stage-shell {
-      max-width: 1020px; margin: 0 auto;
+      max-width: 1060px; margin: 0 auto;
       background: var(--bg-elev); border: 1px solid var(--border); border-radius: 16px;
-      overflow: hidden; box-shadow: 0 28px 90px rgba(0, 0, 0, 0.65);
+      overflow: hidden; box-shadow: 0 30px 95px rgba(0, 0, 0, 0.7);
     }
     .stage-topbar {
-      display: flex; align-items: center; justify-content: space-between;
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
       padding: 10px 16px; border-bottom: 1px solid var(--border); font-size: 12px; color: var(--muted);
       background: rgba(255,255,255,0.02);
     }
     .lights { display: flex; gap: 6px; }
-    .lights span { width: 10px; height: 10px; border-radius: 50%; background: rgba(255,255,255,0.16); }
+    .lights span { width: 10px; height: 10px; border-radius: 50%; }
     .lights span:nth-child(1) { background: #ef4444; }
     .lights span:nth-child(2) { background: #f59e0b; }
     .lights span:nth-child(3) { background: #10b981; }
-    .stage-wrap { position: relative; aspect-ratio: 16 / 9; background: #0a0e1f; cursor: crosshair; }
+    .stage-wrap { position: relative; aspect-ratio: 16 / 9; background: #070a14; cursor: crosshair; user-select: none; }
     canvas#heroStage { width: 100%; height: 100%; display: block; }
+    .stage-hint {
+      position: absolute; bottom: 14px; left: 16px; pointer-events: none;
+      padding: 6px 12px; border-radius: 8px; font-size: 12px; color: #e2e8f0;
+      background: rgba(7, 9, 15, 0.72); border: 1px solid rgba(255,255,255,0.12);
+      backdrop-filter: blur(8px);
+    }
     .stage-controls {
-      display: flex; align-items: center; gap: 12px; padding: 10px 16px;
-      border-top: 1px solid var(--border); background: rgba(7, 9, 15, 0.85);
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 10px 16px; border-top: 1px solid var(--border); background: rgba(7, 9, 15, 0.88);
       font-size: 12px; color: var(--muted);
     }
-    .stage-controls input[type="range"] { flex: 1; accent-color: #6366f1; cursor: pointer; }
+    .ctrl-left, .ctrl-right { display: flex; align-items: center; gap: 8px; }
     .tag-chip {
       padding: 3px 9px; border-radius: 6px; font-size: 11px; font-weight: 600;
       background: rgba(56, 189, 248, 0.12); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.25);
     }
 
     /* Sections */
-    .section { max-width: 1180px; margin: 0 auto; padding: 76px 24px; }
-    .sec-head { text-align: center; max-width: 680px; margin: 0 auto 44px; }
+    .section { max-width: 1180px; margin: 0 auto; padding: 72px 24px; }
+    .sec-head { text-align: center; max-width: 700px; margin: 0 auto 40px; }
     .sec-head h2 { font-size: clamp(26px, 3.4vw, 38px); letter-spacing: -0.025em; margin-bottom: 10px; }
     .sec-head p { color: var(--muted); font-size: 15px; }
 
-    /* Bento Grid */
-    .grid {
-      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px;
-    }
+    .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
     @media (max-width: 900px) { .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     @media (max-width: 600px) { .grid { grid-template-columns: 1fr; } .nav-links { display: none; } }
     .card {
@@ -146,29 +162,19 @@
     .card h3 { font-size: 17px; margin-bottom: 8px; }
     .card p { color: var(--muted); font-size: 14px; }
 
-    /* Comparison / Metrics */
-    .stats {
-      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px;
-      margin-top: 28px;
-    }
+    .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-top: 26px; }
     @media (max-width: 720px) { .stats { grid-template-columns: repeat(2, 1fr); } }
-    .stat {
-      background: var(--card); border: 1px solid var(--border); border-radius: 12px;
-      padding: 20px; text-align: center;
-    }
+    .stat { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 18px; text-align: center; }
     .stat .num {
-      font-size: 30px; font-weight: 800; letter-spacing: -0.03em;
+      font-size: 28px; font-weight: 800; letter-spacing: -0.03em;
       background: linear-gradient(135deg, #fff, #7dd3fc);
       -webkit-background-clip: text; background-clip: text; color: transparent;
     }
     .stat .lbl { font-size: 12px; color: var(--muted); margin-top: 4px; }
 
-    /* Code / Quickstart */
     .code-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
     @media (max-width: 860px) { .code-grid { grid-template-columns: 1fr; } }
-    .code-box {
-      background: #0b0f19; border: 1px solid var(--border); border-radius: 14px; overflow: hidden;
-    }
+    .code-box { background: #0b0f19; border: 1px solid var(--border); border-radius: 14px; overflow: hidden; }
     .code-head {
       padding: 10px 16px; border-bottom: 1px solid var(--border);
       display: flex; justify-content: space-between; align-items: center;
@@ -178,17 +184,11 @@
       padding: 18px; overflow-x: auto; font-size: 13px; line-height: 1.65;
       font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace; color: #e2e8f0;
     }
-    .kw { color: #818cf8; }
     .str { color: #34d399; }
     .cmt { color: #64748b; }
 
-    /* Footer */
-    footer {
-      border-top: 1px solid var(--border); padding: 36px 24px; text-align: center;
-      color: var(--muted); font-size: 13px;
-    }
+    footer { border-top: 1px solid var(--border); padding: 36px 24px; text-align: center; color: var(--muted); font-size: 13px; }
     footer a { color: #a5b4fc; }
-    footer a:hover { text-decoration: underline; }
   </style>
 </head>
 <body>
@@ -199,9 +199,8 @@
         <span>VectorFilm</span>
       </a>
       <div class="nav-links">
-        <a href="#demo">实时演示</a>
-        <a href="#features">核心引擎</a>
-        <a href="#workflow">AI &amp; MCP</a>
+        <a href="#demo">实时物理演示</a>
+        <a href="#features">引擎能力</a>
         <a href="#quickstart">快速开始</a>
       </div>
       <div style="display:flex;gap:10px;">
@@ -213,113 +212,97 @@
 
   <section class="hero" id="demo">
     <div class="pill"><span class="dot"></span> Rust + WebGPU 4x MSAA · 现代 Adobe Flash 替代品</div>
-    <h1><span class="grad-text">AI 时代的原生纯矢量 2.5D 动画引擎</span></h1>
+    <h1><span class="grad-text">原生纯矢量 2.5D 物理与动画引擎</span></h1>
     <p class="hero-sub">
-      用原生三次 Bézier 变形、Flash MovieClip 嵌套时间轴、GPU Stencil 硬件遮罩、两遍高斯模糊滤镜与 2.5D 多平面透视摄像机，让 AI 通过 MCP 与剧本编译器直接创作 60fps 无限清晰的纯矢量动画片。
+      不只是关键帧补间——内置 <strong>Verlet 仿真布料</strong>、<strong>实时浅水波与 SPH 流体</strong>、<strong>2D 刚体物理与骨骼 IK</strong>、<strong>GPU Stencil 硬件遮罩</strong>、<strong>体积光束与 Curl Noise 涡旋粒子</strong>，全部实时 60fps 交互运行。
     </p>
-    <div class="hero-cta">
-      <a class="btn primary" href="https://github.com/fitoe/vectorfilm" target="_blank" rel="noopener">查看 GitHub 仓库 →</a>
-      <a class="btn" href="#quickstart">CLI &amp; MCP 快速上手</a>
+
+    <div class="demo-tabs" id="demoTabs">
+      <button class="tab-btn active" data-demo="cloth">👗 Verlet 仿真丝绸布料</button>
+      <button class="tab-btn" data-demo="water">🌊 实时水波 + SPH 流体</button>
+      <button class="tab-btn" data-demo="godrays">✨ 2.5D 魔镜遮罩 + 体积光</button>
+      <button class="tab-btn" data-demo="physics">⚙️ 2D 刚体碰撞 + 双骨 IK</button>
+      <button class="tab-btn" data-demo="morph">✒️ Bézier 形态变形 + 锥形笔刷</button>
     </div>
 
     <div class="stage-shell">
       <div class="stage-topbar">
         <div class="lights"><span></span><span></span><span></span></div>
-        <div>VectorFilm Live 2.5D Pure-Vector Stage · 移动鼠标体验多平面视差</div>
-        <span class="tag-chip">60 FPS · 零 PNG</span>
+        <div id="stageTitle">Verlet 2D 仿真丝绸布料（18×12 质点弹簧约束 + 实时风场与法线褶皱明暗）</div>
+        <span class="tag-chip" id="fpsBadge">60 FPS · LIVE</span>
       </div>
       <div class="stage-wrap" id="stageWrap">
         <canvas id="heroStage" width="1280" height="720"></canvas>
+        <div class="stage-hint" id="stageHint">💡 移动鼠标掀动丝绸气浪，点击/拖动直接拉扯布料质点！</div>
       </div>
       <div class="stage-controls">
-        <button id="playBtn" class="btn primary" style="padding:5px 14px;font-size:12px;">暂停</button>
-        <input id="scrub" type="range" min="0" max="800" value="0" />
-        <span id="timeLbl" style="font-variant-numeric:tabular-nums;min-width:48px;">0.00s</span>
-        <span style="display:none;" id="fpsLbl"></span>
-        <span>SVG d · Stencil Mask · 2.5D · Gaussian Glow · WindFlow</span>
+        <div class="ctrl-left">
+          <button id="playBtn" class="btn primary">暂停</button>
+          <button id="wireBtn" class="btn">显示物理网格 / 骨骼</button>
+          <button id="actionBtn" class="btn">触发一阵强风</button>
+        </div>
+        <div class="ctrl-right">
+          <span id="techTag">vectorfilm-core::physics::VerletCloth</span>
+        </div>
       </div>
     </div>
 
     <div class="stats">
-      <div class="stat"><div class="num">6 Crates</div><div class="lbl">纯 Rust 工作区架构</div></div>
-      <div class="stat"><div class="num">4x MSAA</div><div class="lbl">wgpu 硬件抗锯齿 + Stencil 遮罩</div></div>
-      <div class="stat"><div class="num">9 Tools</div><div class="lbl">原生 MCP 协议直连 AI 智能体</div></div>
-      <div class="stat"><div class="num">4 Formats</div><div class="lbl">60fps HTML5 · Lottie · MP4 · GIF</div></div>
+      <div class="stat"><div class="num">Verlet + SPH</div><div class="lbl">内置布料 / 水波 / 流体 / 刚体物理</div></div>
+      <div class="stat"><div class="num">4x MSAA</div><div class="lbl">wgpu 硬件抗锯齿 + Stencil 遮罩 + 高斯模糊</div></div>
+      <div class="stat"><div class="num">9 MCP Tools</div><div class="lbl">AI 直连剧本编译 / SVG 导入 / 离线配音</div></div>
+      <div class="stat"><div class="num">60fps SWF</div><div class="lbl">独立纯矢量 HTML5 · Lottie · MP4 · GIF</div></div>
     </div>
   </section>
 
   <section class="section" id="features">
     <div class="sec-head">
-      <h2>完整继承 Adobe Flash 灵魂，为 GPU 与 AI 重写</h2>
-      <p>告别僵硬的位图剪纸与手工逐帧拉手柄，所有图形均为实时计算的原生矢量路径与程序化物理。</p>
+      <h2>每一项演示背后，都是 Rust 引擎的原生算法模块</h2>
+      <p>零贴图剪纸、零外部物理引擎黑盒——所有矢量网格、布料褶皱、流体粒子与 2.5D 透视都在确定性时间轴上实时计算。</p>
     </div>
     <div class="grid">
       <div class="card">
-        <div class="icon-box">✒️</div>
-        <h3>原生 Bézier 变形与 SVG <code>d</code> 导入</h3>
-        <p>支持标准 SVG <code>d</code> 路径、复合孔洞（EvenOdd）、任意轮廓自动对齐 Shape Morph、<code>cycle/ping_pong</code> 循环与锥形变宽笔刷；支持将 Figma/Illustrator SVG 一键导入为可变形 <code>VectorSymbol</code>。</p>
+        <div class="icon-box">👗</div>
+        <h3>Verlet 仿真布料与百褶蒙皮</h3>
+        <p>内置 <code>PhysicsChain</code> 与 15 列百褶 <code>SkinnedRibbon</code>，支持重力、风场湍流、距离/弯曲约束迭代与随褶皱法线变化的实时高光阴影。</p>
       </div>
       <div class="card">
-        <div class="icon-box">🎞️</div>
-        <h3>Flash MovieClip 嵌套时间轴</h3>
-        <p>元件内置独立时间轴与多层关键帧，支持元件嵌套、<code>loop / play_once / single_frame</code>（口型/表情帧选择器）、错峰变速与按部件 <code>color_overrides</code> 换色批量实例化。</p>
+        <div class="icon-box">🌊</div>
+        <h3>浅水波纹与 2D SPH 流体</h3>
+        <p><code>WaterSurface</code> 1D 弹簧波方程实现点击涟漪与倒影折射；<code>SphFluid</code> 光滑粒子流体动力学实现液体飞溅、压力排斥与黏性汇聚。</p>
+      </div>
+      <div class="card">
+        <div class="icon-box">⚙️</div>
+        <h3>2D 刚体物理与双骨 IK</h3>
+        <p><code>PhysicsWorld</code> 支持刚体自由落体、圆/箱碰撞反弹与摩擦；<code>TwoBoneIK</code> 逆向运动学解析求解四肢抓取与追踪目标。</p>
       </div>
       <div class="card">
         <div class="icon-box">✨</div>
-        <h3>GPU Stencil 遮罩与高斯模糊滤镜</h3>
-        <p>基于 <code>wgpu</code> Depth24PlusStencil8 实现任意 Bézier 硬件遮罩，内置 17-tap 两遍可分离 GPU 高斯模糊（<code>DropShadow / Glow / Blur</code> 零叠影）与 <code>Add / Screen / Multiply</code> 混合模式。</p>
+        <h3>GPU Stencil 遮罩与两遍高斯模糊</h3>
+        <p><code>wgpu</code> 4x MSAA + Depth24PlusStencil8 任意 Bézier 硬件遮罩（支持 2.5D 旋转），17-tap 可分离 GPU 高斯模糊与 <code>Add / Screen / Multiply</code> 混合。</p>
       </div>
       <div class="card">
-        <div class="icon-box">🎥</div>
-        <h3>2.5D 多平面透视摄像机</h3>
-        <p>原生支持图层 <code>z</code> 深度、<code>rotation_x / rotation_y</code> 3D 卡片翻转与透视摄像机推拉摇移（<code>perspective / z / yaw / pitch</code>），自动深度排序，硬件遮罩同步 3D 透视。</p>
+        <div class="icon-box">🎞️</div>
+        <h3>MovieClip 嵌套时间轴 &amp; SVG 导入</h3>
+        <p>Flash 元件嵌套独立时间轴 + Graphic 口型/表情帧选择器；<code>import-svg</code> 将 Figma/Illustrator 高精度 SVG 一键转为原生可变形 <code>VectorSymbol</code>。</p>
       </div>
       <div class="card">
         <div class="icon-box">🎬</div>
-        <h3>剧本分镜编译器 &amp; 有声闭环</h3>
-        <p>结构化 <code>Screenplay</code> 支持多幕多镜、情绪色彩剧本、镜头缩放安全区自检、可插拔自定义元件/场景包，并内置纯 Rust 氛围 BGM 合成与离线 TTS 中文配音。</p>
-      </div>
-      <div class="card">
-        <div class="icon-box">🚀</div>
-        <h3>纯净 Studio 与全平台导出</h3>
-        <p>内置极简零代码只读 Studio 预览器（热更新、音画同步、一键成片导出），支持导出 60fps 自包含纯矢量 HTML5（现代 SWF）、真矢量 Lottie、MP4 与 GIF。</p>
+        <h3>剧本编译器 + 离线配音 + 现代 SWF</h3>
+        <p>结构化 <code>Screenplay</code> 编译多幕 2.5D 故事，内置纯 Rust 氛围 BGM 与离线 TTS 中文配音，一键导出 60fps 独立纯矢量 HTML5 / Lottie / MP4。</p>
       </div>
     </div>
   </section>
 
-  <section class="section" id="workflow" style="padding-top:20px;">
+  <section class="section" id="quickstart" style="padding-top:16px;">
     <div class="sec-head">
-      <h2>AI 驱动的端到端创作管线</h2>
-      <p>所有创造性工作由 AI 通过 MCP / 剧本 DSL 驱动，人类只需在纯净 Studio 中观看、拖拽进度条与一键导出。</p>
-    </div>
-    <div class="grid">
-      <div class="card">
-        <div class="icon-box">1️⃣</div>
-        <h3>剧本与分镜编排</h3>
-        <p>通过 <code>vectorfilm_story</code>（MCP）或 <code>Screenplay</code> JSON 定义多幕场景、情绪配色、2.5D 运镜、角色调度与对白字幕。</p>
-      </div>
-      <div class="card">
-        <div class="icon-box">2️⃣</div>
-        <h3>矢量元件与声画合成</h3>
-        <p>调用 <code>vectorfilm_import_svg</code> 导入高精度矢量角色，自动合成氛围 BGM 与对白配音，完成字幕安全区自检。</p>
-      </div>
-      <div class="card">
-        <div class="icon-box">3️⃣</div>
-        <h3>实时预览与 60fps 发布</h3>
-        <p>在 Studio 中实时预览与听音，一键导出 60fps 纯矢量 HTML5 互动播放器、真矢量 Lottie 或带混音的 MP4 视频。</p>
-      </div>
-    </div>
-  </section>
-
-  <section class="section" id="quickstart" style="padding-top:20px;">
-    <div class="sec-head">
-      <h2>30 秒快速开始</h2>
-      <p>克隆仓库即可编译运行完整 Rust 工作区，零外部付费 API 依赖。</p>
+      <h2>30 秒在本地跑起完整 Rust + WebGPU 引擎</h2>
+      <p>全部 6 个 Rust Crate 开源免费，零外部付费 API 依赖。</p>
     </div>
     <div class="code-grid">
       <div class="code-box">
         <div class="code-head"><span>CLI · 编译有声 3 幕故事并启动 Studio</span><span>PowerShell / Bash</span></div>
-        <pre><span class="cmt"># 1. 编译 Release 可执行文件</span>
+        <pre><span class="cmt"># 1. 编译 Release 版本</span>
 cargo build --release
 
 <span class="cmt"># 2. 一键编译 3 幕 8 镜纯矢量 2.5D 有声故事</span>
@@ -330,12 +313,12 @@ cargo build --release
 ./target/release/vectorfilm-cli preview \
   my-story.json --port 7878 --backend gpu
 
-<span class="cmt"># 4. 导出 60fps 独立纯矢量 HTML5 / Lottie / GIF</span>
-./target/release/vectorfilm-cli export \
-  my-story.json --fps 24 --out story.html</pre>
+<span class="cmt"># 4. 导入任意外部 SVG 为原生可变形 VectorSymbol</span>
+./target/release/vectorfilm-cli import-svg \
+  hero.svg --id hero_rig --bottom-pivot --out hero.json</pre>
       </div>
       <div class="code-box">
-        <div class="code-head"><span>MCP Server · 让 AI 直接导演动画</span><span>mcp_config.json</span></div>
+        <div class="code-head"><span>MCP Server · 让 AI 智能体直接导演动画</span><span>mcp_config.json</span></div>
         <pre>{
   <span class="str">"mcpServers"</span>: {
     <span class="str">"vectorfilm"</span>: {
@@ -346,11 +329,10 @@ cargo build --release
 }
 
 <span class="cmt">// 内置 9 个原生 MCP 工具：</span>
-<span class="cmt">// vectorfilm_story      · 编译多幕纯矢量 2.5D 剧本</span>
-<span class="cmt">// vectorfilm_import_svg · 外部 SVG 转原生 VectorSymbol</span>
-<span class="cmt">// vectorfilm_render     · GPU/CPU 渲染单帧或导出 GIF</span>
-<span class="cmt">// vectorfilm_patch      · 原子化修改场景并支持回滚</span>
-<span class="cmt">// vectorfilm_validate   · 校验 DSL 与资产完整性</span></pre>
+<span class="cmt">// vectorfilm_story      · 编译多幕 2.5D 剧本 + 音频</span>
+<span class="cmt">// vectorfilm_import_svg · 外部 SVG 转可变形 Symbol</span>
+<span class="cmt">// vectorfilm_render     · GPU/CPU 渲染单帧或 GIF</span>
+<span class="cmt">// vectorfilm_patch      · 原子化修改场景与版本回滚</span></pre>
       </div>
     </div>
   </section>
@@ -360,255 +342,719 @@ cargo build --release
   </footer>
 
   <script>
-    // Live 60fps Pure-Vector 2.5D Showcase powered by VectorFilm's exact primitives
     const canvas = document.getElementById('heroStage');
     const ctx = canvas.getContext('2d');
-    const scrub = document.getElementById('scrub');
-    const timeLbl = document.getElementById('timeLbl');
-    const playBtn = document.getElementById('playBtn');
     const wrap = document.getElementById('stageWrap');
+    const playBtn = document.getElementById('playBtn');
+    const wireBtn = document.getElementById('wireBtn');
+    const actionBtn = document.getElementById('actionBtn');
+    const stageTitle = document.getElementById('stageTitle');
+    const stageHint = document.getElementById('stageHint');
+    const techTag = document.getElementById('techTag');
+    const fpsBadge = document.getElementById('fpsBadge');
 
-    let t = 0, playing = true, lastTs = 0;
-    let mx = 0, my = 0, smx = 0, smy = 0;
-    const DURATION = 8.0;
+    const W = 1280, H = 720;
+    let activeDemo = 'cloth';
+    let playing = true;
+    let showWire = false;
+    let t = 0, lastTs = 0, fpsAcc = 0, fpsCnt = 0;
 
-    wrap.addEventListener('mousemove', (e) => {
+    // Mouse state in canvas coords (0..1280, 0..720)
+    const mouse = { x: 640, y: 360, px: 640, py: 360, vx: 0, vy: 0, down: false, inside: false };
+    function updateMouse(e) {
       const r = wrap.getBoundingClientRect();
-      mx = ((e.clientX - r.left) / r.width - 0.5) * 2;
-      my = ((e.clientY - r.top) / r.height - 0.5) * 2;
-    });
-    wrap.addEventListener('mouseleave', () => { mx = 0; my = 0; });
+      const nx = ((e.clientX - r.left) / r.width) * W;
+      const ny = ((e.clientY - r.top) / r.height) * H;
+      mouse.vx = nx - mouse.x;
+      mouse.vy = ny - mouse.y;
+      mouse.px = mouse.x; mouse.py = mouse.y;
+      mouse.x = nx; mouse.y = ny;
+      mouse.inside = true;
+    }
+    wrap.addEventListener('mousemove', updateMouse);
+    wrap.addEventListener('mousedown', (e) => { updateMouse(e); mouse.down = true; onStageClick(); });
+    window.addEventListener('mouseup', () => { mouse.down = false; });
+    wrap.addEventListener('mouseleave', () => { mouse.inside = false; mouse.vx = 0; mouse.vy = 0; });
 
     playBtn.onclick = () => { playing = !playing; playBtn.textContent = playing ? '暂停' : '播放'; };
-    scrub.oninput = (e) => { t = (parseInt(e.target.value, 10) / 800) * DURATION; };
+    wireBtn.onclick = () => { showWire = !showWire; wireBtn.classList.toggle('active', showWire); };
 
-    function proj25D(x, y, z, camX, camY, camZ) {
-      const P = 920;
-      const zr = z - camZ;
-      const s = P / Math.max(120, P - zr);
-      return { x: 640 + (x - 640 - camX) * s, y: 360 + (y - 360 - camY) * s, s };
-    }
-
-    function drawPine(x, y, z, scale, camX, camY, camZ, time) {
-      const p = proj25D(x, y, z, camX, camY, camZ);
-      const sway = Math.sin(time * 1.6 + x * 0.01) * 8 * p.s * scale;
-      ctx.save();
-      ctx.translate(p.x, p.y);
-      ctx.scale(p.s * scale, p.s * scale);
-      ctx.fillStyle = '#3b2820';
-      ctx.fillRect(-10, -75, 20, 75);
-      const g = ctx.createLinearGradient(0, -210, 0, -55);
-      g.addColorStop(0, '#368a6a');
-      g.addColorStop(1, '#123634');
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.moveTo(-78, -60);
-      ctx.bezierCurveTo(-45, -110, -22, -160, sway, -225);
-      ctx.bezierCurveTo(22, -160, 45, -110, 78, -60);
-      ctx.closePath();
-      ctx.fill();
-      ctx.restore();
-    }
-
-    function render(time) {
-      smx += (mx - smx) * 0.08;
-      smy += (my - smy) * 0.08;
-      const camX = Math.sin(time * 0.6) * 42 + smx * 65;
-      const camY = Math.cos(time * 0.45) * 10 + smy * 28;
-      const camZ = Math.sin(time * 0.5) * 60;
-
-      // 1. Multi-stop animated Aurora Sky (z = -500)
-      const skyShift = 0.5 + 0.5 * Math.sin(time * 0.75);
-      const sky = ctx.createLinearGradient(0, 0, 0, 560);
-      sky.addColorStop(0, '#0c1030');
-      sky.addColorStop(0.42, `rgb(${Math.round(38 + skyShift * 26)}, ${Math.round(30 + skyShift * 18)}, ${Math.round(92 + skyShift * 34)})`);
-      sky.addColorStop(0.76, `rgb(${Math.round(44 + skyShift * 22)}, ${Math.round(108 + skyShift * 32)}, ${Math.round(138 + skyShift * 18)})`);
-      sky.addColorStop(1, `rgb(${Math.round(218 + skyShift * 26)}, ${Math.round(132 + skyShift * 24)}, ${Math.round(118 + skyShift * 16)})`);
-      ctx.fillStyle = sky;
-      ctx.fillRect(0, 0, 1280, 720);
-
-      // 2. Moon with silky Gaussian Glow (z = -460)
-      const mp = proj25D(310, 155, -460, camX, camY, camZ);
-      ctx.save();
-      ctx.shadowColor = 'rgba(255, 236, 168, 0.85)';
-      ctx.shadowBlur = 42;
-      ctx.fillStyle = '#fffbe0';
-      ctx.beginPath();
-      ctx.arc(mp.x, mp.y, 46 * mp.s, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-
-      // 3. Far Mountains (z = -340)
-      const mt = proj25D(640, 440, -340, camX, camY, camZ);
-      ctx.save();
-      ctx.translate(mt.x - 640 * mt.s, mt.y - 440 * mt.s);
-      ctx.scale(mt.s, mt.s);
-      const mg = ctx.createLinearGradient(0, 180, 0, 620);
-      mg.addColorStop(0, '#454882');
-      mg.addColorStop(1, '#1e2652');
-      ctx.fillStyle = mg;
-      ctx.beginPath();
-      ctx.moveTo(-400, 580);
-      ctx.bezierCurveTo(60, 260, 320, 340, 640, 220);
-      ctx.bezierCurveTo(920, 120, 1180, 320, 1680, 250);
-      ctx.lineTo(1680, 900); ctx.lineTo(-400, 900); ctx.closePath();
-      ctx.fill();
-      ctx.restore();
-
-      // 4. Multiplane Pine Forest (z = -210..-170)
-      drawPine(150, 560, -210, 1.15, camX, camY, camZ, time);
-      drawPine(355, 550, -230, 0.92, camX, camY, camZ, time);
-      drawPine(950, 555, -220, 0.98, camX, camY, camZ, time);
-      drawPine(1150, 568, -180, 1.22, camX, camY, camZ, time);
-
-      // 5. Meadow Ground (z = -50)
-      const gd = proj25D(640, 560, -50, camX, camY, camZ);
-      ctx.save();
-      ctx.translate(gd.x - 640 * gd.s, gd.y - 560 * gd.s);
-      ctx.scale(gd.s, gd.s);
-      const gg = ctx.createLinearGradient(0, 490, 0, 760);
-      gg.addColorStop(0, '#499c5e');
-      gg.addColorStop(0.55, '#256644');
-      gg.addColorStop(1, '#113328');
-      ctx.fillStyle = gg;
-      ctx.beginPath();
-      ctx.moveTo(-300, 540);
-      ctx.bezierCurveTo(220, 480, 640, 535, 1080, 490);
-      ctx.bezierCurveTo(1320, 468, 1480, 500, 1680, 535);
-      ctx.lineTo(1680, 900); ctx.lineTo(-300, 900); ctx.closePath();
-      ctx.fill();
-      ctx.restore();
-
-      // 6. 2.5D Rotating Magic Mirror with Stencil-Clipped Nebula & Sweep Beam (z = +15)
-      const mr = proj25D(890, 345, 15, camX, camY, camZ);
-      const rotY = Math.sin(time * 1.1) * 0.55;
-      const cosY = Math.cos(rotY);
-      ctx.save();
-      ctx.translate(mr.x, mr.y);
-      ctx.scale(mr.s * cosY, mr.s);
-
-      // Hardware-style clip mask
-      ctx.save();
-      ctx.beginPath();
-      ctx.ellipse(0, 0, 82, 106, 0, 0, Math.PI * 2);
-      ctx.clip();
-      const neb = ctx.createLinearGradient(0, -110, 0, 110);
-      neb.addColorStop(0, '#181052');
-      neb.addColorStop(0.5, '#5b2ea8');
-      neb.addColorStop(1, '#1e94ba');
-      ctx.fillStyle = neb;
-      ctx.fillRect(-110, -130, 220, 260);
-
-      // Sweeping sheen beam
-      const sweepX = -150 + ((time * 95) % 300);
-      ctx.fillStyle = 'rgba(224, 248, 255, 0.42)';
-      ctx.beginPath();
-      ctx.moveTo(sweepX - 24, -140); ctx.lineTo(sweepX + 24, -140);
-      ctx.lineTo(sweepX - 22, 140); ctx.lineTo(sweepX - 70, 140);
-      ctx.closePath(); ctx.fill();
-
-      // Rotating 4-point star inside mirror
-      ctx.save();
-      ctx.rotate(time * 0.8);
-      ctx.fillStyle = '#fff5a2';
-      ctx.beginPath();
-      ctx.moveTo(-36, 0);
-      ctx.quadraticCurveTo(-8, -8, 0, -36);
-      ctx.quadraticCurveTo(8, -8, 36, 0);
-      ctx.quadraticCurveTo(8, 8, 0, 36);
-      ctx.quadraticCurveTo(-8, 8, -36, 0);
-      ctx.fill();
-      ctx.restore();
-      ctx.restore();
-
-      // Compound EvenOdd Hollow Gold Frame with Glow
-      ctx.save();
-      ctx.shadowColor = 'rgba(255, 224, 112, 0.72)';
-      ctx.shadowBlur = 22;
-      const fg = ctx.createLinearGradient(-95, -115, 95, 115);
-      fg.addColorStop(0, '#ffef98');
-      fg.addColorStop(0.5, '#d8a230');
-      fg.addColorStop(1, '#7e5014');
-      ctx.fillStyle = fg;
-      ctx.beginPath();
-      ctx.ellipse(0, 0, 102, 130, 0, 0, Math.PI * 2);
-      ctx.ellipse(0, 0, 80, 104, 0, 0, Math.PI * 2, true);
-      ctx.fill('evenodd');
-      ctx.restore();
-      ctx.restore();
-
-      // 7. Hero Vector Morphing Emblem (Droplet -> Lotus -> Star, z = 0)
-      const em = proj25D(430, 365, 0, camX, camY, camZ);
-      const pulse = 1 + Math.sin(time * 2.2) * 0.06;
-      const morph = 0.5 + 0.5 * Math.sin(time * 1.35);
-      ctx.save();
-      ctx.translate(em.x, em.y + Math.sin(time * 1.8) * 12);
-      ctx.scale(em.s * pulse, em.s * pulse);
-      ctx.shadowColor = 'rgba(56, 189, 248, 0.7)';
-      ctx.shadowBlur = 28;
-      const eg = ctx.createLinearGradient(-70, -90, 70, 90);
-      eg.addColorStop(0, '#7dd3fc');
-      eg.addColorStop(0.5, '#818cf8');
-      eg.addColorStop(1, '#f472b6');
-      ctx.fillStyle = eg;
-      ctx.beginPath();
-      const petals = 6;
-      for (let i = 0; i <= 60; i++) {
-        const a = (i / 60) * Math.PI * 2;
-        const rBase = 58 + Math.cos(a * petals + time * 1.2) * (12 + morph * 26);
-        const px = Math.cos(a) * rBase;
-        const py = Math.sin(a) * rBase;
-        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    const DEMO_META = {
+      cloth: {
+        title: 'Verlet 2D 仿真丝绸布料（20×13 质点弹簧约束 + 实时风场与法线褶皱明暗）',
+        hint: '💡 移动鼠标掀起气流吹动丝绸，按住拖动直接拉扯布料质点！',
+        action: '触发一阵强风',
+        tag: 'vectorfilm-core::physics::VerletCloth + SkinnedRibbon'
+      },
+      water: {
+        title: '实时 1D 浅水波动方程 + 2D SPH 光滑粒子流体动力学（点击水面激起涟漪与水花）',
+        hint: '💡 点击或划过水面激起物理涟漪，鼠标搅动右侧玻璃槽中的 SPH 流体粒子！',
+        action: '投入一颗魔法水珠',
+        tag: 'vectorfilm-core::physics::WaterSurface + SphFluid'
+      },
+      godrays: {
+        title: '2.5D 透视旋转魔镜（GPU Stencil 遮罩 + 体积丁达尔光束 God Rays + Curl Noise 涡旋粒子）',
+        hint: '💡 移动鼠标旋转 2.5D 多平面镜头，观察魔镜硬件遮罩与丁达尔光束同步透视！',
+        action: '释放涡旋光爆',
+        tag: 'vectorfilm-render::gpu (Stencil 2.5D) + GodRays + CurlNoise'
+      },
+      physics: {
+        title: '2D 刚体物理碰撞 + 双骨逆向运动学（Two-Bone IK 机械/魔法臂实时追踪）',
+        hint: '💡 移动鼠标牵引双骨 IK 机械臂末端追光，点击画布任意位置投放弹性矢量宝石！',
+        action: '倾泻一批矢量宝石',
+        tag: 'vectorfilm-core::physics::PhysicsWorld + rig::TwoBoneIK'
+      },
+      morph: {
+        title: '原生三次 Bézier 拓扑变形（雨滴 → 莲花 → 飞鸟 → 星辰 + 变宽锥形笔刷拖尾）',
+        hint: '💡 移动鼠标引导光点轨迹，开启「显示物理网格」可查看实时 Bézier 控制手柄！',
+        action: '切换下一个形态',
+        tag: 'vectorfilm-core::vector::morph_bezier_paths + TaperedStroke'
       }
-      ctx.closePath();
-      ctx.fill();
+    };
+
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        activeDemo = btn.dataset.demo;
+        const m = DEMO_META[activeDemo];
+        stageTitle.textContent = m.title;
+        stageHint.textContent = m.hint;
+        actionBtn.textContent = m.action;
+        techTag.textContent = m.tag;
+      };
+    });
+
+    // =========================================================================
+    // DEMO 1: VERLET 2D SILK CLOTH (20 x 13 grid, wind turbulence, shaded folds)
+    // =========================================================================
+    const CW = 20, CH = 13, SPACING = 30;
+    const clothPts = [], clothLinks = [];
+    let windGust = 0;
+    function initCloth() {
+      clothPts.length = 0; clothLinks.length = 0;
+      const ox = (W - (CW - 1) * SPACING) * 0.5;
+      const oy = 118;
+      for (let y = 0; y < CH; y++) {
+        for (let x = 0; x < CW; x++) {
+          const px = ox + x * SPACING;
+          const py = oy + y * SPACING;
+          clothPts.push({ x: px, y: py, ox: px, oy: py, pin: y === 0 && (x % 3 === 0 || x === CW - 1) });
+        }
+      }
+      for (let y = 0; y < CH; y++) {
+        for (let x = 0; x < CW; x++) {
+          const i = y * CW + x;
+          if (x < CW - 1) clothLinks.push([i, i + 1, SPACING]);
+          if (y < CH - 1) clothLinks.push([i, i + CW, SPACING]);
+        }
+      }
+    }
+    initCloth();
+
+    function stepCloth(dt) {
+      windGust *= 0.96;
+      const baseWind = 0.28 + Math.sin(t * 1.9) * 0.24 + Math.cos(t * 3.7) * 0.1 + windGust;
+      for (let i = 0; i < clothPts.length; i++) {
+        const p = clothPts[i];
+        if (p.pin) continue;
+        const vx = (p.x - p.ox) * 0.985;
+        const vy = (p.y - p.oy) * 0.985;
+        p.ox = p.x; p.oy = p.y;
+        const localWind = baseWind + Math.sin(p.y * 0.025 + t * 3.2) * 0.16;
+        p.x += vx + localWind;
+        p.y += vy + 0.42; // gravity
+
+        if (mouse.inside) {
+          const dx = p.x - mouse.x, dy = p.y - mouse.y;
+          const d2 = dx * dx + dy * dy;
+          if (mouse.down && d2 < 75 * 75) {
+            p.x += (mouse.x - p.x) * 0.35;
+            p.y += (mouse.y - p.y) * 0.35;
+          } else if (d2 < 95 * 95) {
+            const f = (1 - Math.sqrt(d2) / 95) * 0.45;
+            p.x += mouse.vx * f;
+            p.y += mouse.vy * f;
+          }
+        }
+      }
+      for (let iter = 0; iter < 5; iter++) {
+        for (const [a, b, rest] of clothLinks) {
+          const pa = clothPts[a], pb = clothPts[b];
+          const dx = pb.x - pa.x, dy = pb.y - pa.y;
+          const dist = Math.hypot(dx, dy) || 0.001;
+          const diff = (dist - rest) / dist;
+          if (!pa.pin && !pb.pin) {
+            pa.x += dx * diff * 0.5; pa.y += dy * diff * 0.5;
+            pb.x -= dx * diff * 0.5; pb.y -= dy * diff * 0.5;
+          } else if (!pa.pin) {
+            pa.x += dx * diff; pa.y += dy * diff;
+          } else if (!pb.pin) {
+            pb.x -= dx * diff; pb.y -= dy * diff;
+          }
+        }
+      }
+    }
+
+    function drawCloth() {
+      const bg = ctx.createLinearGradient(0, 0, 0, H);
+      bg.addColorStop(0, '#0a0e1d'); bg.addColorStop(1, '#141933');
+      ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+
+      // Curtain rod
+      ctx.strokeStyle = 'rgba(251, 191, 36, 0.85)';
+      ctx.lineWidth = 6; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(310, 114); ctx.lineTo(970, 114); ctx.stroke();
+
+      // Soft ambient shadow
+      ctx.save();
+      ctx.fillStyle = 'rgba(0,0,0,0.32)';
+      ctx.beginPath(); ctx.ellipse(640, 625, 310, 32, 0, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
 
-      // 8. Additive Magic Sparkles following smooth Bézier trajectories
+      // Shaded silk quads (normal-like lighting from fold slope)
+      for (let y = 0; y < CH - 1; y++) {
+        for (let x = 0; x < CW - 1; x++) {
+          const p00 = clothPts[y * CW + x];
+          const p10 = clothPts[y * CW + x + 1];
+          const p11 = clothPts[(y + 1) * CW + x + 1];
+          const p01 = clothPts[(y + 1) * CW + x];
+          const stretch = Math.hypot(p10.x - p00.x, p10.y - p00.y) / SPACING;
+          const slope = (p10.y - p00.y) * 0.08 + (p01.x - p00.x) * 0.06;
+          const shade = Math.max(0.42, Math.min(1.38, 0.92 + slope * 0.35 + (1 - stretch) * 0.4));
+          const u = x / (CW - 1), v = y / (CH - 1);
+          // Royal crimson-to-gold silk banner
+          const r = Math.min(255, Math.round((198 + v * 48) * shade));
+          const g = Math.min(255, Math.round((38 + v * 124 + Math.sin(u * Math.PI) * 32) * shade));
+          const b = Math.min(255, Math.round((68 + (1 - v) * 62) * shade));
+          ctx.fillStyle = `rgb(${r},${g},${b})`;
+          ctx.beginPath();
+          ctx.moveTo(p00.x, p00.y); ctx.lineTo(p10.x, p10.y);
+          ctx.lineTo(p11.x, p11.y); ctx.lineTo(p01.x, p01.y);
+          ctx.closePath(); ctx.fill();
+        }
+      }
+
+      // Gold hem embroidery along bottom edge
+      ctx.strokeStyle = 'rgba(254, 226, 128, 0.85)';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      for (let x = 0; x < CW; x++) {
+        const p = clothPts[(CH - 1) * CW + x];
+        if (x === 0) ctx.moveTo(p.x, p.y); else ctx.lineTo(p.x, p.y);
+      }
+      ctx.stroke();
+
+      if (showWire) {
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)'; ctx.lineWidth = 1;
+        for (const [a, b] of clothLinks) {
+          ctx.beginPath();
+          ctx.moveTo(clothPts[a].x, clothPts[a].y);
+          ctx.lineTo(clothPts[b].x, clothPts[b].y);
+          ctx.stroke();
+        }
+        for (const p of clothPts) {
+          ctx.fillStyle = p.pin ? '#f59e0b' : '#38bdf8';
+          ctx.beginPath(); ctx.arc(p.x, p.y, p.pin ? 4.5 : 2.3, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+    }
+
+    // =========================================================================
+    // DEMO 2: 1D SHALLOW WATER RIPPLES + 2D SPH FLUID TANK
+    // =========================================================================
+    const WN = 96;
+    const waterH = new Float32Array(WN);
+    const waterV = new Float32Array(WN);
+    const sph = [];
+    const TANK = { x: 760, y: 150, w: 430, h: 310 };
+    function initSph() {
+      sph.length = 0;
+      for (let i = 0; i < 110; i++) {
+        sph.push({
+          x: TANK.x + 50 + (i % 14) * 24 + Math.random() * 6,
+          y: TANK.y + 40 + Math.floor(i / 14) * 24,
+          vx: (Math.random() - 0.5) * 2, vy: 0
+        });
+      }
+    }
+    initSph();
+
+    function splashWater(wx, strength) {
+      const idx = Math.floor((wx / W) * WN);
+      for (let k = -3; k <= 3; k++) {
+        const j = idx + k;
+        if (j >= 1 && j < WN - 1) waterV[j] += strength * Math.cos((k / 4) * Math.PI * 0.5);
+      }
+    }
+
+    function stepWater() {
+      // 1D wave spring solver
+      const k = 0.045, damp = 0.982;
+      for (let i = 0; i < WN; i++) {
+        const acc = -k * waterH[i];
+        waterV[i] = (waterV[i] + acc) * damp;
+        waterH[i] += waterV[i];
+      }
+      const left = new Float32Array(WN), right = new Float32Array(WN);
+      for (let pass = 0; pass < 3; pass++) {
+        for (let i = 0; i < WN; i++) {
+          if (i > 0) { left[i] = 0.22 * (waterH[i] - waterH[i - 1]); waterV[i - 1] += left[i]; }
+          if (i < WN - 1) { right[i] = 0.22 * (waterH[i] - waterH[i + 1]); waterV[i + 1] += right[i]; }
+        }
+        for (let i = 0; i < WN; i++) {
+          if (i > 0) waterH[i - 1] += left[i];
+          if (i < WN - 1) waterH[i + 1] += right[i];
+        }
+      }
+      if (mouse.inside && Math.abs(mouse.y - 495) < 55 && Math.hypot(mouse.vx, mouse.vy) > 2) {
+        splashWater(mouse.x, Math.max(-18, Math.min(18, mouse.vy * 0.9)));
+      }
+      if (Math.random() < 0.03) splashWater(120 + Math.random() * 560, 14);
+
+      // 2D SPH fluid particle pressure & viscosity
+      const hRad = 32;
+      for (let i = 0; i < sph.length; i++) {
+        const a = sph[i];
+        a.vy += 0.32;
+        if (mouse.inside && mouse.x > TANK.x && mouse.x < TANK.x + TANK.w && mouse.y > TANK.y && mouse.y < TANK.y + TANK.h) {
+          const dx = a.x - mouse.x, dy = a.y - mouse.y;
+          const d = Math.hypot(dx, dy);
+          if (d < 85 && d > 1) {
+            a.vx += mouse.vx * 0.18 + (dx / d) * 0.8;
+            a.vy += mouse.vy * 0.18 + (dy / d) * 0.8;
+          }
+        }
+        for (let j = i + 1; j < sph.length; j++) {
+          const b = sph[j];
+          const dx = b.x - a.x, dy = b.y - a.y;
+          const d2 = dx * dx + dy * dy;
+          if (d2 < hRad * hRad && d2 > 0.01) {
+            const d = Math.sqrt(d2);
+            const q = 1 - d / hRad;
+            const f = q * q * 0.55;
+            const nx = dx / d, ny = dy / d;
+            a.vx -= nx * f; a.vy -= ny * f;
+            b.vx += nx * f; b.vy += ny * f;
+            // mild viscosity
+            const dvx = (b.vx - a.vx) * 0.02 * q;
+            const dvy = (b.vy - a.vy) * 0.02 * q;
+            a.vx += dvx; a.vy += dvy;
+            b.vx -= dvx; b.vy -= dvy;
+          }
+        }
+      }
+      for (const p of sph) {
+        p.vx *= 0.99; p.vy *= 0.99;
+        p.x += p.vx; p.y += p.vy;
+        const pad = 12;
+        if (p.x < TANK.x + pad) { p.x = TANK.x + pad; p.vx *= -0.5; }
+        if (p.x > TANK.x + TANK.w - pad) { p.x = TANK.x + TANK.w - pad; p.vx *= -0.5; }
+        if (p.y < TANK.y + pad) { p.y = TANK.y + pad; p.vy *= -0.5; }
+        if (p.y > TANK.y + TANK.h - pad) { p.y = TANK.y + TANK.h - pad; p.vy *= -0.45; }
+      }
+    }
+
+    function drawWater() {
+      const bg = ctx.createLinearGradient(0, 0, 0, H);
+      bg.addColorStop(0, '#070c1e'); bg.addColorStop(0.65, '#16284c'); bg.addColorStop(1, '#09182c');
+      ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+
+      // Moon & reflection
+      ctx.save();
+      ctx.shadowColor = 'rgba(186, 230, 253, 0.85)'; ctx.shadowBlur = 38;
+      ctx.fillStyle = '#f0f9ff';
+      ctx.beginPath(); ctx.arc(280, 175, 48, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+
+      // Right-hand SPH Fluid Glass Tank
+      ctx.save();
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.55)';
+      ctx.strokeStyle = 'rgba(125, 211, 252, 0.45)'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.roundRect(TANK.x, TANK.y, TANK.w, TANK.h, 16); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.85)'; ctx.font = '600 13px Inter, sans-serif';
+      ctx.fillText('2D SPH FLUID SOLVER (110 particles)', TANK.x + 14, TANK.y + 24);
+      ctx.globalCompositeOperation = 'lighter';
+      for (const p of sph) {
+        const g = ctx.createRadialGradient(p.x, p.y, 1, p.x, p.y, showWire ? 8 : 22);
+        g.addColorStop(0, 'rgba(125, 211, 252, 0.85)');
+        g.addColorStop(0.45, 'rgba(56, 189, 248, 0.42)');
+        g.addColorStop(1, 'rgba(56, 189, 248, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(p.x, p.y, showWire ? 6 : 22, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.restore();
+
+      // Shallow Water Surface with shimmering reflection
+      const baseY = 500;
+      const wg = ctx.createLinearGradient(0, baseY - 20, 0, H);
+      wg.addColorStop(0, 'rgba(56, 189, 248, 0.72)');
+      wg.addColorStop(0.35, 'rgba(14, 116, 144, 0.82)');
+      wg.addColorStop(1, 'rgba(8, 36, 62, 0.96)');
+      ctx.fillStyle = wg;
+      ctx.beginPath();
+      ctx.moveTo(0, H);
+      for (let i = 0; i < WN; i++) {
+        const x = (i / (WN - 1)) * W;
+        const y = baseY + waterH[i];
+        ctx.lineTo(x, y);
+      }
+      ctx.lineTo(W, H); ctx.closePath(); ctx.fill();
+
+      // Foam crest stroke
+      ctx.strokeStyle = 'rgba(224, 242, 254, 0.9)'; ctx.lineWidth = 3;
+      ctx.beginPath();
+      for (let i = 0; i < WN; i++) {
+        const x = (i / (WN - 1)) * W;
+        const y = baseY + waterH[i];
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+
+      if (showWire) {
+        ctx.strokeStyle = 'rgba(250, 204, 21, 0.7)'; ctx.lineWidth = 1;
+        for (let i = 0; i < WN; i += 2) {
+          const x = (i / (WN - 1)) * W;
+          ctx.beginPath(); ctx.moveTo(x, baseY + waterH[i]); ctx.lineTo(x, baseY + 60); ctx.stroke();
+        }
+      }
+    }
+
+    // =========================================================================
+    // DEMO 3: 2.5D STENCIL MIRROR + VOLUMETRIC GOD RAYS + CURL NOISE PARTICLES
+    // =========================================================================
+    const curlPts = Array.from({ length: 140 }, () => ({
+      x: Math.random() * W, y: Math.random() * H, life: Math.random()
+    }));
+    let burstEnergy = 0;
+
+    function stepGodRays() {
+      burstEnergy *= 0.94;
+      for (const p of curlPts) {
+        const ang = Math.sin(p.x * 0.006 + t * 0.9) * 3.1 + Math.cos(p.y * 0.006 - t * 0.7) * 3.1;
+        const spd = 2.2 + burstEnergy * 6;
+        p.x += Math.cos(ang) * spd;
+        p.y += Math.sin(ang) * spd - 0.5;
+        p.life -= 0.005;
+        if (p.life <= 0 || p.x < 0 || p.x > W || p.y < 0 || p.y > H) {
+          p.x = 640 + (Math.random() - 0.5) * 420;
+          p.y = 360 + (Math.random() - 0.5) * 280;
+          p.life = 0.7 + Math.random() * 0.3;
+        }
+      }
+    }
+
+    function drawGodRays() {
+      const mx = mouse.inside ? (mouse.x / W - 0.5) * 2 : Math.sin(t * 0.6) * 0.6;
+      const my = mouse.inside ? (mouse.y / H - 0.5) * 2 : Math.cos(t * 0.5) * 0.3;
+      const bg = ctx.createLinearGradient(0, 0, 0, H);
+      bg.addColorStop(0, '#090b1e'); bg.addColorStop(0.6, '#1f1646'); bg.addColorStop(1, '#0b1024');
+      ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+
+      // Volumetric God Rays (Additive light shafts)
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      for (let k = 0; k < 5; k++) {
-        const u = (time * 0.16 + k * 0.2) % 1;
-        const sx = 140 + u * 1000;
-        const sy = 360 + Math.sin(u * Math.PI * 3 + k) * 110;
-        const sz = 40 + Math.sin(k + time) * 40;
-        const sp = proj25D(sx, sy, sz, camX, camY, camZ);
-        const sr = (7 + Math.sin(time * 4 + k) * 3) * sp.s;
-        ctx.fillStyle = k % 2 === 0 ? 'rgba(255, 246, 152, 0.9)' : 'rgba(125, 211, 252, 0.9)';
+      const sunX = 320 - mx * 80, sunY = 90 - my * 40;
+      for (let i = 0; i < 9; i++) {
+        const a = 0.25 + i * 0.14 + Math.sin(t * 0.7 + i) * 0.04;
+        const len = 980;
+        const spread = 0.055;
+        const g = ctx.createLinearGradient(sunX, sunY, sunX + Math.cos(a) * len, sunY + Math.sin(a) * len);
+        g.addColorStop(0, 'rgba(254, 240, 138, 0.22)');
+        g.addColorStop(0.55, 'rgba(99, 102, 241, 0.09)');
+        g.addColorStop(1, 'rgba(56, 189, 248, 0)');
+        ctx.fillStyle = g;
         ctx.beginPath();
-        ctx.moveTo(sp.x - sr * 1.6, sp.y);
-        ctx.quadraticCurveTo(sp.x, sp.y, sp.x, sp.y - sr * 1.6);
-        ctx.quadraticCurveTo(sp.x, sp.y, sp.x + sr * 1.6, sp.y);
-        ctx.quadraticCurveTo(sp.x, sp.y, sp.x, sp.y + sr * 1.6);
-        ctx.quadraticCurveTo(sp.x, sp.y, sp.x - sr * 1.6, sp.y);
-        ctx.fill();
+        ctx.moveTo(sunX, sunY);
+        ctx.lineTo(sunX + Math.cos(a - spread) * len, sunY + Math.sin(a - spread) * len);
+        ctx.lineTo(sunX + Math.cos(a + spread) * len, sunY + Math.sin(a + spread) * len);
+        ctx.closePath(); ctx.fill();
       }
       ctx.restore();
 
-      // 9. Foreground 2.5D Blurred Framing Leaves (z = +165)
+      // 2.5D Rotating Stencil-Masked Mirror
+      const cx = 640 + mx * 45, cy = 355 + my * 25;
+      const cosY = Math.cos(mx * 0.65 + Math.sin(t * 0.9) * 0.25);
       ctx.save();
-      ctx.filter = 'blur(9px)';
-      ctx.fillStyle = 'rgba(10, 34, 28, 0.92)';
-      const fl = proj25D(40, 710, 165, camX, camY, camZ);
+      ctx.translate(cx, cy);
+      ctx.scale(cosY, 1);
+
+      ctx.save();
+      ctx.beginPath(); ctx.ellipse(0, 0, 125, 165, 0, 0, Math.PI * 2); ctx.clip();
+      const neb = ctx.createLinearGradient(0, -170, 0, 170);
+      neb.addColorStop(0, '#140c48'); neb.addColorStop(0.5, '#6d28d9'); neb.addColorStop(1, '#0284c7');
+      ctx.fillStyle = neb; ctx.fillRect(-150, -180, 300, 360);
+      const sx = -200 + ((t * 130) % 400);
+      ctx.fillStyle = 'rgba(224, 242, 254, 0.4)';
+      ctx.beginPath(); ctx.moveTo(sx - 30, -190); ctx.lineTo(sx + 30, -190); ctx.lineTo(sx - 35, 190); ctx.lineTo(sx - 95, 190); ctx.closePath(); ctx.fill();
+      ctx.save(); ctx.rotate(t * 0.9);
+      ctx.fillStyle = '#fef08a';
       ctx.beginPath();
-      ctx.moveTo(fl.x - 160, 740); ctx.bezierCurveTo(fl.x - 40, 540, fl.x + 90, 565, fl.x + 150, 740); ctx.closePath(); ctx.fill();
-      const fr = proj25D(1240, 710, 165, camX, camY, camZ);
-      ctx.beginPath();
-      ctx.moveTo(fr.x - 150, 740); ctx.bezierCurveTo(fr.x - 90, 560, fr.x + 40, 540, fr.x + 160, 740); ctx.closePath(); ctx.fill();
+      ctx.moveTo(-54, 0); ctx.quadraticCurveTo(-12, -12, 0, -54); ctx.quadraticCurveTo(12, -12, 54, 0);
+      ctx.quadraticCurveTo(12, 12, 0, 54); ctx.quadraticCurveTo(-12, 12, -54, 0); ctx.fill();
+      ctx.restore();
       ctx.restore();
 
-      scrub.value = Math.round((time / DURATION) * 800);
-      timeLbl.textContent = time.toFixed(2) + 's';
+      ctx.save();
+      ctx.shadowColor = 'rgba(251, 191, 36, 0.8)'; ctx.shadowBlur = 30;
+      const fg = ctx.createLinearGradient(-140, -180, 140, 180);
+      fg.addColorStop(0, '#fef08a'); fg.addColorStop(0.5, '#d97706'); fg.addColorStop(1, '#78350f');
+      ctx.fillStyle = fg;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 152, 194, 0, 0, Math.PI * 2);
+      ctx.ellipse(0, 0, 124, 164, 0, 0, Math.PI * 2, true);
+      ctx.fill('evenodd');
+      ctx.restore();
+      if (showWire) {
+        ctx.strokeStyle = '#38bdf8'; ctx.setLineDash([6, 4]); ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.ellipse(0, 0, 125, 165, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      ctx.restore();
+
+      // Curl Noise Vortex Particles
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      for (const p of curlPts) {
+        ctx.fillStyle = `rgba(125, 211, 252, ${p.life * 0.85})`;
+        ctx.beginPath(); ctx.arc(p.x, p.y, 2.5 + p.life * 3.5, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.restore();
     }
 
-    function loop(ts) {
-      if (playing) {
-        if (lastTs) t = (t + (ts - lastTs) / 1000) % DURATION;
-        lastTs = ts;
-      } else {
-        lastTs = 0;
+    // =========================================================================
+    // DEMO 4: 2D RIGID-BODY PHYSICS + TWO-BONE IK ARM
+    // =========================================================================
+    const bodies = [];
+    function spawnGem(x, y) {
+      if (bodies.length > 48) bodies.shift();
+      const hue = Math.floor(Math.random() * 360);
+      bodies.push({ x, y, vx: (Math.random() - 0.5) * 6, vy: -2 - Math.random() * 4, r: 18 + Math.random() * 14, rot: 0, vrot: (Math.random() - 0.5) * 0.12, hue });
+    }
+    for (let i = 0; i < 16; i++) spawnGem(380 + (i % 6) * 85, 140 + Math.floor(i / 6) * 75);
+
+    function solveTwoBoneIK(sx, sy, tx, ty, l1, l2) {
+      const dx = tx - sx, dy = ty - sy;
+      const dist = Math.max(10, Math.min(l1 + l2 - 0.5, Math.hypot(dx, dy)));
+      const base = Math.atan2(dy, dx);
+      const cosA = (l1 * l1 + dist * dist - l2 * l2) / (2 * l1 * dist);
+      const a = Math.acos(Math.max(-1, Math.min(1, cosA)));
+      const j1 = base - a;
+      const ex = sx + Math.cos(j1) * l1, ey = sy + Math.sin(j1) * l1;
+      return { ex, ey, hx: sx + Math.cos(base) * dist, hy: sy + Math.sin(base) * dist };
+    }
+
+    function stepPhysics() {
+      const floorY = 635;
+      for (let i = 0; i < bodies.length; i++) {
+        const a = bodies[i];
+        a.vy += 0.42; a.x += a.vx; a.y += a.vy; a.rot += a.vrot;
+        if (a.y + a.r > floorY) { a.y = floorY - a.r; a.vy *= -0.68; a.vx *= 0.95; a.vrot = a.vx * 0.03; }
+        if (a.x - a.r < 90) { a.x = 90 + a.r; a.vx *= -0.75; }
+        if (a.x + a.r > W - 90) { a.x = W - 90 - a.r; a.vx *= -0.75; }
+        for (let j = i + 1; j < bodies.length; j++) {
+          const b = bodies[j];
+          const dx = b.x - a.x, dy = b.y - a.y;
+          const dist = Math.hypot(dx, dy) || 0.01;
+          const minD = a.r + b.r;
+          if (dist < minD) {
+            const nx = dx / dist, ny = dy / dist;
+            const overlap = (minD - dist) * 0.5;
+            a.x -= nx * overlap; a.y -= ny * overlap;
+            b.x += nx * overlap; b.y += ny * overlap;
+            const rvx = b.vx - a.vx, rvy = b.vy - a.vy;
+            const vn = rvx * nx + rvy * ny;
+            if (vn < 0) {
+              const imp = -0.82 * vn;
+              a.vx -= nx * imp; a.vy -= ny * imp;
+              b.vx += nx * imp; b.vy += ny * imp;
+            }
+          }
+        }
       }
-      render(t);
+    }
+
+    function drawPhysics() {
+      ctx.fillStyle = '#090d1a'; ctx.fillRect(0, 0, W, H);
+      // Floor
+      ctx.fillStyle = '#141c32'; ctx.fillRect(90, 635, W - 180, 12);
+      ctx.strokeStyle = 'rgba(99, 102, 241, 0.4)'; ctx.strokeRect(90, 80, W - 180, 555);
+
+      // Gems
+      for (const b of bodies) {
+        ctx.save();
+        ctx.translate(b.x, b.y); ctx.rotate(b.rot);
+        const g = ctx.createRadialGradient(-b.r * 0.3, -b.r * 0.3, 2, 0, 0, b.r);
+        g.addColorStop(0, `hsl(${b.hue}, 95%, 78%)`);
+        g.addColorStop(1, `hsl(${b.hue}, 82%, 38%)`);
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        for (let s = 0; s < 6; s++) {
+          const a = (s / 6) * Math.PI * 2;
+          const px = Math.cos(a) * b.r, py = Math.sin(a) * b.r;
+          if (s === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        ctx.closePath(); ctx.fill();
+        if (showWire) { ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 1.5; ctx.stroke(); }
+        ctx.restore();
+      }
+
+      // Two-Bone IK Arm anchored at left wall chasing mouse (or figure-8)
+      const tx = mouse.inside ? mouse.x : 640 + Math.cos(t * 1.4) * 240;
+      const ty = mouse.inside ? mouse.y : 340 + Math.sin(t * 2.2) * 140;
+      const sx = 170, sy = 360;
+      const ik = solveTwoBoneIK(sx, sy, tx, ty, 240, 220);
+
+      // Push gems near IK end-effector
+      for (const b of bodies) {
+        const dx = b.x - ik.hx, dy = b.y - ik.hy;
+        const d = Math.hypot(dx, dy);
+        if (d < b.r + 24 && d > 1) {
+          b.vx += (dx / d) * 3.2; b.vy += (dy / d) * 3.2 - 1.2;
+        }
+      }
+
+      // Draw IK Vector Arm
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = '#6366f1'; ctx.lineWidth = 24;
+      ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ik.ex, ik.ey); ctx.stroke();
+      ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 18;
+      ctx.beginPath(); ctx.moveTo(ik.ex, ik.ey); ctx.lineTo(ik.hx, ik.hy); ctx.stroke();
+      for (const [jx, jy, col] of [[sx, sy, '#f59e0b'], [ik.ex, ik.ey, '#f8fafc'], [ik.hx, ik.hy, '#34d399']]) {
+        ctx.fillStyle = col; ctx.beginPath(); ctx.arc(jx, jy, 12, 0, Math.PI * 2); ctx.fill();
+      }
+      if (showWire) {
+        ctx.strokeStyle = '#facc15'; ctx.lineWidth = 2; ctx.setLineDash([5, 4]);
+        ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ik.ex, ik.ey); ctx.lineTo(ik.hx, ik.hy); ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      ctx.restore();
+    }
+
+    // =========================================================================
+    // DEMO 5: CUBIC BEZIER SHAPE MORPHING + TAPERED BRUSH TRAIL
+    // =========================================================================
+    let morphOverride = 0;
+    const trail = [];
+    function morphPoint(shapeIdx, i, n) {
+      const a = (i / n) * Math.PI * 2;
+      if (shapeIdx === 0) { // Droplet
+        const r = 120 * (1 - 0.35 * Math.sin(a));
+        return [Math.cos(a) * r * 0.78, Math.sin(a) * r - 10];
+      } else if (shapeIdx === 1) { // Lotus
+        const r = 115 + Math.cos(a * 6) * 48;
+        return [Math.cos(a) * r, Math.sin(a) * r];
+      } else if (shapeIdx === 2) { // Star
+        const r = i % 2 === 0 ? 165 : 68;
+        return [Math.cos(a) * r, Math.sin(a) * r];
+      } else { // Butterfly / Bird wings
+        const r = 110 + Math.sin(a * 2) * 58 + Math.cos(a * 4) * 28;
+        return [Math.cos(a) * r * 1.15, Math.sin(a) * r * 0.85];
+      }
+    }
+
+    function drawMorph() {
+      const bg = ctx.createRadialGradient(640, 360, 40, 640, 360, 640);
+      bg.addColorStop(0, '#171336'); bg.addColorStop(1, '#070913');
+      ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+
+      const phase = (t * 0.55 + morphOverride) % 4;
+      const i0 = Math.floor(phase), i1 = (i0 + 1) % 4;
+      const f = phase - i0;
+      const ease = f < 0.5 ? 4 * f * f * f : 1 - Math.pow(-2 * f + 2, 3) / 2;
+
+      const N = 16;
+      const pts = [];
+      for (let i = 0; i < N; i++) {
+        const a = morphPoint(i0, i, N), b = morphPoint(i1, i, N);
+        pts.push([640 + a[0] + (b[0] - a[0]) * ease, 360 + a[1] + (b[1] - a[1]) * ease]);
+      }
+
+      // Smooth closed spline fill with glow
+      ctx.save();
+      ctx.shadowColor = 'rgba(129, 140, 248, 0.75)'; ctx.shadowBlur = 34;
+      const g = ctx.createLinearGradient(480, 200, 800, 520);
+      g.addColorStop(0, '#38bdf8'); g.addColorStop(0.5, '#818cf8'); g.addColorStop(1, '#f472b6');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      for (let i = 0; i < N; i++) {
+        const p0 = pts[(i - 1 + N) % N], p1 = pts[i], p2 = pts[(i + 1) % N], p3 = pts[(i + 2) % N];
+        const c1x = p1[0] + (p2[0] - p0[0]) / 6, c1y = p1[1] + (p2[1] - p0[1]) / 6;
+        const c2x = p2[0] - (p3[0] - p1[0]) / 6, c2y = p2[1] - (p3[1] - p1[1]) / 6;
+        if (i === 0) ctx.moveTo(p1[0], p1[1]);
+        ctx.bezierCurveTo(c1x, c1y, c2x, c2y, p2[0], p2[1]);
+      }
+      ctx.closePath(); ctx.fill();
+      ctx.restore();
+
+      // Tapered Brush Ribbon orbiting around the morphing shape
+      const rx = mouse.inside ? mouse.x : 640 + Math.cos(t * 2.1) * 280;
+      const ry = mouse.inside ? mouse.y : 360 + Math.sin(t * 3.1) * 165;
+      trail.push([rx, ry]);
+      if (trail.length > 36) trail.shift();
+      if (trail.length > 3) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        for (let i = 1; i < trail.length; i++) {
+          const u = i / trail.length;
+          ctx.strokeStyle = `rgba(254, 240, 138, ${u * 0.85})`;
+          ctx.lineWidth = Math.sin(u * Math.PI) * 14;
+          ctx.lineCap = 'round';
+          ctx.beginPath(); ctx.moveTo(trail[i - 1][0], trail[i - 1][1]); ctx.lineTo(trail[i][0], trail[i][1]); ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      if (showWire) {
+        ctx.strokeStyle = 'rgba(250, 204, 21, 0.85)'; ctx.lineWidth = 1.5;
+        for (let i = 0; i < N; i++) {
+          const p = pts[i];
+          ctx.fillStyle = '#38bdf8';
+          ctx.beginPath(); ctx.arc(p[0], p[1], 4.5, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+    }
+
+    function onStageClick() {
+      if (activeDemo === 'water') splashWater(mouse.x, 26);
+      else if (activeDemo === 'physics') spawnGem(mouse.x, mouse.y);
+      else if (activeDemo === 'godrays') burstEnergy = 1.2;
+      else if (activeDemo === 'morph') morphOverride += 1;
+    }
+
+    actionBtn.onclick = () => {
+      if (activeDemo === 'cloth') windGust = 2.8;
+      else if (activeDemo === 'water') { splashWater(360, 32); for (const p of sph) p.vy -= 8; }
+      else if (activeDemo === 'godrays') burstEnergy = 1.6;
+      else if (activeDemo === 'physics') { for (let i = 0; i < 6; i++) spawnGem(450 + i * 70, 120); }
+      else if (activeDemo === 'morph') morphOverride += 1;
+    };
+
+    function loop(ts) {
+      const dt = lastTs ? Math.min(0.05, (ts - lastTs) / 1000) : 0.016;
+      lastTs = ts;
+      if (dt > 0) {
+        fpsAcc += 1 / dt; fpsCnt++;
+        if (fpsCnt >= 20) {
+          fpsBadge.textContent = `${Math.round(fpsAcc / fpsCnt)} FPS · LIVE`;
+          fpsAcc = 0; fpsCnt = 0;
+        }
+      }
+      if (playing) {
+        t += dt;
+        if (activeDemo === 'cloth') stepCloth(dt);
+        else if (activeDemo === 'water') stepWater();
+        else if (activeDemo === 'godrays') stepGodRays();
+        else if (activeDemo === 'physics') stepPhysics();
+      }
+      if (activeDemo === 'cloth') drawCloth();
+      else if (activeDemo === 'water') drawWater();
+      else if (activeDemo === 'godrays') drawGodRays();
+      else if (activeDemo === 'physics') drawPhysics();
+      else if (activeDemo === 'morph') drawMorph();
+
+      mouse.vx *= 0.8; mouse.vy *= 0.8;
       requestAnimationFrame(loop);
     }
     requestAnimationFrame(loop);
