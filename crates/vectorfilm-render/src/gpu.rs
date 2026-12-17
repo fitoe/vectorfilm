@@ -832,8 +832,13 @@ impl VectorRenderer for WgpuRenderer {
                 BatchTarget::DynamicMesh(_) => ([1.0, 1.0], [0.0, 0.0, 1.0, 1.0], false, true),
             };
 
+            let effective_cam = if layer.screen_space {
+                SkiaTransform::identity()
+            } else {
+                camera_transform
+            };
             let t = if is_world_space {
-                canvas_scale.pre_concat(camera_transform)
+                canvas_scale.pre_concat(effective_cam)
             } else {
                 let half_w = item_size[0] * 0.5;
                 let half_h = item_size[1] * 0.5;
@@ -854,7 +859,7 @@ impl VectorRenderer for WgpuRenderer {
                     layer_local = layer_local.pre_scale(item_size[0], item_size[1]);
                 }
                 canvas_scale
-                    .pre_concat(camera_transform)
+                    .pre_concat(effective_cam)
                     .pre_concat(layer_local)
             };
             let ndc = to_ndc_matrix(t, width as f32, height as f32);

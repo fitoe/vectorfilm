@@ -291,6 +291,9 @@ pub struct Layer {
     pub light: Option<physics::PointLight2D>,
     #[serde(default)]
     pub weather: Option<physics::WeatherEffect>,
+    /// When true, layer is rendered in screen space (unaffected by camera pan, zoom, or shake).
+    #[serde(default)]
+    pub screen_space: bool,
     #[serde(default)]
     pub asset: String,
     #[serde(default)]
@@ -583,6 +586,7 @@ pub struct EvaluatedLayer {
     pub active_viseme: Option<Viseme>,
     pub clip_rect: Option<[f32; 4]>,
     pub anchor: Anchor,
+    pub screen_space: bool,
     pub deformed_mesh: Option<rig::DeformedMesh>,
     pub transform: EvaluatedTransform,
 }
@@ -1115,6 +1119,7 @@ impl Project {
                             active_viseme,
                             clip_rect: layer.clip_rect,
                             anchor: layer.anchor,
+                            screen_space: layer.screen_space,
                             deformed_mesh: None,
                             transform: EvaluatedTransform {
                                 position: [px, py],
@@ -1140,6 +1145,7 @@ impl Project {
                         active_viseme,
                         clip_rect: layer.clip_rect,
                         anchor: layer.anchor,
+                        screen_space: layer.screen_space,
                         deformed_mesh,
                         transform: world_transform,
                     });
@@ -1354,6 +1360,7 @@ mod tests {
                     trail: None,
                     light: None,
                     weather: None,
+                    screen_space: false,
                     asset: "fox".to_string(),
                     anchor: Anchor::TopLeft,
                     behaviors: Vec::new(),
@@ -1496,6 +1503,7 @@ mod tests {
             trail: None,
             light: None,
             weather: None,
+            screen_space: false,
             asset: "fox".to_string(),
             text: None,
             particles: None,
@@ -1545,6 +1553,7 @@ mod tests {
             trail: None,
             light: None,
             weather: None,
+            screen_space: false,
             asset: "fox".to_string(),
             text: None,
             particles: Some(ParticleEmitter {

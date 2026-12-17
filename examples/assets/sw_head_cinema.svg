@@ -17,9 +17,9 @@
   </defs>
   <!-- Back wavy bob hair volume -->
   <path d="M24 86 C16 44 38 16 76 16 C114 16 134 44 126 86 C130 108 118 124 98 124 C86 124 82 118 76 118 C70 118 64 124 52 124 C32 124 20 108 24 86 Z" fill="url(#hairCel)" stroke="#0f172a" stroke-width="2.4"/>
-  <!-- Neck with chin cast shadow -->
-  <path d="M64 108 L86 108 L88 136 Q75 142 62 136 Z" fill="#f5c9a4" stroke="#3b261d" stroke-width="2"/>
-  <path d="M65 110 Q76 122 86 110 L86 118 Q75 126 65 118 Z" fill="#d99b72" opacity="0.7"/>
+  <!-- Neck & upper chest connector (cleanly fills inside high dress collar with zero gap) -->
+  <path d="M58 108 L92 108 L104 148 Q75 152 46 148 Z" fill="#f5c9a4" stroke="#3b261d" stroke-width="2"/>
+  <path d="M64 110 Q76 123 88 110 L89 120 Q76 128 63 120 Z" fill="#d99b72" opacity="0.72"/>
   <!-- Face silhouette (delicate 3/4 oval with soft chin) -->
   <path d="M42 64 C42 36 58 28 77 28 C98 28 112 42 112 68 C112 94 96 114 77 116 C58 114 42 94 42 64 Z" fill="url(#skinCel)" stroke="#3b261d" stroke-width="2.2"/>
   <!-- Cel-shading shadow plane on left cheek -->

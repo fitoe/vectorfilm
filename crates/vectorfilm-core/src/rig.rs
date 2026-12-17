@@ -197,6 +197,19 @@ pub struct SkinnedRibbon {
     pub segments: u32,
     pub color_top: [u8; 4],
     pub color_bottom: [u8; 4],
+    /// Optional cloth fold shading intensity (0.0 = flat, 0.25 = natural drapery folds).
+    #[serde(default)]
+    pub fold_intensity: f32,
+    /// Optional cel-shaded outer contour color `[r, g, b, a]` along ribbon edges.
+    #[serde(default)]
+    pub outline_color: Option<[u8; 4]>,
+    /// Outer contour thickness in pixels (default 2.5).
+    #[serde(default = "default_outline_width")]
+    pub outline_width: f32,
+}
+
+fn default_outline_width() -> f32 {
+    2.5
 }
 
 fn default_ribbon_segments() -> u32 {
@@ -257,25 +270,101 @@ pub fn evaluate_skinned_ribbon(
         let nx = -angle_rad.sin();
         let ny = angle_rad.cos();
 
-        let color = [
+        let base_col = [
             (ribbon.color_top[0] as f32 + (ribbon.color_bottom[0] as f32 - ribbon.color_top[0] as f32) * u) / 255.0,
             (ribbon.color_top[1] as f32 + (ribbon.color_bottom[1] as f32 - ribbon.color_top[1] as f32) * u) / 255.0,
             (ribbon.color_top[2] as f32 + (ribbon.color_bottom[2] as f32 - ribbon.color_top[2] as f32) * u) / 255.0,
             (ribbon.color_top[3] as f32 + (ribbon.color_bottom[3] as f32 - ribbon.color_top[3] as f32) * u) / 255.0,
         ];
 
-        vertices.push(DeformedVertex {
-            position: [cx + nx * half_w, cy + ny * half_w],
-            color,
-        });
-        vertices.push(DeformedVertex {
-            position: [cx - nx * half_w, cy - ny * half_w],
-            color,
-        });
+        if ribbon.fold_intensity > 0.001 {
+            // Multi-column drapery mesh (5 columns) with organic cel-shaded cloth folds
+            let cols = 5_usize;
+            for c in 0..cols {
+                let v = c as f32 / (cols - 1) as f32; // 0..1 across width
+                let s = 1.0 - 2.0 * v; // +1 .. -1
+                let fold_wave = ((v * 3.0 * std::f32::consts::PI).sin() * 0.55
+                    + (v * 5.0 * std::f32::consts::PI + u * 2.4).cos() * 0.45)
+                    * ribbon.fold_intensity
+                    * (0.35 + 0.65 * u);
+                let edge_shade = if c == 0 || c == cols - 1 { -0.14 } else { 0.0 };
+                let shade = (1.0 + fold_wave + edge_shade).clamp(0.45, 1.32);
+                vertices.push(DeformedVertex {
+                    position: [cx + nx * half_w * s, cy + ny * half_w * s],
+                    color: [
+                        (base_col[0] * shade).clamp(0.0, 1.0),
+                        (base_col[1] * shade).clamp(0.0, 1.0),
+                        (base_col[2] * shade).clamp(0.0, 1.0),
+                        base_col[3],
+                    ],
+                });
+            }
+            if i < segs {
+                let row0 = (i * cols) as u32;
+                let row1 = ((i + 1) * cols) as u32;
+                for c in 0..(cols - 1) as u32 {
+                    indices.extend_from_slice(&[
+                        row0 + c,
+                        row0 + c + 1,
+                        row1 + c,
+                        row0 + c + 1,
+                        row1 + c + 1,
+                        row1 + c,
+                    ]);
+                }
+            }
+        } else {
+            vertices.push(DeformedVertex {
+                position: [cx + nx * half_w, cy + ny * half_w],
+                color: base_col,
+            });
+            vertices.push(DeformedVertex {
+                position: [cx - nx * half_w, cy - ny * half_w],
+                color: base_col,
+            });
 
-        if i < segs {
-            let base = (i * 2) as u32;
-            indices.extend_from_slice(&[base, base + 1, base + 2, base + 1, base + 3, base + 2]);
+            if i < segs {
+                let base = (i * 2) as u32;
+                indices.extend_from_slice(&[base, base + 1, base + 2, base + 1, base + 3, base + 2]);
+            }
+        }
+    }
+
+    // Optional cel-shaded outer contour stroke along left & right edges
+    if let Some(oc) = ribbon.outline_color {
+        let ocol = [
+            oc[0] as f32 / 255.0,
+            oc[1] as f32 / 255.0,
+            oc[2] as f32 / 255.0,
+            oc[3] as f32 / 255.0,
+        ];
+        let ow = ribbon.outline_width.clamp(1.0, 8.0);
+        let cols = if ribbon.fold_intensity > 0.001 { 5 } else { 2 };
+        for side in [0_usize, cols - 1] {
+            let sign = if side == 0 { 1.0_f32 } else { -1.0_f32 };
+            let start_v = vertices.len() as u32;
+            for i in 0..=segs {
+                let p = vertices[i * cols + side].position;
+                let prev = vertices[i.saturating_sub(1) * cols + side].position;
+                let next = vertices[(i + 1).min(segs) * cols + side].position;
+                let tx = next[0] - prev[0];
+                let ty = next[1] - prev[1];
+                let len = tx.hypot(ty).max(1e-4);
+                let onx = (-ty / len) * sign;
+                let ony = (tx / len) * sign;
+                vertices.push(DeformedVertex {
+                    position: [p[0] - onx * (ow * 0.35), p[1] - ony * (ow * 0.35)],
+                    color: ocol,
+                });
+                vertices.push(DeformedVertex {
+                    position: [p[0] + onx * ow, p[1] + ony * ow],
+                    color: ocol,
+                });
+            }
+            for i in 0..segs as u32 {
+                let b = start_v + i * 2;
+                indices.extend_from_slice(&[b, b + 1, b + 2, b + 2, b + 1, b + 3]);
+            }
         }
     }
 
@@ -453,6 +542,9 @@ mod tests {
             segments: 8,
             color_top: [239, 68, 68, 255],
             color_bottom: [153, 27, 27, 255],
+            fold_intensity: 0.0,
+            outline_color: None,
+            outline_width: 2.5,
         };
         let mesh = evaluate_skinned_ribbon(&ribbon, &eval).unwrap();
         assert_eq!(mesh.vertices.len(), 18);

@@ -458,6 +458,7 @@ mod tests {
                     trail: None,
                     light: None,
                     weather: None,
+                    screen_space: false,
                     asset: "fox".to_string(),
                     text: None,
                     particles: None,

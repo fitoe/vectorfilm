@@ -166,6 +166,15 @@ enum Command {
         #[arg(long)]
         out: PathBuf,
     },
+    /// Slice a green-screen (#00FF00) sprite sheet PNG into tight-cropped transparent part PNGs.
+    SliceSheet {
+        sheet: PathBuf,
+        /// Comma-separated output part names from left to right (e.g. "sw_head_hd,sw_torso_hd,apple_hd").
+        #[arg(long)]
+        parts: String,
+        #[arg(long, default_value = "examples/assets")]
+        out_dir: PathBuf,
+    },
     /// Run a JSON-RPC 2.0 MCP server over stdio for AI agents.
     Mcp,
 }
@@ -633,6 +642,90 @@ fn run(args: Args) -> Result<(), String> {
                 println!("  [director] {stage}");
             }
             println!("directed film -> {}", out.display());
+            Ok(())
+        }
+        Command::SliceSheet {
+            sheet,
+            parts,
+            out_dir,
+        } => {
+            let names: Vec<&str> = parts
+                .split(',')
+                .map(|s| s.trim())
+                .filter(|s| !s.is_empty())
+                .collect();
+            if names.is_empty() {
+                return Err("provide at least one part name via --parts".to_string());
+            }
+            let src = vectorfilm_render::resvg::tiny_skia::Pixmap::load_png(&sheet)
+                .map_err(|e| format!("load png {}: {e}", sheet.display()))?;
+            fs::create_dir_all(&out_dir).map_err(|e| e.to_string())?;
+            let w = src.width() as usize;
+            let h = src.height() as usize;
+            let col_w = (w / names.len()).max(1);
+            let data = src.data();
+
+            for (idx, name) in names.iter().enumerate() {
+                let x0 = idx * col_w;
+                let x1 = if idx + 1 == names.len() { w } else { (idx + 1) * col_w };
+                let mut min_x = x1;
+                let mut min_y = h;
+                let mut max_x = x0;
+                let mut max_y = 0usize;
+                let cw = x1 - x0;
+                let mut keyed = vec![0u8; cw * h * 4];
+
+                for y in 0..h {
+                    for x in x0..x1 {
+                        let sidx = (y * w + x) * 4;
+                        let r = data[sidx] as i32;
+                        let g = data[sidx + 1] as i32;
+                        let b = data[sidx + 2] as i32;
+                        let a = data[sidx + 3] as i32;
+                        let rb_max = r.max(b);
+                        let diff = g - rb_max;
+                        let (nr, ng, nb, na) = if a < 10 || (diff > 55 && g > 110) {
+                            (0u8, 0u8, 0u8, 0u8)
+                        } else if diff > 20 && g > 90 {
+                            let alpha = ((55 - diff) * 255 / 35).clamp(0, 255) as u8;
+                            let ng = g.min(rb_max + 15).clamp(0, 255) as u8;
+                            (r as u8, ng, b as u8, alpha)
+                        } else {
+                            (r as u8, g as u8, b as u8, a as u8)
+                        };
+                        let didx = (y * cw + (x - x0)) * 4;
+                        keyed[didx] = nr;
+                        keyed[didx + 1] = ng;
+                        keyed[didx + 2] = nb;
+                        keyed[didx + 3] = na;
+                        if na > 20 {
+                            min_x = min_x.min(x);
+                            min_y = min_y.min(y);
+                            max_x = max_x.max(x);
+                            max_y = max_y.max(y);
+                        }
+                    }
+                }
+                if min_x <= max_x && min_y <= max_y {
+                    let tw = (max_x - min_x + 1) as u32;
+                    let th = (max_y - min_y + 1) as u32;
+                    if let Some(mut out_pm) =
+                        vectorfilm_render::resvg::tiny_skia::Pixmap::new(tw, th)
+                    {
+                        let dst = out_pm.data_mut();
+                        for yy in 0..th as usize {
+                            for xx in 0..tw as usize {
+                                let src_i = ((min_y + yy) * cw + (min_x - x0 + xx)) * 4;
+                                let dst_i = (yy * tw as usize + xx) * 4;
+                                dst[dst_i..dst_i + 4].copy_from_slice(&keyed[src_i..src_i + 4]);
+                            }
+                        }
+                        let out_path = out_dir.join(format!("{name}.png"));
+                        out_pm.save_png(&out_path).map_err(|e| e.to_string())?;
+                        println!("sliced '{}' ({tw}x{th}) -> {}", name, out_path.display());
+                    }
+                }
+            }
             Ok(())
         }
         Command::Mcp => mcp::serve_stdio(),

@@ -1,4 +1,5 @@
 pub use resvg::tiny_skia::Pixmap;
+pub use resvg;
 use resvg::tiny_skia::{
     BlendMode as SkiaBlendMode, Color, FilterQuality, Paint, PixmapPaint, Rect,
     Transform as SkiaTransform,
@@ -254,11 +255,16 @@ impl VectorRenderer for ResvgRenderer {
             if layer.transform.opacity <= 0.0 {
                 continue;
             }
+            let effective_cam = if layer.screen_space {
+                SkiaTransform::identity()
+            } else {
+                camera_transform
+            };
             if let Some(mesh) = &layer.deformed_mesh {
                 let mut paint = resvg::tiny_skia::Paint::default();
                 paint.anti_alias = true;
                 paint.blend_mode = map_blend_mode(layer.blend_mode);
-                let world_tf = canvas_scale.pre_concat(camera_transform);
+                let world_tf = canvas_scale.pre_concat(effective_cam);
                 for tri in mesh.indices.chunks_exact(3) {
                     let (i0, i1, i2) = (tri[0] as usize, tri[1] as usize, tri[2] as usize);
                     if let (Some(v0), Some(v1), Some(v2)) = (
@@ -318,7 +324,7 @@ impl VectorRenderer for ResvgRenderer {
                 .pre_scale(layer.transform.scale[0], layer.transform.scale[1])
                 .pre_translate(-half_w, -half_h);
                 let final_transform = canvas_scale
-                    .pre_concat(camera_transform)
+                    .pre_concat(effective_cam)
                     .pre_concat(layer_local);
                 let paint = PixmapPaint {
                     opacity: layer.transform.opacity,

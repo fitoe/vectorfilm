@@ -24,11 +24,22 @@ pub struct AssetBrief {
     pub ready: bool,
 }
 
+/// Consolidated sprite-sheet art brief (generates multiple parts on 1 sheet to minimize tokens & guarantee style unity).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SpriteSheetBrief {
+    pub sheet_id: String,
+    pub kind: String,
+    pub parts: Vec<String>,
+    pub art_prompt: String,
+    pub ready: bool,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DirectorReport {
     pub stages_completed: Vec<String>,
     pub generated_assets: Vec<String>,
     pub asset_manifest: Vec<AssetBrief>,
+    pub sprite_sheets: Vec<SpriteSheetBrief>,
     pub critic_adjustments: Vec<String>,
     pub project: Project,
 }
@@ -37,6 +48,8 @@ pub struct DirectorReport {
 enum ShotFraming {
     Establishing,
     TrackingMedium,
+    CottageReveal,
+    PropReveal,
     CloseUp,
     Climax,
 }
@@ -66,10 +79,10 @@ pub fn direct_film(
     let mut stages = Vec::new();
     let mut generated_assets = Vec::new();
 
-    // Stage 1: Story & Color Script (4 cinematic beats)
-    let beats = plan_cinematic_storyboard(prompt, duration);
+    // Stage 1: Story & Color Script (dynamic N-shot storyboard driven by story beats)
+    let beats = plan_dynamic_storyboard(prompt, duration);
     stages.push(format!(
-        "Story & ColorScript: planned {} cinematic shots ({duration:.1}s, 2.39:1 scope)",
+        "Story & ColorScript: dynamically planned {} cinematic shots ({duration:.1}s, 2.39:1 scope)",
         beats.len()
     ));
 
@@ -130,12 +143,36 @@ pub fn direct_film(
             ready: prop_id.is_some(),
         },
     ];
+    let sprite_sheets = vec![
+        SpriteSheetBrief {
+            sheet_id: "hero_parts_sheet".to_string(),
+            kind: "chroma_key_sheet".to_string(),
+            parts: vec![
+                head_id.clone().unwrap_or_else(|| "sw_head_hd".to_string()),
+                torso_id.clone().unwrap_or_else(|| "sw_torso_hd".to_string()),
+                prop_id.clone().unwrap_or_else(|| "apple_hd".to_string()),
+            ],
+            art_prompt: format!(
+                "Single horizontal 3-part character & prop sprite sheet on flat #00FF00 green chroma-key background (Left: head+neck, Center: torso bodice, Right: hero prop) in unified Disney/Ghibli cel-shaded style for: {prompt}"
+            ),
+            ready: head_id.is_some() && torso_id.is_some() && prop_id.is_some(),
+        },
+        SpriteSheetBrief {
+            sheet_id: "environment_bg".to_string(),
+            kind: "background_16x9".to_string(),
+            parts: vec![bg_id.clone().unwrap_or_else(|| "bg_enchanted_forest".to_string())],
+            art_prompt: format!(
+                "16:9 hand-painted watercolor & gouache animated feature film environment background (no characters, no text) for: {prompt}"
+            ),
+            ready: bg_id.is_some(),
+        },
+    ];
     stages.push(format!(
-        "ArtDirector: {} assets ready (rigged_parts={}, fg_parallax={}, generated={})",
+        "ArtDirector: {} assets ready via {} consolidated sheets (rigged_parts={}, fg_parallax={})",
         assets.len(),
+        sprite_sheets.len(),
         head_id.is_some() && torso_id.is_some(),
         fg_id.is_some(),
-        generated_assets.len()
     ));
 
     // Stage 3 & 4: Cinematic Storyboard + Auto-Rigging + Physics + Lighting + PostProcess
@@ -159,7 +196,9 @@ pub fn direct_film(
             };
             let bg_pan_x = match beat.framing {
                 ShotFraming::Establishing => -28.0,
-                ShotFraming::TrackingMedium => -68.0,
+                ShotFraming::TrackingMedium => -52.0,
+                ShotFraming::CottageReveal => -40.0,
+                ShotFraming::PropReveal => -20.0,
                 ShotFraming::CloseUp => -16.0,
                 ShotFraming::Climax => -24.0,
             };
@@ -214,7 +253,14 @@ pub fn direct_film(
         });
         layers.push(fog);
 
-        if matches!(beat.framing, ShotFraming::Establishing | ShotFraming::TrackingMedium | ShotFraming::CloseUp) {
+        if matches!(
+            beat.framing,
+            ShotFraming::Establishing
+                | ShotFraming::TrackingMedium
+                | ShotFraming::CottageReveal
+                | ShotFraming::PropReveal
+                | ShotFraming::CloseUp
+        ) {
             let mut rays = procedural_layer(format!("{}-godrays", beat.id), dur);
             rays.god_rays = Some(GodRays {
                 origin: [1040.0, 75.0],
@@ -248,8 +294,8 @@ pub fn direct_film(
 
         // Character & Prop Choreography per ShotFraming
         match beat.framing {
-            ShotFraming::Establishing => {
-                // Distant silhouette/small hero entering the twilight woods
+            ShotFraming::Establishing | ShotFraming::CottageReveal => {
+                // Wide/establishing or warm cottage reveal with distant hero
                 if has_rig_parts {
                     let rig = build_hero_skeleton(
                         "hero_rig",
@@ -274,6 +320,56 @@ pub fn direct_film(
                         0.72,
                         dur,
                     );
+                }
+            }
+            ShotFraming::PropReveal => {
+                // Mysterious prop reveal with glowing light & swirling curl stardust
+                if let Some(prop) = &prop_id {
+                    let mut pl = base_layer(
+                        format!("{}-prop", beat.id),
+                        prop.clone(),
+                        Transform {
+                            position: Animated::Static([655.0, 355.0]),
+                            scale: Animated::Static([0.92, 0.92]),
+                            rotation: Animated::Static(0.0),
+                            opacity: Animated::Static(1.0),
+                        },
+                        dur,
+                    );
+                    pl.anchor = Anchor::Center;
+                    pl.behaviors = vec![
+                        Behavior { kind: BehaviorKind::Float, speed: 1.4, amplitude: 0.9 },
+                        Behavior { kind: BehaviorKind::Pulse, speed: 1.2, amplitude: 0.7 },
+                    ];
+                    layers.push(pl);
+                }
+                if let Some(star) = &star_id {
+                    let mut p = base_layer(
+                        format!("{}-curl-dust", beat.id),
+                        star.clone(),
+                        Transform {
+                            position: Animated::Static([655.0, 355.0]),
+                            scale: Animated::Static([1.0, 1.0]),
+                            rotation: Animated::Static(0.0),
+                            opacity: Animated::Static(0.95),
+                        },
+                        dur,
+                    );
+                    p.anchor = Anchor::Center;
+                    p.particles = Some(ParticleEmitter {
+                        seed: 77 + idx as u64,
+                        rate: 18.0,
+                        lifetime: 2.3,
+                        spread: [260.0, 200.0],
+                        velocity: [-10.0, -26.0],
+                        velocity_jitter: [20.0, 16.0],
+                        gravity: [0.0, -8.0],
+                        scale_range: [0.16, 0.03],
+                        rotation_speed: 70.0,
+                        turbulence_strength: 78.0,
+                        turbulence_scale: 0.008,
+                    });
+                    layers.push(p);
                 }
             }
             ShotFraming::TrackingMedium => {
@@ -547,16 +643,17 @@ pub fn direct_film(
             layers.push(snow);
         }
 
-        // Subtle cinema subtitle tucked neatly above bottom letterbox bar
+        // Screen-space cinema subtitle locked cleanly above bottom letterbox bar (never clipped by zoom/shake!)
         let mut cap = procedural_layer(format!("{}-caption", beat.id), dur);
+        cap.screen_space = true;
         cap.text = Some(TextStyle {
             content: beat.caption.clone(),
-            font_size: 24.0,
-            color: [248, 250, 252, 235],
+            font_size: 23.0,
+            color: [248, 250, 252, 240],
             font_family: None,
         });
         cap.transform = Transform {
-            position: Animated::Static([88.0, 592.0]),
+            position: Animated::Static([72.0, 594.0]),
             scale: Animated::Static([1.0, 1.0]),
             rotation: Animated::Static(0.0),
             opacity: Animated::Keyframes(Keyframes {
@@ -597,6 +694,34 @@ pub fn direct_film(
                     keyframes: vec![
                         Keyframe::new(0.0, 1.16),
                         Keyframe::with_easing(dur, 1.24, Easing::EaseInOut),
+                    ],
+                }),
+            },
+            ShotFraming::CottageReveal => Camera {
+                position: Animated::Keyframes(Keyframes {
+                    keyframes: vec![
+                        Keyframe::new(0.0, [45.0, -5.0]),
+                        Keyframe::with_easing(dur, [115.0, -10.0], Easing::EaseInOut),
+                    ],
+                }),
+                zoom: Animated::Keyframes(Keyframes {
+                    keyframes: vec![
+                        Keyframe::new(0.0, 1.15),
+                        Keyframe::with_easing(dur, 1.32, Easing::EaseInOut),
+                    ],
+                }),
+            },
+            ShotFraming::PropReveal => Camera {
+                position: Animated::Keyframes(Keyframes {
+                    keyframes: vec![
+                        Keyframe::new(0.0, [10.0, -10.0]),
+                        Keyframe::with_easing(dur, [25.0, -18.0], Easing::EaseInOut),
+                    ],
+                }),
+                zoom: Animated::Keyframes(Keyframes {
+                    keyframes: vec![
+                        Keyframe::new(0.0, 1.35),
+                        Keyframe::with_easing(dur, 1.58, Easing::EaseInOut),
                     ],
                 }),
             },
@@ -691,6 +816,7 @@ pub fn direct_film(
         stages_completed: stages,
         generated_assets,
         asset_manifest,
+        sprite_sheets,
         critic_adjustments: adjustments,
         project,
     })
@@ -909,10 +1035,13 @@ fn append_rigged_hero_layers(
         skeleton: skel_id.to_string(),
         bones: vec!["cape_1".to_string(), "cape_2".to_string(), "cape_3".to_string()],
         width_top: 56.0 * part_scale,
-        width_bottom: 150.0 * part_scale,
+        width_bottom: 152.0 * part_scale,
         segments: 24,
-        color_top: [185, 28, 28, 250],
+        color_top: [185, 28, 28, 252],
         color_bottom: [88, 18, 24, 255],
+        fold_intensity: 0.24,
+        outline_color: Some([48, 14, 16, 230]),
+        outline_width: 2.2,
     });
     layers.push(cape);
 
@@ -925,10 +1054,13 @@ fn append_rigged_hero_layers(
             skeleton: skel_id.to_string(),
             bones: vec![u.to_string(), l.to_string()],
             width_top: 17.0 * part_scale,
-            width_bottom: 11.0 * part_scale,
+            width_bottom: 11.5 * part_scale,
             segments: 14,
-            color_top: [254, 243, 199, 255],
-            color_bottom: [245, 208, 138, 255],
+            color_top: [254, 236, 208, 255],
+            color_bottom: [243, 198, 152, 255],
+            fold_intensity: 0.12,
+            outline_color: Some([62, 38, 26, 225]),
+            outline_width: 1.8,
         });
         layers.push(arm);
         if let Some(hid) = hand_id {
@@ -958,10 +1090,13 @@ fn append_rigged_hero_layers(
         skeleton: skel_id.to_string(),
         bones: vec!["skirt_1".to_string(), "skirt_2".to_string()],
         width_top: 62.0 * part_scale,
-        width_bottom: 152.0 * part_scale,
+        width_bottom: 154.0 * part_scale,
         segments: 20,
         color_top: [250, 204, 21, 255],
         color_bottom: [161, 98, 7, 255],
+        fold_intensity: 0.26,
+        outline_color: Some([78, 48, 16, 225]),
+        outline_width: 2.2,
     });
     layers.push(skirt);
 
@@ -988,8 +1123,8 @@ fn append_rigged_hero_layers(
         format!("{prefix}-head"),
         head_id.to_string(),
         Transform {
-            position: Animated::Static([-24.0 * part_scale, 0.0]),
-            scale: Animated::Static([0.95 * part_scale, 0.95 * part_scale]),
+            position: Animated::Static([-34.0 * part_scale, 0.0]),
+            scale: Animated::Static([0.96 * part_scale, 0.96 * part_scale]),
             rotation: Animated::Static(90.0),
             opacity: Animated::Static(1.0),
         },
@@ -1041,6 +1176,7 @@ fn base_layer(id: String, asset: String, transform: Transform, dur: f32) -> Laye
         trail: None,
         light: None,
         weather: None,
+        screen_space: false,
         asset,
         text: None,
         particles: None,
@@ -1054,7 +1190,79 @@ fn base_layer(id: String, asset: String, transform: Transform, dur: f32) -> Laye
     }
 }
 
-fn plan_cinematic_storyboard(prompt: &str, total_duration: f32) -> Vec<StoryBeat> {
+fn plan_dynamic_storyboard(prompt: &str, total_duration: f32) -> Vec<StoryBeat> {
+    // Split user story into natural clauses/beats (supports 3..8+ dynamic shots!)
+    let raw_clauses: Vec<String> = prompt
+        .split(['，', '。', '；', '！', ',', '.', ';', '!', '\n'])
+        .map(|s| s.trim())
+        .filter(|s| s.chars().count() >= 2)
+        .map(|s| s.to_string())
+        .collect();
+
+    if raw_clauses.len() >= 3 {
+        let count = raw_clauses.len().min(8);
+        let per_shot = (total_duration / count as f32).max(2.2);
+        return raw_clauses
+            .into_iter()
+            .take(count)
+            .enumerate()
+            .map(|(i, clause)| {
+                let lower = clause.to_lowercase();
+                let framing = if i == 0 {
+                    ShotFraming::Establishing
+                } else if i + 1 == count
+                    || clause.contains("坠")
+                    || clause.contains("落")
+                    || clause.contains("涟漪")
+                    || clause.contains("碰撞")
+                    || lower.contains("drop")
+                    || lower.contains("climax")
+                {
+                    ShotFraming::Climax
+                } else if clause.contains("伸手")
+                    || clause.contains("触碰")
+                    || clause.contains("靠近")
+                    || clause.contains("特写")
+                    || lower.contains("close")
+                    || lower.contains("reach")
+                {
+                    ShotFraming::CloseUp
+                } else if clause.contains("苹果")
+                    || clause.contains("宝物")
+                    || clause.contains("浮现")
+                    || lower.contains("apple")
+                {
+                    ShotFraming::PropReveal
+                } else if clause.contains("小屋")
+                    || clause.contains("灯")
+                    || clause.contains("窗")
+                    || lower.contains("cottage")
+                {
+                    ShotFraming::CottageReveal
+                } else {
+                    ShotFraming::TrackingMedium
+                };
+                let warmth = match framing {
+                    ShotFraming::Establishing => -0.06,
+                    ShotFraming::CottageReveal => 0.16,
+                    ShotFraming::PropReveal => 0.10,
+                    ShotFraming::CloseUp => 0.14,
+                    ShotFraming::Climax => 0.08,
+                    ShotFraming::TrackingMedium => 0.04,
+                };
+                StoryBeat {
+                    id: format!("shot-{:02}", i + 1),
+                    framing,
+                    duration: per_shot,
+                    background: [15, 23, 42, 255],
+                    caption: format!("第 {} 镜 · {}", i + 1, truncate_caption(&clause, 36)),
+                    warmth,
+                }
+            })
+            .collect();
+    }
+
+    // Fallback: expand a single short phrase into a classic 4-shot arc
     let d1 = (total_duration * 0.23).max(2.5);
     let d2 = (total_duration * 0.27).max(2.5);
     let d3 = (total_duration * 0.23).max(2.5);
@@ -1062,7 +1270,7 @@ fn plan_cinematic_storyboard(prompt: &str, total_duration: f32) -> Vec<StoryBeat
 
     vec![
         StoryBeat {
-            id: "shot-1-establishing".to_string(),
+            id: "shot-01-establishing".to_string(),
             framing: ShotFraming::Establishing,
             duration: d1,
             background: [15, 23, 42, 255],
@@ -1070,7 +1278,7 @@ fn plan_cinematic_storyboard(prompt: &str, total_duration: f32) -> Vec<StoryBeat
             warmth: -0.06,
         },
         StoryBeat {
-            id: "shot-2-tracking".to_string(),
+            id: "shot-02-tracking".to_string(),
             framing: ShotFraming::TrackingMedium,
             duration: d2,
             background: [18, 28, 48, 255],
@@ -1078,7 +1286,7 @@ fn plan_cinematic_storyboard(prompt: &str, total_duration: f32) -> Vec<StoryBeat
             warmth: 0.06,
         },
         StoryBeat {
-            id: "shot-3-closeup".to_string(),
+            id: "shot-03-closeup".to_string(),
             framing: ShotFraming::CloseUp,
             duration: d3,
             background: [24, 24, 44, 255],
@@ -1086,7 +1294,7 @@ fn plan_cinematic_storyboard(prompt: &str, total_duration: f32) -> Vec<StoryBeat
             warmth: 0.14,
         },
         StoryBeat {
-            id: "shot-4-climax".to_string(),
+            id: "shot-04-climax".to_string(),
             framing: ShotFraming::Climax,
             duration: d4,
             background: [14, 22, 38, 255],

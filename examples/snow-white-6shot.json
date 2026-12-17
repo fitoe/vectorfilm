@@ -1,0 +1,6357 @@
+{
+  "schema": "vectorfilm.scene/v0",
+  "project": "cinema-directed-film",
+  "duration": 18.0,
+  "canvas": {
+    "width": 1280,
+    "height": 720,
+    "background": [
+      15,
+      23,
+      42,
+      255
+    ]
+  },
+  "assets": [
+    {
+      "id": "apple",
+      "kind": "prop",
+      "source": "assets/apple.svg"
+    },
+    {
+      "id": "apple_cinema",
+      "kind": "prop",
+      "source": "assets/apple_cinema.svg"
+    },
+    {
+      "id": "apple_glow",
+      "kind": "prop",
+      "source": "assets/apple_glow.svg"
+    },
+    {
+      "id": "bg_enchanted_forest",
+      "kind": "background",
+      "source": "assets/bg_enchanted_forest.png"
+    },
+    {
+      "id": "cat",
+      "kind": "character",
+      "source": "assets/cat.svg"
+    },
+    {
+      "id": "cottage",
+      "kind": "background",
+      "source": "assets/cottage.svg"
+    },
+    {
+      "id": "cottage_rich",
+      "kind": "background",
+      "source": "assets/cottage_rich.svg"
+    },
+    {
+      "id": "dwarf",
+      "kind": "character",
+      "source": "assets/dwarf.svg"
+    },
+    {
+      "id": "dwarf_1",
+      "kind": "character",
+      "source": "assets/dwarf_1.svg"
+    },
+    {
+      "id": "dwarf_2",
+      "kind": "character",
+      "source": "assets/dwarf_2.svg"
+    },
+    {
+      "id": "dwarf_3",
+      "kind": "character",
+      "source": "assets/dwarf_3.svg"
+    },
+    {
+      "id": "fg_foliage",
+      "kind": "foreground",
+      "source": "assets/fg_foliage.svg"
+    },
+    {
+      "id": "forest",
+      "kind": "background",
+      "source": "assets/forest.svg"
+    },
+    {
+      "id": "forest_cinema",
+      "kind": "background",
+      "source": "assets/forest_cinema.svg"
+    },
+    {
+      "id": "forest_far",
+      "kind": "background",
+      "source": "assets/forest_far.svg"
+    },
+    {
+      "id": "forest_mid",
+      "kind": "background",
+      "source": "assets/forest_mid.svg"
+    },
+    {
+      "id": "fox",
+      "kind": "character",
+      "source": "assets/fox.svg"
+    },
+    {
+      "id": "gen-4",
+      "kind": "character",
+      "source": "assets/gen-4.svg"
+    },
+    {
+      "id": "moon",
+      "kind": "prop",
+      "source": "assets/moon.svg"
+    },
+    {
+      "id": "snow_white",
+      "kind": "character",
+      "source": "assets/snow_white.svg"
+    },
+    {
+      "id": "star",
+      "kind": "prop",
+      "source": "assets/star.svg"
+    },
+    {
+      "id": "sw_arm",
+      "kind": "character_part",
+      "source": "assets/sw_arm.svg"
+    },
+    {
+      "id": "sw_body",
+      "kind": "character",
+      "source": "assets/sw_body.svg"
+    },
+    {
+      "id": "sw_hand",
+      "kind": "character_part",
+      "source": "assets/sw_hand.svg"
+    },
+    {
+      "id": "sw_head",
+      "kind": "character_part",
+      "source": "assets/sw_head.svg"
+    },
+    {
+      "id": "sw_head_cinema",
+      "kind": "character_part",
+      "source": "assets/sw_head_cinema.svg"
+    },
+    {
+      "id": "sw_torso",
+      "kind": "character_part",
+      "source": "assets/sw_torso.svg"
+    },
+    {
+      "id": "sw_torso_hd",
+      "kind": "character_part",
+      "source": "assets/sw_torso_hd.png"
+    }
+  ],
+  "audio": [],
+  "shots": [
+    {
+      "id": "shot-01",
+      "start": 0.0,
+      "duration": 3.0,
+      "background": [
+        15,
+        23,
+        42,
+        255
+      ],
+      "transition_in": {
+        "kind": "fade",
+        "duration": 0.45
+      },
+      "transition_out": null,
+      "camera": {
+        "position": {
+          "keyframes": [
+            [
+              0.0,
+              [
+                -30.0,
+                -10.0
+              ]
+            ],
+            [
+              3.0,
+              [
+                20.0,
+                5.0
+              ],
+              "ease_in_out"
+            ]
+          ]
+        },
+        "zoom": {
+          "keyframes": [
+            [
+              0.0,
+              1.0
+            ],
+            [
+              3.0,
+              1.14,
+              "ease_in_out"
+            ]
+          ]
+        }
+      },
+      "skeletons": [
+        {
+          "id": "hero_rig",
+          "origin": {
+            "keyframes": [
+              [
+                0.0,
+                [
+                  340.0,
+                  465.0
+                ]
+              ],
+              [
+                3.0,
+                [
+                  450.0,
+                  460.0
+                ],
+                "ease_in_out"
+              ]
+            ]
+          },
+          "bones": [
+            {
+              "id": "spine",
+              "parent": null,
+              "rest_pos": [
+                0.0,
+                0.0
+              ],
+              "length": 78.0,
+              "rest_angle": -90.0,
+              "pose_angle": {
+                "keyframes": [
+                  [
+                    0.0,
+                    2.0
+                  ],
+                  [
+                    1.5,
+                    -2.5,
+                    "ease_in_out"
+                  ],
+                  [
+                    3.0,
+                    3.0,
+                    "ease_in_out"
+                  ]
+                ]
+              }
+            },
+            {
+              "id": "neck",
+              "parent": "spine",
+              "rest_pos": [
+                0.0,
+                0.0
+              ],
+              "length": 8.0,
+              "rest_angle": 0.0,
+              "pose_angle": 0.0
+            },
+            {
+              "id": "cape_1",
+              "parent": "spine",
+              "rest_pos": [
+                -10.0,
+                -8.0
+              ],
+              "length": 70.0,
+              "rest_angle": 205.0,
+              "pose_angle": 0.0
+            },
+            {
+              "id": "cape_2",
+              "parent": "cape_1",
+              "rest_pos": [
+                0.0,
+                0.0
+              ],
+              "length": 72.0,
+              "rest_angle": 8.0,
+              "pose_angle": 0.0
+            },
+            {
+              "id": "cape_3",
+              "parent": "cape_2",
+              "rest_pos": [
+                0.0,
+                0.0
+              ],
+              "length": 68.0,
+              "rest_angle": 8.0,
+              "pose_angle": 0.0
+            },
+            {
+              "id": "skirt_1",
+              "parent": null,
+              "rest_pos": [
+                0.0,
+                -4.0
+              ],
+              "length": 68.0,
+              "rest_angle": 90.0,
+              "pose_angle": 0.0
+            },
+            {
+              "id": "skirt_2",
+              "parent": "skirt_1",
+              "rest_pos": [
+                0.0,
+                0.0
+              ],
+              "length": 72.0,
+              "rest_angle": 0.0,
+              "pose_angle": 0.0
+            },
+            {
+              "id": "arm_l_upper",
+              "parent": "spine",
+              "rest_pos": [
+                -12.0,
+                -24.0
+              ],
+              "length": 52.0,
+              "rest_angle": 195.0,
+              "pose_angle": {
+                "keyframes": [
+                  [
+                    0.0,
+                    10.0
+                  ],
+                  [
+                    1.5,
+                    -14.0,
+                    "ease_in_out"
+                  ],
+                  [
+                    3.0,
+                    8.0,
+                    "ease_in_out"
+                  ]
+                ]
+              }
+            },
+            {
+              "id": "arm_l_lower",
+              "parent": "arm_l_upper",
+              "rest_pos": [
+                0.0,
+                0.0
+              ],
+              "length": 46.0,
+              "rest_angle": -22.0,
+              "pose_angle": -12.0
+            },
+            {
+              "id": "arm_r_upper",
+              "parent": "spine",
+              "rest_pos": [
+                -12.0,
+                24.0
+              ],
+              "length": 56.0,
+              "rest_angle": 150.0,
+              "pose_angle": 0.0
+            },
+            {
+              "id": "arm_r_lower",
+              "parent": "arm_r_upper",
+              "rest_pos": [
+                0.0,
+                0.0
+              ],
+              "length": 52.0,
+              "rest_angle": -25.0,
+              "pose_angle": 0.0
+            }
+          ],
+          "ik_constraints": [
+            {
+              "upper_bone": "arm_r_upper",
+              "lower_bone": "arm_r_lower",
+              "target": {
+                "keyframes": [
+                  [
+                    0.0,
+                    [
+                      520.0,
+                      430.0
+                    ]
+                  ],
+                  [
+                    3.0,
+                    [
+                      540.0,
+                      420.0
+                    ],
+                    "ease_in_out"
+                  ]
+                ]
+              },
+              "bend_sign": 1.0
+            }
+          ],
+          "physics_chains": [
+            {
+              "bones": [
+                "cape_1",
+                "cape_2",
+                "cape_3"
+              ],
+              "gravity": 460.0,
+              "wind": [
+                -220.0,
+                -38.0
+              ],
+              "turbulence": 0.8,
+              "stiffness": 0.14,
+              "damping": 0.94,
+              "seed": 42
+            },
+            {
+              "bones": [
+                "skirt_1",
+                "skirt_2"
+              ],
+              "gravity": 620.0,
+              "wind": [
+                -55.0,
+                0.0
+              ],
+              "turbulence": 0.3,
+              "stiffness": 0.45,
+              "damping": 0.93,
+              "seed": 99
+            }
+          ]
+        }
+      ],
+      "physics_world": null,
+      "post_process": {
+        "bloom_threshold": 0.68,
+        "bloom_intensity": 0.46,
+        "vignette": 0.36,
+        "warmth": -0.06,
+        "letterbox": 0.105
+      },
+      "camera_shake": null,
+      "layers": [
+        {
+          "id": "shot-01-bg",
+          "parent": null,
+          "bone": null,
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": null,
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": null,
+          "weather": null,
+          "screen_space": false,
+          "asset": "bg_enchanted_forest",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "top_left",
+          "behaviors": [],
+          "transform": {
+            "position": {
+              "keyframes": [
+                [
+                  0.0,
+                  [
+                    -12.0,
+                    -10.0
+                  ]
+                ],
+                [
+                  3.0,
+                  [
+                    -28.0,
+                    -10.0
+                  ],
+                  "ease_in_out"
+                ]
+              ]
+            },
+            "scale": [
+              1.06,
+              1.06
+            ],
+            "rotation": 0.0,
+            "opacity": 1.0
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-01-fog",
+          "parent": null,
+          "bone": null,
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": null,
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": null,
+          "weather": {
+            "kind": "fog",
+            "intensity": 0.85,
+            "wind_x": -32.0,
+            "color": [
+              199,
+              210,
+              254,
+              130
+            ],
+            "splash_y": 580.0,
+            "seed": 10
+          },
+          "screen_space": false,
+          "asset": "",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "top_left",
+          "behaviors": [],
+          "transform": {
+            "position": [
+              0.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "rotation": 0.0,
+            "opacity": 1.0
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-01-godrays",
+          "parent": null,
+          "bone": null,
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": null,
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": {
+            "origin": [
+              1040.0,
+              75.0
+            ],
+            "count": 6,
+            "angle_range": [
+              112.0,
+              152.0
+            ],
+            "length": 840.0,
+            "color": [
+              254,
+              243,
+              199,
+              72
+            ],
+            "shimmer_speed": 1.1
+          },
+          "trail": null,
+          "light": null,
+          "weather": null,
+          "screen_space": false,
+          "asset": "",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "top_left",
+          "behaviors": [],
+          "transform": {
+            "position": [
+              0.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "rotation": 0.0,
+            "opacity": 1.0
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-01-light",
+          "parent": null,
+          "bone": null,
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": null,
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": {
+            "radius": 260.0,
+            "color": [
+              253,
+              224,
+              71,
+              150
+            ],
+            "intensity": 0.85,
+            "flicker_speed": 2.2,
+            "flicker_amount": 0.06
+          },
+          "weather": null,
+          "screen_space": false,
+          "asset": "",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "top_left",
+          "behaviors": [],
+          "transform": {
+            "position": [
+              960.0,
+              440.0
+            ],
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "rotation": 0.0,
+            "opacity": 1.0
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-01-cape",
+          "parent": null,
+          "bone": null,
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": {
+            "skeleton": "hero_rig",
+            "bones": [
+              "cape_1",
+              "cape_2",
+              "cape_3"
+            ],
+            "width_top": 40.32,
+            "width_bottom": 109.44,
+            "segments": 24,
+            "color_top": [
+              185,
+              28,
+              28,
+              252
+            ],
+            "color_bottom": [
+              88,
+              18,
+              24,
+              255
+            ],
+            "fold_intensity": 0.24,
+            "outline_color": [
+              48,
+              14,
+              16,
+              230
+            ],
+            "outline_width": 2.2
+          },
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": null,
+          "weather": null,
+          "screen_space": false,
+          "asset": "",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "top_left",
+          "behaviors": [],
+          "transform": {
+            "position": [
+              0.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "rotation": 0.0,
+            "opacity": 1.0
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-01-arm-l",
+          "parent": null,
+          "bone": null,
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": {
+            "skeleton": "hero_rig",
+            "bones": [
+              "arm_l_upper",
+              "arm_l_lower"
+            ],
+            "width_top": 12.240001,
+            "width_bottom": 8.280001,
+            "segments": 14,
+            "color_top": [
+              254,
+              236,
+              208,
+              255
+            ],
+            "color_bottom": [
+              243,
+              198,
+              152,
+              255
+            ],
+            "fold_intensity": 0.12,
+            "outline_color": [
+              62,
+              38,
+              26,
+              225
+            ],
+            "outline_width": 1.8
+          },
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": null,
+          "weather": null,
+          "screen_space": false,
+          "asset": "",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "top_left",
+          "behaviors": [],
+          "transform": {
+            "position": [
+              0.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "rotation": 0.0,
+            "opacity": 1.0
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-01-arm-l-hand",
+          "parent": null,
+          "bone": {
+            "skeleton": "hero_rig",
+            "bone": "arm_l_lower",
+            "attach_to_end": true
+          },
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": null,
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": null,
+          "weather": null,
+          "screen_space": false,
+          "asset": "sw_hand",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "center",
+          "behaviors": [],
+          "transform": {
+            "position": [
+              0.0,
+              0.0
+            ],
+            "scale": [
+              0.59040004,
+              0.59040004
+            ],
+            "rotation": 0.0,
+            "opacity": 1.0
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-01-arm-r",
+          "parent": null,
+          "bone": null,
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": {
+            "skeleton": "hero_rig",
+            "bones": [
+              "arm_r_upper",
+              "arm_r_lower"
+            ],
+            "width_top": 12.240001,
+            "width_bottom": 8.280001,
+            "segments": 14,
+            "color_top": [
+              254,
+              236,
+              208,
+              255
+            ],
+            "color_bottom": [
+              243,
+              198,
+              152,
+              255
+            ],
+            "fold_intensity": 0.12,
+            "outline_color": [
+              62,
+              38,
+              26,
+              225
+            ],
+            "outline_width": 1.8
+          },
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": null,
+          "weather": null,
+          "screen_space": false,
+          "asset": "",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "top_left",
+          "behaviors": [],
+          "transform": {
+            "position": [
+              0.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "rotation": 0.0,
+            "opacity": 1.0
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-01-arm-r-hand",
+          "parent": null,
+          "bone": {
+            "skeleton": "hero_rig",
+            "bone": "arm_r_lower",
+            "attach_to_end": true
+          },
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": null,
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": null,
+          "weather": null,
+          "screen_space": false,
+          "asset": "sw_hand",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "center",
+          "behaviors": [],
+          "transform": {
+            "position": [
+              0.0,
+              0.0
+            ],
+            "scale": [
+              0.59040004,
+              0.59040004
+            ],
+            "rotation": 0.0,
+            "opacity": 1.0
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-01-skirt",
+          "parent": null,
+          "bone": null,
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": {
+            "skeleton": "hero_rig",
+            "bones": [
+              "skirt_1",
+              "skirt_2"
+            ],
+            "width_top": 44.640003,
+            "width_bottom": 110.880005,
+            "segments": 20,
+            "color_top": [
+              250,
+              204,
+              21,
+              255
+            ],
+            "color_bottom": [
+              161,
+              98,
+              7,
+              255
+            ],
+            "fold_intensity": 0.26,
+            "outline_color": [
+              78,
+              48,
+              16,
+              225
+            ],
+            "outline_width": 2.2
+          },
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": null,
+          "weather": null,
+          "screen_space": false,
+          "asset": "",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "top_left",
+          "behaviors": [],
+          "transform": {
+            "position": [
+              0.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "rotation": 0.0,
+            "opacity": 1.0
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-01-torso",
+          "parent": null,
+          "bone": {
+            "skeleton": "hero_rig",
+            "bone": "spine",
+            "attach_to_end": false
+          },
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": null,
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": null,
+          "weather": null,
+          "screen_space": false,
+          "asset": "sw_torso_hd",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "bottom_center",
+          "behaviors": [],
+          "transform": {
+            "position": [
+              -8.64,
+              0.0
+            ],
+            "scale": [
+              0.72,
+              0.72
+            ],
+            "rotation": 90.0,
+            "opacity": 1.0
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-01-head",
+          "parent": null,
+          "bone": {
+            "skeleton": "hero_rig",
+            "bone": "neck",
+            "attach_to_end": true
+          },
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": null,
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": null,
+          "weather": null,
+          "screen_space": false,
+          "asset": "sw_head_cinema",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "bottom_center",
+          "behaviors": [],
+          "transform": {
+            "position": [
+              -24.480001,
+              0.0
+            ],
+            "scale": [
+              0.6912,
+              0.6912
+            ],
+            "rotation": 90.0,
+            "opacity": 1.0
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-01-fg-silhouette",
+          "parent": null,
+          "bone": null,
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": null,
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": null,
+          "weather": null,
+          "screen_space": false,
+          "asset": "fg_foliage",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "top_left",
+          "behaviors": [
+            {
+              "kind": "wind_sway",
+              "speed": 0.6,
+              "amplitude": 0.45
+            }
+          ],
+          "transform": {
+            "position": {
+              "keyframes": [
+                [
+                  0.0,
+                  [
+                    0.0,
+                    0.0
+                  ]
+                ],
+                [
+                  3.0,
+                  [
+                    -140.0,
+                    0.0
+                  ]
+                ]
+              ]
+            },
+            "scale": [
+              1.15,
+              1.15
+            ],
+            "rotation": 0.0,
+            "opacity": 0.92
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-01-caption",
+          "parent": null,
+          "bone": null,
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": null,
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": null,
+          "weather": null,
+          "screen_space": true,
+          "asset": "",
+          "text": {
+            "content": "第 1 镜 · 暮色降临奇幻森林",
+            "font_size": 23.0,
+            "color": [
+              248,
+              250,
+              252,
+              240
+            ],
+            "font_family": null
+          },
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "top_left",
+          "behaviors": [],
+          "transform": {
+            "position": [
+              72.0,
+              594.0
+            ],
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "rotation": 0.0,
+            "opacity": {
+              "keyframes": [
+                [
+                  0.0,
+                  0.0
+                ],
+                [
+                  0.35,
+                  1.0,
+                  "ease_out"
+                ],
+                [
+                  2.65,
+                  1.0
+                ],
+                [
+                  3.0,
+                  0.0,
+                  "ease_in"
+                ]
+              ]
+            }
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        }
+      ]
+    },
+    {
+      "id": "shot-02",
+      "start": 3.0,
+      "duration": 3.0,
+      "background": [
+        15,
+        23,
+        42,
+        255
+      ],
+      "transition_in": {
+        "kind": "fade",
+        "duration": 0.22
+      },
+      "transition_out": null,
+      "camera": {
+        "position": {
+          "keyframes": [
+            [
+              0.0,
+              [
+                -90.0,
+                15.0
+              ]
+            ],
+            [
+              3.0,
+              [
+                40.0,
+                10.0
+              ],
+              "ease_in_out"
+            ]
+          ]
+        },
+        "zoom": {
+          "keyframes": [
+            [
+              0.0,
+              1.16
+            ],
+            [
+              3.0,
+              1.24,
+              "ease_in_out"
+            ]
+          ]
+        }
+      },
+      "skeletons": [
+        {
+          "id": "hero_rig",
+          "origin": {
+            "keyframes": [
+              [
+                0.0,
+                [
+                  310.0,
+                  435.0
+                ]
+              ],
+              [
+                0.99,
+                [
+                  430.0,
+                  427.0
+                ],
+                "ease_in_out"
+              ],
+              [
+                1.98,
+                [
+                  550.0,
+                  435.0
+                ],
+                "ease_in_out"
+              ],
+              [
+                3.0,
+                [
+                  640.0,
+                  429.0
+                ],
+                "ease_in_out"
+              ]
+            ]
+          },
+          "bones": [
+            {
+              "id": "spine",
+              "parent": null,
+              "rest_pos": [
+                0.0,
+                0.0
+              ],
+              "length": 78.0,
+              "rest_angle": -90.0,
+              "pose_angle": {
+                "keyframes": [
+                  [
+                    0.0,
+                    2.0
+                  ],
+                  [
+                    1.5,
+                    -2.5,
+                    "ease_in_out"
+                  ],
+                  [
+                    3.0,
+                    3.0,
+                    "ease_in_out"
+                  ]
+                ]
+              }
+            },
+            {
+              "id": "neck",
+              "parent": "spine",
+              "rest_pos": [
+                0.0,
+                0.0
+              ],
+              "length": 8.0,
+              "rest_angle": 0.0,
+              "pose_angle": 0.0
+            },
+            {
+              "id": "cape_1",
+              "parent": "spine",
+              "rest_pos": [
+                -10.0,
+                -8.0
+              ],
+              "length": 70.0,
+              "rest_angle": 205.0,
+              "pose_angle": 0.0
+            },
+            {
+              "id": "cape_2",
+              "parent": "cape_1",
+              "rest_pos": [
+                0.0,
+                0.0
+              ],
+              "length": 72.0,
+              "rest_angle": 8.0,
+              "pose_angle": 0.0
+            },
+            {
+              "id": "cape_3",
+              "parent": "cape_2",
+              "rest_pos": [
+                0.0,
+                0.0
+              ],
+              "length": 68.0,
+              "rest_angle": 8.0,
+              "pose_angle": 0.0
+            },
+            {
+              "id": "skirt_1",
+              "parent": null,
+              "rest_pos": [
+                0.0,
+                -4.0
+              ],
+              "length": 68.0,
+              "rest_angle": 90.0,
+              "pose_angle": 0.0
+            },
+            {
+              "id": "skirt_2",
+              "parent": "skirt_1",
+              "rest_pos": [
+                0.0,
+                0.0
+              ],
+              "length": 72.0,
+              "rest_angle": 0.0,
+              "pose_angle": 0.0
+            },
+            {
+              "id": "arm_l_upper",
+              "parent": "spine",
+              "rest_pos": [
+                -12.0,
+                -24.0
+              ],
+              "length": 52.0,
+              "rest_angle": 195.0,
+              "pose_angle": {
+                "keyframes": [
+                  [
+                    0.0,
+                    10.0
+                  ],
+                  [
+                    1.5,
+                    -14.0,
+                    "ease_in_out"
+                  ],
+                  [
+                    3.0,
+                    8.0,
+                    "ease_in_out"
+                  ]
+                ]
+              }
+            },
+            {
+              "id": "arm_l_lower",
+              "parent": "arm_l_upper",
+              "rest_pos": [
+                0.0,
+                0.0
+              ],
+              "length": 46.0,
+              "rest_angle": -22.0,
+              "pose_angle": -12.0
+            },
+            {
+              "id": "arm_r_upper",
+              "parent": "spine",
+              "rest_pos": [
+                -12.0,
+                24.0
+              ],
+              "length": 56.0,
+              "rest_angle": 150.0,
+              "pose_angle": 0.0
+            },
+            {
+              "id": "arm_r_lower",
+              "parent": "arm_r_upper",
+              "rest_pos": [
+                0.0,
+                0.0
+              ],
+              "length": 52.0,
+              "rest_angle": -25.0,
+              "pose_angle": 0.0
+            }
+          ],
+          "ik_constraints": [
+            {
+              "upper_bone": "arm_r_upper",
+              "lower_bone": "arm_r_lower",
+              "target": {
+                "keyframes": [
+                  [
+                    0.0,
+                    [
+                      410.0,
+                      410.0
+                    ]
+                  ],
+                  [
+                    3.0,
+                    [
+                      730.0,
+                      385.0
+                    ],
+                    "ease_in_out"
+                  ]
+                ]
+              },
+              "bend_sign": 1.0
+            }
+          ],
+          "physics_chains": [
+            {
+              "bones": [
+                "cape_1",
+                "cape_2",
+                "cape_3"
+              ],
+              "gravity": 460.0,
+              "wind": [
+                -310.0,
+                -38.0
+              ],
+              "turbulence": 0.8,
+              "stiffness": 0.14,
+              "damping": 0.94,
+              "seed": 42
+            },
+            {
+              "bones": [
+                "skirt_1",
+                "skirt_2"
+              ],
+              "gravity": 620.0,
+              "wind": [
+                -77.5,
+                0.0
+              ],
+              "turbulence": 0.3,
+              "stiffness": 0.45,
+              "damping": 0.93,
+              "seed": 99
+            }
+          ]
+        }
+      ],
+      "physics_world": null,
+      "post_process": {
+        "bloom_threshold": 0.68,
+        "bloom_intensity": 0.46,
+        "vignette": 0.36,
+        "warmth": 0.04,
+        "letterbox": 0.105
+      },
+      "camera_shake": null,
+      "layers": [
+        {
+          "id": "shot-02-bg",
+          "parent": null,
+          "bone": null,
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": null,
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": null,
+          "weather": null,
+          "screen_space": false,
+          "asset": "bg_enchanted_forest",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "top_left",
+          "behaviors": [],
+          "transform": {
+            "position": {
+              "keyframes": [
+                [
+                  0.0,
+                  [
+                    -12.0,
+                    -10.0
+                  ]
+                ],
+                [
+                  3.0,
+                  [
+                    -52.0,
+                    -10.0
+                  ],
+                  "ease_in_out"
+                ]
+              ]
+            },
+            "scale": [
+              1.06,
+              1.06
+            ],
+            "rotation": 0.0,
+            "opacity": 1.0
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-02-fog",
+          "parent": null,
+          "bone": null,
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": null,
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": null,
+          "weather": {
+            "kind": "fog",
+            "intensity": 0.55,
+            "wind_x": -32.0,
+            "color": [
+              199,
+              210,
+              254,
+              130
+            ],
+            "splash_y": 580.0,
+            "seed": 11
+          },
+          "screen_space": false,
+          "asset": "",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "top_left",
+          "behaviors": [],
+          "transform": {
+            "position": [
+              0.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "rotation": 0.0,
+            "opacity": 1.0
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-02-godrays",
+          "parent": null,
+          "bone": null,
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": null,
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": {
+            "origin": [
+              1040.0,
+              75.0
+            ],
+            "count": 6,
+            "angle_range": [
+              112.0,
+              152.0
+            ],
+            "length": 840.0,
+            "color": [
+              254,
+              243,
+              199,
+              72
+            ],
+            "shimmer_speed": 1.1
+          },
+          "trail": null,
+          "light": null,
+          "weather": null,
+          "screen_space": false,
+          "asset": "",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "top_left",
+          "behaviors": [],
+          "transform": {
+            "position": [
+              0.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "rotation": 0.0,
+            "opacity": 1.0
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-02-light",
+          "parent": null,
+          "bone": null,
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": null,
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": {
+            "radius": 260.0,
+            "color": [
+              253,
+              224,
+              71,
+              150
+            ],
+            "intensity": 0.85,
+            "flicker_speed": 2.2,
+            "flicker_amount": 0.06
+          },
+          "weather": null,
+          "screen_space": false,
+          "asset": "",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "top_left",
+          "behaviors": [],
+          "transform": {
+            "position": [
+              960.0,
+              440.0
+            ],
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "rotation": 0.0,
+            "opacity": 1.0
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-02-cape",
+          "parent": null,
+          "bone": null,
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": {
+            "skeleton": "hero_rig",
+            "bones": [
+              "cape_1",
+              "cape_2",
+              "cape_3"
+            ],
+            "width_top": 56.0,
+            "width_bottom": 152.0,
+            "segments": 24,
+            "color_top": [
+              185,
+              28,
+              28,
+              252
+            ],
+            "color_bottom": [
+              88,
+              18,
+              24,
+              255
+            ],
+            "fold_intensity": 0.24,
+            "outline_color": [
+              48,
+              14,
+              16,
+              230
+            ],
+            "outline_width": 2.2
+          },
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": null,
+          "weather": null,
+          "screen_space": false,
+          "asset": "",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "top_left",
+          "behaviors": [],
+          "transform": {
+            "position": [
+              0.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "rotation": 0.0,
+            "opacity": 1.0
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-02-arm-l",
+          "parent": null,
+          "bone": null,
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": {
+            "skeleton": "hero_rig",
+            "bones": [
+              "arm_l_upper",
+              "arm_l_lower"
+            ],
+            "width_top": 17.0,
+            "width_bottom": 11.5,
+            "segments": 14,
+            "color_top": [
+              254,
+              236,
+              208,
+              255
+            ],
+            "color_bottom": [
+              243,
+              198,
+              152,
+              255
+            ],
+            "fold_intensity": 0.12,
+            "outline_color": [
+              62,
+              38,
+              26,
+              225
+            ],
+            "outline_width": 1.8
+          },
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": null,
+          "weather": null,
+          "screen_space": false,
+          "asset": "",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "top_left",
+          "behaviors": [],
+          "transform": {
+            "position": [
+              0.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "rotation": 0.0,
+            "opacity": 1.0
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-02-arm-l-hand",
+          "parent": null,
+          "bone": {
+            "skeleton": "hero_rig",
+            "bone": "arm_l_lower",
+            "attach_to_end": true
+          },
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": null,
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": null,
+          "weather": null,
+          "screen_space": false,
+          "asset": "sw_hand",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "center",
+          "behaviors": [],
+          "transform": {
+            "position": [
+              0.0,
+              0.0
+            ],
+            "scale": [
+              0.82,
+              0.82
+            ],
+            "rotation": 0.0,
+            "opacity": 1.0
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-02-arm-r",
+          "parent": null,
+          "bone": null,
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": {
+            "skeleton": "hero_rig",
+            "bones": [
+              "arm_r_upper",
+              "arm_r_lower"
+            ],
+            "width_top": 17.0,
+            "width_bottom": 11.5,
+            "segments": 14,
+            "color_top": [
+              254,
+              236,
+              208,
+              255
+            ],
+            "color_bottom": [
+              243,
+              198,
+              152,
+              255
+            ],
+            "fold_intensity": 0.12,
+            "outline_color": [
+              62,
+              38,
+              26,
+              225
+            ],
+            "outline_width": 1.8
+          },
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": null,
+          "weather": null,
+          "screen_space": false,
+          "asset": "",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "top_left",
+          "behaviors": [],
+          "transform": {
+            "position": [
+              0.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "rotation": 0.0,
+            "opacity": 1.0
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-02-arm-r-hand",
+          "parent": null,
+          "bone": {
+            "skeleton": "hero_rig",
+            "bone": "arm_r_lower",
+            "attach_to_end": true
+          },
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": null,
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": null,
+          "weather": null,
+          "screen_space": false,
+          "asset": "sw_hand",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "center",
+          "behaviors": [],
+          "transform": {
+            "position": [
+              0.0,
+              0.0
+            ],
+            "scale": [
+              0.82,
+              0.82
+            ],
+            "rotation": 0.0,
+            "opacity": 1.0
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-02-skirt",
+          "parent": null,
+          "bone": null,
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": {
+            "skeleton": "hero_rig",
+            "bones": [
+              "skirt_1",
+              "skirt_2"
+            ],
+            "width_top": 62.0,
+            "width_bottom": 154.0,
+            "segments": 20,
+            "color_top": [
+              250,
+              204,
+              21,
+              255
+            ],
+            "color_bottom": [
+              161,
+              98,
+              7,
+              255
+            ],
+            "fold_intensity": 0.26,
+            "outline_color": [
+              78,
+              48,
+              16,
+              225
+            ],
+            "outline_width": 2.2
+          },
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": null,
+          "weather": null,
+          "screen_space": false,
+          "asset": "",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "top_left",
+          "behaviors": [],
+          "transform": {
+            "position": [
+              0.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "rotation": 0.0,
+            "opacity": 1.0
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-02-torso",
+          "parent": null,
+          "bone": {
+            "skeleton": "hero_rig",
+            "bone": "spine",
+            "attach_to_end": false
+          },
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": null,
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": null,
+          "weather": null,
+          "screen_space": false,
+          "asset": "sw_torso_hd",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "bottom_center",
+          "behaviors": [],
+          "transform": {
+            "position": [
+              -12.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "rotation": 90.0,
+            "opacity": 1.0
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-02-head",
+          "parent": null,
+          "bone": {
+            "skeleton": "hero_rig",
+            "bone": "neck",
+            "attach_to_end": true
+          },
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": null,
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": null,
+          "weather": null,
+          "screen_space": false,
+          "asset": "sw_head_cinema",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "bottom_center",
+          "behaviors": [],
+          "transform": {
+            "position": [
+              -34.0,
+              0.0
+            ],
+            "scale": [
+              0.96,
+              0.96
+            ],
+            "rotation": 90.0,
+            "opacity": 1.0
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-02-fg-silhouette",
+          "parent": null,
+          "bone": null,
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": null,
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": null,
+          "weather": null,
+          "screen_space": false,
+          "asset": "fg_foliage",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "top_left",
+          "behaviors": [
+            {
+              "kind": "wind_sway",
+              "speed": 0.6,
+              "amplitude": 0.45
+            }
+          ],
+          "transform": {
+            "position": {
+              "keyframes": [
+                [
+                  0.0,
+                  [
+                    0.0,
+                    0.0
+                  ]
+                ],
+                [
+                  3.0,
+                  [
+                    -140.0,
+                    0.0
+                  ]
+                ]
+              ]
+            },
+            "scale": [
+              1.15,
+              1.15
+            ],
+            "rotation": 0.0,
+            "opacity": 0.92
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-02-snow",
+          "parent": null,
+          "bone": null,
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": null,
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": null,
+          "weather": {
+            "kind": "snow",
+            "intensity": 0.55,
+            "wind_x": -60.0,
+            "color": [
+              248,
+              250,
+              252,
+              185
+            ],
+            "splash_y": 580.0,
+            "seed": 201
+          },
+          "screen_space": false,
+          "asset": "",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "top_left",
+          "behaviors": [],
+          "transform": {
+            "position": [
+              0.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "rotation": 0.0,
+            "opacity": 1.0
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-02-caption",
+          "parent": null,
+          "bone": null,
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": null,
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": null,
+          "weather": null,
+          "screen_space": true,
+          "asset": "",
+          "text": {
+            "content": "第 2 镜 · 白雪公主披着红披风步入林间小径",
+            "font_size": 23.0,
+            "color": [
+              248,
+              250,
+              252,
+              240
+            ],
+            "font_family": null
+          },
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "top_left",
+          "behaviors": [],
+          "transform": {
+            "position": [
+              72.0,
+              594.0
+            ],
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "rotation": 0.0,
+            "opacity": {
+              "keyframes": [
+                [
+                  0.0,
+                  0.0
+                ],
+                [
+                  0.35,
+                  1.0,
+                  "ease_out"
+                ],
+                [
+                  2.65,
+                  1.0
+                ],
+                [
+                  3.0,
+                  0.0,
+                  "ease_in"
+                ]
+              ]
+            }
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        }
+      ]
+    },
+    {
+      "id": "shot-03",
+      "start": 6.0,
+      "duration": 3.0,
+      "background": [
+        15,
+        23,
+        42,
+        255
+      ],
+      "transition_in": {
+        "kind": "fade",
+        "duration": 0.22
+      },
+      "transition_out": null,
+      "camera": {
+        "position": {
+          "keyframes": [
+            [
+              0.0,
+              [
+                45.0,
+                -5.0
+              ]
+            ],
+            [
+              3.0,
+              [
+                115.0,
+                -10.0
+              ],
+              "ease_in_out"
+            ]
+          ]
+        },
+        "zoom": {
+          "keyframes": [
+            [
+              0.0,
+              1.15
+            ],
+            [
+              3.0,
+              1.32,
+              "ease_in_out"
+            ]
+          ]
+        }
+      },
+      "skeletons": [
+        {
+          "id": "hero_rig",
+          "origin": {
+            "keyframes": [
+              [
+                0.0,
+                [
+                  340.0,
+                  465.0
+                ]
+              ],
+              [
+                3.0,
+                [
+                  450.0,
+                  460.0
+                ],
+                "ease_in_out"
+              ]
+            ]
+          },
+          "bones": [
+            {
+              "id": "spine",
+              "parent": null,
+              "rest_pos": [
+                0.0,
+                0.0
+              ],
+              "length": 78.0,
+              "rest_angle": -90.0,
+              "pose_angle": {
+                "keyframes": [
+                  [
+                    0.0,
+                    2.0
+                  ],
+                  [
+                    1.5,
+                    -2.5,
+                    "ease_in_out"
+                  ],
+                  [
+                    3.0,
+                    3.0,
+                    "ease_in_out"
+                  ]
+                ]
+              }
+            },
+            {
+              "id": "neck",
+              "parent": "spine",
+              "rest_pos": [
+                0.0,
+                0.0
+              ],
+              "length": 8.0,
+              "rest_angle": 0.0,
+              "pose_angle": 0.0
+            },
+            {
+              "id": "cape_1",
+              "parent": "spine",
+              "rest_pos": [
+                -10.0,
+                -8.0
+              ],
+              "length": 70.0,
+              "rest_angle": 205.0,
+              "pose_angle": 0.0
+            },
+            {
+              "id": "cape_2",
+              "parent": "cape_1",
+              "rest_pos": [
+                0.0,
+                0.0
+              ],
+              "length": 72.0,
+              "rest_angle": 8.0,
+              "pose_angle": 0.0
+            },
+            {
+              "id": "cape_3",
+              "parent": "cape_2",
+              "rest_pos": [
+                0.0,
+                0.0
+              ],
+              "length": 68.0,
+              "rest_angle": 8.0,
+              "pose_angle": 0.0
+            },
+            {
+              "id": "skirt_1",
+              "parent": null,
+              "rest_pos": [
+                0.0,
+                -4.0
+              ],
+              "length": 68.0,
+              "rest_angle": 90.0,
+              "pose_angle": 0.0
+            },
+            {
+              "id": "skirt_2",
+              "parent": "skirt_1",
+              "rest_pos": [
+                0.0,
+                0.0
+              ],
+              "length": 72.0,
+              "rest_angle": 0.0,
+              "pose_angle": 0.0
+            },
+            {
+              "id": "arm_l_upper",
+              "parent": "spine",
+              "rest_pos": [
+                -12.0,
+                -24.0
+              ],
+              "length": 52.0,
+              "rest_angle": 195.0,
+              "pose_angle": {
+                "keyframes": [
+                  [
+                    0.0,
+                    10.0
+                  ],
+                  [
+                    1.5,
+                    -14.0,
+                    "ease_in_out"
+                  ],
+                  [
+                    3.0,
+                    8.0,
+                    "ease_in_out"
+                  ]
+                ]
+              }
+            },
+            {
+              "id": "arm_l_lower",
+              "parent": "arm_l_upper",
+              "rest_pos": [
+                0.0,
+                0.0
+              ],
+              "length": 46.0,
+              "rest_angle": -22.0,
+              "pose_angle": -12.0
+            },
+            {
+              "id": "arm_r_upper",
+              "parent": "spine",
+              "rest_pos": [
+                -12.0,
+                24.0
+              ],
+              "length": 56.0,
+              "rest_angle": 150.0,
+              "pose_angle": 0.0
+            },
+            {
+              "id": "arm_r_lower",
+              "parent": "arm_r_upper",
+              "rest_pos": [
+                0.0,
+                0.0
+              ],
+              "length": 52.0,
+              "rest_angle": -25.0,
+              "pose_angle": 0.0
+            }
+          ],
+          "ik_constraints": [
+            {
+              "upper_bone": "arm_r_upper",
+              "lower_bone": "arm_r_lower",
+              "target": {
+                "keyframes": [
+                  [
+                    0.0,
+                    [
+                      520.0,
+                      430.0
+                    ]
+                  ],
+                  [
+                    3.0,
+                    [
+                      540.0,
+                      420.0
+                    ],
+                    "ease_in_out"
+                  ]
+                ]
+              },
+              "bend_sign": 1.0
+            }
+          ],
+          "physics_chains": [
+            {
+              "bones": [
+                "cape_1",
+                "cape_2",
+                "cape_3"
+              ],
+              "gravity": 460.0,
+              "wind": [
+                -220.0,
+                -38.0
+              ],
+              "turbulence": 0.8,
+              "stiffness": 0.14,
+              "damping": 0.94,
+              "seed": 42
+            },
+            {
+              "bones": [
+                "skirt_1",
+                "skirt_2"
+              ],
+              "gravity": 620.0,
+              "wind": [
+                -55.0,
+                0.0
+              ],
+              "turbulence": 0.3,
+              "stiffness": 0.45,
+              "damping": 0.93,
+              "seed": 99
+            }
+          ]
+        }
+      ],
+      "physics_world": null,
+      "post_process": {
+        "bloom_threshold": 0.68,
+        "bloom_intensity": 0.46,
+        "vignette": 0.36,
+        "warmth": 0.16,
+        "letterbox": 0.105
+      },
+      "camera_shake": null,
+      "layers": [
+        {
+          "id": "shot-03-bg",
+          "parent": null,
+          "bone": null,
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": null,
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": null,
+          "weather": null,
+          "screen_space": false,
+          "asset": "bg_enchanted_forest",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "top_left",
+          "behaviors": [],
+          "transform": {
+            "position": {
+              "keyframes": [
+                [
+                  0.0,
+                  [
+                    -12.0,
+                    -10.0
+                  ]
+                ],
+                [
+                  3.0,
+                  [
+                    -40.0,
+                    -10.0
+                  ],
+                  "ease_in_out"
+                ]
+              ]
+            },
+            "scale": [
+              1.06,
+              1.06
+            ],
+            "rotation": 0.0,
+            "opacity": 1.0
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-03-fog",
+          "parent": null,
+          "bone": null,
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": null,
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": null,
+          "weather": {
+            "kind": "fog",
+            "intensity": 0.55,
+            "wind_x": -32.0,
+            "color": [
+              199,
+              210,
+              254,
+              130
+            ],
+            "splash_y": 580.0,
+            "seed": 12
+          },
+          "screen_space": false,
+          "asset": "",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "top_left",
+          "behaviors": [],
+          "transform": {
+            "position": [
+              0.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "rotation": 0.0,
+            "opacity": 1.0
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-03-godrays",
+          "parent": null,
+          "bone": null,
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": null,
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": {
+            "origin": [
+              1040.0,
+              75.0
+            ],
+            "count": 6,
+            "angle_range": [
+              112.0,
+              152.0
+            ],
+            "length": 840.0,
+            "color": [
+              254,
+              243,
+              199,
+              72
+            ],
+            "shimmer_speed": 1.1
+          },
+          "trail": null,
+          "light": null,
+          "weather": null,
+          "screen_space": false,
+          "asset": "",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "top_left",
+          "behaviors": [],
+          "transform": {
+            "position": [
+              0.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "rotation": 0.0,
+            "opacity": 1.0
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-03-light",
+          "parent": null,
+          "bone": null,
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": null,
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": {
+            "radius": 260.0,
+            "color": [
+              253,
+              224,
+              71,
+              150
+            ],
+            "intensity": 0.85,
+            "flicker_speed": 2.2,
+            "flicker_amount": 0.06
+          },
+          "weather": null,
+          "screen_space": false,
+          "asset": "",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "top_left",
+          "behaviors": [],
+          "transform": {
+            "position": [
+              960.0,
+              440.0
+            ],
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "rotation": 0.0,
+            "opacity": 1.0
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-03-cape",
+          "parent": null,
+          "bone": null,
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": {
+            "skeleton": "hero_rig",
+            "bones": [
+              "cape_1",
+              "cape_2",
+              "cape_3"
+            ],
+            "width_top": 40.32,
+            "width_bottom": 109.44,
+            "segments": 24,
+            "color_top": [
+              185,
+              28,
+              28,
+              252
+            ],
+            "color_bottom": [
+              88,
+              18,
+              24,
+              255
+            ],
+            "fold_intensity": 0.24,
+            "outline_color": [
+              48,
+              14,
+              16,
+              230
+            ],
+            "outline_width": 2.2
+          },
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": null,
+          "weather": null,
+          "screen_space": false,
+          "asset": "",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "top_left",
+          "behaviors": [],
+          "transform": {
+            "position": [
+              0.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "rotation": 0.0,
+            "opacity": 1.0
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-03-arm-l",
+          "parent": null,
+          "bone": null,
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": {
+            "skeleton": "hero_rig",
+            "bones": [
+              "arm_l_upper",
+              "arm_l_lower"
+            ],
+            "width_top": 12.240001,
+            "width_bottom": 8.280001,
+            "segments": 14,
+            "color_top": [
+              254,
+              236,
+              208,
+              255
+            ],
+            "color_bottom": [
+              243,
+              198,
+              152,
+              255
+            ],
+            "fold_intensity": 0.12,
+            "outline_color": [
+              62,
+              38,
+              26,
+              225
+            ],
+            "outline_width": 1.8
+          },
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": null,
+          "weather": null,
+          "screen_space": false,
+          "asset": "",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "top_left",
+          "behaviors": [],
+          "transform": {
+            "position": [
+              0.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "rotation": 0.0,
+            "opacity": 1.0
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-03-arm-l-hand",
+          "parent": null,
+          "bone": {
+            "skeleton": "hero_rig",
+            "bone": "arm_l_lower",
+            "attach_to_end": true
+          },
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": null,
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": null,
+          "weather": null,
+          "screen_space": false,
+          "asset": "sw_hand",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "center",
+          "behaviors": [],
+          "transform": {
+            "position": [
+              0.0,
+              0.0
+            ],
+            "scale": [
+              0.59040004,
+              0.59040004
+            ],
+            "rotation": 0.0,
+            "opacity": 1.0
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-03-arm-r",
+          "parent": null,
+          "bone": null,
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": {
+            "skeleton": "hero_rig",
+            "bones": [
+              "arm_r_upper",
+              "arm_r_lower"
+            ],
+            "width_top": 12.240001,
+            "width_bottom": 8.280001,
+            "segments": 14,
+            "color_top": [
+              254,
+              236,
+              208,
+              255
+            ],
+            "color_bottom": [
+              243,
+              198,
+              152,
+              255
+            ],
+            "fold_intensity": 0.12,
+            "outline_color": [
+              62,
+              38,
+              26,
+              225
+            ],
+            "outline_width": 1.8
+          },
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": null,
+          "weather": null,
+          "screen_space": false,
+          "asset": "",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "top_left",
+          "behaviors": [],
+          "transform": {
+            "position": [
+              0.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "rotation": 0.0,
+            "opacity": 1.0
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-03-arm-r-hand",
+          "parent": null,
+          "bone": {
+            "skeleton": "hero_rig",
+            "bone": "arm_r_lower",
+            "attach_to_end": true
+          },
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": null,
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": null,
+          "weather": null,
+          "screen_space": false,
+          "asset": "sw_hand",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "center",
+          "behaviors": [],
+          "transform": {
+            "position": [
+              0.0,
+              0.0
+            ],
+            "scale": [
+              0.59040004,
+              0.59040004
+            ],
+            "rotation": 0.0,
+            "opacity": 1.0
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-03-skirt",
+          "parent": null,
+          "bone": null,
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": {
+            "skeleton": "hero_rig",
+            "bones": [
+              "skirt_1",
+              "skirt_2"
+            ],
+            "width_top": 44.640003,
+            "width_bottom": 110.880005,
+            "segments": 20,
+            "color_top": [
+              250,
+              204,
+              21,
+              255
+            ],
+            "color_bottom": [
+              161,
+              98,
+              7,
+              255
+            ],
+            "fold_intensity": 0.26,
+            "outline_color": [
+              78,
+              48,
+              16,
+              225
+            ],
+            "outline_width": 2.2
+          },
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": null,
+          "weather": null,
+          "screen_space": false,
+          "asset": "",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "top_left",
+          "behaviors": [],
+          "transform": {
+            "position": [
+              0.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "rotation": 0.0,
+            "opacity": 1.0
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-03-torso",
+          "parent": null,
+          "bone": {
+            "skeleton": "hero_rig",
+            "bone": "spine",
+            "attach_to_end": false
+          },
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": null,
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": null,
+          "weather": null,
+          "screen_space": false,
+          "asset": "sw_torso_hd",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "bottom_center",
+          "behaviors": [],
+          "transform": {
+            "position": [
+              -8.64,
+              0.0
+            ],
+            "scale": [
+              0.72,
+              0.72
+            ],
+            "rotation": 90.0,
+            "opacity": 1.0
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-03-head",
+          "parent": null,
+          "bone": {
+            "skeleton": "hero_rig",
+            "bone": "neck",
+            "attach_to_end": true
+          },
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": null,
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": null,
+          "weather": null,
+          "screen_space": false,
+          "asset": "sw_head_cinema",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "bottom_center",
+          "behaviors": [],
+          "transform": {
+            "position": [
+              -24.480001,
+              0.0
+            ],
+            "scale": [
+              0.6912,
+              0.6912
+            ],
+            "rotation": 90.0,
+            "opacity": 1.0
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-03-caption",
+          "parent": null,
+          "bone": null,
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": null,
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": null,
+          "weather": null,
+          "screen_space": true,
+          "asset": "",
+          "text": {
+            "content": "第 3 镜 · 远处亮起温暖的小屋灯光",
+            "font_size": 23.0,
+            "color": [
+              248,
+              250,
+              252,
+              240
+            ],
+            "font_family": null
+          },
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "top_left",
+          "behaviors": [],
+          "transform": {
+            "position": [
+              72.0,
+              594.0
+            ],
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "rotation": 0.0,
+            "opacity": {
+              "keyframes": [
+                [
+                  0.0,
+                  0.0
+                ],
+                [
+                  0.35,
+                  1.0,
+                  "ease_out"
+                ],
+                [
+                  2.65,
+                  1.0
+                ],
+                [
+                  3.0,
+                  0.0,
+                  "ease_in"
+                ]
+              ]
+            }
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        }
+      ]
+    },
+    {
+      "id": "shot-04",
+      "start": 9.0,
+      "duration": 3.0,
+      "background": [
+        15,
+        23,
+        42,
+        255
+      ],
+      "transition_in": {
+        "kind": "fade",
+        "duration": 0.22
+      },
+      "transition_out": null,
+      "camera": {
+        "position": {
+          "keyframes": [
+            [
+              0.0,
+              [
+                10.0,
+                -10.0
+              ]
+            ],
+            [
+              3.0,
+              [
+                25.0,
+                -18.0
+              ],
+              "ease_in_out"
+            ]
+          ]
+        },
+        "zoom": {
+          "keyframes": [
+            [
+              0.0,
+              1.35
+            ],
+            [
+              3.0,
+              1.58,
+              "ease_in_out"
+            ]
+          ]
+        }
+      },
+      "skeletons": [],
+      "physics_world": null,
+      "post_process": {
+        "bloom_threshold": 0.68,
+        "bloom_intensity": 0.46,
+        "vignette": 0.36,
+        "warmth": 0.1,
+        "letterbox": 0.105
+      },
+      "camera_shake": null,
+      "layers": [
+        {
+          "id": "shot-04-bg",
+          "parent": null,
+          "bone": null,
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": null,
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": null,
+          "weather": null,
+          "screen_space": false,
+          "asset": "bg_enchanted_forest",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "top_left",
+          "behaviors": [],
+          "transform": {
+            "position": {
+              "keyframes": [
+                [
+                  0.0,
+                  [
+                    -12.0,
+                    -10.0
+                  ]
+                ],
+                [
+                  3.0,
+                  [
+                    -20.0,
+                    -10.0
+                  ],
+                  "ease_in_out"
+                ]
+              ]
+            },
+            "scale": [
+              1.06,
+              1.06
+            ],
+            "rotation": 0.0,
+            "opacity": 1.0
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-04-fog",
+          "parent": null,
+          "bone": null,
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": null,
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": null,
+          "weather": {
+            "kind": "fog",
+            "intensity": 0.55,
+            "wind_x": -32.0,
+            "color": [
+              199,
+              210,
+              254,
+              130
+            ],
+            "splash_y": 580.0,
+            "seed": 13
+          },
+          "screen_space": false,
+          "asset": "",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "top_left",
+          "behaviors": [],
+          "transform": {
+            "position": [
+              0.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "rotation": 0.0,
+            "opacity": 1.0
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-04-godrays",
+          "parent": null,
+          "bone": null,
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": null,
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": {
+            "origin": [
+              1040.0,
+              75.0
+            ],
+            "count": 6,
+            "angle_range": [
+              112.0,
+              152.0
+            ],
+            "length": 840.0,
+            "color": [
+              254,
+              243,
+              199,
+              72
+            ],
+            "shimmer_speed": 1.1
+          },
+          "trail": null,
+          "light": null,
+          "weather": null,
+          "screen_space": false,
+          "asset": "",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "top_left",
+          "behaviors": [],
+          "transform": {
+            "position": [
+              0.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "rotation": 0.0,
+            "opacity": 1.0
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-04-light",
+          "parent": null,
+          "bone": null,
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": null,
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": {
+            "radius": 260.0,
+            "color": [
+              253,
+              224,
+              71,
+              150
+            ],
+            "intensity": 0.85,
+            "flicker_speed": 2.2,
+            "flicker_amount": 0.06
+          },
+          "weather": null,
+          "screen_space": false,
+          "asset": "",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "top_left",
+          "behaviors": [],
+          "transform": {
+            "position": [
+              960.0,
+              440.0
+            ],
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "rotation": 0.0,
+            "opacity": 1.0
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-04-prop",
+          "parent": null,
+          "bone": null,
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": null,
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": null,
+          "weather": null,
+          "screen_space": false,
+          "asset": "apple_cinema",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "center",
+          "behaviors": [
+            {
+              "kind": "float",
+              "speed": 1.4,
+              "amplitude": 0.9
+            },
+            {
+              "kind": "pulse",
+              "speed": 1.2,
+              "amplitude": 0.7
+            }
+          ],
+          "transform": {
+            "position": [
+              655.0,
+              355.0
+            ],
+            "scale": [
+              0.92,
+              0.92
+            ],
+            "rotation": 0.0,
+            "opacity": 1.0
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-04-curl-dust",
+          "parent": null,
+          "bone": null,
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": null,
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": null,
+          "weather": null,
+          "screen_space": false,
+          "asset": "star",
+          "text": null,
+          "particles": {
+            "seed": 80,
+            "rate": 18.0,
+            "lifetime": 2.3,
+            "spread": [
+              260.0,
+              200.0
+            ],
+            "velocity": [
+              -10.0,
+              -26.0
+            ],
+            "velocity_jitter": [
+              20.0,
+              16.0
+            ],
+            "gravity": [
+              0.0,
+              -8.0
+            ],
+            "scale_range": [
+              0.16,
+              0.03
+            ],
+            "rotation_speed": 70.0,
+            "turbulence_strength": 78.0,
+            "turbulence_scale": 0.008
+          },
+          "clip_rect": null,
+          "anchor": "center",
+          "behaviors": [],
+          "transform": {
+            "position": [
+              655.0,
+              355.0
+            ],
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "rotation": 0.0,
+            "opacity": 0.95
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-04-caption",
+          "parent": null,
+          "bone": null,
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": null,
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": null,
+          "weather": null,
+          "screen_space": true,
+          "asset": "",
+          "text": {
+            "content": "第 4 镜 · 树林深处浮现一颗发光的红苹果",
+            "font_size": 23.0,
+            "color": [
+              248,
+              250,
+              252,
+              240
+            ],
+            "font_family": null
+          },
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "top_left",
+          "behaviors": [],
+          "transform": {
+            "position": [
+              72.0,
+              594.0
+            ],
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "rotation": 0.0,
+            "opacity": {
+              "keyframes": [
+                [
+                  0.0,
+                  0.0
+                ],
+                [
+                  0.35,
+                  1.0,
+                  "ease_out"
+                ],
+                [
+                  2.65,
+                  1.0
+                ],
+                [
+                  3.0,
+                  0.0,
+                  "ease_in"
+                ]
+              ]
+            }
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        }
+      ]
+    },
+    {
+      "id": "shot-05",
+      "start": 12.0,
+      "duration": 3.0,
+      "background": [
+        15,
+        23,
+        42,
+        255
+      ],
+      "transition_in": {
+        "kind": "fade",
+        "duration": 0.22
+      },
+      "transition_out": null,
+      "camera": {
+        "position": {
+          "keyframes": [
+            [
+              0.0,
+              [
+                20.0,
+                -18.0
+              ]
+            ],
+            [
+              3.0,
+              [
+                48.0,
+                -24.0
+              ],
+              "ease_in_out"
+            ]
+          ]
+        },
+        "zoom": {
+          "keyframes": [
+            [
+              0.0,
+              1.48
+            ],
+            [
+              3.0,
+              1.66,
+              "ease_in_out"
+            ]
+          ]
+        }
+      },
+      "skeletons": [
+        {
+          "id": "hero_rig",
+          "origin": {
+            "keyframes": [
+              [
+                0.0,
+                [
+                  545.0,
+                  435.0
+                ]
+              ],
+              [
+                3.0,
+                [
+                  560.0,
+                  432.0
+                ],
+                "ease_in_out"
+              ]
+            ]
+          },
+          "bones": [
+            {
+              "id": "spine",
+              "parent": null,
+              "rest_pos": [
+                0.0,
+                0.0
+              ],
+              "length": 78.0,
+              "rest_angle": -90.0,
+              "pose_angle": {
+                "keyframes": [
+                  [
+                    0.0,
+                    2.0
+                  ],
+                  [
+                    1.5,
+                    -2.5,
+                    "ease_in_out"
+                  ],
+                  [
+                    3.0,
+                    3.0,
+                    "ease_in_out"
+                  ]
+                ]
+              }
+            },
+            {
+              "id": "neck",
+              "parent": "spine",
+              "rest_pos": [
+                0.0,
+                0.0
+              ],
+              "length": 8.0,
+              "rest_angle": 0.0,
+              "pose_angle": 0.0
+            },
+            {
+              "id": "cape_1",
+              "parent": "spine",
+              "rest_pos": [
+                -10.0,
+                -8.0
+              ],
+              "length": 70.0,
+              "rest_angle": 205.0,
+              "pose_angle": 0.0
+            },
+            {
+              "id": "cape_2",
+              "parent": "cape_1",
+              "rest_pos": [
+                0.0,
+                0.0
+              ],
+              "length": 72.0,
+              "rest_angle": 8.0,
+              "pose_angle": 0.0
+            },
+            {
+              "id": "cape_3",
+              "parent": "cape_2",
+              "rest_pos": [
+                0.0,
+                0.0
+              ],
+              "length": 68.0,
+              "rest_angle": 8.0,
+              "pose_angle": 0.0
+            },
+            {
+              "id": "skirt_1",
+              "parent": null,
+              "rest_pos": [
+                0.0,
+                -4.0
+              ],
+              "length": 68.0,
+              "rest_angle": 90.0,
+              "pose_angle": 0.0
+            },
+            {
+              "id": "skirt_2",
+              "parent": "skirt_1",
+              "rest_pos": [
+                0.0,
+                0.0
+              ],
+              "length": 72.0,
+              "rest_angle": 0.0,
+              "pose_angle": 0.0
+            },
+            {
+              "id": "arm_l_upper",
+              "parent": "spine",
+              "rest_pos": [
+                -12.0,
+                -24.0
+              ],
+              "length": 52.0,
+              "rest_angle": 195.0,
+              "pose_angle": {
+                "keyframes": [
+                  [
+                    0.0,
+                    10.0
+                  ],
+                  [
+                    1.5,
+                    -14.0,
+                    "ease_in_out"
+                  ],
+                  [
+                    3.0,
+                    8.0,
+                    "ease_in_out"
+                  ]
+                ]
+              }
+            },
+            {
+              "id": "arm_l_lower",
+              "parent": "arm_l_upper",
+              "rest_pos": [
+                0.0,
+                0.0
+              ],
+              "length": 46.0,
+              "rest_angle": -22.0,
+              "pose_angle": -12.0
+            },
+            {
+              "id": "arm_r_upper",
+              "parent": "spine",
+              "rest_pos": [
+                -12.0,
+                24.0
+              ],
+              "length": 56.0,
+              "rest_angle": 150.0,
+              "pose_angle": 0.0
+            },
+            {
+              "id": "arm_r_lower",
+              "parent": "arm_r_upper",
+              "rest_pos": [
+                0.0,
+                0.0
+              ],
+              "length": 52.0,
+              "rest_angle": -25.0,
+              "pose_angle": 0.0
+            }
+          ],
+          "ik_constraints": [
+            {
+              "upper_bone": "arm_r_upper",
+              "lower_bone": "arm_r_lower",
+              "target": {
+                "keyframes": [
+                  [
+                    0.0,
+                    [
+                      635.0,
+                      405.0
+                    ]
+                  ],
+                  [
+                    3.0,
+                    [
+                      706.0,
+                      356.0
+                    ],
+                    "ease_in_out"
+                  ]
+                ]
+              },
+              "bend_sign": 1.0
+            }
+          ],
+          "physics_chains": [
+            {
+              "bones": [
+                "cape_1",
+                "cape_2",
+                "cape_3"
+              ],
+              "gravity": 460.0,
+              "wind": [
+                -210.0,
+                -38.0
+              ],
+              "turbulence": 0.8,
+              "stiffness": 0.14,
+              "damping": 0.94,
+              "seed": 42
+            },
+            {
+              "bones": [
+                "skirt_1",
+                "skirt_2"
+              ],
+              "gravity": 620.0,
+              "wind": [
+                -52.5,
+                0.0
+              ],
+              "turbulence": 0.3,
+              "stiffness": 0.45,
+              "damping": 0.93,
+              "seed": 99
+            }
+          ]
+        }
+      ],
+      "physics_world": null,
+      "post_process": {
+        "bloom_threshold": 0.68,
+        "bloom_intensity": 0.46,
+        "vignette": 0.36,
+        "warmth": 0.14,
+        "letterbox": 0.105
+      },
+      "camera_shake": null,
+      "layers": [
+        {
+          "id": "shot-05-bg",
+          "parent": null,
+          "bone": null,
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": null,
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": null,
+          "weather": null,
+          "screen_space": false,
+          "asset": "bg_enchanted_forest",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "top_left",
+          "behaviors": [],
+          "transform": {
+            "position": {
+              "keyframes": [
+                [
+                  0.0,
+                  [
+                    -12.0,
+                    -10.0
+                  ]
+                ],
+                [
+                  3.0,
+                  [
+                    -16.0,
+                    -10.0
+                  ],
+                  "ease_in_out"
+                ]
+              ]
+            },
+            "scale": [
+              1.06,
+              1.06
+            ],
+            "rotation": 0.0,
+            "opacity": 1.0
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-05-fog",
+          "parent": null,
+          "bone": null,
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": null,
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": null,
+          "weather": {
+            "kind": "fog",
+            "intensity": 0.55,
+            "wind_x": -32.0,
+            "color": [
+              199,
+              210,
+              254,
+              130
+            ],
+            "splash_y": 580.0,
+            "seed": 14
+          },
+          "screen_space": false,
+          "asset": "",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "top_left",
+          "behaviors": [],
+          "transform": {
+            "position": [
+              0.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "rotation": 0.0,
+            "opacity": 1.0
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-05-godrays",
+          "parent": null,
+          "bone": null,
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": null,
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": {
+            "origin": [
+              1040.0,
+              75.0
+            ],
+            "count": 6,
+            "angle_range": [
+              112.0,
+              152.0
+            ],
+            "length": 840.0,
+            "color": [
+              254,
+              243,
+              199,
+              72
+            ],
+            "shimmer_speed": 1.1
+          },
+          "trail": null,
+          "light": null,
+          "weather": null,
+          "screen_space": false,
+          "asset": "",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "top_left",
+          "behaviors": [],
+          "transform": {
+            "position": [
+              0.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "rotation": 0.0,
+            "opacity": 1.0
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-05-light",
+          "parent": null,
+          "bone": null,
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": null,
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": {
+            "radius": 220.0,
+            "color": [
+              248,
+              113,
+              113,
+              145
+            ],
+            "intensity": 0.85,
+            "flicker_speed": 2.2,
+            "flicker_amount": 0.06
+          },
+          "weather": null,
+          "screen_space": false,
+          "asset": "",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "top_left",
+          "behaviors": [],
+          "transform": {
+            "position": [
+              720.0,
+              355.0
+            ],
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "rotation": 0.0,
+            "opacity": 1.0
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-05-cape",
+          "parent": null,
+          "bone": null,
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": {
+            "skeleton": "hero_rig",
+            "bones": [
+              "cape_1",
+              "cape_2",
+              "cape_3"
+            ],
+            "width_top": 57.12,
+            "width_bottom": 155.04,
+            "segments": 24,
+            "color_top": [
+              185,
+              28,
+              28,
+              252
+            ],
+            "color_bottom": [
+              88,
+              18,
+              24,
+              255
+            ],
+            "fold_intensity": 0.24,
+            "outline_color": [
+              48,
+              14,
+              16,
+              230
+            ],
+            "outline_width": 2.2
+          },
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": null,
+          "weather": null,
+          "screen_space": false,
+          "asset": "",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "top_left",
+          "behaviors": [],
+          "transform": {
+            "position": [
+              0.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "rotation": 0.0,
+            "opacity": 1.0
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-05-arm-l",
+          "parent": null,
+          "bone": null,
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": {
+            "skeleton": "hero_rig",
+            "bones": [
+              "arm_l_upper",
+              "arm_l_lower"
+            ],
+            "width_top": 17.34,
+            "width_bottom": 11.73,
+            "segments": 14,
+            "color_top": [
+              254,
+              236,
+              208,
+              255
+            ],
+            "color_bottom": [
+              243,
+              198,
+              152,
+              255
+            ],
+            "fold_intensity": 0.12,
+            "outline_color": [
+              62,
+              38,
+              26,
+              225
+            ],
+            "outline_width": 1.8
+          },
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": null,
+          "weather": null,
+          "screen_space": false,
+          "asset": "",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "top_left",
+          "behaviors": [],
+          "transform": {
+            "position": [
+              0.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "rotation": 0.0,
+            "opacity": 1.0
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-05-arm-l-hand",
+          "parent": null,
+          "bone": {
+            "skeleton": "hero_rig",
+            "bone": "arm_l_lower",
+            "attach_to_end": true
+          },
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": null,
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": null,
+          "weather": null,
+          "screen_space": false,
+          "asset": "sw_hand",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "center",
+          "behaviors": [],
+          "transform": {
+            "position": [
+              0.0,
+              0.0
+            ],
+            "scale": [
+              0.8364,
+              0.8364
+            ],
+            "rotation": 0.0,
+            "opacity": 1.0
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-05-arm-r",
+          "parent": null,
+          "bone": null,
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": {
+            "skeleton": "hero_rig",
+            "bones": [
+              "arm_r_upper",
+              "arm_r_lower"
+            ],
+            "width_top": 17.34,
+            "width_bottom": 11.73,
+            "segments": 14,
+            "color_top": [
+              254,
+              236,
+              208,
+              255
+            ],
+            "color_bottom": [
+              243,
+              198,
+              152,
+              255
+            ],
+            "fold_intensity": 0.12,
+            "outline_color": [
+              62,
+              38,
+              26,
+              225
+            ],
+            "outline_width": 1.8
+          },
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": null,
+          "weather": null,
+          "screen_space": false,
+          "asset": "",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "top_left",
+          "behaviors": [],
+          "transform": {
+            "position": [
+              0.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "rotation": 0.0,
+            "opacity": 1.0
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-05-arm-r-hand",
+          "parent": null,
+          "bone": {
+            "skeleton": "hero_rig",
+            "bone": "arm_r_lower",
+            "attach_to_end": true
+          },
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": null,
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": null,
+          "weather": null,
+          "screen_space": false,
+          "asset": "sw_hand",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "center",
+          "behaviors": [],
+          "transform": {
+            "position": [
+              0.0,
+              0.0
+            ],
+            "scale": [
+              0.8364,
+              0.8364
+            ],
+            "rotation": 0.0,
+            "opacity": 1.0
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-05-skirt",
+          "parent": null,
+          "bone": null,
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": {
+            "skeleton": "hero_rig",
+            "bones": [
+              "skirt_1",
+              "skirt_2"
+            ],
+            "width_top": 63.239998,
+            "width_bottom": 157.08,
+            "segments": 20,
+            "color_top": [
+              250,
+              204,
+              21,
+              255
+            ],
+            "color_bottom": [
+              161,
+              98,
+              7,
+              255
+            ],
+            "fold_intensity": 0.26,
+            "outline_color": [
+              78,
+              48,
+              16,
+              225
+            ],
+            "outline_width": 2.2
+          },
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": null,
+          "weather": null,
+          "screen_space": false,
+          "asset": "",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "top_left",
+          "behaviors": [],
+          "transform": {
+            "position": [
+              0.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "rotation": 0.0,
+            "opacity": 1.0
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-05-torso",
+          "parent": null,
+          "bone": {
+            "skeleton": "hero_rig",
+            "bone": "spine",
+            "attach_to_end": false
+          },
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": null,
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": null,
+          "weather": null,
+          "screen_space": false,
+          "asset": "sw_torso_hd",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "bottom_center",
+          "behaviors": [],
+          "transform": {
+            "position": [
+              -12.24,
+              0.0
+            ],
+            "scale": [
+              1.02,
+              1.02
+            ],
+            "rotation": 90.0,
+            "opacity": 1.0
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-05-head",
+          "parent": null,
+          "bone": {
+            "skeleton": "hero_rig",
+            "bone": "neck",
+            "attach_to_end": true
+          },
+          "rigid_body": null,
+          "spring": null,
+          "look_at": {
+            "target_layer": "shot-05-prop",
+            "point": null,
+            "max_angle_deg": 18.0,
+            "max_shift": 0.0
+          },
+          "skinned_ribbon": null,
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": null,
+          "weather": null,
+          "screen_space": false,
+          "asset": "sw_head_cinema",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "bottom_center",
+          "behaviors": [],
+          "transform": {
+            "position": [
+              -34.68,
+              0.0
+            ],
+            "scale": [
+              0.97919995,
+              0.97919995
+            ],
+            "rotation": 90.0,
+            "opacity": 1.0
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-05-prop",
+          "parent": null,
+          "bone": null,
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": null,
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": null,
+          "weather": null,
+          "screen_space": false,
+          "asset": "apple_cinema",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "center",
+          "behaviors": [
+            {
+              "kind": "float",
+              "speed": 1.3,
+              "amplitude": 0.7
+            },
+            {
+              "kind": "pulse",
+              "speed": 1.1,
+              "amplitude": 0.6
+            }
+          ],
+          "transform": {
+            "position": [
+              732.0,
+              352.0
+            ],
+            "scale": [
+              0.78,
+              0.78
+            ],
+            "rotation": 0.0,
+            "opacity": 1.0
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-05-curl-dust",
+          "parent": null,
+          "bone": null,
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": null,
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": null,
+          "weather": null,
+          "screen_space": false,
+          "asset": "star",
+          "text": null,
+          "particles": {
+            "seed": 88,
+            "rate": 16.0,
+            "lifetime": 2.2,
+            "spread": [
+              240.0,
+              180.0
+            ],
+            "velocity": [
+              -12.0,
+              -24.0
+            ],
+            "velocity_jitter": [
+              18.0,
+              14.0
+            ],
+            "gravity": [
+              0.0,
+              -8.0
+            ],
+            "scale_range": [
+              0.16,
+              0.03
+            ],
+            "rotation_speed": 65.0,
+            "turbulence_strength": 72.0,
+            "turbulence_scale": 0.008
+          },
+          "clip_rect": null,
+          "anchor": "center",
+          "behaviors": [],
+          "transform": {
+            "position": [
+              720.0,
+              355.0
+            ],
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "rotation": 0.0,
+            "opacity": 0.92
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-05-caption",
+          "parent": null,
+          "bone": null,
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": null,
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": null,
+          "weather": null,
+          "screen_space": true,
+          "asset": "",
+          "text": {
+            "content": "第 5 镜 · 她缓缓伸出手触碰苹果",
+            "font_size": 23.0,
+            "color": [
+              248,
+              250,
+              252,
+              240
+            ],
+            "font_family": null
+          },
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "top_left",
+          "behaviors": [],
+          "transform": {
+            "position": [
+              72.0,
+              594.0
+            ],
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "rotation": 0.0,
+            "opacity": {
+              "keyframes": [
+                [
+                  0.0,
+                  0.0
+                ],
+                [
+                  0.35,
+                  1.0,
+                  "ease_out"
+                ],
+                [
+                  2.65,
+                  1.0
+                ],
+                [
+                  3.0,
+                  0.0,
+                  "ease_in"
+                ]
+              ]
+            }
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        }
+      ]
+    },
+    {
+      "id": "shot-06",
+      "start": 15.0,
+      "duration": 3.0,
+      "background": [
+        15,
+        23,
+        42,
+        255
+      ],
+      "transition_in": {
+        "kind": "fade",
+        "duration": 0.22
+      },
+      "transition_out": {
+        "kind": "fade",
+        "duration": 0.55
+      },
+      "camera": {
+        "position": {
+          "keyframes": [
+            [
+              0.0,
+              [
+                20.0,
+                0.0
+              ]
+            ],
+            [
+              3.0,
+              [
+                55.0,
+                20.0
+              ],
+              "ease_out"
+            ]
+          ]
+        },
+        "zoom": {
+          "keyframes": [
+            [
+              0.0,
+              1.18
+            ],
+            [
+              3.0,
+              1.06,
+              "ease_out"
+            ]
+          ]
+        }
+      },
+      "skeletons": [
+        {
+          "id": "hero_rig",
+          "origin": {
+            "keyframes": [
+              [
+                0.0,
+                [
+                  520.0,
+                  430.0
+                ]
+              ],
+              [
+                3.0,
+                [
+                  505.0,
+                  432.0
+                ],
+                "ease_out"
+              ]
+            ]
+          },
+          "bones": [
+            {
+              "id": "spine",
+              "parent": null,
+              "rest_pos": [
+                0.0,
+                0.0
+              ],
+              "length": 78.0,
+              "rest_angle": -90.0,
+              "pose_angle": {
+                "keyframes": [
+                  [
+                    0.0,
+                    2.0
+                  ],
+                  [
+                    1.5,
+                    -2.5,
+                    "ease_in_out"
+                  ],
+                  [
+                    3.0,
+                    3.0,
+                    "ease_in_out"
+                  ]
+                ]
+              }
+            },
+            {
+              "id": "neck",
+              "parent": "spine",
+              "rest_pos": [
+                0.0,
+                0.0
+              ],
+              "length": 8.0,
+              "rest_angle": 0.0,
+              "pose_angle": 0.0
+            },
+            {
+              "id": "cape_1",
+              "parent": "spine",
+              "rest_pos": [
+                -10.0,
+                -8.0
+              ],
+              "length": 70.0,
+              "rest_angle": 205.0,
+              "pose_angle": 0.0
+            },
+            {
+              "id": "cape_2",
+              "parent": "cape_1",
+              "rest_pos": [
+                0.0,
+                0.0
+              ],
+              "length": 72.0,
+              "rest_angle": 8.0,
+              "pose_angle": 0.0
+            },
+            {
+              "id": "cape_3",
+              "parent": "cape_2",
+              "rest_pos": [
+                0.0,
+                0.0
+              ],
+              "length": 68.0,
+              "rest_angle": 8.0,
+              "pose_angle": 0.0
+            },
+            {
+              "id": "skirt_1",
+              "parent": null,
+              "rest_pos": [
+                0.0,
+                -4.0
+              ],
+              "length": 68.0,
+              "rest_angle": 90.0,
+              "pose_angle": 0.0
+            },
+            {
+              "id": "skirt_2",
+              "parent": "skirt_1",
+              "rest_pos": [
+                0.0,
+                0.0
+              ],
+              "length": 72.0,
+              "rest_angle": 0.0,
+              "pose_angle": 0.0
+            },
+            {
+              "id": "arm_l_upper",
+              "parent": "spine",
+              "rest_pos": [
+                -12.0,
+                -24.0
+              ],
+              "length": 52.0,
+              "rest_angle": 195.0,
+              "pose_angle": {
+                "keyframes": [
+                  [
+                    0.0,
+                    10.0
+                  ],
+                  [
+                    1.5,
+                    -14.0,
+                    "ease_in_out"
+                  ],
+                  [
+                    3.0,
+                    8.0,
+                    "ease_in_out"
+                  ]
+                ]
+              }
+            },
+            {
+              "id": "arm_l_lower",
+              "parent": "arm_l_upper",
+              "rest_pos": [
+                0.0,
+                0.0
+              ],
+              "length": 46.0,
+              "rest_angle": -22.0,
+              "pose_angle": -12.0
+            },
+            {
+              "id": "arm_r_upper",
+              "parent": "spine",
+              "rest_pos": [
+                -12.0,
+                24.0
+              ],
+              "length": 56.0,
+              "rest_angle": 150.0,
+              "pose_angle": 0.0
+            },
+            {
+              "id": "arm_r_lower",
+              "parent": "arm_r_upper",
+              "rest_pos": [
+                0.0,
+                0.0
+              ],
+              "length": 52.0,
+              "rest_angle": -25.0,
+              "pose_angle": 0.0
+            }
+          ],
+          "ik_constraints": [
+            {
+              "upper_bone": "arm_r_upper",
+              "lower_bone": "arm_r_lower",
+              "target": {
+                "keyframes": [
+                  [
+                    0.0,
+                    [
+                      620.0,
+                      360.0
+                    ]
+                  ],
+                  [
+                    3.0,
+                    [
+                      640.0,
+                      395.0
+                    ],
+                    "ease_in_out"
+                  ]
+                ]
+              },
+              "bend_sign": 1.0
+            }
+          ],
+          "physics_chains": [
+            {
+              "bones": [
+                "cape_1",
+                "cape_2",
+                "cape_3"
+              ],
+              "gravity": 460.0,
+              "wind": [
+                -340.0,
+                -38.0
+              ],
+              "turbulence": 0.8,
+              "stiffness": 0.14,
+              "damping": 0.94,
+              "seed": 42
+            },
+            {
+              "bones": [
+                "skirt_1",
+                "skirt_2"
+              ],
+              "gravity": 620.0,
+              "wind": [
+                -85.0,
+                0.0
+              ],
+              "turbulence": 0.3,
+              "stiffness": 0.45,
+              "damping": 0.93,
+              "seed": 99
+            }
+          ]
+        }
+      ],
+      "physics_world": {
+        "gravity": [
+          0.0,
+          820.0
+        ],
+        "bounds": [
+          80.0,
+          0.0,
+          1200.0,
+          560.0
+        ],
+        "bodies": [
+          {
+            "id": "hero_prop_body",
+            "shape": {
+              "kind": "circle",
+              "radius": 30.0
+            },
+            "position": [
+              690.0,
+              210.0
+            ],
+            "velocity": [
+              115.0,
+              -45.0
+            ],
+            "rotation": 0.0,
+            "angular_velocity": 45.0,
+            "mass": 1.0,
+            "restitution": 0.66,
+            "friction": 0.93,
+            "is_static": false
+          }
+        ]
+      },
+      "post_process": {
+        "bloom_threshold": 0.68,
+        "bloom_intensity": 0.46,
+        "vignette": 0.36,
+        "warmth": 0.08,
+        "letterbox": 0.105
+      },
+      "camera_shake": {
+        "intensity": 11.0,
+        "frequency": 24.0,
+        "start": 0.85,
+        "duration": 0.55
+      },
+      "layers": [
+        {
+          "id": "shot-06-bg",
+          "parent": null,
+          "bone": null,
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": null,
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": null,
+          "weather": null,
+          "screen_space": false,
+          "asset": "bg_enchanted_forest",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "top_left",
+          "behaviors": [],
+          "transform": {
+            "position": {
+              "keyframes": [
+                [
+                  0.0,
+                  [
+                    -12.0,
+                    -10.0
+                  ]
+                ],
+                [
+                  3.0,
+                  [
+                    -24.0,
+                    -10.0
+                  ],
+                  "ease_in_out"
+                ]
+              ]
+            },
+            "scale": [
+              1.06,
+              1.06
+            ],
+            "rotation": 0.0,
+            "opacity": 1.0
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-06-fog",
+          "parent": null,
+          "bone": null,
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": null,
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": null,
+          "weather": {
+            "kind": "fog",
+            "intensity": 0.55,
+            "wind_x": -32.0,
+            "color": [
+              199,
+              210,
+              254,
+              130
+            ],
+            "splash_y": 580.0,
+            "seed": 15
+          },
+          "screen_space": false,
+          "asset": "",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "top_left",
+          "behaviors": [],
+          "transform": {
+            "position": [
+              0.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "rotation": 0.0,
+            "opacity": 1.0
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-06-light",
+          "parent": null,
+          "bone": null,
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": null,
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": {
+            "radius": 260.0,
+            "color": [
+              253,
+              224,
+              71,
+              150
+            ],
+            "intensity": 0.85,
+            "flicker_speed": 2.2,
+            "flicker_amount": 0.06
+          },
+          "weather": null,
+          "screen_space": false,
+          "asset": "",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "top_left",
+          "behaviors": [],
+          "transform": {
+            "position": [
+              960.0,
+              440.0
+            ],
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "rotation": 0.0,
+            "opacity": 1.0
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-06-cape",
+          "parent": null,
+          "bone": null,
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": {
+            "skeleton": "hero_rig",
+            "bones": [
+              "cape_1",
+              "cape_2",
+              "cape_3"
+            ],
+            "width_top": 53.76,
+            "width_bottom": 145.92,
+            "segments": 24,
+            "color_top": [
+              185,
+              28,
+              28,
+              252
+            ],
+            "color_bottom": [
+              88,
+              18,
+              24,
+              255
+            ],
+            "fold_intensity": 0.24,
+            "outline_color": [
+              48,
+              14,
+              16,
+              230
+            ],
+            "outline_width": 2.2
+          },
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": null,
+          "weather": null,
+          "screen_space": false,
+          "asset": "",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "top_left",
+          "behaviors": [],
+          "transform": {
+            "position": [
+              0.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "rotation": 0.0,
+            "opacity": 1.0
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-06-arm-l",
+          "parent": null,
+          "bone": null,
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": {
+            "skeleton": "hero_rig",
+            "bones": [
+              "arm_l_upper",
+              "arm_l_lower"
+            ],
+            "width_top": 16.32,
+            "width_bottom": 11.04,
+            "segments": 14,
+            "color_top": [
+              254,
+              236,
+              208,
+              255
+            ],
+            "color_bottom": [
+              243,
+              198,
+              152,
+              255
+            ],
+            "fold_intensity": 0.12,
+            "outline_color": [
+              62,
+              38,
+              26,
+              225
+            ],
+            "outline_width": 1.8
+          },
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": null,
+          "weather": null,
+          "screen_space": false,
+          "asset": "",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "top_left",
+          "behaviors": [],
+          "transform": {
+            "position": [
+              0.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "rotation": 0.0,
+            "opacity": 1.0
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-06-arm-l-hand",
+          "parent": null,
+          "bone": {
+            "skeleton": "hero_rig",
+            "bone": "arm_l_lower",
+            "attach_to_end": true
+          },
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": null,
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": null,
+          "weather": null,
+          "screen_space": false,
+          "asset": "sw_hand",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "center",
+          "behaviors": [],
+          "transform": {
+            "position": [
+              0.0,
+              0.0
+            ],
+            "scale": [
+              0.7872,
+              0.7872
+            ],
+            "rotation": 0.0,
+            "opacity": 1.0
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-06-arm-r",
+          "parent": null,
+          "bone": null,
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": {
+            "skeleton": "hero_rig",
+            "bones": [
+              "arm_r_upper",
+              "arm_r_lower"
+            ],
+            "width_top": 16.32,
+            "width_bottom": 11.04,
+            "segments": 14,
+            "color_top": [
+              254,
+              236,
+              208,
+              255
+            ],
+            "color_bottom": [
+              243,
+              198,
+              152,
+              255
+            ],
+            "fold_intensity": 0.12,
+            "outline_color": [
+              62,
+              38,
+              26,
+              225
+            ],
+            "outline_width": 1.8
+          },
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": null,
+          "weather": null,
+          "screen_space": false,
+          "asset": "",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "top_left",
+          "behaviors": [],
+          "transform": {
+            "position": [
+              0.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "rotation": 0.0,
+            "opacity": 1.0
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-06-arm-r-hand",
+          "parent": null,
+          "bone": {
+            "skeleton": "hero_rig",
+            "bone": "arm_r_lower",
+            "attach_to_end": true
+          },
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": null,
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": null,
+          "weather": null,
+          "screen_space": false,
+          "asset": "sw_hand",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "center",
+          "behaviors": [],
+          "transform": {
+            "position": [
+              0.0,
+              0.0
+            ],
+            "scale": [
+              0.7872,
+              0.7872
+            ],
+            "rotation": 0.0,
+            "opacity": 1.0
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-06-skirt",
+          "parent": null,
+          "bone": null,
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": {
+            "skeleton": "hero_rig",
+            "bones": [
+              "skirt_1",
+              "skirt_2"
+            ],
+            "width_top": 59.52,
+            "width_bottom": 147.84,
+            "segments": 20,
+            "color_top": [
+              250,
+              204,
+              21,
+              255
+            ],
+            "color_bottom": [
+              161,
+              98,
+              7,
+              255
+            ],
+            "fold_intensity": 0.26,
+            "outline_color": [
+              78,
+              48,
+              16,
+              225
+            ],
+            "outline_width": 2.2
+          },
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": null,
+          "weather": null,
+          "screen_space": false,
+          "asset": "",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "top_left",
+          "behaviors": [],
+          "transform": {
+            "position": [
+              0.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "rotation": 0.0,
+            "opacity": 1.0
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-06-torso",
+          "parent": null,
+          "bone": {
+            "skeleton": "hero_rig",
+            "bone": "spine",
+            "attach_to_end": false
+          },
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": null,
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": null,
+          "weather": null,
+          "screen_space": false,
+          "asset": "sw_torso_hd",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "bottom_center",
+          "behaviors": [],
+          "transform": {
+            "position": [
+              -11.5199995,
+              0.0
+            ],
+            "scale": [
+              0.96,
+              0.96
+            ],
+            "rotation": 90.0,
+            "opacity": 1.0
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-06-head",
+          "parent": null,
+          "bone": {
+            "skeleton": "hero_rig",
+            "bone": "neck",
+            "attach_to_end": true
+          },
+          "rigid_body": null,
+          "spring": null,
+          "look_at": {
+            "target_layer": "climax-prop",
+            "point": null,
+            "max_angle_deg": 18.0,
+            "max_shift": 0.0
+          },
+          "skinned_ribbon": null,
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": null,
+          "weather": null,
+          "screen_space": false,
+          "asset": "sw_head_cinema",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "bottom_center",
+          "behaviors": [],
+          "transform": {
+            "position": [
+              -32.64,
+              0.0
+            ],
+            "scale": [
+              0.9216,
+              0.9216
+            ],
+            "rotation": 90.0,
+            "opacity": 1.0
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-06-trail",
+          "parent": null,
+          "bone": null,
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": null,
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": {
+            "target": "climax-prop",
+            "duration": 0.48,
+            "samples": 20,
+            "width": 28.0,
+            "color_head": [
+              254,
+              240,
+              138,
+              225
+            ],
+            "color_tail": [
+              239,
+              68,
+              68,
+              0
+            ]
+          },
+          "light": null,
+          "weather": null,
+          "screen_space": false,
+          "asset": "",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "top_left",
+          "behaviors": [],
+          "transform": {
+            "position": [
+              0.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "rotation": 0.0,
+            "opacity": 1.0
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "climax-prop",
+          "parent": null,
+          "bone": null,
+          "rigid_body": "hero_prop_body",
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": null,
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": null,
+          "weather": null,
+          "screen_space": false,
+          "asset": "apple_cinema",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "center",
+          "behaviors": [],
+          "transform": {
+            "position": [
+              0.0,
+              0.0
+            ],
+            "scale": [
+              0.7,
+              0.7
+            ],
+            "rotation": 0.0,
+            "opacity": 1.0
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-06-water",
+          "parent": null,
+          "bone": null,
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": null,
+          "water": {
+            "width": 1340.0,
+            "height": 170.0,
+            "columns": 80,
+            "wave_amplitude": 6.5,
+            "wave_speed": 2.4,
+            "color_top": [
+              56,
+              189,
+              248,
+              190
+            ],
+            "color_bottom": [
+              12,
+              74,
+              110,
+              240
+            ],
+            "foam_color": [
+              240,
+              249,
+              255,
+              220
+            ],
+            "ripples": [
+              {
+                "time": 0.9,
+                "x_ratio": 0.62,
+                "strength": 18.0
+              },
+              {
+                "time": 2.0,
+                "x_ratio": 0.72,
+                "strength": 14.0
+              }
+            ]
+          },
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": null,
+          "weather": null,
+          "screen_space": false,
+          "asset": "",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "top_left",
+          "behaviors": [],
+          "transform": {
+            "position": [
+              -30.0,
+              562.0
+            ],
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "rotation": 0.0,
+            "opacity": 1.0
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-06-snow",
+          "parent": null,
+          "bone": null,
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": null,
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": null,
+          "weather": {
+            "kind": "snow",
+            "intensity": 0.55,
+            "wind_x": -60.0,
+            "color": [
+              248,
+              250,
+              252,
+              185
+            ],
+            "splash_y": 580.0,
+            "seed": 205
+          },
+          "screen_space": false,
+          "asset": "",
+          "text": null,
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "top_left",
+          "behaviors": [],
+          "transform": {
+            "position": [
+              0.0,
+              0.0
+            ],
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "rotation": 0.0,
+            "opacity": 1.0
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        },
+        {
+          "id": "shot-06-caption",
+          "parent": null,
+          "bone": null,
+          "rigid_body": null,
+          "spring": null,
+          "look_at": null,
+          "skinned_ribbon": null,
+          "water": null,
+          "sph_fluid": null,
+          "god_rays": null,
+          "trail": null,
+          "light": null,
+          "weather": null,
+          "screen_space": true,
+          "asset": "",
+          "text": {
+            "content": "第 6 镜 · 苹果骤然坠落湖面泛起涟漪",
+            "font_size": 23.0,
+            "color": [
+              248,
+              250,
+              252,
+              240
+            ],
+            "font_family": null
+          },
+          "particles": null,
+          "clip_rect": null,
+          "anchor": "top_left",
+          "behaviors": [],
+          "transform": {
+            "position": [
+              72.0,
+              594.0
+            ],
+            "scale": [
+              1.0,
+              1.0
+            ],
+            "rotation": 0.0,
+            "opacity": {
+              "keyframes": [
+                [
+                  0.0,
+                  0.0
+                ],
+                [
+                  0.35,
+                  1.0,
+                  "ease_out"
+                ],
+                [
+                  2.65,
+                  1.0
+                ],
+                [
+                  3.0,
+                  0.0,
+                  "ease_in"
+                ]
+              ]
+            }
+          },
+          "visibility": {
+            "from": 0.0,
+            "to": 3.0
+          },
+          "blend_mode": "normal",
+          "lip_sync": null
+        }
+      ]
+    }
+  ]
+}

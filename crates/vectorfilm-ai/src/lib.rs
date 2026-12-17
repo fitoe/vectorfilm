@@ -140,6 +140,7 @@ impl ScenePlanner for RuleBasedPlanner {
                     trail: None,
                     light: None,
                     weather: None,
+                    screen_space: false,
                     asset: bg_id.clone(),
                     transform: static_transform([0.0, 0.0]),
                     visibility: Visibility {
@@ -169,6 +170,7 @@ impl ScenePlanner for RuleBasedPlanner {
                 trail: None,
                 light: None,
                 weather: None,
+                    screen_space: false,
                 asset: fox_asset.clone(),
                 transform: Transform {
                     position: Animated::Keyframes(Keyframes {
@@ -236,6 +238,7 @@ impl ScenePlanner for RuleBasedPlanner {
                     trail: None,
                     light: None,
                     weather: None,
+                    screen_space: false,
                     asset: star_id.clone(),
                     transform: Transform {
                         position: Animated::Static([840.0, 110.0]),
@@ -275,6 +278,7 @@ impl ScenePlanner for RuleBasedPlanner {
                 trail: None,
                 light: None,
                 weather: None,
+                    screen_space: false,
                 asset: fox_asset,
                 transform: Transform {
                     position: Animated::Static([520.0, 360.0]),
@@ -338,6 +342,7 @@ impl ScenePlanner for RuleBasedPlanner {
                         trail: None,
                         light: None,
                         weather: None,
+                    screen_space: false,
                         asset: bg_id.clone(),
                         transform: static_transform([0.0, 0.0]),
                         visibility: Visibility {
@@ -370,6 +375,7 @@ impl ScenePlanner for RuleBasedPlanner {
                         trail: None,
                         light: None,
                         weather: None,
+                    screen_space: false,
                         asset: star_id.clone(),
                         transform: static_transform([860.0, 110.0]),
                         visibility: Visibility {
@@ -400,6 +406,7 @@ impl ScenePlanner for RuleBasedPlanner {
                 trail: None,
                 light: None,
                 weather: None,
+                    screen_space: false,
                 asset: fox_asset,
                 transform: Transform {
                     position: Animated::Keyframes(Keyframes {
