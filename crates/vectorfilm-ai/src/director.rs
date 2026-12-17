@@ -799,6 +799,7 @@ pub fn direct_film(
         },
         assets,
         audio: Vec::new(),
+        symbols: Vec::new(),
         shots,
     };
 
@@ -1213,6 +1214,9 @@ fn base_layer(id: String, asset: String, transform: Transform, dur: f32) -> Laye
         light: None,
         weather: None,
         vector_shape: None,
+        symbol_instance: None,
+        follow_path: None,
+        clip_mask_d: None,
         screen_space: false,
         asset,
         text: None,

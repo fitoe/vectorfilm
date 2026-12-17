@@ -1,5 +1,6 @@
 use crate::{Animated, Easing};
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 
 /// A single cubic Bézier curve segment from the previous anchor to `to`.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
@@ -10,7 +11,7 @@ pub struct CubicSegment {
 }
 
 /// Native cubic Bézier vector path (open or closed).
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 pub struct BezierPath {
     pub start: [f32; 2],
     pub segments: Vec<CubicSegment>,
@@ -23,6 +24,160 @@ fn default_closed() -> bool {
 }
 
 impl BezierPath {
+    /// Parses a standard SVG `d` path string (`M/m, L/l, H/h, V/v, C/c, S/s, Q/q, Z/z`) into a native `BezierPath`.
+    pub fn from_svg_d(d: &str) -> Result<Self, String> {
+        let tokens = tokenize_svg_d(d);
+        let mut idx = 0usize;
+        let mut cmd = b'\0';
+        let mut start = [0.0_f32; 2];
+        let mut cur = [0.0_f32; 2];
+        let mut last_ctrl: Option<[f32; 2]> = None;
+        let mut segments = Vec::new();
+        let mut closed = false;
+        let mut has_start = false;
+
+        let next_f32 = |tokens: &[String], idx: &mut usize| -> Result<f32, String> {
+            let s = tokens
+                .get(*idx)
+                .ok_or_else(|| "unexpected end of SVG path d".to_string())?;
+            *idx += 1;
+            s.parse::<f32>()
+                .map_err(|_| format!("invalid float '{s}' in SVG path d"))
+        };
+
+        let is_cmd = |s: &str| {
+            s.len() == 1 && s.as_bytes()[0].is_ascii_alphabetic()
+        };
+
+        while idx < tokens.len() {
+            if is_cmd(&tokens[idx]) {
+                cmd = tokens[idx].as_bytes()[0];
+                idx += 1;
+            } else if cmd == b'\0' {
+                return Err(format!("expected SVG path command, got '{}'", tokens[idx]));
+            }
+
+            match cmd {
+                b'M' | b'm' => {
+                    let x = next_f32(&tokens, &mut idx)?;
+                    let y = next_f32(&tokens, &mut idx)?;
+                    let pt = if cmd == b'm' && has_start {
+                        [cur[0] + x, cur[1] + y]
+                    } else {
+                        [x, y]
+                    };
+                    if !has_start {
+                        start = pt;
+                        has_start = true;
+                    }
+                    cur = pt;
+                    last_ctrl = None;
+                    // Subsequent coordinate pairs after M/m are treated as implicit L/l
+                    cmd = if cmd == b'M' { b'L' } else { b'l' };
+                }
+                b'L' | b'l' => {
+                    let x = next_f32(&tokens, &mut idx)?;
+                    let y = next_f32(&tokens, &mut idx)?;
+                    let to = if cmd == b'l' { [cur[0] + x, cur[1] + y] } else { [x, y] };
+                    let c1 = [cur[0] + (to[0] - cur[0]) / 3.0, cur[1] + (to[1] - cur[1]) / 3.0];
+                    let c2 = [cur[0] + (to[0] - cur[0]) * 2.0 / 3.0, cur[1] + (to[1] - cur[1]) * 2.0 / 3.0];
+                    segments.push(CubicSegment { ctrl1: c1, ctrl2: c2, to });
+                    cur = to;
+                    last_ctrl = None;
+                }
+                b'H' | b'h' => {
+                    let x = next_f32(&tokens, &mut idx)?;
+                    let to = [if cmd == b'h' { cur[0] + x } else { x }, cur[1]];
+                    let c1 = [cur[0] + (to[0] - cur[0]) / 3.0, cur[1]];
+                    let c2 = [cur[0] + (to[0] - cur[0]) * 2.0 / 3.0, cur[1]];
+                    segments.push(CubicSegment { ctrl1: c1, ctrl2: c2, to });
+                    cur = to;
+                    last_ctrl = None;
+                }
+                b'V' | b'v' => {
+                    let y = next_f32(&tokens, &mut idx)?;
+                    let to = [cur[0], if cmd == b'v' { cur[1] + y } else { y }];
+                    let c1 = [cur[0], cur[1] + (to[1] - cur[1]) / 3.0];
+                    let c2 = [cur[0], cur[1] + (to[1] - cur[1]) * 2.0 / 3.0];
+                    segments.push(CubicSegment { ctrl1: c1, ctrl2: c2, to });
+                    cur = to;
+                    last_ctrl = None;
+                }
+                b'C' | b'c' => {
+                    let x1 = next_f32(&tokens, &mut idx)?;
+                    let y1 = next_f32(&tokens, &mut idx)?;
+                    let x2 = next_f32(&tokens, &mut idx)?;
+                    let y2 = next_f32(&tokens, &mut idx)?;
+                    let x = next_f32(&tokens, &mut idx)?;
+                    let y = next_f32(&tokens, &mut idx)?;
+                    let (ctrl1, ctrl2, to) = if cmd == b'c' {
+                        ([cur[0] + x1, cur[1] + y1], [cur[0] + x2, cur[1] + y2], [cur[0] + x, cur[1] + y])
+                    } else {
+                        ([x1, y1], [x2, y2], [x, y])
+                    };
+                    segments.push(CubicSegment { ctrl1, ctrl2, to });
+                    last_ctrl = Some(ctrl2);
+                    cur = to;
+                }
+                b'S' | b's' => {
+                    let x2 = next_f32(&tokens, &mut idx)?;
+                    let y2 = next_f32(&tokens, &mut idx)?;
+                    let x = next_f32(&tokens, &mut idx)?;
+                    let y = next_f32(&tokens, &mut idx)?;
+                    let ctrl1 = match last_ctrl {
+                        Some(lc) => [2.0 * cur[0] - lc[0], 2.0 * cur[1] - lc[1]],
+                        None => cur,
+                    };
+                    let (ctrl2, to) = if cmd == b's' {
+                        ([cur[0] + x2, cur[1] + y2], [cur[0] + x, cur[1] + y])
+                    } else {
+                        ([x2, y2], [x, y])
+                    };
+                    segments.push(CubicSegment { ctrl1, ctrl2, to });
+                    last_ctrl = Some(ctrl2);
+                    cur = to;
+                }
+                b'Q' | b'q' => {
+                    let qx = next_f32(&tokens, &mut idx)?;
+                    let qy = next_f32(&tokens, &mut idx)?;
+                    let x = next_f32(&tokens, &mut idx)?;
+                    let y = next_f32(&tokens, &mut idx)?;
+                    let (q, to) = if cmd == b'q' {
+                        ([cur[0] + qx, cur[1] + qy], [cur[0] + x, cur[1] + y])
+                    } else {
+                        ([qx, qy], [x, y])
+                    };
+                    // Exact degree elevation from quadratic to cubic Bézier
+                    let ctrl1 = [cur[0] + (q[0] - cur[0]) * (2.0 / 3.0), cur[1] + (q[1] - cur[1]) * (2.0 / 3.0)];
+                    let ctrl2 = [to[0] + (q[0] - to[0]) * (2.0 / 3.0), to[1] + (q[1] - to[1]) * (2.0 / 3.0)];
+                    segments.push(CubicSegment { ctrl1, ctrl2, to });
+                    last_ctrl = Some(ctrl2);
+                    cur = to;
+                }
+                b'Z' | b'z' => {
+                    closed = true;
+                    if (cur[0] - start[0]).hypot(cur[1] - start[1]) > 0.5 {
+                        let c1 = [cur[0] + (start[0] - cur[0]) / 3.0, cur[1] + (start[1] - cur[1]) / 3.0];
+                        let c2 = [cur[0] + (start[0] - cur[0]) * 2.0 / 3.0, cur[1] + (start[1] - cur[1]) * 2.0 / 3.0];
+                        segments.push(CubicSegment { ctrl1: c1, ctrl2: c2, to: start });
+                    }
+                    cur = start;
+                    last_ctrl = None;
+                    cmd = b'\0';
+                }
+                other => {
+                    return Err(format!("unsupported SVG path command '{}'", other as char));
+                }
+            }
+        }
+
+        Ok(Self {
+            start,
+            segments,
+            closed,
+        })
+    }
+
     /// Builds a smooth closed or open cubic Bézier path from control points using Catmull-Rom tangents.
     pub fn smooth_from_points(points: &[[f32; 2]], closed: bool, tension: f32) -> Self {
         if points.len() < 2 {
@@ -65,7 +220,6 @@ impl BezierPath {
         }
     }
 
-    /// Splits a single cubic Bézier segment at `t` via de Casteljau's algorithm.
     fn split_cubic(
         p0: [f32; 2],
         seg: CubicSegment,
@@ -79,16 +233,8 @@ impl BezierPath {
         let p123 = lerp(p12, p23);
         let mid = lerp(p012, p123);
         (
-            CubicSegment {
-                ctrl1: p01,
-                ctrl2: p012,
-                to: mid,
-            },
-            CubicSegment {
-                ctrl1: p123,
-                ctrl2: p23,
-                to: seg.to,
-            },
+            CubicSegment { ctrl1: p01, ctrl2: p012, to: mid },
+            CubicSegment { ctrl1: p123, ctrl2: p23, to: seg.to },
         )
     }
 
@@ -99,7 +245,6 @@ impl BezierPath {
         }
         let mut out = self.clone();
         while out.segments.len() < target_segs {
-            // Split the longest chord segment
             let mut best_idx = 0usize;
             let mut best_len = -1.0_f32;
             let mut cur = out.start;
@@ -151,6 +296,42 @@ impl BezierPath {
     }
 }
 
+fn tokenize_svg_d(d: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let bytes = d.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if b.is_ascii_whitespace() || b == b',' {
+            i += 1;
+        } else if b.is_ascii_alphabetic() {
+            out.push((b as char).to_string());
+            i += 1;
+        } else if b == b'-' || b == b'+' || b == b'.' || b.is_ascii_digit() {
+            let start = i;
+            if b == b'-' || b == b'+' {
+                i += 1;
+            }
+            let mut has_dot = b == b'.';
+            while i < bytes.len() {
+                let c = bytes[i];
+                if c.is_ascii_digit() {
+                    i += 1;
+                } else if c == b'.' && !has_dot {
+                    has_dot = true;
+                    i += 1;
+                } else {
+                    break;
+                }
+            }
+            out.push(d[start..i].to_string());
+        } else {
+            i += 1;
+        }
+    }
+    out
+}
+
 /// Morphs between two arbitrary cubic Bézier paths (automatically aligning segment counts!).
 pub fn morph_bezier_paths(a: &BezierPath, b: &BezierPath, alpha: f32) -> BezierPath {
     let t = alpha.clamp(0.0, 1.0);
@@ -178,19 +359,62 @@ pub fn morph_bezier_paths(a: &BezierPath, b: &BezierPath, alpha: f32) -> BezierP
     }
 }
 
-/// Keyframe for native Shape Morphing (Cubic Bézier path tweening).
+/// Loop mode for shape-morphing keyframe tracks.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum LoopMode {
+    #[default]
+    None,
+    Cycle,
+    PingPong,
+}
+
+/// Keyframe for native Shape Morphing: supports either concise SVG `d` string OR explicit `BezierPath`!
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct VectorPathKeyframe {
     pub time: f32,
-    pub path: BezierPath,
+    #[serde(default)]
+    pub d: Option<String>,
+    #[serde(default)]
+    pub path: Option<BezierPath>,
     #[serde(default)]
     pub easing: Easing,
 }
 
-/// Vector fill style (solid color, linear gradient, or radial gradient).
+impl VectorPathKeyframe {
+    pub fn resolve_path(&self) -> Option<BezierPath> {
+        if let Some(d) = &self.d {
+            BezierPath::from_svg_d(d).ok()
+        } else {
+            self.path.clone()
+        }
+    }
+}
+
+/// Vector fill style with animated color morphing support!
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum VectorFill {
+    Solid {
+        color: Animated<[u8; 4]>,
+    },
+    LinearGradient {
+        start: [f32; 2],
+        end: [f32; 2],
+        color_start: Animated<[u8; 4]>,
+        color_end: Animated<[u8; 4]>,
+    },
+    RadialGradient {
+        center: [f32; 2],
+        radius: f32,
+        color_inner: Animated<[u8; 4]>,
+        color_outer: Animated<[u8; 4]>,
+    },
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum EvaluatedVectorFill {
     Solid {
         color: [u8; 4],
     },
@@ -208,10 +432,72 @@ pub enum VectorFill {
     },
 }
 
-/// Animated vector stroke with native Trim Paths (stroke drawing / flowing animation).
+impl VectorFill {
+    pub fn evaluate(&self, t: f32) -> EvaluatedVectorFill {
+        match self {
+            VectorFill::Solid { color } => EvaluatedVectorFill::Solid {
+                color: color.sample(t).unwrap_or([255, 255, 255, 255]),
+            },
+            VectorFill::LinearGradient {
+                start,
+                end,
+                color_start,
+                color_end,
+            } => EvaluatedVectorFill::LinearGradient {
+                start: *start,
+                end: *end,
+                color_start: color_start.sample(t).unwrap_or([255, 255, 255, 255]),
+                color_end: color_end.sample(t).unwrap_or([255, 255, 255, 255]),
+            },
+            VectorFill::RadialGradient {
+                center,
+                radius,
+                color_inner,
+                color_outer,
+            } => EvaluatedVectorFill::RadialGradient {
+                center: *center,
+                radius: *radius,
+                color_inner: color_inner.sample(t).unwrap_or([255, 255, 255, 255]),
+                color_outer: color_outer.sample(t).unwrap_or([255, 255, 255, 255]),
+            },
+        }
+    }
+
+    pub fn with_color_override(&self, color: [u8; 4]) -> Self {
+        match self {
+            VectorFill::Solid { .. } => VectorFill::Solid {
+                color: Animated::Static(color),
+            },
+            VectorFill::LinearGradient { start, end, .. } => VectorFill::LinearGradient {
+                start: *start,
+                end: *end,
+                color_start: Animated::Static(color),
+                color_end: Animated::Static([
+                    (color[0] as f32 * 0.62) as u8,
+                    (color[1] as f32 * 0.62) as u8,
+                    (color[2] as f32 * 0.68) as u8,
+                    color[3],
+                ]),
+            },
+            VectorFill::RadialGradient { center, radius, .. } => VectorFill::RadialGradient {
+                center: *center,
+                radius: *radius,
+                color_inner: Animated::Static(color),
+                color_outer: Animated::Static([
+                    (color[0] as f32 * 0.65) as u8,
+                    (color[1] as f32 * 0.65) as u8,
+                    (color[2] as f32 * 0.72) as u8,
+                    color[3],
+                ]),
+            },
+        }
+    }
+}
+
+/// Animated vector stroke with native Trim Paths & Variable-Width Brush Tapering!
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct VectorStroke {
-    pub color: [u8; 4],
+    pub color: Animated<[u8; 4]>,
     #[serde(default = "default_stroke_width")]
     pub width: Animated<f32>,
     #[serde(default = "default_trim_start")]
@@ -220,6 +506,12 @@ pub struct VectorStroke {
     pub trim_end: Animated<f32>,
     #[serde(default = "default_trim_offset")]
     pub trim_offset: Animated<f32>,
+    /// Start brush taper ratio in [0.0, 1.0] (e.g. 0.4 tapers the first 40% to a sharp point).
+    #[serde(default)]
+    pub taper_start: f32,
+    /// End brush taper ratio in [0.0, 1.0] (e.g. 0.4 tapers the last 40% to a sharp point).
+    #[serde(default)]
+    pub taper_end: f32,
 }
 
 fn default_stroke_width() -> Animated<f32> {
@@ -235,11 +527,10 @@ fn default_trim_offset() -> Animated<f32> {
     Animated::Static(0.0)
 }
 
-/// Control-point level vector deformers (deform every Bézier control point organically without rigid cutout seams!).
+/// Control-point level vector deformers.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum VectorDeform {
-    /// Sinusoidal travelling wave along control points (ideal for ribbons, flames, water, foliage).
     Wave {
         amplitude: f32,
         frequency: f32,
@@ -247,7 +538,6 @@ pub enum VectorDeform {
         #[serde(default)]
         vertical: bool,
     },
-    /// Smooth rubber-hose bend around a pivot point.
     Bend {
         angle_deg: Animated<f32>,
         #[serde(default)]
@@ -255,13 +545,11 @@ pub enum VectorDeform {
         #[serde(default = "default_bend_span")]
         span: f32,
     },
-    /// Volume-preserving elastic squash & stretch around a pivot.
     SquashStretch {
         amount: Animated<f32>,
         #[serde(default)]
         pivot: [f32; 2],
     },
-    /// Organic wind sway pinned at `anchor_y` (free ends bend smoothly in the breeze).
     WindFlow {
         strength: f32,
         speed: f32,
@@ -279,16 +567,99 @@ fn default_wind_span() -> f32 {
     240.0
 }
 
-/// Native live vector shape layer (Shape Morphing + Gradient Fill + Trim Paths + Control-Point Deformers).
+/// Native live vector shape layer (SVG `d` + Shape Morphing + Animated Gradients + Tapered Trim Paths + Control-Point Deformers).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct VectorShape {
+    /// Shorthand single static SVG `d` path string (optional alternative to `path_keyframes`).
+    #[serde(default)]
+    pub d: Option<String>,
+    #[serde(default)]
     pub path_keyframes: Vec<VectorPathKeyframe>,
+    #[serde(default)]
+    pub loop_mode: LoopMode,
     #[serde(default)]
     pub fill: Option<VectorFill>,
     #[serde(default)]
     pub stroke: Option<VectorStroke>,
     #[serde(default)]
     pub deforms: Vec<VectorDeform>,
+}
+
+/// Motion path driver: moves a layer smoothly along a Bézier curve and optionally aligns rotation to tangent!
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct FollowPath {
+    #[serde(default)]
+    pub d: Option<String>,
+    #[serde(default)]
+    pub path: Option<BezierPath>,
+    pub progress: Animated<f32>,
+    #[serde(default)]
+    pub orient_to_path: bool,
+}
+
+impl FollowPath {
+    pub fn evaluate(&self, local_time: f32) -> Option<([f32; 2], f32)> {
+        let bp = if let Some(d) = &self.d {
+            BezierPath::from_svg_d(d).ok()?
+        } else {
+            self.path.clone()?
+        };
+        let pts = bp.flatten(16);
+        if pts.len() < 2 {
+            return None;
+        }
+        let mut cum = Vec::with_capacity(pts.len());
+        cum.push(0.0_f32);
+        let mut total = 0.0_f32;
+        for pair in pts.windows(2) {
+            total += (pair[1][0] - pair[0][0]).hypot(pair[1][1] - pair[0][1]);
+            cum.push(total);
+        }
+        if total <= 1e-4 {
+            return Some((pts[0], 0.0));
+        }
+        let prog = self.progress.sample(local_time).unwrap_or(0.0).clamp(0.0, 1.0);
+        let target = prog * total;
+        for i in 0..(cum.len() - 1) {
+            if target <= cum[i + 1] || i + 2 == cum.len() {
+                let seg_len = (cum[i + 1] - cum[i]).max(1e-5);
+                let f = ((target - cum[i]) / seg_len).clamp(0.0, 1.0);
+                let p = [
+                    pts[i][0] + (pts[i + 1][0] - pts[i][0]) * f,
+                    pts[i][1] + (pts[i + 1][1] - pts[i][1]) * f,
+                ];
+                let ang = (pts[i + 1][1] - pts[i][1])
+                    .atan2(pts[i + 1][0] - pts[i][0])
+                    .to_degrees();
+                return Some((p, ang));
+            }
+        }
+        Some((*pts.last().unwrap(), 0.0))
+    }
+}
+
+/// Reusable vector prefab/symbol part (e.g. "hat", "body", "beard" inside a "dwarf" symbol).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct SymbolPart {
+    pub id: String,
+    #[serde(default)]
+    pub offset: [f32; 2],
+    pub shape: VectorShape,
+}
+
+/// Project-level reusable vector symbol/prefab definition.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct VectorSymbol {
+    pub id: String,
+    pub parts: Vec<SymbolPart>,
+}
+
+/// Instantiates a reusable `VectorSymbol` on a layer with optional per-part color overrides!
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct SymbolInstance {
+    pub symbol: String,
+    #[serde(default)]
+    pub color_overrides: HashMap<String, [u8; 4]>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
@@ -298,62 +669,102 @@ pub struct EvaluatedStroke {
     pub trim_start: f32,
     pub trim_end: f32,
     pub trim_offset: f32,
+    pub taper_start: f32,
+    pub taper_end: f32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct EvaluatedVectorShape {
     pub path: BezierPath,
-    pub fill: Option<VectorFill>,
+    pub fill: Option<EvaluatedVectorFill>,
     pub stroke: Option<EvaluatedStroke>,
 }
 
-/// Evaluates a `VectorShape` at `local_time`: Shape Morphing + Control-Point Deformers + Trim Paths.
+/// Evaluates a `VectorShape` at `local_time`: SVG `d` / Shape Morphing + LoopMode + Control-Point Deformers + Animated Colors + Tapered Trim Paths.
 pub fn evaluate_vector_shape(shape: &VectorShape, local_time: f32) -> Option<EvaluatedVectorShape> {
-    if shape.path_keyframes.is_empty() {
+    let mut path = if !shape.path_keyframes.is_empty() {
+        sample_path_keyframes(&shape.path_keyframes, local_time, shape.loop_mode)?
+    } else if let Some(d) = &shape.d {
+        BezierPath::from_svg_d(d).ok()?
+    } else {
         return None;
-    }
+    };
 
-    let mut path = sample_path_keyframes(&shape.path_keyframes, local_time);
-
-    // Apply control-point deformers directly to every anchor & Bézier handle!
     for deform in &shape.deforms {
         apply_deform_to_path(&mut path, deform, local_time);
     }
 
+    let fill = shape.fill.as_ref().map(|f| f.evaluate(local_time));
     let stroke = shape.stroke.as_ref().map(|st| EvaluatedStroke {
-        color: st.color,
+        color: st.color.sample(local_time).unwrap_or([255, 255, 255, 255]),
         width: st.width.sample(local_time).unwrap_or(3.0).max(0.1),
         trim_start: st.trim_start.sample(local_time).unwrap_or(0.0).clamp(0.0, 1.0),
         trim_end: st.trim_end.sample(local_time).unwrap_or(1.0).clamp(0.0, 1.0),
         trim_offset: st.trim_offset.sample(local_time).unwrap_or(0.0),
+        taper_start: st.taper_start.clamp(0.0, 1.0),
+        taper_end: st.taper_end.clamp(0.0, 1.0),
     });
 
-    Some(EvaluatedVectorShape {
-        path,
-        fill: shape.fill.clone(),
-        stroke,
-    })
+    Some(EvaluatedVectorShape { path, fill, stroke })
 }
 
-fn sample_path_keyframes(kfs: &[VectorPathKeyframe], time: f32) -> BezierPath {
-    if kfs.len() == 1 || time <= kfs[0].time {
-        return kfs[0].path.clone();
+fn sample_path_keyframes(
+    kfs: &[VectorPathKeyframe],
+    time: f32,
+    loop_mode: LoopMode,
+) -> Option<BezierPath> {
+    if kfs.is_empty() {
+        return None;
+    }
+    if kfs.len() == 1 {
+        return kfs[0].resolve_path();
+    }
+    let t0 = kfs.first()?.time;
+    let t1 = kfs.last()?.time;
+    let span = (t1 - t0).max(f32::EPSILON);
+    let eff_t = match loop_mode {
+        LoopMode::None => time,
+        LoopMode::Cycle => {
+            if time <= t0 {
+                t0
+            } else {
+                t0 + (time - t0).rem_euclid(span)
+            }
+        }
+        LoopMode::PingPong => {
+            if time <= t0 {
+                t0
+            } else {
+                let cycle = (time - t0).rem_euclid(span * 2.0);
+                if cycle <= span {
+                    t0 + cycle
+                } else {
+                    t1 - (cycle - span)
+                }
+            }
+        }
+    };
+
+    if eff_t <= kfs[0].time {
+        return kfs[0].resolve_path();
     }
     for pair in kfs.windows(2) {
         let k0 = &pair[0];
         let k1 = &pair[1];
-        if time <= k1.time {
-            let span = k1.time - k0.time;
-            let raw = if span <= f32::EPSILON {
+        if eff_t <= k1.time {
+            let s = k1.time - k0.time;
+            let raw = if s <= f32::EPSILON {
                 1.0
             } else {
-                ((time - k0.time) / span).clamp(0.0, 1.0)
+                ((eff_t - k0.time) / s).clamp(0.0, 1.0)
             };
             let alpha = k1.easing.apply(raw);
-            return morph_bezier_paths(&k0.path, &k1.path, alpha);
+            let p0 = k0.resolve_path()?;
+            let p1 = k1.resolve_path()?;
+            return Some(morph_bezier_paths(&p0, &p1, alpha));
         }
     }
-    kfs.last().unwrap().path.clone()
+    kfs.last()?.resolve_path()
 }
 
 fn apply_deform_to_path(path: &mut BezierPath, deform: &VectorDeform, local_time: f32) {
@@ -495,16 +906,58 @@ pub fn trim_polyline(
     pieces
 }
 
-/// Evaluates vertex color for a `VectorFill` at local point `[x, y]`.
-pub fn sample_vector_fill_color(fill: &VectorFill, pos: [f32; 2]) -> [f32; 4] {
+/// Builds a variable-width tapered brush polygon outline from a polyline (`taper_start`, `taper_end` in `[0, 1]`).
+/// Returns a closed outline polygon suitable for both GPU triangle strips and CPU PathBuilder fill.
+pub fn build_tapered_stroke_outline(
+    pts: &[[f32; 2]],
+    width: f32,
+    taper_start: f32,
+    taper_end: f32,
+) -> Vec<[f32; 2]> {
+    if pts.len() < 2 {
+        return Vec::new();
+    }
+    let n = pts.len();
+    let mut left = Vec::with_capacity(n);
+    let mut right = Vec::with_capacity(n);
+    for i in 0..n {
+        let u = i as f32 / (n - 1) as f32;
+        let start_f = if taper_start > 1e-4 && u < taper_start {
+            (u / taper_start).sqrt()
+        } else {
+            1.0
+        };
+        let end_f = if taper_end > 1e-4 && (1.0 - u) < taper_end {
+            ((1.0 - u) / taper_end).sqrt()
+        } else {
+            1.0
+        };
+        let half_w = width * 0.5 * start_f.min(end_f);
+        let prev = pts[i.saturating_sub(1)];
+        let next = pts[(i + 1).min(n - 1)];
+        let tx = next[0] - prev[0];
+        let ty = next[1] - prev[1];
+        let len = tx.hypot(ty).max(1e-4);
+        let nx = -ty / len;
+        let ny = tx / len;
+        left.push([pts[i][0] + nx * half_w, pts[i][1] + ny * half_w]);
+        right.push([pts[i][0] - nx * half_w, pts[i][1] - ny * half_w]);
+    }
+    right.reverse();
+    left.extend(right);
+    left
+}
+
+/// Evaluates vertex color for an `EvaluatedVectorFill` at local point `[x, y]`.
+pub fn sample_vector_fill_color(fill: &EvaluatedVectorFill, pos: [f32; 2]) -> [f32; 4] {
     match fill {
-        VectorFill::Solid { color } => [
+        EvaluatedVectorFill::Solid { color } => [
             color[0] as f32 / 255.0,
             color[1] as f32 / 255.0,
             color[2] as f32 / 255.0,
             color[3] as f32 / 255.0,
         ],
-        VectorFill::LinearGradient {
+        EvaluatedVectorFill::LinearGradient {
             start,
             end,
             color_start,
@@ -521,7 +974,7 @@ pub fn sample_vector_fill_color(fill: &VectorFill, pos: [f32; 2]) -> [f32; 4] {
                 (color_start[3] as f32 + (color_end[3] as f32 - color_start[3] as f32) * t) / 255.0,
             ]
         }
-        VectorFill::RadialGradient {
+        EvaluatedVectorFill::RadialGradient {
             center,
             radius,
             color_inner,
@@ -544,48 +997,62 @@ mod tests {
     use super::*;
 
     #[test]
-    fn bezier_shape_morph_trim_paths_and_deformers_work() {
-        let tri = BezierPath::smooth_from_points(&[[0.0, -50.0], [50.0, 40.0], [-50.0, 40.0]], true, 0.6);
-        let quad = BezierPath::smooth_from_points(
-            &[[-40.0, -40.0], [40.0, -40.0], [40.0, 40.0], [-40.0, 40.0]],
-            true,
-            0.5,
-        );
+    fn svg_d_parser_shape_morph_tapered_stroke_and_follow_path_work() {
+        let p = BezierPath::from_svg_d("M 0 -50 C 30 -50 50 -20 50 0 Q 50 40 0 50 L -50 0 Z")
+            .expect("parse svg d");
+        assert!(p.closed);
+        assert_eq!(p.segments.len(), 4);
+
         let shape = VectorShape {
+            d: None,
             path_keyframes: vec![
                 VectorPathKeyframe {
                     time: 0.0,
-                    path: tri,
+                    d: Some("M -20 0 Q 0 -30 20 0 Z".to_string()),
+                    path: None,
                     easing: Easing::Linear,
                 },
                 VectorPathKeyframe {
-                    time: 2.0,
-                    path: quad,
+                    time: 1.0,
+                    d: Some("M -30 -10 C -10 -40 10 -40 30 -10 L 0 30 Z".to_string()),
+                    path: None,
                     easing: Easing::EaseInOut,
                 },
             ],
+            loop_mode: LoopMode::PingPong,
             fill: Some(VectorFill::Solid {
-                color: [56, 189, 248, 255],
+                color: Animated::Static([56, 189, 248, 255]),
             }),
             stroke: Some(VectorStroke {
-                color: [255, 255, 255, 255],
-                width: Animated::Static(4.0),
-                trim_start: Animated::Static(0.1),
+                color: Animated::Static([255, 255, 255, 255]),
+                width: Animated::Static(6.0),
+                trim_start: Animated::Static(0.0),
                 trim_end: Animated::Static(0.8),
-                trim_offset: Animated::Static(0.3),
+                trim_offset: Animated::Static(0.2),
+                taper_start: 0.35,
+                taper_end: 0.35,
             }),
             deforms: vec![VectorDeform::Wave {
-                amplitude: 8.0,
+                amplitude: 6.0,
                 frequency: 2.0,
                 speed: 1.0,
                 vertical: false,
             }],
         };
 
-        let eval = evaluate_vector_shape(&shape, 1.0).expect("evaluated vector shape");
-        assert_eq!(eval.path.segments.len(), 4);
+        let eval = evaluate_vector_shape(&shape, 1.5).expect("ping-pong morph");
         let poly = eval.path.flatten(10);
-        let trimmed = trim_polyline(&poly, 0.1, 0.8, 0.3);
-        assert!(!trimmed.is_empty());
+        let outline = build_tapered_stroke_outline(&poly, 6.0, 0.35, 0.35);
+        assert_eq!(outline.len(), poly.len() * 2);
+
+        let fp = FollowPath {
+            d: Some("M 0 0 Q 100 -80 200 0".to_string()),
+            path: None,
+            progress: Animated::Static(0.5),
+            orient_to_path: true,
+        };
+        let (pos, _) = fp.evaluate(0.5).expect("follow path");
+        assert!((pos[0] - 100.0).abs() < 4.0);
+        assert!(pos[1] < -20.0);
     }
 }

@@ -247,6 +247,12 @@ pub fn export_lottie(
                 }
             }
 
+            let shapes = if let Some(vs) = &layer.vector_shape {
+                build_lottie_vector_shapes(vs, shot_in, shot.duration, fps)
+            } else {
+                Vec::new()
+            };
+
             lottie_layers.push(serde_json::json!({
                 "ddd": 0,
                 "ind": ind,
@@ -261,7 +267,7 @@ pub fn export_lottie(
                     "s": { "a": 1, "k": scale_kfs }
                 },
                 "ao": 0,
-                "shapes": [],
+                "shapes": shapes,
                 "ip": shot_in,
                 "op": shot_out,
                 "st": shot_in,
@@ -289,6 +295,140 @@ pub fn export_lottie(
         serde_json::to_string_pretty(&lottie).map_err(std::io::Error::other)?,
     )?;
     Ok(total_frames)
+}
+
+fn bezier_path_to_lottie_ks_value(path: &vectorfilm_core::vector::BezierPath) -> serde_json::Value {
+    let n = path.segments.len();
+    let mut v: Vec<[f32; 2]> = Vec::with_capacity(n + 1);
+    let mut i_tan: Vec<[f32; 2]> = Vec::with_capacity(n + 1);
+    let mut o_tan: Vec<[f32; 2]> = Vec::with_capacity(n + 1);
+
+    v.push(path.start);
+    i_tan.push([0.0, 0.0]);
+    o_tan.push(
+        path.segments
+            .first()
+            .map(|s| [s.ctrl1[0] - path.start[0], s.ctrl1[1] - path.start[1]])
+            .unwrap_or([0.0, 0.0]),
+    );
+
+    for (k, seg) in path.segments.iter().enumerate() {
+        let is_closing_to_start = path.closed
+            && k + 1 == n
+            && (seg.to[0] - path.start[0]).hypot(seg.to[1] - path.start[1]) < 1e-2;
+        if is_closing_to_start {
+            i_tan[0] = [seg.ctrl2[0] - path.start[0], seg.ctrl2[1] - path.start[1]];
+        } else {
+            v.push(seg.to);
+            i_tan.push([seg.ctrl2[0] - seg.to[0], seg.ctrl2[1] - seg.to[1]]);
+            let next_o = path
+                .segments
+                .get(k + 1)
+                .map(|ns| [ns.ctrl1[0] - seg.to[0], ns.ctrl1[1] - seg.to[1]])
+                .unwrap_or([0.0, 0.0]);
+            o_tan.push(next_o);
+        }
+    }
+
+    serde_json::json!({
+        "c": path.closed,
+        "v": v,
+        "i": i_tan,
+        "o": o_tan
+    })
+}
+
+fn build_lottie_vector_shapes(
+    vs: &vectorfilm_core::vector::VectorShape,
+    shot_in: f32,
+    shot_duration: f32,
+    fps: f32,
+) -> Vec<serde_json::Value> {
+    let Some(first_eval) = vectorfilm_core::vector::evaluate_vector_shape(vs, 0.0) else {
+        return Vec::new();
+    };
+    let is_path_animated = vs.path_keyframes.len() > 1 || !vs.deforms.is_empty();
+    let mut group_items = Vec::new();
+
+    if is_path_animated {
+        let shot_frames = ((shot_duration * fps).round() as usize).max(1);
+        let mut sh_kfs = Vec::with_capacity(shot_frames);
+        for f in 0..shot_frames {
+            let local_t = (f as f32 / fps).min(shot_duration);
+            if let Some(ev) = vectorfilm_core::vector::evaluate_vector_shape(vs, local_t) {
+                sh_kfs.push(serde_json::json!({
+                    "t": shot_in + f as f32,
+                    "s": [bezier_path_to_lottie_ks_value(&ev.path)]
+                }));
+            }
+        }
+        group_items.push(serde_json::json!({
+            "ty": "sh",
+            "nm": "Path",
+            "ks": { "a": 1, "k": sh_kfs }
+        }));
+    } else {
+        group_items.push(serde_json::json!({
+            "ty": "sh",
+            "nm": "Path",
+            "ks": { "a": 0, "k": bezier_path_to_lottie_ks_value(&first_eval.path) }
+        }));
+    }
+
+    if let Some(fill) = &first_eval.fill {
+        let color = match fill {
+            vectorfilm_core::vector::EvaluatedVectorFill::Solid { color } => *color,
+            vectorfilm_core::vector::EvaluatedVectorFill::LinearGradient { color_start, .. } => {
+                *color_start
+            }
+            vectorfilm_core::vector::EvaluatedVectorFill::RadialGradient { color_inner, .. } => {
+                *color_inner
+            }
+        };
+        group_items.push(serde_json::json!({
+            "ty": "fl",
+            "nm": "Fill",
+            "c": {
+                "a": 0,
+                "k": [color[0] as f32 / 255.0, color[1] as f32 / 255.0, color[2] as f32 / 255.0, 1.0]
+            },
+            "o": { "a": 0, "k": color[3] as f32 / 255.0 * 100.0 }
+        }));
+    }
+
+    if let Some(stroke) = &first_eval.stroke {
+        let c = stroke.color;
+        group_items.push(serde_json::json!({
+            "ty": "st",
+            "nm": "Stroke",
+            "c": {
+                "a": 0,
+                "k": [c[0] as f32 / 255.0, c[1] as f32 / 255.0, c[2] as f32 / 255.0, 1.0]
+            },
+            "o": { "a": 0, "k": c[3] as f32 / 255.0 * 100.0 },
+            "w": { "a": 0, "k": stroke.width },
+            "lc": 2,
+            "lj": 2
+        }));
+    }
+
+    if let Some(stroke) = &first_eval.stroke {
+        if stroke.trim_start > 0.0001 || stroke.trim_end < 0.9999 {
+            group_items.push(serde_json::json!({
+                "ty": "tm",
+                "nm": "Trim Paths",
+                "s": { "a": 0, "k": stroke.trim_start * 100.0 },
+                "e": { "a": 0, "k": stroke.trim_end * 100.0 },
+                "o": { "a": 0, "k": stroke.trim_offset * 360.0 }
+            }));
+        }
+    }
+
+    vec![serde_json::json!({
+        "ty": "gr",
+        "nm": "VectorGroup",
+        "it": group_items
+    })]
 }
 
 
@@ -454,6 +594,7 @@ mod tests {
                 source: "assets/fox.svg".to_string(),
             }],
             audio: Vec::new(),
+            symbols: Vec::new(),
             shots: vec![Shot {
                 id: "s1".to_string(),
                 start: 0.0,
@@ -484,7 +625,27 @@ mod tests {
                     trail: None,
                     light: None,
                     weather: None,
-                    vector_shape: None,
+                    vector_shape: Some(vectorfilm_core::vector::VectorShape {
+                        d: Some("M 0,0 C 20,-30 60,30 80,0 Z".to_string()),
+                        path_keyframes: Vec::new(),
+                        loop_mode: Default::default(),
+                        fill: Some(vectorfilm_core::vector::VectorFill::Solid {
+                            color: Animated::Static([255, 120, 80, 255]),
+                        }),
+                        stroke: Some(vectorfilm_core::vector::VectorStroke {
+                            color: Animated::Static([40, 20, 20, 255]),
+                            width: Animated::Static(3.0),
+                            trim_start: Animated::Static(0.0),
+                            trim_end: Animated::Static(0.8),
+                            trim_offset: Animated::Static(0.0),
+                            taper_start: 0.0,
+                            taper_end: 0.0,
+                        }),
+                        deforms: Vec::new(),
+                    }),
+                    symbol_instance: None,
+                    follow_path: None,
+                    clip_mask_d: None,
                     screen_space: false,
                     asset: "fox".to_string(),
                     text: None,
@@ -517,6 +678,13 @@ mod tests {
         let parsed: serde_json::Value = serde_json::from_str(&text).unwrap();
         assert_eq!(parsed["v"], "5.7.4");
         assert_eq!(parsed["layers"].as_array().unwrap().len(), 1);
+        let shapes = parsed["layers"][0]["shapes"].as_array().unwrap();
+        assert!(!shapes.is_empty());
+        let items = shapes[0]["it"].as_array().unwrap();
+        assert!(items.iter().any(|it| it["ty"] == "sh"));
+        assert!(items.iter().any(|it| it["ty"] == "fl"));
+        assert!(items.iter().any(|it| it["ty"] == "st"));
+        assert!(items.iter().any(|it| it["ty"] == "tm"));
         let _ = fs::remove_file(temp);
     }
 }

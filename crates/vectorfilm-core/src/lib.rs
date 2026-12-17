@@ -21,6 +21,9 @@ pub struct Project {
     pub assets: Vec<Asset>,
     #[serde(default)]
     pub audio: Vec<AudioTrack>,
+    /// Reusable vector symbols/prefabs instantiated via `Layer.symbol_instance`.
+    #[serde(default)]
+    pub symbols: Vec<vector::VectorSymbol>,
     pub shots: Vec<Shot>,
 }
 
@@ -297,6 +300,15 @@ pub struct Layer {
     /// Native live cubic Bézier vector shape (Shape Morphing, Trim Paths, Control-Point Deformers).
     #[serde(default)]
     pub vector_shape: Option<vector::VectorShape>,
+    /// Instantiate a reusable `Project.symbols` vector prefab with optional per-part color overrides.
+    #[serde(default)]
+    pub symbol_instance: Option<vector::SymbolInstance>,
+    /// Move this layer smoothly along a Bézier curve (optional tangent rotation).
+    #[serde(default)]
+    pub follow_path: Option<vector::FollowPath>,
+    /// Optional SVG `d` vector clipping mask path (clips this layer inside an arbitrary Bézier silhouette).
+    #[serde(default)]
+    pub clip_mask_d: Option<String>,
     /// When true, layer is rendered in screen space (unaffected by camera pan, zoom, or shake).
     #[serde(default)]
     pub screen_space: bool,
@@ -533,6 +545,18 @@ impl Interpolate for [f32; 2] {
     }
 }
 
+impl Interpolate for [u8; 4] {
+    fn lerp(a: Self, b: Self, alpha: f32) -> Self {
+        let t = alpha.clamp(0.0, 1.0);
+        [
+            (a[0] as f32 + (b[0] as f32 - a[0] as f32) * t).round().clamp(0.0, 255.0) as u8,
+            (a[1] as f32 + (b[1] as f32 - a[1] as f32) * t).round().clamp(0.0, 255.0) as u8,
+            (a[2] as f32 + (b[2] as f32 - a[2] as f32) * t).round().clamp(0.0, 255.0) as u8,
+            (a[3] as f32 + (b[3] as f32 - a[3] as f32) * t).round().clamp(0.0, 255.0) as u8,
+        ]
+    }
+}
+
 impl<T: Interpolate> Keyframes<T> {
     pub fn sample(&self, time: f32) -> Option<T> {
         let first = self.keyframes.first()?;
@@ -591,6 +615,7 @@ pub struct EvaluatedLayer {
     pub blend_mode: BlendMode,
     pub active_viseme: Option<Viseme>,
     pub clip_rect: Option<[f32; 4]>,
+    pub clip_mask: Option<vector::BezierPath>,
     pub anchor: Anchor,
     pub screen_space: bool,
     pub deformed_mesh: Option<rig::DeformedMesh>,
@@ -735,9 +760,10 @@ impl Project {
                     || layer.light.is_some()
                     || layer.weather.is_some()
                     || layer.vector_shape.is_some()
+                    || layer.symbol_instance.is_some()
                 {
                     // Procedural meshes (LBS ribbon, water, SPH fluid, god rays, trails, lights, weather) do not require an external SVG asset.
-                } else if !assets.contains(&layer.asset) {
+                } else if !layer.asset.is_empty() && !assets.contains(&layer.asset) {
                     errors.push(ValidationError::MissingAsset(layer.asset.clone()));
                 }
                 if !layer.visibility.from.is_finite()
@@ -922,6 +948,14 @@ impl Project {
                         layer.transform.position.sample(t).unwrap_or([0.0, 0.0])
                     });
                 }
+                if let Some(fp) = &layer.follow_path {
+                    if let Some((pt, ang)) = fp.evaluate(local_time) {
+                        eval.position = pt;
+                        if fp.orient_to_path {
+                            eval.rotation += ang;
+                        }
+                    }
+                }
                 apply_behaviors(&mut eval, &layer.behaviors, local_time);
                 if let Some(face) = &layer.face_rig {
                     let period = face.blink_interval.max(0.8);
@@ -1102,8 +1136,52 @@ impl Project {
                     .vector_shape
                     .as_ref()
                     .and_then(|vs| vector::evaluate_vector_shape(vs, local_time));
+                let evaluated_clip_mask = layer
+                    .clip_mask_d
+                    .as_deref()
+                    .and_then(|d| vector::BezierPath::from_svg_d(d).ok());
 
-                if let Some(emitter) = &layer.particles {
+                if let Some(inst) = &layer.symbol_instance {
+                    if let Some(sym) = self.symbols.iter().find(|s| s.id == inst.symbol) {
+                        for part in &sym.parts {
+                            let mut part_shape = part.shape.clone();
+                            if let Some(&ov_col) = inst.color_overrides.get(&part.id) {
+                                if let Some(fill) = &part_shape.fill {
+                                    part_shape.fill = Some(fill.with_color_override(ov_col));
+                                }
+                            }
+                            if let Some(ev_part) =
+                                vector::evaluate_vector_shape(&part_shape, local_time)
+                            {
+                                let rad = world_transform.rotation.to_radians();
+                                let (s, c) = rad.sin_cos();
+                                let ox = part.offset[0] * world_transform.scale[0];
+                                let oy = part.offset[1] * world_transform.scale[1];
+                                let mut part_tf = world_transform;
+                                part_tf.position = [
+                                    world_transform.position[0] + ox * c - oy * s,
+                                    world_transform.position[1] + ox * s + oy * c,
+                                ];
+                                evaluated_layers.push(EvaluatedLayer {
+                                    shot_id: shot.id.clone(),
+                                    layer_id: format!("{}_{}", layer.id, part.id),
+                                    asset_id: String::new(),
+                                    asset_source: String::new(),
+                                    text: None,
+                                    blend_mode: layer.blend_mode,
+                                    active_viseme: None,
+                                    clip_rect: layer.clip_rect,
+                                    clip_mask: evaluated_clip_mask.clone(),
+                                    anchor: layer.anchor,
+                                    screen_space: layer.screen_space,
+                                    deformed_mesh: None,
+                                    vector_shape: Some(ev_part),
+                                    transform: part_tf,
+                                });
+                            }
+                        }
+                    }
+                } else if let Some(emitter) = &layer.particles {
                     let emit_start = layer.visibility.from;
                     let emit_local_t = (local_time - emit_start).max(0.0);
                     let first_idx = ((emit_local_t - emitter.lifetime) * emitter.rate)
@@ -1162,6 +1240,7 @@ impl Project {
                             blend_mode: layer.blend_mode,
                             active_viseme,
                             clip_rect: layer.clip_rect,
+                            clip_mask: evaluated_clip_mask.clone(),
                             anchor: layer.anchor,
                             screen_space: layer.screen_space,
                             deformed_mesh: None,
@@ -1189,6 +1268,7 @@ impl Project {
                         blend_mode: layer.blend_mode,
                         active_viseme,
                         clip_rect: layer.clip_rect,
+                        clip_mask: evaluated_clip_mask,
                         anchor: layer.anchor,
                         screen_space: layer.screen_space,
                         deformed_mesh,
@@ -1378,6 +1458,7 @@ mod tests {
                 source: "assets/fox.svg".to_string(),
             }],
             audio: Vec::new(),
+            symbols: Vec::new(),
             shots: vec![Shot {
                 id: "shot-001".to_string(),
                 start: 0.0,
@@ -1409,6 +1490,9 @@ mod tests {
                     light: None,
                     weather: None,
                     vector_shape: None,
+                    symbol_instance: None,
+                    follow_path: None,
+                    clip_mask_d: None,
                     screen_space: false,
                     asset: "fox".to_string(),
                     anchor: Anchor::TopLeft,
@@ -1554,6 +1638,9 @@ mod tests {
             light: None,
             weather: None,
             vector_shape: None,
+            symbol_instance: None,
+            follow_path: None,
+            clip_mask_d: None,
             screen_space: false,
             asset: "fox".to_string(),
             text: None,
@@ -1606,6 +1693,9 @@ mod tests {
             light: None,
             weather: None,
             vector_shape: None,
+            symbol_instance: None,
+            follow_path: None,
+            clip_mask_d: None,
             screen_space: false,
             asset: "fox".to_string(),
             text: None,

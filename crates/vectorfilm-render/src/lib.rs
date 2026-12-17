@@ -309,6 +309,37 @@ impl VectorRenderer for ResvgRenderer {
                     .pre_concat(effective_cam)
                     .pre_concat(layer_local);
 
+                // Optional arbitrary Bézier vector clipping mask
+                let mut vec_mask = None;
+                if let Some(cm) = &layer.clip_mask {
+                    if let Some(mut m) = resvg::tiny_skia::Mask::new(width, height) {
+                        let mut mpb = resvg::tiny_skia::PathBuilder::new();
+                        mpb.move_to(cm.start[0], cm.start[1]);
+                        for seg in &cm.segments {
+                            mpb.cubic_to(
+                                seg.ctrl1[0],
+                                seg.ctrl1[1],
+                                seg.ctrl2[0],
+                                seg.ctrl2[1],
+                                seg.to[0],
+                                seg.to[1],
+                            );
+                        }
+                        if cm.closed {
+                            mpb.close();
+                        }
+                        if let Some(mpath) = mpb.finish() {
+                            m.fill_path(
+                                &mpath,
+                                resvg::tiny_skia::FillRule::Winding,
+                                true,
+                                final_tf,
+                            );
+                            vec_mask = Some(m);
+                        }
+                    }
+                }
+
                 if let Some(fill) = &vs.fill {
                     let mut pb = resvg::tiny_skia::PathBuilder::new();
                     pb.move_to(vs.path.start[0], vs.path.start[1]);
@@ -330,7 +361,7 @@ impl VectorRenderer for ResvgRenderer {
                         paint.anti_alias = true;
                         paint.blend_mode = map_blend_mode(layer.blend_mode);
                         match fill {
-                            vectorfilm_core::vector::VectorFill::Solid { color } => {
+                            vectorfilm_core::vector::EvaluatedVectorFill::Solid { color } => {
                                 let a = ((color[3] as f32 / 255.0) * layer.transform.opacity)
                                     .clamp(0.0, 1.0);
                                 paint.set_color(
@@ -343,7 +374,7 @@ impl VectorRenderer for ResvgRenderer {
                                     .unwrap_or(Color::TRANSPARENT),
                                 );
                             }
-                            vectorfilm_core::vector::VectorFill::LinearGradient {
+                            vectorfilm_core::vector::EvaluatedVectorFill::LinearGradient {
                                 start,
                                 end,
                                 color_start,
@@ -376,7 +407,7 @@ impl VectorRenderer for ResvgRenderer {
                                     paint.shader = sh;
                                 }
                             }
-                            vectorfilm_core::vector::VectorFill::RadialGradient {
+                            vectorfilm_core::vector::EvaluatedVectorFill::RadialGradient {
                                 center,
                                 radius,
                                 color_inner,
@@ -416,7 +447,7 @@ impl VectorRenderer for ResvgRenderer {
                             &paint,
                             resvg::tiny_skia::FillRule::Winding,
                             final_tf,
-                            None,
+                            vec_mask.as_ref(),
                         );
                     }
                 }
@@ -442,6 +473,7 @@ impl VectorRenderer for ResvgRenderer {
                         )
                         .unwrap_or(Color::TRANSPARENT),
                     );
+                    let has_taper = st.taper_start > 0.001 || st.taper_end > 0.001;
                     let mut stroke = resvg::tiny_skia::Stroke::default();
                     stroke.width = st.width;
                     stroke.line_cap = resvg::tiny_skia::LineCap::Round;
@@ -450,13 +482,45 @@ impl VectorRenderer for ResvgRenderer {
                         if piece.len() < 2 {
                             continue;
                         }
-                        let mut pb = resvg::tiny_skia::PathBuilder::new();
-                        pb.move_to(piece[0][0], piece[0][1]);
-                        for p in &piece[1..] {
-                            pb.line_to(p[0], p[1]);
-                        }
-                        if let Some(path) = pb.finish() {
-                            pixmap.stroke_path(&path, &paint, &stroke, final_tf, None);
+                        if has_taper {
+                            let outline = vectorfilm_core::vector::build_tapered_stroke_outline(
+                                &piece,
+                                st.width,
+                                st.taper_start,
+                                st.taper_end,
+                            );
+                            if outline.len() >= 3 {
+                                let mut pb = resvg::tiny_skia::PathBuilder::new();
+                                pb.move_to(outline[0][0], outline[0][1]);
+                                for p in &outline[1..] {
+                                    pb.line_to(p[0], p[1]);
+                                }
+                                pb.close();
+                                if let Some(path) = pb.finish() {
+                                    pixmap.fill_path(
+                                        &path,
+                                        &paint,
+                                        resvg::tiny_skia::FillRule::Winding,
+                                        final_tf,
+                                        vec_mask.as_ref(),
+                                    );
+                                }
+                            }
+                        } else {
+                            let mut pb = resvg::tiny_skia::PathBuilder::new();
+                            pb.move_to(piece[0][0], piece[0][1]);
+                            for p in &piece[1..] {
+                                pb.line_to(p[0], p[1]);
+                            }
+                            if let Some(path) = pb.finish() {
+                                pixmap.stroke_path(
+                                    &path,
+                                    &paint,
+                                    &stroke,
+                                    final_tf,
+                                    vec_mask.as_ref(),
+                                );
+                            }
                         }
                     }
                 }

@@ -1189,28 +1189,58 @@ fn tessellate_vector_shape(
             .with_line_width(st.width)
             .with_line_cap(lyon_tessellation::LineCap::Round)
             .with_line_join(lyon_tessellation::LineJoin::Round);
+        let has_taper = st.taper_start > 0.001 || st.taper_end > 0.001;
         for piece in pieces {
             if piece.len() < 2 {
                 continue;
             }
-            let mut builder = LyonPath::builder();
-            builder.begin(point(piece[0][0], piece[0][1]));
-            for p in &piece[1..] {
-                builder.line_to(point(p[0], p[1]));
-            }
-            builder.end(false);
-            let lp = builder.build();
-            let _ = stroke_tess.tessellate_path(
-                &lp,
-                &stroke_opts,
-                &mut BuffersBuilder::new(&mut buffers, |v: StrokeVertex| {
-                    let p = v.position();
-                    Vertex {
-                        position: [p.x, p.y],
-                        color: col,
+            if has_taper {
+                let outline = vectorfilm_core::vector::build_tapered_stroke_outline(
+                    &piece,
+                    st.width,
+                    st.taper_start,
+                    st.taper_end,
+                );
+                if outline.len() >= 3 {
+                    let mut builder = LyonPath::builder();
+                    builder.begin(point(outline[0][0], outline[0][1]));
+                    for p in &outline[1..] {
+                        builder.line_to(point(p[0], p[1]));
                     }
-                }),
-            );
+                    builder.end(true);
+                    let lp = builder.build();
+                    let _ = fill_tess.tessellate_path(
+                        &lp,
+                        &FillOptions::tolerance(0.35),
+                        &mut BuffersBuilder::new(&mut buffers, |v: FillVertex| {
+                            let p = v.position();
+                            Vertex {
+                                position: [p.x, p.y],
+                                color: col,
+                            }
+                        }),
+                    );
+                }
+            } else {
+                let mut builder = LyonPath::builder();
+                builder.begin(point(piece[0][0], piece[0][1]));
+                for p in &piece[1..] {
+                    builder.line_to(point(p[0], p[1]));
+                }
+                builder.end(false);
+                let lp = builder.build();
+                let _ = stroke_tess.tessellate_path(
+                    &lp,
+                    &stroke_opts,
+                    &mut BuffersBuilder::new(&mut buffers, |v: StrokeVertex| {
+                        let p = v.position();
+                        Vertex {
+                            position: [p.x, p.y],
+                            color: col,
+                        }
+                    }),
+                );
+            }
         }
     }
 
