@@ -374,9 +374,12 @@ pub fn attach_story_audio(
                                 || !sp_lower.is_empty())
                     }) {
                         let mut track = analysis.track;
+                        let shot_dur = shot.duration;
+                        let offset = cue.from.max(0.0);
                         for c in &mut track.cues {
-                            c.time += cue.from.max(0.0);
+                            c.time = (c.time + offset).clamp(0.0, shot_dur);
                         }
+                        track.cues.dedup_by(|b, a| (b.time - a.time).abs() < 1e-4);
                         target_layer.lip_sync = Some(track);
                     }
                 }
