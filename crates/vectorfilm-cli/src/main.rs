@@ -845,9 +845,16 @@ fn run(args: Args) -> Result<(), String> {
                     .iter()
                     .map(|s| s.start + s.duration * 0.5)
                     .collect();
-                let cols = if times.len() >= 5 { 3 } else { 2 };
+                let cols = if times.len() >= 10 {
+                    4
+                } else if times.len() >= 5 {
+                    3
+                } else {
+                    2
+                };
+                let cell = if cols == 4 { (340, 192) } else { (440, 248) };
                 renderer
-                    .render_contact_sheet_png(&res.project, &times, cols, (440, 248), &sheet_path)
+                    .render_contact_sheet_png(&res.project, &times, cols, cell, &sheet_path)
                     .map_err(|e| e.to_string())?;
                 println!(
                     "rendered {}x keyframe contact sheet ({}) -> {}",

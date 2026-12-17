@@ -1,8 +1,10 @@
 pub mod audio_gen;
+pub mod cinema_montage;
 pub mod create_pipeline;
 pub mod critic;
 pub mod director;
 pub mod patch;
+pub mod puppet_rig;
 pub mod screenplay;
 pub mod svg_gen;
 pub mod vfx_binder;

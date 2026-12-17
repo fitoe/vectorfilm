@@ -54,6 +54,8 @@ pub struct CreateFilmOptions {
     pub lead_poses: Vec<VectorSymbol>,
     /// Optional full-bleed traced pure-vector illustrated background symbol (`--trace-bg`).
     pub custom_bg_symbol: Option<VectorSymbol>,
+    /// When true, uses the dense 14-cut rapid-edited articulated MovieClip cinema montage!
+    pub cinema_montage: bool,
 }
 
 impl CreateFilmOptions {
@@ -66,6 +68,7 @@ impl CreateFilmOptions {
             custom_symbols: Vec::new(),
             lead_poses: Vec::new(),
             custom_bg_symbol: None,
+            cinema_montage: true,
         }
     }
 }
@@ -89,7 +92,19 @@ pub struct CreateFilmResult {
 /// 4. Optional multi-voice TTS + BGM + Foley SFX + Audio-Driven Lip-Sync + Critic auto-repair
 pub fn create_film_from_prompt(opts: &CreateFilmOptions) -> Result<CreateFilmResult, AiError> {
     let genre = DetectedGenre::detect(&opts.prompt);
-    let mut screenplay = expand_prompt_to_screenplay(&opts.prompt, genre, &opts.custom_symbols);
+    let use_14cut = opts.cinema_montage
+        && genre == DetectedGenre::Cyberpunk
+        && opts.custom_symbols.is_empty()
+        && opts.lead_poses.is_empty();
+    let mut screenplay = if use_14cut {
+        crate::cinema_montage::build_cinema_14cut_screenplay(
+            &opts.prompt,
+            build_cyber_rooftop_set(),
+            build_keepsake_lantern_symbol(),
+        )
+    } else {
+        expand_prompt_to_screenplay(&opts.prompt, genre, &opts.custom_symbols)
+    };
 
     // Register any user-supplied traced/imported symbols, multi-pose sheets, and traced background
     for sym in &opts.custom_symbols {
@@ -1734,11 +1749,16 @@ mod tests {
         let opts = CreateFilmOptions::new("雨夜霓虹天台，猫武士为守护妹妹留下的发光记忆灯笼，在受挫后绝境逆转");
         let res = create_film_from_prompt(&opts).expect("create film");
         assert_eq!(res.genre, DetectedGenre::Cyberpunk);
-        assert_eq!(res.project.shots.len(), 6, "expected 6-beat dramatic arc");
-        // Verify Beat 4 is a pure visual silent storytelling beat (zero subtitles)
-        assert!(res.screenplay.shots[3].dialogue.is_empty(), "expected silent turning point beat");
-        // Verify variable cinematic pacing (not flat uniform durations)
-        assert_ne!(res.project.shots[0].duration, res.project.shots[4].duration);
+        assert!(res.project.shots.len() >= 6, "expected multi-cut dramatic arc");
+        // Verify silent pure-visual storytelling beats exist (zero subtitles)
+        assert!(
+            res.screenplay.shots.iter().any(|s| s.dialogue.is_empty()),
+            "expected at least one silent visual beat"
+        );
+        // Verify rapid cinema pacing (sub-second cuts alongside longer emotional beats)
+        let min_d = res.project.shots.iter().map(|s| s.duration).fold(f32::MAX, f32::min);
+        let max_d = res.project.shots.iter().map(|s| s.duration).fold(0.0_f32, f32::max);
+        assert!(max_d > min_d + 0.5, "expected varied cinema pacing");
         assert!(res.vfx_bound.contains(&"rain".to_string()));
         assert!(res.vfx_bound.contains(&"camera_shake".to_string()));
         assert!(res.project.validate().is_ok());

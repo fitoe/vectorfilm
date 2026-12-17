@@ -160,7 +160,7 @@ pub fn compile_screenplay_to_project(screenplay: &Screenplay) -> Project {
     let mut cursor = 0.0_f32;
 
     for (idx, sb) in screenplay.shots.iter().enumerate() {
-        let dur = sb.duration.max(2.0);
+        let dur = sb.duration.max(0.35);
         let mut layers: Vec<Layer> = Vec::new();
 
         // 1. Environment set (custom pluggable 2.5D set OR built-in location + mood color script)
