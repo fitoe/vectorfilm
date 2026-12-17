@@ -550,6 +550,32 @@ pub(crate) fn apply_post_process(pixmap: &mut Pixmap, pp: vectorfilm_core::physi
             data[idx + 2] = (b.clamp(0.0, 1.0) * 255.0).round() as u8;
         }
     }
+
+    // 3. Cinematic widescreen letterbox bars (e.g. 0.11 = 2.39:1 anamorphic scope)
+    let lb = pp.letterbox.clamp(0.0, 0.25);
+    if lb > 0.005 {
+        let bar_h = ((h as f32) * lb).round() as usize;
+        for y in 0..bar_h.min(h) {
+            let row_start = y * w * 4;
+            for x in 0..w {
+                let idx = row_start + x * 4;
+                data[idx] = 8;
+                data[idx + 1] = 10;
+                data[idx + 2] = 15;
+                data[idx + 3] = 255;
+            }
+        }
+        for y in h.saturating_sub(bar_h)..h {
+            let row_start = y * w * 4;
+            for x in 0..w {
+                let idx = row_start + x * 4;
+                data[idx] = 8;
+                data[idx + 1] = 10;
+                data[idx + 2] = 15;
+                data[idx + 3] = 255;
+            }
+        }
+    }
 }
 
 /// Render all frames of a project in parallel using `std::thread::scope`.

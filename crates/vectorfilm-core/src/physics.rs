@@ -1379,6 +1379,42 @@ fn default_look_max_deg() -> f32 {
 // ============================================================================
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+pub struct CameraShake {
+    /// Peak shake amplitude in pixels (e.g. 8.0..18.0).
+    pub intensity: f32,
+    /// Shake oscillation frequency in Hz (default 22.0).
+    #[serde(default = "default_shake_freq")]
+    pub frequency: f32,
+    /// Local shot time when shake starts.
+    #[serde(default)]
+    pub start: f32,
+    /// Shake decay duration in seconds.
+    #[serde(default = "default_shake_dur")]
+    pub duration: f32,
+}
+
+fn default_shake_freq() -> f32 {
+    22.0
+}
+fn default_shake_dur() -> f32 {
+    0.6
+}
+
+pub fn evaluate_camera_shake(shake: &CameraShake, local_time: f32) -> [f32; 2] {
+    let dt = local_time - shake.start;
+    if dt < 0.0 || dt > shake.duration || shake.duration <= 0.0 {
+        return [0.0, 0.0];
+    }
+    let env = (1.0 - dt / shake.duration).powi(2);
+    let amp = shake.intensity * env;
+    let w = shake.frequency * std::f32::consts::TAU;
+    [
+        (dt * w).sin() * amp + (dt * w * 1.73).cos() * amp * 0.4,
+        (dt * w * 1.31 + 0.7).cos() * amp + (dt * w * 2.11).sin() * amp * 0.35,
+    ]
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
 pub struct PostProcess {
     /// Luminance threshold in [0.0, 1.0] above which pixels bloom (default 0.72).
     #[serde(default = "default_bloom_threshold")]
@@ -1392,6 +1428,9 @@ pub struct PostProcess {
     /// Color warmth shift (-1.0 cool moonlight .. +1.0 golden hour).
     #[serde(default)]
     pub warmth: f32,
+    /// Cinematic widescreen letterbox bar height ratio per edge (0.0 = off, 0.11 = 2.39:1 scope).
+    #[serde(default)]
+    pub letterbox: f32,
 }
 
 fn default_bloom_threshold() -> f32 {

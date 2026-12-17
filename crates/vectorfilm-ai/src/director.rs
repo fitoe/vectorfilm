@@ -1,50 +1,80 @@
 use crate::svg_gen::{generate_svg_from_prompt, save_generated_svg};
 use crate::{auto_repair_project, discover_svg_assets, AiError};
 use serde::{Deserialize, Serialize};
+use std::fs;
 use std::path::Path;
-use vectorfilm_core::{
-    Anchor, Animated, Asset, Behavior, BehaviorKind, BlendMode, Camera, Canvas, Easing, Keyframe,
-    Keyframes, Layer, ParticleEmitter, Project, Shot, TextStyle, Transform, Transition,
-    TransitionKind, Visibility,
+use vectorfilm_core::physics::{
+    CameraShake, GodRays, LookAt, MotionTrail, PhysicsChain, PhysicsWorld, PointLight2D,
+    PostProcess, RigidBodyShape, RigidBodySpec, WaterRipple, WaterSurface, WeatherEffect,
+    WeatherKind,
 };
+use vectorfilm_core::rig::{Bone, IkConstraint, Skeleton, SkinnedRibbon};
+use vectorfilm_core::{
+    Anchor, Animated, Asset, Behavior, BehaviorKind, BlendMode, BoneBinding, Camera, Canvas,
+    Easing, Keyframe, Keyframes, Layer, ParticleEmitter, Project, Shot, TextStyle, Transform,
+    Transition, TransitionKind, Visibility,
+};
+
+/// Art-direction brief for a single required production asset (used by AI/MCP callers).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AssetBrief {
+    pub id: String,
+    pub role: String,
+    pub art_prompt: String,
+    pub ready: bool,
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DirectorReport {
     pub stages_completed: Vec<String>,
     pub generated_assets: Vec<String>,
+    pub asset_manifest: Vec<AssetBrief>,
     pub critic_adjustments: Vec<String>,
     pub project: Project,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ShotFraming {
+    Establishing,
+    TrackingMedium,
+    CloseUp,
+    Climax,
 }
 
 #[derive(Debug, Clone)]
 struct StoryBeat {
     id: String,
+    framing: ShotFraming,
     duration: f32,
     background: [u8; 4],
     caption: String,
-    camera_zoom: [f32; 2],
-    use_particles: bool,
-    walk_character: bool,
+    warmth: f32,
 }
 
-/// 4-Stage AI Director Pipeline:
-/// 1. Storyboarder -> 2. Art Director -> 3. Animator (Anchors + Behaviors) -> 4. Critic & Repair.
+/// 5-Stage Commercial AI Director Middleware:
+/// 1. Story & Color Script -> 2. Asset Manifest & Hybrid PNG/SVG Discovery
+/// 3. 4-Shot Cinematic Storyboard (Establishing -> Tracking -> Close-Up -> Climax)
+/// 4. Auto-Rigging (2D Skeleton FK/IK + Verlet Cloth + 2D Rigid-Body + Lighting/Weather/PostProcess)
+/// 5. Critic & Auto-Repair.
 pub fn direct_film(
     prompt: &str,
     assets_dir: &Path,
     asset_prefix: &str,
     total_duration: f32,
 ) -> Result<DirectorReport, AiError> {
-    let duration = total_duration.max(6.0);
+    let duration = total_duration.max(10.0);
     let mut stages = Vec::new();
     let mut generated_assets = Vec::new();
 
-    // Stage 1: Storyboarder
-    let beats = plan_storyboard(prompt, duration);
-    stages.push(format!("Storyboarder: planned {} shots ({duration}s)", beats.len()));
+    // Stage 1: Story & Color Script (4 cinematic beats)
+    let beats = plan_cinematic_storyboard(prompt, duration);
+    stages.push(format!(
+        "Story & ColorScript: planned {} cinematic shots ({duration:.1}s, 2.39:1 scope)",
+        beats.len()
+    ));
 
-    // Stage 2: Art Director (discover + generate missing assets)
-    let mut assets = discover_svg_assets(assets_dir, asset_prefix);
+    // Stage 2: Asset Manifest + Hybrid PNG/SVG Discovery
+    let mut assets = discover_hybrid_assets(assets_dir, asset_prefix);
     let ensure_list = desired_assets_for_prompt(prompt);
     for (id, desc) in ensure_list {
         if !assets.iter().any(|a| a.id == id) {
@@ -59,288 +89,595 @@ pub fn direct_film(
             generated_assets.push(fname);
         }
     }
+
+    let bg_id = pick_asset_opt(
+        &assets,
+        &["bg_enchanted_forest", "forest_cinema", "forest_far", "forest", "city"],
+        "background",
+    );
+    let fg_id = pick_asset_opt(&assets, &["fg_foliage", "forest_fg"], "foreground");
+    let cottage_id = pick_asset_opt(&assets, &["cottage_rich", "cottage"], "background");
+    let head_id = pick_asset_opt(&assets, &["sw_head_hd", "sw_head_cinema", "sw_head"], "character_part");
+    let torso_id = pick_asset_opt(&assets, &["sw_torso_hd", "sw_torso_cinema", "sw_torso"], "character_part");
+    let hand_id = pick_asset_opt(&assets, &["sw_hand_cinema", "sw_hand"], "character_part");
+    let fallback_char = pick_asset(&assets, &["snow_white", "fox", "cat", "robot"], "character");
+    let prop_id = pick_asset_opt(&assets, &["apple_hd", "apple_cinema", "apple_glow", "apple", "moon", "star"], "prop");
+    let star_id = pick_asset_opt(&assets, &["star"], "prop");
+
+    let asset_manifest = vec![
+        AssetBrief {
+            id: bg_id.clone().unwrap_or_else(|| "bg_enchanted_forest".to_string()),
+            role: "background".to_string(),
+            art_prompt: format!("16:9 hand-painted Studio Ghibli / Disney 2D film background for: {prompt}"),
+            ready: bg_id.is_some(),
+        },
+        AssetBrief {
+            id: head_id.clone().unwrap_or_else(|| "sw_head_cinema".to_string()),
+            role: "character_head".to_string(),
+            art_prompt: "Isolated cel-shaded 2D animation character head with expressive eyes on transparent background".to_string(),
+            ready: head_id.is_some(),
+        },
+        AssetBrief {
+            id: torso_id.clone().unwrap_or_else(|| "sw_torso_cinema".to_string()),
+            role: "character_torso".to_string(),
+            art_prompt: "Isolated cel-shaded 2D animation character upper bodice on transparent background".to_string(),
+            ready: torso_id.is_some(),
+        },
+        AssetBrief {
+            id: prop_id.clone().unwrap_or_else(|| "apple_cinema".to_string()),
+            role: "hero_prop".to_string(),
+            art_prompt: "Isolated glossy enchanted fairytale prop on transparent background".to_string(),
+            ready: prop_id.is_some(),
+        },
+    ];
     stages.push(format!(
-        "ArtDirector: {} assets ready ({} generated)",
+        "ArtDirector: {} assets ready (rigged_parts={}, fg_parallax={}, generated={})",
         assets.len(),
+        head_id.is_some() && torso_id.is_some(),
+        fg_id.is_some(),
         generated_assets.len()
     ));
 
-    // Stage 3: Animator (ground anchor, procedural Walk/IdleBreathe/Float, camera presets)
+    // Stage 3 & 4: Cinematic Storyboard + Auto-Rigging + Physics + Lighting + PostProcess
     let mut shots = Vec::with_capacity(beats.len());
     let mut cursor = 0.0_f32;
-    let char_id = pick_asset(&assets, &["snow_white", "fox", "cat", "robot"], "character");
-    let bg_id = pick_asset_opt(&assets, &["forest", "city"], "background");
-    let prop_id = pick_asset_opt(&assets, &["star", "moon", "apple"], "prop");
+    let has_rig_parts = head_id.is_some() && torso_id.is_some();
 
     for (idx, beat) in beats.iter().enumerate() {
+        let dur = beat.duration;
         let mut layers = Vec::new();
+        let mut skeletons = Vec::new();
+        let mut physics_world = None;
+        let mut camera_shake = None;
+
+        // Background layer with subtle framing parallax
         if let Some(bg) = &bg_id {
-            layers.push(Layer {
-                id: format!("{}-bg", beat.id),
-                parent: None,
-                bone: None,
-                rigid_body: None,
-                spring: None,
-                look_at: None,
-                skinned_ribbon: None,
-                water: None,
-                sph_fluid: None,
-                god_rays: None,
-                trail: None,
-                light: None,
-                weather: None,
-                asset: bg.clone(),
-                text: None,
-                particles: None,
-                clip_rect: None,
-                anchor: Anchor::TopLeft,
-                behaviors: Vec::new(),
-                transform: Transform {
-                    position: Animated::Static([0.0, 0.0]),
-                    scale: Animated::Static([1.0, 1.0]),
+            let bg_scale = if bg.contains("enchanted") || bg.contains("cinema") {
+                [1.06, 1.06]
+            } else {
+                [1.08, 1.08]
+            };
+            let bg_pan_x = match beat.framing {
+                ShotFraming::Establishing => -28.0,
+                ShotFraming::TrackingMedium => -68.0,
+                ShotFraming::CloseUp => -16.0,
+                ShotFraming::Climax => -24.0,
+            };
+            layers.push(base_layer(
+                format!("{}-bg", beat.id),
+                bg.clone(),
+                Transform {
+                    position: Animated::Keyframes(Keyframes {
+                        keyframes: vec![
+                            Keyframe::new(0.0, [-12.0, -10.0]),
+                            Keyframe::with_easing(dur, [bg_pan_x, -10.0], Easing::EaseInOut),
+                        ],
+                    }),
+                    scale: Animated::Static(bg_scale),
                     rotation: Animated::Static(0.0),
-                    opacity: Animated::Static(if beat.background[0] < 60 { 0.45 } else { 0.9 }),
+                    opacity: Animated::Static(1.0),
                 },
-                visibility: Visibility {
-                    from: 0.0,
-                    to: beat.duration,
-                },
-                blend_mode: BlendMode::Normal,
-                lip_sync: None,
-            });
+                dur,
+            ));
         }
 
-        if beat.use_particles {
-            if let Some(star) = &prop_id {
-                layers.push(Layer {
-                    id: format!("{}-particles", beat.id),
-                    parent: None,
-                    bone: None,
-                    rigid_body: None,
-                    spring: None,
-                    look_at: None,
-                    skinned_ribbon: None,
-                    water: None,
-                    sph_fluid: None,
-                    god_rays: None,
-                    trail: None,
-                    light: None,
-                    weather: None,
-                    asset: star.clone(),
-                    text: None,
-                    particles: Some(ParticleEmitter {
-                        seed: 100 + idx as u64,
-                        rate: 16.0,
-                        lifetime: 2.4,
-                        spread: [1100.0, 100.0],
-                        velocity: [0.0, 48.0],
-                        velocity_jitter: [24.0, 16.0],
-                        gravity: [0.0, 12.0],
-                        scale_range: [0.18, 0.04],
-                        rotation_speed: 65.0,
-                        turbulence_strength: 35.0,
-                        turbulence_scale: 0.008,
-                    }),
-                    clip_rect: None,
-                    anchor: Anchor::Center,
-                    behaviors: Vec::new(),
-                    transform: Transform {
-                        position: Animated::Static([640.0, 40.0]),
-                        scale: Animated::Static([1.0, 1.0]),
+        // Optional midground cottage if using modular SVG background
+        if let Some(cot) = &cottage_id {
+            if !bg_id.as_deref().unwrap_or("").contains("enchanted")
+                && matches!(beat.framing, ShotFraming::Establishing | ShotFraming::Climax)
+            {
+                let mut l = base_layer(
+                    format!("{}-cottage", beat.id),
+                    cot.clone(),
+                    Transform {
+                        position: Animated::Static([995.0, 560.0]),
+                        scale: Animated::Static([0.78, 0.78]),
                         rotation: Animated::Static(0.0),
-                        opacity: Animated::Static(0.9),
+                        opacity: Animated::Static(0.95),
                     },
-                    visibility: Visibility {
-                        from: 0.0,
-                        to: beat.duration,
-                    },
-                    blend_mode: BlendMode::Normal,
-                    lip_sync: None,
-                });
+                    dur,
+                );
+                l.anchor = Anchor::BottomCenter;
+                layers.push(l);
             }
         }
 
-        let ground_y = 585.0_f32;
-        let char_pos = if beat.walk_character {
-            Animated::Keyframes(Keyframes {
-                keyframes: vec![
-                    Keyframe::new(0.0, [260.0, ground_y]),
-                    Keyframe::with_easing(beat.duration, [640.0, ground_y], Easing::EaseInOut),
-                ],
-            })
-        } else {
-            Animated::Static([640.0, ground_y])
-        };
-        let char_behaviors = if beat.walk_character {
-            vec![Behavior {
-                kind: BehaviorKind::Walk,
-                speed: 1.6,
-                amplitude: 0.9,
-            }]
-        } else {
-            vec![Behavior {
-                kind: BehaviorKind::IdleBreathe,
-                speed: 0.8,
-                amplitude: 1.0,
-            }]
-        };
-
-        layers.push(Layer {
-            id: format!("{}-hero", beat.id),
-            parent: None,
-            bone: None,
-            rigid_body: None,
-            spring: None,
-            look_at: None,
-            skinned_ribbon: None,
-            water: None,
-            sph_fluid: None,
-            god_rays: None,
-            trail: None,
-            light: None,
-            weather: None,
-            asset: char_id.clone(),
-            text: None,
-            particles: None,
-            clip_rect: None,
-            anchor: Anchor::BottomCenter,
-            behaviors: char_behaviors,
-            transform: Transform {
-                position: char_pos,
-                scale: Animated::Static([1.0, 1.0]),
-                rotation: Animated::Static(0.0),
-                opacity: Animated::Static(1.0),
-            },
-            visibility: Visibility {
-                from: 0.0,
-                to: beat.duration,
-            },
-            blend_mode: BlendMode::Normal,
-            lip_sync: None,
+        // Atmospheric fog + volumetric God Rays
+        let mut fog = procedural_layer(format!("{}-fog", beat.id), dur);
+        fog.weather = Some(WeatherEffect {
+            kind: WeatherKind::Fog,
+            intensity: if beat.framing == ShotFraming::Establishing { 0.85 } else { 0.55 },
+            wind_x: -32.0,
+            color: [199, 210, 254, 130],
+            splash_y: 580.0,
+            seed: 10 + idx as u32,
         });
+        layers.push(fog);
 
-        let text_color = if beat.background[0] < 80 {
-            [248, 250, 252, 235]
-        } else {
-            [15, 23, 42, 235]
+        if matches!(beat.framing, ShotFraming::Establishing | ShotFraming::TrackingMedium | ShotFraming::CloseUp) {
+            let mut rays = procedural_layer(format!("{}-godrays", beat.id), dur);
+            rays.god_rays = Some(GodRays {
+                origin: [1040.0, 75.0],
+                count: 6,
+                angle_range: [112.0, 152.0],
+                length: 840.0,
+                color: [254, 243, 199, 72],
+                shimmer_speed: 1.1,
+            });
+            layers.push(rays);
+        }
+
+        // Warm cottage/magic point light
+        let mut light_layer = procedural_layer(format!("{}-light", beat.id), dur);
+        light_layer.transform.position = match beat.framing {
+            ShotFraming::CloseUp => Animated::Static([720.0, 355.0]),
+            _ => Animated::Static([960.0, 440.0]),
         };
-        layers.push(Layer {
-            id: format!("{}-caption", beat.id),
-            parent: None,
-            bone: None,
-            rigid_body: None,
-            spring: None,
-            look_at: None,
-            skinned_ribbon: None,
-            water: None,
-            sph_fluid: None,
-            god_rays: None,
-            trail: None,
-            light: None,
-            weather: None,
-            asset: String::new(),
-            text: Some(TextStyle {
-                content: beat.caption.clone(),
-                font_size: 30.0,
-                color: text_color,
-                font_family: None,
+        light_layer.light = Some(PointLight2D {
+            radius: if beat.framing == ShotFraming::CloseUp { 220.0 } else { 260.0 },
+            color: if beat.framing == ShotFraming::CloseUp {
+                [248, 113, 113, 145]
+            } else {
+                [253, 224, 71, 150]
+            },
+            intensity: 0.85,
+            flicker_speed: 2.2,
+            flicker_amount: 0.06,
+        });
+        layers.push(light_layer);
+
+        // Character & Prop Choreography per ShotFraming
+        match beat.framing {
+            ShotFraming::Establishing => {
+                // Distant silhouette/small hero entering the twilight woods
+                if has_rig_parts {
+                    let rig = build_hero_skeleton(
+                        "hero_rig",
+                        vec![
+                            Keyframe::new(0.0, [340.0, 465.0]),
+                            Keyframe::with_easing(dur, [450.0, 460.0], Easing::EaseInOut),
+                        ],
+                        [520.0, 430.0],
+                        [540.0, 420.0],
+                        dur,
+                        -220.0,
+                    );
+                    skeletons.push(rig);
+                    append_rigged_hero_layers(
+                        &mut layers,
+                        &beat.id,
+                        "hero_rig",
+                        head_id.as_deref().unwrap(),
+                        torso_id.as_deref().unwrap(),
+                        hand_id.as_deref(),
+                        None,
+                        0.72,
+                        dur,
+                    );
+                }
+            }
+            ShotFraming::TrackingMedium => {
+                // Hero walking gracefully through woods with Verlet wind-blown cape & skirt
+                if has_rig_parts {
+                    let rig = build_hero_skeleton(
+                        "hero_rig",
+                        vec![
+                            Keyframe::new(0.0, [310.0, 435.0]),
+                            Keyframe::with_easing(dur * 0.33, [430.0, 427.0], Easing::EaseInOut),
+                            Keyframe::with_easing(dur * 0.66, [550.0, 435.0], Easing::EaseInOut),
+                            Keyframe::with_easing(dur, [640.0, 429.0], Easing::EaseInOut),
+                        ],
+                        [410.0, 410.0],
+                        [730.0, 385.0],
+                        dur,
+                        -310.0,
+                    );
+                    skeletons.push(rig);
+                    append_rigged_hero_layers(
+                        &mut layers,
+                        &beat.id,
+                        "hero_rig",
+                        head_id.as_deref().unwrap(),
+                        torso_id.as_deref().unwrap(),
+                        hand_id.as_deref(),
+                        None,
+                        1.0,
+                        dur,
+                    );
+                } else {
+                    let mut hero = base_layer(
+                        format!("{}-hero", beat.id),
+                        fallback_char.clone(),
+                        Transform {
+                            position: Animated::Keyframes(Keyframes {
+                                keyframes: vec![
+                                    Keyframe::new(0.0, [300.0, 560.0]),
+                                    Keyframe::with_easing(dur, [640.0, 560.0], Easing::EaseInOut),
+                                ],
+                            }),
+                            scale: Animated::Static([1.0, 1.0]),
+                            rotation: Animated::Static(0.0),
+                            opacity: Animated::Static(1.0),
+                        },
+                        dur,
+                    );
+                    hero.anchor = Anchor::BottomCenter;
+                    hero.behaviors = vec![Behavior {
+                        kind: BehaviorKind::Walk,
+                        speed: 1.6,
+                        amplitude: 0.85,
+                    }];
+                    layers.push(hero);
+                }
+            }
+            ShotFraming::CloseUp => {
+                // Intimate Close-Up: Hero reaches via 2-Bone IK toward the glowing prop + gaze LookAt
+                let prop_layer_id = format!("{}-prop", beat.id);
+                if has_rig_parts {
+                    let rig = build_hero_skeleton(
+                        "hero_rig",
+                        vec![
+                            Keyframe::new(0.0, [545.0, 435.0]),
+                            Keyframe::with_easing(dur, [560.0, 432.0], Easing::EaseInOut),
+                        ],
+                        [635.0, 405.0],
+                        [706.0, 356.0],
+                        dur,
+                        -210.0,
+                    );
+                    skeletons.push(rig);
+                    append_rigged_hero_layers(
+                        &mut layers,
+                        &beat.id,
+                        "hero_rig",
+                        head_id.as_deref().unwrap(),
+                        torso_id.as_deref().unwrap(),
+                        hand_id.as_deref(),
+                        Some(&prop_layer_id),
+                        1.02,
+                        dur,
+                    );
+                }
+                if let Some(prop) = &prop_id {
+                    let mut pl = base_layer(
+                        prop_layer_id,
+                        prop.clone(),
+                        Transform {
+                            position: Animated::Static([732.0, 352.0]),
+                            scale: Animated::Static([0.78, 0.78]),
+                            rotation: Animated::Static(0.0),
+                            opacity: Animated::Static(1.0),
+                        },
+                        dur,
+                    );
+                    pl.anchor = Anchor::Center;
+                    pl.behaviors = vec![
+                        Behavior { kind: BehaviorKind::Float, speed: 1.3, amplitude: 0.7 },
+                        Behavior { kind: BehaviorKind::Pulse, speed: 1.1, amplitude: 0.6 },
+                    ];
+                    layers.push(pl);
+                }
+                if let Some(star) = &star_id {
+                    let mut p = base_layer(
+                        format!("{}-curl-dust", beat.id),
+                        star.clone(),
+                        Transform {
+                            position: Animated::Static([720.0, 355.0]),
+                            scale: Animated::Static([1.0, 1.0]),
+                            rotation: Animated::Static(0.0),
+                            opacity: Animated::Static(0.92),
+                        },
+                        dur,
+                    );
+                    p.anchor = Anchor::Center;
+                    p.particles = Some(ParticleEmitter {
+                        seed: 88,
+                        rate: 16.0,
+                        lifetime: 2.2,
+                        spread: [240.0, 180.0],
+                        velocity: [-12.0, -24.0],
+                        velocity_jitter: [18.0, 14.0],
+                        gravity: [0.0, -8.0],
+                        scale_range: [0.16, 0.03],
+                        rotation_speed: 65.0,
+                        turbulence_strength: 72.0,
+                        turbulence_scale: 0.008,
+                    });
+                    layers.push(p);
+                }
+            }
+            ShotFraming::Climax => {
+                // Climax: Rigid-body prop drops & bounces with glowing MotionTrail + CameraShake + Water ripples!
+                physics_world = Some(PhysicsWorld {
+                    gravity: [0.0, 820.0],
+                    bounds: Some([80.0, 0.0, 1200.0, 560.0]),
+                    bodies: vec![RigidBodySpec {
+                        id: "hero_prop_body".to_string(),
+                        shape: RigidBodyShape::Circle { radius: 30.0 },
+                        position: [690.0, 210.0],
+                        velocity: [115.0, -45.0],
+                        rotation: 0.0,
+                        angular_velocity: 45.0,
+                        mass: 1.0,
+                        restitution: 0.66,
+                        friction: 0.93,
+                        is_static: false,
+                    }],
+                });
+                camera_shake = Some(CameraShake {
+                    intensity: 11.0,
+                    frequency: 24.0,
+                    start: 0.85,
+                    duration: 0.55,
+                });
+
+                if has_rig_parts {
+                    let rig = build_hero_skeleton(
+                        "hero_rig",
+                        vec![
+                            Keyframe::new(0.0, [520.0, 430.0]),
+                            Keyframe::with_easing(dur, [505.0, 432.0], Easing::EaseOut),
+                        ],
+                        [620.0, 360.0],
+                        [640.0, 395.0],
+                        dur,
+                        -340.0,
+                    );
+                    skeletons.push(rig);
+                    append_rigged_hero_layers(
+                        &mut layers,
+                        &beat.id,
+                        "hero_rig",
+                        head_id.as_deref().unwrap(),
+                        torso_id.as_deref().unwrap(),
+                        hand_id.as_deref(),
+                        Some("climax-prop"),
+                        0.96,
+                        dur,
+                    );
+                }
+
+                let mut trail = procedural_layer(format!("{}-trail", beat.id), dur);
+                trail.trail = Some(MotionTrail {
+                    target: "climax-prop".to_string(),
+                    duration: 0.48,
+                    samples: 20,
+                    width: 28.0,
+                    color_head: [254, 240, 138, 225],
+                    color_tail: [239, 68, 68, 0],
+                });
+                layers.push(trail);
+
+                if let Some(prop) = &prop_id {
+                    let mut pl = base_layer(
+                        "climax-prop".to_string(),
+                        prop.clone(),
+                        Transform {
+                            position: Animated::Static([0.0, 0.0]),
+                            scale: Animated::Static([0.7, 0.7]),
+                            rotation: Animated::Static(0.0),
+                            opacity: Animated::Static(1.0),
+                        },
+                        dur,
+                    );
+                    pl.anchor = Anchor::Center;
+                    pl.rigid_body = Some("hero_prop_body".to_string());
+                    layers.push(pl);
+                }
+
+                let mut water = procedural_layer(format!("{}-water", beat.id), dur);
+                water.transform.position = Animated::Static([-30.0, 562.0]);
+                water.water = Some(WaterSurface {
+                    width: 1340.0,
+                    height: 170.0,
+                    columns: 80,
+                    wave_amplitude: 6.5,
+                    wave_speed: 2.4,
+                    color_top: [56, 189, 248, 190],
+                    color_bottom: [12, 74, 110, 240],
+                    foam_color: [240, 249, 255, 220],
+                    ripples: vec![
+                        WaterRipple { time: 0.9, x_ratio: 0.62, strength: 18.0 },
+                        WaterRipple { time: 2.0, x_ratio: 0.72, strength: 14.0 },
+                    ],
+                });
+                layers.push(water);
+            }
+        }
+
+        // Foreground silhouette parallax for real cinematic depth
+        if let Some(fg) = &fg_id {
+            if matches!(beat.framing, ShotFraming::Establishing | ShotFraming::TrackingMedium) {
+                let mut fgl = base_layer(
+                    format!("{}-fg-silhouette", beat.id),
+                    fg.clone(),
+                    Transform {
+                        position: Animated::Keyframes(Keyframes {
+                            keyframes: vec![
+                                Keyframe::new(0.0, [0.0, 0.0]),
+                                Keyframe::with_easing(dur, [-140.0, 0.0], Easing::Linear),
+                            ],
+                        }),
+                        scale: Animated::Static([1.15, 1.15]),
+                        rotation: Animated::Static(0.0),
+                        opacity: Animated::Static(0.92),
+                    },
+                    dur,
+                );
+                fgl.behaviors = vec![Behavior {
+                    kind: BehaviorKind::WindSway,
+                    speed: 0.6,
+                    amplitude: 0.45,
+                }];
+                layers.push(fgl);
+            }
+        }
+
+        // Gentle atmospheric snowfall across Tracking & Climax
+        if matches!(beat.framing, ShotFraming::TrackingMedium | ShotFraming::Climax) {
+            let mut snow = procedural_layer(format!("{}-snow", beat.id), dur);
+            snow.weather = Some(WeatherEffect {
+                kind: WeatherKind::Snow,
+                intensity: 0.55,
+                wind_x: -60.0,
+                color: [248, 250, 252, 185],
+                splash_y: 580.0,
+                seed: 200 + idx as u32,
+            });
+            layers.push(snow);
+        }
+
+        // Subtle cinema subtitle tucked neatly above bottom letterbox bar
+        let mut cap = procedural_layer(format!("{}-caption", beat.id), dur);
+        cap.text = Some(TextStyle {
+            content: beat.caption.clone(),
+            font_size: 24.0,
+            color: [248, 250, 252, 235],
+            font_family: None,
+        });
+        cap.transform = Transform {
+            position: Animated::Static([88.0, 592.0]),
+            scale: Animated::Static([1.0, 1.0]),
+            rotation: Animated::Static(0.0),
+            opacity: Animated::Keyframes(Keyframes {
+                keyframes: vec![
+                    Keyframe::new(0.0, 0.0),
+                    Keyframe::with_easing(0.35, 1.0, Easing::EaseOut),
+                    Keyframe::new((dur - 0.35).max(0.4), 1.0),
+                    Keyframe::with_easing(dur, 0.0, Easing::EaseIn),
+                ],
             }),
-            particles: None,
-            clip_rect: None,
-            anchor: Anchor::TopLeft,
-            behaviors: Vec::new(),
-            transform: Transform {
-                position: Animated::Static([60.0, 640.0]),
-                scale: Animated::Static([1.0, 1.0]),
-                rotation: Animated::Static(0.0),
-                opacity: Animated::Keyframes(Keyframes {
+        };
+        layers.push(cap);
+
+        // Camera choreography per ShotFraming
+        let camera = match beat.framing {
+            ShotFraming::Establishing => Camera {
+                position: Animated::Keyframes(Keyframes {
                     keyframes: vec![
-                        Keyframe::new(0.0, 0.0),
-                        Keyframe::with_easing(0.4, 1.0, Easing::EaseOut),
-                        Keyframe::new((beat.duration - 0.4).max(0.5), 1.0),
-                        Keyframe::with_easing(beat.duration, 0.0, Easing::EaseIn),
+                        Keyframe::new(0.0, [-30.0, -10.0]),
+                        Keyframe::with_easing(dur, [20.0, 5.0], Easing::EaseInOut),
+                    ],
+                }),
+                zoom: Animated::Keyframes(Keyframes {
+                    keyframes: vec![
+                        Keyframe::new(0.0, 1.0),
+                        Keyframe::with_easing(dur, 1.14, Easing::EaseInOut),
                     ],
                 }),
             },
-            visibility: Visibility {
-                from: 0.0,
-                to: beat.duration,
+            ShotFraming::TrackingMedium => Camera {
+                position: Animated::Keyframes(Keyframes {
+                    keyframes: vec![
+                        Keyframe::new(0.0, [-90.0, 15.0]),
+                        Keyframe::with_easing(dur, [40.0, 10.0], Easing::EaseInOut),
+                    ],
+                }),
+                zoom: Animated::Keyframes(Keyframes {
+                    keyframes: vec![
+                        Keyframe::new(0.0, 1.16),
+                        Keyframe::with_easing(dur, 1.24, Easing::EaseInOut),
+                    ],
+                }),
             },
-            blend_mode: BlendMode::Normal,
-            lip_sync: None,
-        });
+            ShotFraming::CloseUp => Camera {
+                position: Animated::Keyframes(Keyframes {
+                    keyframes: vec![
+                        Keyframe::new(0.0, [20.0, -18.0]),
+                        Keyframe::with_easing(dur, [48.0, -24.0], Easing::EaseInOut),
+                    ],
+                }),
+                zoom: Animated::Keyframes(Keyframes {
+                    keyframes: vec![
+                        Keyframe::new(0.0, 1.48),
+                        Keyframe::with_easing(dur, 1.66, Easing::EaseInOut),
+                    ],
+                }),
+            },
+            ShotFraming::Climax => Camera {
+                position: Animated::Keyframes(Keyframes {
+                    keyframes: vec![
+                        Keyframe::new(0.0, [20.0, 0.0]),
+                        Keyframe::with_easing(dur, [55.0, 20.0], Easing::EaseOut),
+                    ],
+                }),
+                zoom: Animated::Keyframes(Keyframes {
+                    keyframes: vec![
+                        Keyframe::new(0.0, 1.18),
+                        Keyframe::with_easing(dur, 1.06, Easing::EaseOut),
+                    ],
+                }),
+            },
+        };
 
         shots.push(Shot {
             id: beat.id.clone(),
             start: cursor,
-            duration: beat.duration,
+            duration: dur,
             background: Some(beat.background),
-            skeletons: Vec::new(),
-            physics_world: None,
-            post_process: None,
+            skeletons,
+            physics_world,
+            post_process: Some(PostProcess {
+                bloom_threshold: 0.68,
+                bloom_intensity: 0.46,
+                vignette: 0.36,
+                warmth: beat.warmth,
+                letterbox: 0.105,
+            }),
+            camera_shake,
             transition_in: if idx == 0 {
-                Some(Transition {
-                    kind: TransitionKind::Fade,
-                    duration: 0.5,
-                })
+                Some(Transition { kind: TransitionKind::Fade, duration: 0.45 })
             } else {
-                None
+                Some(Transition { kind: TransitionKind::Fade, duration: 0.22 })
             },
             transition_out: if idx + 1 == beats.len() {
-                Some(Transition {
-                    kind: TransitionKind::Fade,
-                    duration: 0.6,
-                })
+                Some(Transition { kind: TransitionKind::Fade, duration: 0.55 })
             } else {
                 None
             },
-            camera: Camera {
-                position: Animated::Static([0.0, 0.0]),
-                zoom: Animated::Keyframes(Keyframes {
-                    keyframes: vec![
-                        Keyframe::new(0.0, beat.camera_zoom[0]),
-                        Keyframe::with_easing(
-                            beat.duration,
-                            beat.camera_zoom[1],
-                            Easing::EaseInOut,
-                        ),
-                    ],
-                }),
-            },
+            camera,
             layers,
         });
-        cursor += beat.duration;
+        cursor += dur;
     }
-    stages.push("Animator: applied ground anchors, Walk/IdleBreathe behaviors & camera presets".to_string());
+    stages.push("AutoRig & Cinema: assembled 4-shot framing, Verlet cloth, 2-Bone IK, 2D rigid-body, fog/snow, Bloom & 2.39:1 letterbox".to_string());
 
     let mut project = Project {
         schema: "vectorfilm.scene/v0".to_string(),
-        project: "ai-directed-film".to_string(),
+        project: "cinema-directed-film".to_string(),
         duration: cursor,
         canvas: Canvas {
             width: 1280,
             height: 720,
-            background: [248, 250, 252, 255],
+            background: [15, 23, 42, 255],
         },
         assets,
         audio: Vec::new(),
         shots,
     };
 
-    // Stage 4: Critic & Auto-Repair
-    let mut adjustments = auto_repair_project(&mut project);
-    for shot in &mut project.shots {
-        for layer in &mut shot.layers {
-            if layer.anchor == Anchor::BottomCenter {
-                if let Animated::Static(pos) = &mut layer.transform.position {
-                    if pos[1] > 660.0 || pos[1] < 200.0 {
-                        pos[1] = 585.0;
-                        adjustments.push(format!("snapped {} to ground plane", layer.id));
-                    }
-                }
-            }
-        }
-    }
+    // Stage 5: Critic & Auto-Repair
+    let adjustments = auto_repair_project(&mut project);
     if let Err(errs) = project.validate() {
         let diag: Vec<String> = errs.into_iter().map(|e| e.to_string()).collect();
         return Err(AiError::ValidationFailed {
@@ -353,43 +690,408 @@ pub fn direct_film(
     Ok(DirectorReport {
         stages_completed: stages,
         generated_assets,
+        asset_manifest,
         critic_adjustments: adjustments,
         project,
     })
 }
 
-fn plan_storyboard(prompt: &str, total_duration: f32) -> Vec<StoryBeat> {
-    let d1 = (total_duration * 0.35).max(2.0);
-    let d2 = (total_duration * 0.35).max(2.0);
-    let d3 = (total_duration - d1 - d2).max(2.0);
+fn discover_hybrid_assets(assets_dir: &Path, asset_prefix: &str) -> Vec<Asset> {
+    let mut assets = Vec::new();
+    if let Ok(entries) = fs::read_dir(assets_dir) {
+        let mut files: Vec<_> = entries.filter_map(|e| e.ok()).collect();
+        files.sort_by_key(|e| e.file_name());
+        for entry in files {
+            let path = entry.path();
+            let ext = path
+                .extension()
+                .and_then(|s| s.to_str())
+                .map(|s| s.to_ascii_lowercase())
+                .unwrap_or_default();
+            if ext != "png" && ext != "svg" {
+                continue;
+            }
+            let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else {
+                continue;
+            };
+            if stem.ends_with("_raw") {
+                continue;
+            }
+            if assets.iter().any(|a: &Asset| a.id == stem) {
+                continue;
+            }
+            let fname = entry.file_name().to_string_lossy().to_string();
+            let kind = if stem.contains("fg_") || stem.contains("_fg") {
+                "foreground"
+            } else if stem.contains("bg_") || stem.contains("forest") || stem.contains("city") || stem.contains("cottage") {
+                "background"
+            } else if stem.contains("_head") || stem.contains("_torso") || stem.contains("_hand") || stem.contains("_arm") {
+                "character_part"
+            } else if stem.contains("apple") || stem.contains("star") || stem.contains("moon") {
+                "prop"
+            } else {
+                "character"
+            };
+            assets.push(Asset {
+                id: stem.to_string(),
+                kind: kind.to_string(),
+                source: format!("{asset_prefix}/{fname}"),
+            });
+        }
+    }
+    if assets.is_empty() {
+        assets = discover_svg_assets(assets_dir, asset_prefix);
+    }
+    assets
+}
+
+fn build_hero_skeleton(
+    id: &str,
+    origin_kfs: Vec<Keyframe<[f32; 2]>>,
+    ik_start: [f32; 2],
+    ik_end: [f32; 2],
+    dur: f32,
+    wind_x: f32,
+) -> Skeleton {
+    Skeleton {
+        id: id.to_string(),
+        origin: Animated::Keyframes(Keyframes { keyframes: origin_kfs }),
+        bones: vec![
+            Bone {
+                id: "spine".to_string(),
+                parent: None,
+                rest_pos: [0.0, 0.0],
+                length: 78.0,
+                rest_angle: -90.0,
+                pose_angle: Animated::Keyframes(Keyframes {
+                    keyframes: vec![
+                        Keyframe::new(0.0, 2.0),
+                        Keyframe::with_easing(dur * 0.5, -2.5, Easing::EaseInOut),
+                        Keyframe::with_easing(dur, 3.0, Easing::EaseInOut),
+                    ],
+                }),
+            },
+            Bone {
+                id: "neck".to_string(),
+                parent: Some("spine".to_string()),
+                rest_pos: [0.0, 0.0],
+                length: 8.0,
+                rest_angle: 0.0,
+                pose_angle: Animated::Static(0.0),
+            },
+            Bone {
+                id: "cape_1".to_string(),
+                parent: Some("spine".to_string()),
+                rest_pos: [-10.0, -8.0],
+                length: 70.0,
+                rest_angle: 205.0,
+                pose_angle: Animated::Static(0.0),
+            },
+            Bone {
+                id: "cape_2".to_string(),
+                parent: Some("cape_1".to_string()),
+                rest_pos: [0.0, 0.0],
+                length: 72.0,
+                rest_angle: 8.0,
+                pose_angle: Animated::Static(0.0),
+            },
+            Bone {
+                id: "cape_3".to_string(),
+                parent: Some("cape_2".to_string()),
+                rest_pos: [0.0, 0.0],
+                length: 68.0,
+                rest_angle: 8.0,
+                pose_angle: Animated::Static(0.0),
+            },
+            Bone {
+                id: "skirt_1".to_string(),
+                parent: None,
+                rest_pos: [0.0, -4.0],
+                length: 68.0,
+                rest_angle: 90.0,
+                pose_angle: Animated::Static(0.0),
+            },
+            Bone {
+                id: "skirt_2".to_string(),
+                parent: Some("skirt_1".to_string()),
+                rest_pos: [0.0, 0.0],
+                length: 72.0,
+                rest_angle: 0.0,
+                pose_angle: Animated::Static(0.0),
+            },
+            Bone {
+                id: "arm_l_upper".to_string(),
+                parent: Some("spine".to_string()),
+                rest_pos: [-12.0, -24.0],
+                length: 52.0,
+                rest_angle: 195.0,
+                pose_angle: Animated::Keyframes(Keyframes {
+                    keyframes: vec![
+                        Keyframe::new(0.0, 10.0),
+                        Keyframe::with_easing(dur * 0.5, -14.0, Easing::EaseInOut),
+                        Keyframe::with_easing(dur, 8.0, Easing::EaseInOut),
+                    ],
+                }),
+            },
+            Bone {
+                id: "arm_l_lower".to_string(),
+                parent: Some("arm_l_upper".to_string()),
+                rest_pos: [0.0, 0.0],
+                length: 46.0,
+                rest_angle: -22.0,
+                pose_angle: Animated::Static(-12.0),
+            },
+            Bone {
+                id: "arm_r_upper".to_string(),
+                parent: Some("spine".to_string()),
+                rest_pos: [-12.0, 24.0],
+                length: 56.0,
+                rest_angle: 150.0,
+                pose_angle: Animated::Static(0.0),
+            },
+            Bone {
+                id: "arm_r_lower".to_string(),
+                parent: Some("arm_r_upper".to_string()),
+                rest_pos: [0.0, 0.0],
+                length: 52.0,
+                rest_angle: -25.0,
+                pose_angle: Animated::Static(0.0),
+            },
+        ],
+        ik_constraints: vec![IkConstraint {
+            upper_bone: "arm_r_upper".to_string(),
+            lower_bone: "arm_r_lower".to_string(),
+            bend_sign: 1.0,
+            target: Animated::Keyframes(Keyframes {
+                keyframes: vec![
+                    Keyframe::new(0.0, ik_start),
+                    Keyframe::with_easing(dur, ik_end, Easing::EaseInOut),
+                ],
+            }),
+        }],
+        physics_chains: vec![
+            PhysicsChain {
+                bones: vec!["cape_1".to_string(), "cape_2".to_string(), "cape_3".to_string()],
+                gravity: 460.0,
+                wind: [wind_x, -38.0],
+                turbulence: 0.8,
+                stiffness: 0.14,
+                damping: 0.94,
+                seed: 42,
+            },
+            PhysicsChain {
+                bones: vec!["skirt_1".to_string(), "skirt_2".to_string()],
+                gravity: 620.0,
+                wind: [wind_x * 0.25, 0.0],
+                turbulence: 0.3,
+                stiffness: 0.45,
+                damping: 0.93,
+                seed: 99,
+            },
+        ],
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn append_rigged_hero_layers(
+    layers: &mut Vec<Layer>,
+    prefix: &str,
+    skel_id: &str,
+    head_id: &str,
+    torso_id: &str,
+    hand_id: Option<&str>,
+    look_target: Option<&str>,
+    part_scale: f32,
+    dur: f32,
+) {
+    let mut cape = procedural_layer(format!("{prefix}-cape"), dur);
+    cape.skinned_ribbon = Some(SkinnedRibbon {
+        skeleton: skel_id.to_string(),
+        bones: vec!["cape_1".to_string(), "cape_2".to_string(), "cape_3".to_string()],
+        width_top: 56.0 * part_scale,
+        width_bottom: 150.0 * part_scale,
+        segments: 24,
+        color_top: [185, 28, 28, 250],
+        color_bottom: [88, 18, 24, 255],
+    });
+    layers.push(cape);
+
+    for (arm_name, u, l) in [
+        ("arm-l", "arm_l_upper", "arm_l_lower"),
+        ("arm-r", "arm_r_upper", "arm_r_lower"),
+    ] {
+        let mut arm = procedural_layer(format!("{prefix}-{arm_name}"), dur);
+        arm.skinned_ribbon = Some(SkinnedRibbon {
+            skeleton: skel_id.to_string(),
+            bones: vec![u.to_string(), l.to_string()],
+            width_top: 17.0 * part_scale,
+            width_bottom: 11.0 * part_scale,
+            segments: 14,
+            color_top: [254, 243, 199, 255],
+            color_bottom: [245, 208, 138, 255],
+        });
+        layers.push(arm);
+        if let Some(hid) = hand_id {
+            let mut h = base_layer(
+                format!("{prefix}-{arm_name}-hand"),
+                hid.to_string(),
+                Transform {
+                    position: Animated::Static([0.0, 0.0]),
+                    scale: Animated::Static([0.82 * part_scale, 0.82 * part_scale]),
+                    rotation: Animated::Static(0.0),
+                    opacity: Animated::Static(1.0),
+                },
+                dur,
+            );
+            h.anchor = Anchor::Center;
+            h.bone = Some(BoneBinding {
+                skeleton: skel_id.to_string(),
+                bone: l.to_string(),
+                attach_to_end: true,
+            });
+            layers.push(h);
+        }
+    }
+
+    let mut skirt = procedural_layer(format!("{prefix}-skirt"), dur);
+    skirt.skinned_ribbon = Some(SkinnedRibbon {
+        skeleton: skel_id.to_string(),
+        bones: vec!["skirt_1".to_string(), "skirt_2".to_string()],
+        width_top: 62.0 * part_scale,
+        width_bottom: 152.0 * part_scale,
+        segments: 20,
+        color_top: [250, 204, 21, 255],
+        color_bottom: [161, 98, 7, 255],
+    });
+    layers.push(skirt);
+
+    let mut torso = base_layer(
+        format!("{prefix}-torso"),
+        torso_id.to_string(),
+        Transform {
+            position: Animated::Static([-12.0 * part_scale, 0.0]),
+            scale: Animated::Static([part_scale, part_scale]),
+            rotation: Animated::Static(90.0),
+            opacity: Animated::Static(1.0),
+        },
+        dur,
+    );
+    torso.anchor = Anchor::BottomCenter;
+    torso.bone = Some(BoneBinding {
+        skeleton: skel_id.to_string(),
+        bone: "spine".to_string(),
+        attach_to_end: false,
+    });
+    layers.push(torso);
+
+    let mut head = base_layer(
+        format!("{prefix}-head"),
+        head_id.to_string(),
+        Transform {
+            position: Animated::Static([-24.0 * part_scale, 0.0]),
+            scale: Animated::Static([0.95 * part_scale, 0.95 * part_scale]),
+            rotation: Animated::Static(90.0),
+            opacity: Animated::Static(1.0),
+        },
+        dur,
+    );
+    head.anchor = Anchor::BottomCenter;
+    head.bone = Some(BoneBinding {
+        skeleton: skel_id.to_string(),
+        bone: "neck".to_string(),
+        attach_to_end: true,
+    });
+    if let Some(target) = look_target {
+        head.look_at = Some(LookAt {
+            target_layer: Some(target.to_string()),
+            point: None,
+            max_angle_deg: 18.0,
+            max_shift: 0.0,
+        });
+    }
+    layers.push(head);
+}
+
+fn procedural_layer(id: String, dur: f32) -> Layer {
+    base_layer(
+        id,
+        String::new(),
+        Transform {
+            position: Animated::Static([0.0, 0.0]),
+            scale: Animated::Static([1.0, 1.0]),
+            rotation: Animated::Static(0.0),
+            opacity: Animated::Static(1.0),
+        },
+        dur,
+    )
+}
+
+fn base_layer(id: String, asset: String, transform: Transform, dur: f32) -> Layer {
+    Layer {
+        id,
+        parent: None,
+        bone: None,
+        rigid_body: None,
+        spring: None,
+        look_at: None,
+        skinned_ribbon: None,
+        water: None,
+        sph_fluid: None,
+        god_rays: None,
+        trail: None,
+        light: None,
+        weather: None,
+        asset,
+        text: None,
+        particles: None,
+        clip_rect: None,
+        anchor: Anchor::TopLeft,
+        behaviors: Vec::new(),
+        transform,
+        visibility: Visibility { from: 0.0, to: dur },
+        blend_mode: BlendMode::Normal,
+        lip_sync: None,
+    }
+}
+
+fn plan_cinematic_storyboard(prompt: &str, total_duration: f32) -> Vec<StoryBeat> {
+    let d1 = (total_duration * 0.23).max(2.5);
+    let d2 = (total_duration * 0.27).max(2.5);
+    let d3 = (total_duration * 0.23).max(2.5);
+    let d4 = (total_duration - d1 - d2 - d3).max(2.5);
 
     vec![
         StoryBeat {
-            id: "act-1-opening".to_string(),
+            id: "shot-1-establishing".to_string(),
+            framing: ShotFraming::Establishing,
             duration: d1,
-            background: [219, 234, 254, 255],
-            caption: format!("Act I: {}", truncate_caption(prompt, 42)),
-            camera_zoom: [1.0, 1.12],
-            use_particles: false,
-            walk_character: true,
-        },
-        StoryBeat {
-            id: "act-2-journey".to_string(),
-            duration: d2,
-            background: [254, 243, 199, 255],
-            caption: "Act II: A new discovery awaits...".to_string(),
-            camera_zoom: [1.08, 1.18],
-            use_particles: false,
-            walk_character: false,
-        },
-        StoryBeat {
-            id: "act-3-finale".to_string(),
-            duration: d3,
             background: [15, 23, 42, 255],
-            caption: "Act III: Under the starlit sky.".to_string(),
-            camera_zoom: [1.1, 1.0],
-            use_particles: true,
-            walk_character: false,
+            caption: format!("第一幕 · {}", truncate_caption(prompt, 36)),
+            warmth: -0.06,
+        },
+        StoryBeat {
+            id: "shot-2-tracking".to_string(),
+            framing: ShotFraming::TrackingMedium,
+            duration: d2,
+            background: [18, 28, 48, 255],
+            caption: "第二幕 · 穿越暮色森林，红披风在风中猎猎作响".to_string(),
+            warmth: 0.06,
+        },
+        StoryBeat {
+            id: "shot-3-closeup".to_string(),
+            framing: ShotFraming::CloseUp,
+            duration: d3,
+            background: [24, 24, 44, 255],
+            caption: "第三幕 · 奇异的光芒在眼前浮现".to_string(),
+            warmth: 0.14,
+        },
+        StoryBeat {
+            id: "shot-4-climax".to_string(),
+            framing: ShotFraming::Climax,
+            duration: d4,
+            background: [14, 22, 38, 255],
+            caption: "第四幕 · 命运骤然坠落，林间湖面泛起涟漪".to_string(),
+            warmth: 0.12,
         },
     ]
 }
@@ -411,20 +1113,26 @@ fn desired_assets_for_prompt(prompt: &str) -> Vec<(&'static str, &'static str)> 
     out
 }
 
-fn pick_asset(assets: &[Asset], preferred: &[&str], kind: &str) -> String {
-    pick_asset_opt(assets, preferred, kind)
-        .unwrap_or_else(|| assets.first().map(|a| a.id.clone()).unwrap_or_default())
+fn pick_asset(assets: &[Asset], preferred: &[&str], fallback_kind: &str) -> String {
+    pick_asset_opt(assets, preferred, fallback_kind)
+        .or_else(|| assets.first().map(|a| a.id.clone()))
+        .unwrap_or_else(|| "fox".to_string())
 }
 
-fn pick_asset_opt(assets: &[Asset], preferred: &[&str], kind: &str) -> Option<String> {
-    for p in preferred {
-        if let Some(found) = assets.iter().find(|a| a.id == *p) {
-            return Some(found.id.clone());
+fn pick_asset_opt(assets: &[Asset], preferred: &[&str], fallback_kind: &str) -> Option<String> {
+    for pref in preferred {
+        if let Some(a) = assets.iter().find(|a| a.id == *pref) {
+            return Some(a.id.clone());
+        }
+    }
+    for pref in preferred {
+        if let Some(a) = assets.iter().find(|a| a.id.contains(pref)) {
+            return Some(a.id.clone());
         }
     }
     assets
         .iter()
-        .find(|a| a.kind == kind)
+        .find(|a| a.kind == fallback_kind)
         .map(|a| a.id.clone())
 }
 
@@ -445,13 +1153,14 @@ mod tests {
 
     #[test]
     fn director_pipeline_produces_valid_multi_act_film() {
-        let temp_assets = std::env::temp_dir().join("vectorfilm_director_test_assets");
-        let _ = std::fs::remove_dir_all(&temp_assets);
-        let report = direct_film("一只灰猫在月光下散步", &temp_assets, "assets", 9.0)
+        let dir = std::env::temp_dir().join("vectorfilm_director_test");
+        let _ = std::fs::create_dir_all(&dir);
+        let report = direct_film("白雪公主在暮色森林遇见发光苹果", &dir, "assets", 14.0)
             .expect("director pipeline");
-        assert_eq!(report.project.shots.len(), 3);
-        assert_eq!(report.stages_completed.len(), 4);
         assert!(report.project.validate().is_ok());
-        let _ = std::fs::remove_dir_all(&temp_assets);
+        assert_eq!(report.project.shots.len(), 4);
+        assert!(!report.asset_manifest.is_empty());
+        assert!(report.stages_completed.len() >= 4);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -202,6 +202,7 @@ impl ScenePlanner for RuleBasedPlanner {
                 skeletons: Vec::new(),
                 physics_world: None,
                 post_process: None,
+                camera_shake: None,
                 transition_in: Some(Transition {
                     kind: TransitionKind::Fade,
                     duration: (half * 0.15).min(0.6),
@@ -307,6 +308,7 @@ impl ScenePlanner for RuleBasedPlanner {
                 skeletons: Vec::new(),
                 physics_world: None,
                 post_process: None,
+                camera_shake: None,
                 transition_in: None,
                 transition_out: Some(Transition {
                     kind: TransitionKind::Fade,
@@ -437,6 +439,7 @@ impl ScenePlanner for RuleBasedPlanner {
                 skeletons: Vec::new(),
                 physics_world: None,
                 post_process: None,
+                camera_shake: None,
                 transition_in: Some(Transition {
                     kind: TransitionKind::Fade,
                     duration: 0.5_f32.min(duration * 0.2),

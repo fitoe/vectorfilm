@@ -102,6 +102,8 @@ pub struct Shot {
     pub physics_world: Option<physics::PhysicsWorld>,
     #[serde(default)]
     pub post_process: Option<physics::PostProcess>,
+    #[serde(default)]
+    pub camera_shake: Option<physics::CameraShake>,
     pub layers: Vec<Layer>,
 }
 
@@ -854,8 +856,14 @@ impl Project {
                 background = bg;
             }
             active_post_process = shot.post_process;
+            let mut cam_pos = shot.camera.position.sample(local_time).unwrap_or([0.0, 0.0]);
+            if let Some(shake) = &shot.camera_shake {
+                let offset = physics::evaluate_camera_shake(shake, local_time);
+                cam_pos[0] += offset[0];
+                cam_pos[1] += offset[1];
+            }
             active_camera = Some(EvaluatedCamera {
-                position: shot.camera.position.sample(local_time).unwrap_or([0.0, 0.0]),
+                position: cam_pos,
                 zoom: shot.camera.zoom.sample(local_time).unwrap_or(1.0).max(0.01),
             });
 
@@ -1331,6 +1339,7 @@ mod tests {
                 skeletons: Vec::new(),
                 physics_world: None,
                 post_process: None,
+                camera_shake: None,
                 layers: vec![Layer {
                     id: "fox-main".to_string(),
                     parent: None,

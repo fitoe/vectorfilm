@@ -443,6 +443,7 @@ mod tests {
                 skeletons: Vec::new(),
                 physics_world: None,
                 post_process: None,
+                camera_shake: None,
                 layers: vec![Layer {
                     id: "l1".to_string(),
                     parent: None,

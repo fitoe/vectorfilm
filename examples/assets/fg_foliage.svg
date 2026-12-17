@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 720" width="1440" height="720">
+  <defs>
+    <linearGradient id="fgSil" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0b132b" stop-opacity="0.92"/>
+      <stop offset="100%" stop-color="#050914" stop-opacity="0.98"/>
+    </linearGradient>
+  </defs>
+  <!-- Left overhanging twilight branch & pine needles -->
+  <path d="M-20 -10 L320 -10 C270 55 210 95 140 120 C190 130 230 165 180 190 C120 205 70 215 -20 260 Z" fill="url(#fgSil)"/>
+  <path d="M-20 720 L-20 490 C40 500 95 545 145 585 C180 565 235 595 270 645 C310 640 360 675 390 720 Z" fill="url(#fgSil)"/>
+  <!-- Right overhanging silhouette foliage -->
+  <path d="M1460 -10 L1140 -10 C1190 60 1255 100 1315 135 C1270 155 1250 185 1305 215 C1365 230 1410 250 1460 285 Z" fill="url(#fgSil)"/>
+  <path d="M1460 720 L1460 505 C1390 520 1330 565 1280 610 C1235 595 1180 630 1140 670 C1095 675 1060 698 1030 720 Z" fill="url(#fgSil)"/>
+</svg>
