@@ -10,11 +10,184 @@ export class VectorFilmPlayer {
     this.symMap = new Map();
     this.pathCache = new Map();
     this.svgPathCache = new Map();
+    this.grainCanvas = null;
+    this.bloomCanvas = null;
+    this.bloomCtx = null;
+    this.audioCtx = null;
+    this.muted = false;
+    this.firedCues = new Set();
+    this.activeNodes = [];
     this.curTime = 0;
     this.playing = false;
     this.lastTs = 0;
     this.rafId = null;
     this._tick = this._tick.bind(this);
+  }
+
+  _ensureGrainCanvas() {
+    if (this.grainCanvas) return this.grainCanvas;
+    const c = document.createElement("canvas");
+    c.width = 160;
+    c.height = 160;
+    const g = c.getContext("2d");
+    const img = g.createImageData(160, 160);
+    const d = img.data;
+    let s = 1337;
+    for (let i = 0; i < d.length; i += 4) {
+      s = (s * 16807) % 2147483647;
+      const v = (s & 255);
+      d[i] = v;
+      d[i + 1] = v;
+      d[i + 2] = Math.max(0, v - 8);
+      d[i + 3] = 255;
+    }
+    g.putImageData(img, 0, 0);
+    this.grainCanvas = c;
+    return c;
+  }
+
+  _ensureAudio() {
+    if (this.muted) return null;
+    if (!this.audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      this.audioCtx = new AC();
+    }
+    if (this.audioCtx.state === "suspended") {
+      this.audioCtx.resume().catch(() => {});
+    }
+    return this.audioCtx;
+  }
+
+  setMuted(m) {
+    this.muted = !!m;
+    if (this.muted) this._stopAudio();
+    return this.muted;
+  }
+
+  _stopAudio() {
+    for (const n of this.activeNodes) {
+      try { n.stop?.(); n.disconnect?.(); } catch {}
+    }
+    this.activeNodes = [];
+  }
+
+  _triggerCue(cue) {
+    const ac = this._ensureAudio();
+    if (!ac) return;
+    const now = ac.currentTime;
+    const dur = Math.max(0.15, cue.duration || 1.5);
+    const gainVal = cue.gain ?? 0.16;
+
+    if (cue.kind === "wind" || cue.kind === "iris_whoosh") {
+      const buf = ac.createBuffer(1, Math.floor(ac.sampleRate * dur), ac.sampleRate);
+      const ch = buf.getChannelData(0);
+      let last = 0;
+      for (let i = 0; i < ch.length; i++) {
+        const w = Math.random() * 2 - 1;
+        last = (last + 0.04 * w) / 1.04;
+        ch[i] = last * 3.2;
+      }
+      const src = ac.createBufferSource();
+      src.buffer = buf;
+      const flt = ac.createBiquadFilter();
+      flt.type = "bandpass";
+      flt.frequency.setValueAtTime(cue.kind === "iris_whoosh" ? 420 : 320, now);
+      if (cue.kind === "iris_whoosh") flt.frequency.exponentialRampToValueAtTime(1600, now + dur * 0.65);
+      flt.Q.value = cue.kind === "iris_whoosh" ? 2.4 : 1.4;
+      const g = ac.createGain();
+      g.gain.setValueAtTime(0.001, now);
+      g.gain.linearRampToValueAtTime(gainVal, now + dur * 0.3);
+      g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      src.connect(flt).connect(g).connect(ac.destination);
+      src.start(now);
+      src.stop(now + dur + 0.05);
+      this.activeNodes.push(src);
+    } else if (cue.kind === "blood_drop") {
+      const osc = ac.createOscillator();
+      const g = ac.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(cue.freq || 740, now);
+      osc.frequency.exponentialRampToValueAtTime(220, now + 0.16);
+      g.gain.setValueAtTime(gainVal, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+      osc.connect(g).connect(ac.destination);
+      osc.start(now);
+      osc.stop(now + 0.26);
+      this.activeNodes.push(osc);
+    } else if (cue.kind === "bird_chirp") {
+      const notes = cue.notes || [1860, 2340, 2090];
+      notes.forEach((f, i) => {
+        const t0 = now + i * 0.14;
+        const osc = ac.createOscillator();
+        const g = ac.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(f * 0.88, t0);
+        osc.frequency.exponentialRampToValueAtTime(f * 1.12, t0 + 0.08);
+        g.gain.setValueAtTime(0.001, t0);
+        g.gain.linearRampToValueAtTime(gainVal * 0.65, t0 + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.12);
+        osc.connect(g).connect(ac.destination);
+        osc.start(t0);
+        osc.stop(t0 + 0.14);
+        this.activeNodes.push(osc);
+      });
+    } else if (cue.kind === "dramatic_sting") {
+      const freqs = cue.notes || [73.42, 110.0, 155.56];
+      freqs.forEach((f) => {
+        const osc = ac.createOscillator();
+        const flt = ac.createBiquadFilter();
+        const g = ac.createGain();
+        osc.type = "sawtooth";
+        osc.frequency.setValueAtTime(f, now);
+        flt.type = "lowpass";
+        flt.frequency.setValueAtTime(980, now);
+        flt.frequency.exponentialRampToValueAtTime(180, now + dur);
+        g.gain.setValueAtTime(0.001, now);
+        g.gain.linearRampToValueAtTime(gainVal / freqs.length, now + 0.04);
+        g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+        osc.connect(flt).connect(g).connect(ac.destination);
+        osc.start(now);
+        osc.stop(now + dur + 0.05);
+        this.activeNodes.push(osc);
+      });
+    } else {
+      // music_chord or magic_hum
+      const freqs = cue.notes || [220, 261.63, 329.63, 440];
+      const wave = cue.kind === "magic_hum" ? "triangle" : "sine";
+      freqs.forEach((f, idx) => {
+        const osc = ac.createOscillator();
+        const g = ac.createGain();
+        osc.type = wave;
+        osc.frequency.setValueAtTime(f, now);
+        if (cue.kind === "magic_hum") osc.detune.setValueAtTime((idx - 1.5) * 6, now);
+        const startOff = cue.arp ? idx * 0.08 : 0;
+        g.gain.setValueAtTime(0.001, now + startOff);
+        g.gain.linearRampToValueAtTime(gainVal / freqs.length, now + startOff + Math.min(0.45, dur * 0.25));
+        g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+        osc.connect(g).connect(ac.destination);
+        osc.start(now + startOff);
+        osc.stop(now + dur + 0.05);
+        this.activeNodes.push(osc);
+      });
+    }
+  }
+
+  _syncAudio(prevT, nextT) {
+    const cues = this.project?.sound_cues;
+    if (!Array.isArray(cues) || !cues.length || this.muted) return;
+    if (nextT < prevT) {
+      this.firedCues.clear();
+      this._stopAudio();
+    }
+    for (let i = 0; i < cues.length; i++) {
+      if (this.firedCues.has(i)) continue;
+      const c = cues[i];
+      if (nextT >= c.time && nextT <= c.time + 0.35) {
+        this.firedCues.add(i);
+        this._triggerCue(c);
+      }
+    }
   }
 
   load(project, initialTime = 1.0) {
@@ -35,11 +208,14 @@ export class VectorFilmPlayer {
   play() {
     this.playing = true;
     this.lastTs = performance.now();
+    this._ensureAudio();
+    this._syncAudio(Math.max(0, this.curTime - 0.05), this.curTime);
   }
 
   pause() {
     this.playing = false;
     this.lastTs = 0;
+    this._stopAudio();
   }
 
   toggle() {
@@ -50,22 +226,27 @@ export class VectorFilmPlayer {
 
   seek(t) {
     if (!this.project) return;
+    this._stopAudio();
+    this.firedCues.clear();
     this.curTime = Math.max(0, Math.min(this.project.duration || 1, t));
     this.drawAt(this.curTime);
   }
 
   destroy() {
     this.playing = false;
+    this._stopAudio();
     if (this.rafId) cancelAnimationFrame(this.rafId);
     this.rafId = null;
   }
 
   _tick(ts) {
     if (this.playing && this.project) {
+      const prevT = this.curTime;
       if (this.lastTs) {
         this.curTime = (this.curTime + (ts - this.lastTs) / 1000) % Math.max(0.1, this.project.duration || 1);
       }
       this.lastTs = ts;
+      this._syncAudio(prevT, this.curTime);
       this.drawAt(this.curTime);
     } else {
       this.lastTs = 0;
@@ -286,9 +467,18 @@ export class VectorFilmPlayer {
       const w = this._sample(vs.stroke.width, t, 1);
       if (w > 0.05) {
         ctx.strokeStyle = this._rgba(this._sample(vs.stroke.color, t, [255, 255, 255, 255]), 1);
-        ctx.lineWidth = w;
         ctx.lineCap = "round";
         ctx.lineJoin = "round";
+        if (vs.stroke.ink) {
+          // Organic hand-inked double-pass contour (subtle shadow offset gives variable ink weight)
+          ctx.save();
+          ctx.translate(0.7, 0.9);
+          ctx.lineWidth = w * 1.18;
+          ctx.globalAlpha *= 0.45;
+          ctx.stroke(p2d);
+          ctx.restore();
+        }
+        ctx.lineWidth = w;
         ctx.stroke(p2d);
       }
     }
@@ -590,12 +780,47 @@ export class VectorFilmPlayer {
       ctx.restore();
     }
 
-    if (shot.post_process && shot.post_process.vignette > 0.01) {
+    const pp = shot.post_process || {};
+    if (pp.bloom > 0.01) {
+      const bw = Math.max(64, Math.round(W / 8));
+      const bh = Math.max(36, Math.round(H / 8));
+      if (!this.bloomCanvas || this.bloomCanvas.width !== bw || this.bloomCanvas.height !== bh) {
+        this.bloomCanvas = document.createElement("canvas");
+        this.bloomCanvas.width = bw;
+        this.bloomCanvas.height = bh;
+        this.bloomCtx = this.bloomCanvas.getContext("2d");
+      }
+      this.bloomCtx.clearRect(0, 0, bw, bh);
+      this.bloomCtx.drawImage(this.canvas, 0, 0, bw, bh);
+      ctx.save();
+      ctx.globalCompositeOperation = "screen";
+      ctx.globalAlpha = Math.min(0.42, pp.bloom);
+      ctx.filter = "blur(8px)";
+      ctx.drawImage(this.bloomCanvas, 0, 0, W, H);
+      ctx.restore();
+    }
+    if (pp.vignette > 0.01) {
       const vg = ctx.createRadialGradient(W * 0.5, H * 0.5, Math.min(W, H) * 0.28, W * 0.5, H * 0.5, Math.hypot(W, H) * 0.56);
       vg.addColorStop(0, "rgba(0,0,0,0)");
-      vg.addColorStop(1, `rgba(0,0,0,${Math.min(0.85, shot.post_process.vignette * 1.15)})`);
+      vg.addColorStop(1, `rgba(0,0,0,${Math.min(0.85, pp.vignette * 1.15)})`);
       ctx.fillStyle = vg;
       ctx.fillRect(0, 0, W, H);
+    }
+    if (pp.grain > 0.005) {
+      const tile = this._ensureGrainCanvas();
+      const pat = ctx.createPattern(tile, "repeat");
+      if (pat) {
+        const tick12 = Math.floor(t * 12);
+        const ox = (tick12 * 37) % 160;
+        const oy = (tick12 * 61) % 160;
+        ctx.save();
+        ctx.globalCompositeOperation = "overlay";
+        ctx.globalAlpha = Math.min(0.22, pp.grain);
+        ctx.translate(-ox, -oy);
+        ctx.fillStyle = pat;
+        ctx.fillRect(ox, oy, W + 160, H + 160);
+        ctx.restore();
+      }
     }
     if (activeTr && activeTr.progress < 0.999) {
       const p = activeTr.progress;

@@ -429,6 +429,7 @@
           <canvas id="watchCanvas" width="1280" height="720"></canvas>
           <div class="player-bar">
             <button id="watchPlayBtn" class="btn">暂停</button>
+            <button id="watchMuteBtn" class="btn">声音：开</button>
             <input id="watchScrub" type="range" min="0" max="1000" value="0" />
             <span id="watchTimeLbl" class="time-lbl">0.0s / 0.0s</span>
           </div>
@@ -711,6 +712,7 @@
         fetchScene(id).then((scene) => {
           if (!document.body.contains(canvas)) return;
           const p = new VectorFilmPlayer(canvas);
+          p.setMuted(true);
           // Pick a representative mid-shot hero frame (~25% into first shot or 1.6s)
           const previewT = Math.min(Math.max(1.2, (scene.duration || 6) * 0.18), Math.max(0.5, (scene.duration || 6) - 0.5));
           p.load(scene, previewT);
@@ -777,6 +779,10 @@
     $("watchPlayBtn").addEventListener("click", () => {
       const p = watchPlayer.toggle();
       $("watchPlayBtn").textContent = p ? "暂停" : "播放";
+    });
+    $("watchMuteBtn").addEventListener("click", () => {
+      const m = watchPlayer.setMuted(!watchPlayer.muted);
+      $("watchMuteBtn").textContent = m ? "声音：关" : "声音：开";
     });
     $("watchScrub").addEventListener("input", (e) => {
       if (!state.watchScene) return;
