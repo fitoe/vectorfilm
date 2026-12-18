@@ -14,6 +14,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
+import { synthesizeFoleySfx, synthesizeAmbience } from "./vf-foley-engine.mjs";
 
 const args = process.argv.slice(2);
 if (!args.length || args.includes("--help") || args.includes("-h")) {
@@ -62,6 +63,26 @@ function cleanSpeechText(raw) {
 function extractShotLines(proj) {
   const lines = [];
   for (const shot of proj.shots || []) {
+    const shotId = shot.id || `shot_${lines.length + 1}`;
+    // 1. Multi-character dramatic dialogue array (`shot.dialogue: [{ speaker, text, delay?, audio_lead_sec? }]`)
+    if (Array.isArray(shot.dialogue) && shot.dialogue.length > 0) {
+      shot.dialogue.forEach((dl, di) => {
+        const cleaned = cleanSpeechText(dl.text || "");
+        if (!cleaned) return;
+        lines.push({
+          shotId,
+          subIdx: di,
+          start: Number(shot.start || 0),
+          duration: Number(shot.duration || 3),
+          delay: Number(dl.delay || 0),
+          leadSec: Number(dl.audio_lead_sec || 0),
+          text: cleaned,
+          speaker: dl.speaker || inferSpeaker(shot, cleaned),
+        });
+      });
+      continue;
+    }
+    // 2. Standard subtitle text extraction (single narrator/speaker line)
     const layers = [...(shot.layers || []), ...(shot.extra_layers || [])];
     const texts = layers
       .filter((l) => l && l.text && typeof l.text.content === "string" && l.text.content.trim().length > 0)
@@ -69,9 +90,12 @@ function extractShotLines(proj) {
     const combined = cleanSpeechText(texts.join(" "));
     if (!combined) continue;
     lines.push({
-      shotId: shot.id || `shot_${lines.length + 1}`,
+      shotId,
+      subIdx: 0,
       start: Number(shot.start || 0),
       duration: Number(shot.duration || 3),
+      delay: 0,
+      leadSec: Number(shot.audio_lead_sec || 0),
       text: combined,
       speaker: inferSpeaker(shot, combined),
     });
@@ -400,7 +424,9 @@ if (!skipTts) {
     try {
       const actualDur = synthesizeEdgeTts(line.text, cast, fpath);
       const { envelope, visemes } = extractRhubarbOrSpectralVisemes(fpath, 15);
-      voiceByShotId.set(line.shotId, { idx, line, cast, fpath, actualDur, envelope, visemes });
+      const arr = voiceByShotId.get(line.shotId) || [];
+      arr.push({ idx, line, cast, fpath, actualDur, envelope, visemes });
+      voiceByShotId.set(line.shotId, arr);
       console.log(`  [${idx + 1}/${lines.length}] ${line.speaker} (${actualDur.toFixed(2)}s, env=${envelope.length}, visemes=${visemes.length}, natural 1.0x): ${line.text}`);
     } catch (err) {
       console.warn(`  [warn] TTS failed for ${line.shotId}: ${err.message}`);
@@ -415,9 +441,10 @@ const shotStartById = new Map();
 for (const shot of project.shots || []) {
   const prevDur = Number(shot.duration || 2.5);
   shot.start = Number(cursor.toFixed(2));
-  const v = voiceByShotId.get(shot.id);
-  if (v && v.actualDur > 0) {
-    const needed = Number((v.actualDur + 0.55).toFixed(2));
+  const turns = voiceByShotId.get(shot.id) || [];
+  if (turns.length > 0) {
+    const sumDur = turns.reduce((acc, v, ti) => acc + v.actualDur + (v.line.delay || 0) + (ti > 0 ? 0.25 : 0), 0);
+    const needed = Number((sumDur + 0.55).toFixed(2));
     if (needed > prevDur) {
       shot.duration = needed;
     }
@@ -451,22 +478,28 @@ const totalDuration = Number((cursor + 0.01).toFixed(2));
 project.duration = totalDuration;
 console.log(`[vf-audio] Audio-First calibrated timeline: ${totalDuration}s across ${(project.shots || []).length} shots.`);
 
-// C) Place voiceover tracks at calibrated shot starts (natural 1.0x pace, zero cut-offs)
-for (const [shotId, v] of voiceByShotId.entries()) {
-  const shotStart = shotStartById.get(shotId) ?? v.line.start;
-  audioTracks.push({
-    id: `vo_${String(v.idx + 1).padStart(2, "0")}`,
-    label: `${v.line.speaker === "narrator" ? "旁白" : v.line.speaker === "queen" ? "王后" : v.line.speaker === "mirror" ? "魔镜" : "角色"}·${v.line.text.slice(0, 8)}`,
-    kind: "voice",
-    speaker: v.line.speaker,
-    source: relFromProject(v.fpath),
-    start: Number((shotStart + 0.18).toFixed(2)),
-    duration: Number((v.actualDur + 0.08).toFixed(2)),
-    volume: v.cast.volume,
-    ...(v.envelope && v.envelope.length ? { envelope_fps: 15, envelope: v.envelope } : {}),
-    ...(v.visemes && v.visemes.length ? { visemes: v.visemes } : {}),
-    ...(v.cast.fx || {}),
-  });
+// C) Place multi-character voiceover tracks at calibrated shot starts (supports sequential dialogue & J-Cut `leadSec`!)
+for (const [shotId, turns] of voiceByShotId.entries()) {
+  const shotStart = shotStartById.get(shotId) ?? turns[0].line.start;
+  let turnOffset = 0.18;
+  for (const v of turns) {
+    turnOffset += (v.line.delay || 0);
+    const startSec = Math.max(0, shotStart + turnOffset - (v.line.leadSec || 0));
+    audioTracks.push({
+      id: `vo_${String(v.idx + 1).padStart(2, "0")}`,
+      label: `${v.line.speaker === "narrator" ? "旁白" : v.line.speaker === "queen" ? "王后" : v.line.speaker === "mirror" ? "魔镜" : v.line.speaker}·${v.line.text.slice(0, 8)}`,
+      kind: "voice",
+      speaker: v.line.speaker,
+      source: relFromProject(v.fpath),
+      start: Number(startSec.toFixed(2)),
+      duration: Number((v.actualDur + 0.08).toFixed(2)),
+      volume: v.cast.volume,
+      ...(v.envelope && v.envelope.length ? { envelope_fps: 15, envelope: v.envelope } : {}),
+      ...(v.visemes && v.visemes.length ? { visemes: v.visemes } : {}),
+      ...(v.cast.fx || {}),
+    });
+    turnOffset += v.actualDur + 0.25;
+  }
 }
 
 // D) Generate full-length BGM score matched to the calibrated duration
@@ -486,18 +519,70 @@ audioTracks.unshift({
 });
 console.log(`[vf-audio] BGM generated: ${path.basename(bgmPath)} (${bgmDur.toFixed(2)}s)`);
 
-// E) Place magical chime SFX at calibrated magic/dawn shot starts
+// E) Universal Offline Foley SFX & Ambience Engine (transition whooshes + declarative `sfx_cues` + `ambience` beds)
+const whooshPath = path.join(outDir, "sfx_whoosh.mp3");
+const whooshDur = synthesizeFoleySfx("whoosh", whooshPath);
 const chimePath = path.join(outDir, "sfx_magic_chime.mp3");
-const chimeDur = synthesizeChimeSfx(chimePath);
+const chimeDur = synthesizeFoleySfx("magic_chime", chimePath);
+
 for (const shot of project.shots || []) {
+  const sStart = Number(shot.start || 0);
+  const sDur = Number(shot.duration || 3);
   const sid = (shot.id || "").toLowerCase();
+
+  // Automatic cinema transition whoosh on kinetic transitions (`iris_circle`, `wipe_left`, `wipe_right`, `whip_pan`)
+  const trKind = shot.transition_in?.kind;
+  if (trKind === "iris_circle" || trKind === "wipe_left" || trKind === "wipe_right" || trKind === "whip_pan") {
+    audioTracks.push({
+      id: `sfx_tr_${shot.id}`,
+      label: "转场拟音",
+      kind: "sfx",
+      source: relFromProject(whooshPath),
+      start: Number(Math.max(0, sStart - 0.08).toFixed(2)),
+      duration: Number(whooshDur.toFixed(2)),
+      volume: 0.28,
+    });
+  }
+
+  // Declarative per-shot Foley SFX cues (`shot.sfx_cues: [{ at, kind, volume? }]`)
+  for (let ci = 0; ci < (shot.sfx_cues || []).length; ci++) {
+    const cue = shot.sfx_cues[ci];
+    if (!cue || !cue.kind) continue;
+    const fPath = path.join(outDir, `sfx_${cue.kind}.mp3`);
+    const fDur = synthesizeFoleySfx(cue.kind, fPath);
+    audioTracks.push({
+      id: `sfx_${shot.id}_${ci}_${cue.kind}`,
+      label: `拟音·${cue.kind}`,
+      kind: "sfx",
+      source: relFromProject(fPath),
+      start: Number(Math.max(0, sStart + (cue.at || 0)).toFixed(2)),
+      duration: Number(fDur.toFixed(2)),
+      volume: cue.volume ?? 0.42,
+    });
+  }
+
+  // Declarative per-shot Ambience bed (`shot.ambience: "wind_snow" | "forest_night" | "hearth_fire" | "palace_hall"`)
+  if (shot.ambience) {
+    const ambPath = path.join(outDir, `amb_${shot.id}_${shot.ambience}.mp3`);
+    const ambDur = synthesizeAmbience(shot.ambience, sDur, ambPath);
+    audioTracks.push({
+      id: `amb_${shot.id}`,
+      label: `环境声·${shot.ambience}`,
+      kind: "sfx",
+      source: relFromProject(ambPath),
+      start: Number(sStart.toFixed(2)),
+      duration: Number(ambDur.toFixed(2)),
+      volume: 0.22,
+    });
+  }
+
   if (sid.includes("mirror") || sid.includes("awakening") || sid.includes("dawn")) {
     audioTracks.push({
       id: `sfx_chime_${shot.id}`,
       label: "魔法音效",
       kind: "sfx",
       source: relFromProject(chimePath),
-      start: Number((shot.start || 0).toFixed(2)),
+      start: Number(sStart.toFixed(2)),
       duration: Number(chimeDur.toFixed(2)) || 1.5,
       volume: 0.34,
     });

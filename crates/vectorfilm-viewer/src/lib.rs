@@ -342,6 +342,7 @@ const VIEWER_HTML: &str = r#"<!doctype html>
     </div>
     <div class="header-actions">
       <button id="debugBonesBtn" class="btn" title="切换 2D 骨骼调试线框">骨骼视图</button>
+      <button id="inspectorBtn" class="btn" title="单镜可视化微调面板">单镜微调</button>
       <button id="exportFrameBtn" class="btn">导出当前帧</button>
       <button id="exportFilmBtn" class="btn primary">导出成片...</button>
     </div>
@@ -498,6 +499,43 @@ const VIEWER_HTML: &str = r#"<!doctype html>
     </div>
   </div>
 
+  <!-- 单镜可视化微调面板 (WYSIWYG Inspector) -->
+  <div id="inspectorDrawer" style="display:none;position:fixed;top:56px;right:16px;width:300px;background:#161b26;border:1px solid #2b3447;border-radius:12px;padding:14px;z-index:900;box-shadow:0 16px 40px rgba(0,0,0,0.55);font-size:12px;color:#e5e7eb;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+      <strong style="font-size:13px;">单镜微调 <span id="inspShotId" style="color:#60a5fa;font-weight:500;">-</span></strong>
+      <button id="inspCloseBtn" class="btn" style="padding:2px 8px;">关闭</button>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:8px;">
+      <label style="display:flex;flex-direction:column;gap:4px;">选择图层
+        <select id="inspLayerSel" style="background:#0d1016;color:#e5e7eb;border:1px solid #2b3447;border-radius:6px;padding:5px;"></select>
+      </label>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+        <label>X 坐标 <input id="inspX" type="number" step="5" style="width:100%;background:#0d1016;color:#e5e7eb;border:1px solid #2b3447;border-radius:6px;padding:4px;" /></label>
+        <label>Y 坐标 <input id="inspY" type="number" step="5" style="width:100%;background:#0d1016;color:#e5e7eb;border:1px solid #2b3447;border-radius:6px;padding:4px;" /></label>
+      </div>
+      <label>缩放 Scale <input id="inspScale" type="number" step="0.05" min="0.1" max="4" style="width:100%;background:#0d1016;color:#e5e7eb;border:1px solid #2b3447;border-radius:6px;padding:4px;" /></label>
+      <div id="inspSymBox" style="display:none;grid-template-columns:1fr 1fr;gap:8px;">
+        <label>表情
+          <select id="inspExpr" style="width:100%;background:#0d1016;color:#e5e7eb;border:1px solid #2b3447;border-radius:6px;padding:4px;">
+            <option value="neutral">neutral</option><option value="happy">happy</option><option value="angry">angry</option><option value="fear">fear</option><option value="sleep">sleep</option>
+          </select>
+        </label>
+        <label>道具
+          <select id="inspProp" style="width:100%;background:#0d1016;color:#e5e7eb;border:1px solid #2b3447;border-radius:6px;padding:4px;">
+            <option value="none">none</option><option value="apple">apple</option><option value="sword">sword</option><option value="lantern">lantern</option><option value="ribbon">ribbon</option><option value="comb">comb</option><option value="bouquet">bouquet</option>
+          </select>
+        </label>
+      </div>
+      <label id="inspTextBox" style="display:none;flex-direction:column;gap:4px;">字幕文案
+        <textarea id="inspText" rows="2" style="width:100%;background:#0d1016;color:#e5e7eb;border:1px solid #2b3447;border-radius:6px;padding:5px;resize:vertical;"></textarea>
+      </label>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:4px;">
+        <span id="inspStatus" style="color:#86efac;font-size:11px;"></span>
+        <button id="inspSaveBtn" class="btn primary">保存到工程</button>
+      </div>
+    </div>
+  </div>
+
   <!-- 单独查看素材弹窗 -->
   <div id="assetModal" class="modal-backdrop">
     <div class="modal">
@@ -541,6 +579,99 @@ const VIEWER_HTML: &str = r#"<!doctype html>
     const fsBtn = document.getElementById('fsBtn');
     const fsIcon = document.getElementById('fsIcon');
     const exportFrameBtn = document.getElementById('exportFrameBtn');
+    const inspectorBtn = document.getElementById('inspectorBtn');
+    const inspectorDrawer = document.getElementById('inspectorDrawer');
+    const inspCloseBtn = document.getElementById('inspCloseBtn');
+    const inspShotId = document.getElementById('inspShotId');
+    const inspLayerSel = document.getElementById('inspLayerSel');
+    const inspX = document.getElementById('inspX');
+    const inspY = document.getElementById('inspY');
+    const inspScale = document.getElementById('inspScale');
+    const inspSymBox = document.getElementById('inspSymBox');
+    const inspExpr = document.getElementById('inspExpr');
+    const inspProp = document.getElementById('inspProp');
+    const inspTextBox = document.getElementById('inspTextBox');
+    const inspText = document.getElementById('inspText');
+    const inspStatus = document.getElementById('inspStatus');
+    const inspSaveBtn = document.getElementById('inspSaveBtn');
+
+    function getActiveShotForInspector() {
+      const p = vfPlayer?.project || currentProject;
+      if (!p || !Array.isArray(p.shots) || !p.shots.length) return null;
+      const t = vfPlayer ? vfPlayer.curTime : 0;
+      return p.shots.find((s) => t >= s.start && t <= s.start + s.duration) || p.shots[0];
+    }
+    function refreshInspector() {
+      const sh = getActiveShotForInspector();
+      if (!sh) return;
+      inspShotId.textContent = sh.id || '-';
+      const prevId = inspLayerSel.value;
+      inspLayerSel.innerHTML = '';
+      for (const l of sh.layers || []) {
+        const opt = document.createElement('option');
+        opt.value = l.id;
+        opt.textContent = (l.symbol_instance ? '🎭 ' : l.text ? '💬 ' : '🔷 ') + l.id;
+        inspLayerSel.appendChild(opt);
+      }
+      if ([...inspLayerSel.options].some((o) => o.value === prevId)) inspLayerSel.value = prevId;
+      loadInspectorLayer();
+    }
+    function loadInspectorLayer() {
+      const sh = getActiveShotForInspector();
+      const l = (sh?.layers || []).find((x) => x.id === inspLayerSel.value);
+      if (!l) return;
+      const pos = Array.isArray(l.transform?.position) ? l.transform.position : (l.transform?.position?.keyframes?.[0]?.[1] || [0, 0]);
+      const sc = Array.isArray(l.transform?.scale) ? l.transform.scale : [1, 1];
+      inspX.value = Math.round(pos[0] || 0);
+      inspY.value = Math.round(pos[1] || 0);
+      inspScale.value = Math.abs(sc[1] || sc[0] || 1).toFixed(2);
+      if (l.symbol_instance) {
+        inspSymBox.style.display = 'grid';
+        inspExpr.value = typeof l.symbol_instance.slots?.expression === 'string' ? l.symbol_instance.slots.expression : 'neutral';
+        inspProp.value = typeof l.symbol_instance.slots?.prop === 'string' ? l.symbol_instance.slots.prop : 'none';
+      } else { inspSymBox.style.display = 'none'; }
+      if (l.text) {
+        inspTextBox.style.display = 'flex';
+        inspText.value = l.text.content || '';
+      } else { inspTextBox.style.display = 'none'; }
+    }
+    function applyInspectorEdit() {
+      const sh = getActiveShotForInspector();
+      const l = (sh?.layers || []).find((x) => x.id === inspLayerSel.value);
+      if (!l) return;
+      l.transform = l.transform || { position: [0, 0], scale: [1, 1], rotation: 0, opacity: 1, z: 0 };
+      const nx = parseFloat(inspX.value) || 0, ny = parseFloat(inspY.value) || 0;
+      l.transform.position = [nx, ny];
+      const signX = (Array.isArray(l.transform.scale) && l.transform.scale[0] < 0) ? -1 : 1;
+      const ns = Math.max(0.1, parseFloat(inspScale.value) || 1);
+      l.transform.scale = [Number((ns * signX).toFixed(3)), Number(ns.toFixed(3))];
+      if (l.symbol_instance) {
+        l.symbol_instance.slots = l.symbol_instance.slots || {};
+        l.symbol_instance.slots.expression = inspExpr.value;
+        l.symbol_instance.slots.prop = inspProp.value;
+      }
+      if (l.text) l.text.content = inspText.value;
+      inspStatus.textContent = '已实时预览（未保存）';
+      if (vfPlayer) vfPlayer.drawAt(vfPlayer.curTime);
+    }
+    inspectorBtn.addEventListener('click', () => {
+      const show = inspectorDrawer.style.display === 'none';
+      inspectorDrawer.style.display = show ? 'block' : 'none';
+      if (show) refreshInspector();
+    });
+    inspCloseBtn.addEventListener('click', () => { inspectorDrawer.style.display = 'none'; });
+    inspLayerSel.addEventListener('change', loadInspectorLayer);
+    [inspX, inspY, inspScale, inspExpr, inspProp, inspText].forEach((el) => el.addEventListener('input', applyInspectorEdit));
+    inspSaveBtn.addEventListener('click', async () => {
+      const p = vfPlayer?.project || currentProject;
+      if (!p) return;
+      inspStatus.textContent = '保存中...';
+      try {
+        const res = await fetch('/api/save_project', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(p) });
+        const d = await res.json();
+        inspStatus.textContent = d.ok ? '✓ 已保存到本地工程' : ('失败: ' + (d.error || 'unknown'));
+      } catch (e) { inspStatus.textContent = '保存出错'; }
+    });
     const timeLabel = document.getElementById('timeLabel');
     const projectSelect = document.getElementById('projectSelect');
     const assetGrid = document.getElementById('assetGrid');
@@ -1962,6 +2093,37 @@ fn handle_client<R: VectorRenderer + ?Sized>(
             }
         } else {
             serde_json::json!({ "ok": false, "error": "project file not found" })
+        };
+        let json = serde_json::to_vec(&resp).unwrap_or_else(|_| b"{}".to_vec());
+        write_response(&mut stream, "200 OK", "application/json", &json)?;
+    } else if method == "POST" && path == "/api/save_project" {
+        let resp = if let Some(ref target_path) = *active_file {
+            if let Ok(parsed) = serde_json::from_slice::<Project>(&body_bytes) {
+                if parsed.validate().is_ok() {
+                    let bak_path = target_path.with_extension("json.bak");
+                    if !bak_path.exists() {
+                        let _ = fs::copy(target_path, &bak_path);
+                    }
+                    let pretty = serde_json::from_slice::<serde_json::Value>(&body_bytes)
+                        .ok()
+                        .and_then(|v| serde_json::to_string_pretty(&v).ok())
+                        .unwrap_or_else(|| String::from_utf8_lossy(&body_bytes).to_string());
+                    if fs::write(target_path, pretty).is_ok() {
+                        *project = parsed;
+                        renderer.clear_cache();
+                        *revision = revision.wrapping_add(1);
+                        serde_json::json!({ "ok": true, "revision": *revision })
+                    } else {
+                        serde_json::json!({ "ok": false, "error": "failed to write project file" })
+                    }
+                } else {
+                    serde_json::json!({ "ok": false, "error": "project validation failed" })
+                }
+            } else {
+                serde_json::json!({ "ok": false, "error": "invalid project json" })
+            }
+        } else {
+            serde_json::json!({ "ok": false, "error": "no active project file" })
         };
         let json = serde_json::to_vec(&resp).unwrap_or_else(|_| b"{}".to_vec());
         write_response(&mut stream, "200 OK", "application/json", &json)?;

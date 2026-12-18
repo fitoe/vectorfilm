@@ -984,6 +984,42 @@
       return d + " Z";
     }
 
+    _morphSvgD(d0, d1, u) {
+      if (u <= 0.001) return d0;
+      if (u >= 0.999) return d1;
+      const tokRe = /([a-zA-Z])|(-?\d*\.?\d+(?:e[-+]?\d+)?)/g;
+      const t0 = d0.match(tokRe) || [];
+      const t1 = d1.match(tokRe) || [];
+      if (t0.length === t1.length && t0.length > 0) {
+        let match = true;
+        const out = new Array(t0.length);
+        for (let i = 0; i < t0.length; i++) {
+          const a = t0[i], b = t1[i];
+          const isCmdA = /^[a-zA-Z]$/.test(a), isCmdB = /^[a-zA-Z]$/.test(b);
+          if (isCmdA !== isCmdB || (isCmdA && a !== b)) { match = false; break; }
+          out[i] = isCmdA ? a : (parseFloat(a) + (parseFloat(b) - parseFloat(a)) * u).toFixed(2);
+        }
+        if (match) return out.join(" ");
+      }
+      // Fallback: arc-length resampled smooth morph for arbitrary topologies
+      try {
+        const el0 = this._svgPath(d0), el1 = this._svgPath(d1);
+        const len0 = el0.getTotalLength(), len1 = el1.getTotalLength();
+        if (len0 > 0 && len1 > 0) {
+          const N = 24;
+          const pts = [];
+          for (let i = 0; i <= N; i++) {
+            const p0 = el0.getPointAtLength((i / N) * len0);
+            const p1 = el1.getPointAtLength((i / N) * len1);
+            pts.push(`${i === 0 ? "M" : "L"} ${(p0.x + (p1.x - p0.x) * u).toFixed(1)},${(p0.y + (p1.y - p0.y) * u).toFixed(1)}`);
+          }
+          if (/[Zz]\s*$/.test(d0) || /[Zz]\s*$/.test(d1)) pts.push("Z");
+          return pts.join(" ");
+        }
+      } catch {}
+      return u < 0.5 ? d0 : d1;
+    }
+
     _resolveShapeD(vs, t) {
       if (vs.ik_skin) return this._buildSkinnedPath(vs, t);
       if (vs.chain_skin) return this._buildChainSkinnedPath(vs.chain_skin, t);
@@ -1002,9 +1038,24 @@
           }
           return this._bezierToD(last.path);
         }
-        let chosen = kfs[0].d;
-        for (const pk of kfs) if (t >= pk.time && pk.d) chosen = pk.d;
-        if (chosen) return chosen;
+        // Smooth SVG `d` Path Morphing (`{ time, d, easing }` OR compact `[time, d, easing]`)
+        const norm = kfs.map((k) => Array.isArray(k) ? { time: k[0], d: k[1], easing: k[2] || "ease_in_out" } : { time: k.time ?? k.t ?? 0, d: k.d, easing: k.easing || "ease_in_out" }).filter((k) => k.d);
+        if (norm.length) {
+          if (t <= norm[0].time) return norm[0].d;
+          const lastD = norm[norm.length - 1];
+          if (t >= lastD.time) return lastD.d;
+          for (let i = 0; i < norm.length - 1; i++) {
+            const a = norm[i], b = norm[i + 1];
+            if (t >= a.time && t <= b.time) {
+              const span = Math.max(1e-5, b.time - a.time);
+              let u = (t - a.time) / span;
+              if (a.easing === "step") u = 0;
+              else if (a.easing !== "linear") u = u * u * (3 - 2 * u);
+              return this._morphSvgD(a.d, b.d, u);
+            }
+          }
+          return lastD.d;
+        }
       }
       return vs.d || "";
     }
@@ -1806,6 +1857,23 @@
       this._evalMotionTracks(sym, inst, localT, rigVals, activeSlots);
 
       const skelMap = this._solveSkeleton(sym, st, rigVals);
+      // Record world bone sockets for cross-actor `attach_to` prop hand-off constraints!
+      if (skelMap && this._activeLayerId && this._activeLayerTf && this._frameSockets) {
+        const atf = this._activeLayerTf;
+        const rad = ((atf.rotation || 0) * Math.PI) / 180;
+        const cs = Math.cos(rad), sn = Math.sin(rad);
+        const bMap = new Map();
+        for (const [bid, b] of skelMap.entries()) {
+          const lx = b.x * atf.scale[0], ly = b.y * atf.scale[1];
+          bMap.set(bid, {
+            x: atf.position[0] + lx * cs - ly * sn,
+            y: atf.position[1] + lx * sn + ly * cs,
+            rot: (atf.rotation || 0) + b.drot * (atf.scale[0] < 0 ? -1 : 1),
+            flipX: atf.scale[0] < 0 ? -1 : 1,
+          });
+        }
+        this._frameSockets.set(this._activeLayerId, bMap);
+      }
       const ov = inst.color_overrides || {};
       const items = [];
       let seq = 0;
@@ -2128,6 +2196,7 @@
 
       const byId = new Map(shot.layers.map((l) => [l.id, l]));
       const tfCache = new Map();
+      this._frameSockets = new Map();
       const visible = [];
       for (let idx = 0; idx < shot.layers.length; idx++) {
         const l = shot.layers[idx];
@@ -2142,8 +2211,27 @@
         visible.push({ l, tf, idx });
       }
       visible.sort((a, b) => (a.l.screen_space === b.l.screen_space ? a.tf.z - b.tf.z || a.idx - b.idx : a.l.screen_space ? 1 : -1));
+      // Ensure actors with symbols are evaluated before props attached to them if same/higher z
+      const drawOrder = [...visible.filter((v) => !v.l.attach_to), ...visible.filter((v) => !!v.l.attach_to)];
 
-      for (const { l, tf } of visible) {
+      for (const { l, tf } of drawOrder) {
+        // Dynamic Cross-Actor Bone Attachment Constraint (`attach_to`: single or time-segmented hand-off!)
+        if (l.attach_to) {
+          const segs = Array.isArray(l.attach_to) ? l.attach_to : [l.attach_to];
+          const active = segs.find((s) => localT >= (s.from ?? 0) && localT <= (s.to ?? Infinity));
+          if (active && this._frameSockets.has(active.layer)) {
+            const bMap = this._frameSockets.get(active.layer);
+            const sock = bMap.get(active.bone || "arm_r") || bMap.get("hand_r") || bMap.get("torso");
+            if (sock) {
+              const ox = (active.offset?.[0] || 0) * sock.flipX;
+              const oy = active.offset?.[1] || 0;
+              tf.position = [sock.x + ox, sock.y + oy];
+              if (active.inherit_rot !== false) tf.rotation += sock.rot;
+            }
+          }
+        }
+        this._activeLayerId = l.id;
+        this._activeLayerTf = tf;
         ctx.save();
         ctx.globalAlpha = Math.max(0, Math.min(1, tf.opacity * shotFade));
         ctx.globalCompositeOperation = this._blend(l.blend_mode);
