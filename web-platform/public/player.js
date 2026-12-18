@@ -1586,9 +1586,10 @@
       const voiceLvl = Math.max(envLevel, lipSpeaker ? this.liveVoiceLevel : 0);
       if (voiceLvl > 0.03) {
         rigVals.mouth_open = Math.max(rigVals.mouth_open || 0, Math.min(1, voiceLvl * 1.15));
-        if (inst.auto_lip_sync) {
-          activeSlots.mouth = voiceLvl > 0.48 ? "gasp" : voiceLvl > 0.12 ? "speak" : "idle";
-        }
+      }
+      if (inst.auto_lip_sync || sym.auto_lip_sync) {
+        const mo = Math.max(0, rigVals.mouth_open || 0);
+        activeSlots.mouth = mo > 0.45 ? "gasp" : mo > 0.1 ? "speak" : "idle";
       }
 
       const skelMap = this._solveSkeleton(sym, st, rigVals);
