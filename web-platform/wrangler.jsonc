@@ -1,6 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "vectorfilm-platform",
+  "account_id": "9abf1865259eb544ebf488d4c5365064",
   "main": "src/index.ts",
   "compatibility_date": "2025-12-01",
   "compatibility_flags": ["nodejs_compat"],
@@ -19,12 +20,12 @@
   },
   "routes": [
     {
-      "pattern": "tianmadao.com",
-      "custom_domain": true
+      "pattern": "tianmadao.com/*",
+      "zone_name": "tianmadao.com"
     },
     {
-      "pattern": "www.tianmadao.com",
-      "custom_domain": true
+      "pattern": "www.tianmadao.com/*",
+      "zone_name": "tianmadao.com"
     }
   ],
   "ai": {
@@ -34,7 +35,7 @@
     {
       "binding": "DB",
       "database_name": "vectorfilm-db",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "4dfeceeb-23b7-4377-ac62-f01531d415f9",
       "migrations_dir": "migrations"
     }
   ],
