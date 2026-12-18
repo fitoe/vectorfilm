@@ -42,7 +42,7 @@ const VIEWER_HTML: &str = r#"<!doctype html>
       background: var(--bg);
       color: var(--text);
       display: grid;
-      grid-template-rows: 48px 1fr 140px;
+      grid-template-rows: 48px 1fr 158px;
       grid-template-columns: 244px 1fr 252px;
       height: 100vh;
       overflow: hidden;
@@ -260,6 +260,9 @@ const VIEWER_HTML: &str = r#"<!doctype html>
       overflow: hidden; white-space: nowrap;
     }
     .clip.alt { background: rgba(139, 92, 246, 0.32); border-color: rgba(139, 92, 246, 0.6); }
+    .clip.audio-voice { background: rgba(217, 83, 52, 0.42); border-color: rgba(249, 115, 22, 0.72); }
+    .clip.audio-bgm { background: rgba(16, 185, 129, 0.30); border-color: rgba(16, 185, 129, 0.62); }
+    .clip.audio-sfx { background: rgba(14, 165, 233, 0.34); border-color: rgba(56, 189, 248, 0.68); }
     .clip:hover { filter: brightness(1.18); }
     .playhead {
       position: absolute; top: 0; bottom: 0; width: 2px; background: #ef4444;
@@ -417,6 +420,7 @@ const VIEWER_HTML: &str = r#"<!doctype html>
       <div id="ruler" class="ruler"></div>
       <div class="tracks">
         <div id="shotsLane" class="lane"></div>
+        <div id="audioLane" class="lane" style="height:24px;"></div>
       </div>
       <div id="playhead" class="playhead" style="left:0%;"><div class="playhead-knob"></div></div>
     </div>
@@ -547,6 +551,7 @@ const VIEWER_HTML: &str = r#"<!doctype html>
     const ruler = document.getElementById('ruler');
     const rulerTip = document.getElementById('rulerTip');
     const shotsLane = document.getElementById('shotsLane');
+    const audioLane = document.getElementById('audioLane');
     const timelineWrap = document.getElementById('timelineWrap');
     const playhead = document.getElementById('playhead');
     const assetModal = document.getElementById('assetModal');
@@ -696,6 +701,27 @@ const VIEWER_HTML: &str = r#"<!doctype html>
         clip.onclick = (e) => { e.stopPropagation(); seekTo(s.start); };
         shotsLane.appendChild(clip);
       });
+      if (audioLane) {
+        audioLane.innerHTML = '';
+        const tracks = meta.audio || [];
+        if (!tracks.length) {
+          audioLane.innerHTML = '<div style="font-size:10.5px;color:var(--muted);line-height:22px;padding:0 10px;">音频轨：暂无音轨</div>';
+        } else {
+          for (const tr of tracks) {
+            const clip = document.createElement('div');
+            const kind = tr.kind || 'sfx';
+            const cls = kind === 'voice' ? 'audio-voice' : kind === 'bgm' ? 'audio-bgm' : 'audio-sfx';
+            const dur = tr.duration || (kind === 'bgm' ? Math.max(1, meta.duration - (tr.start || 0)) : 2.5);
+            clip.className = `clip ${cls}`;
+            clip.style.left = `${((tr.start || 0) / meta.duration) * 100}%`;
+            clip.style.width = `${Math.min(100, (dur / meta.duration) * 100)}%`;
+            clip.title = `${tr.label || tr.id} (${kind})`;
+            clip.innerHTML = `<span>${tr.label || tr.id}</span>`;
+            clip.onclick = (e) => { e.stopPropagation(); seekTo(tr.start || 0); };
+            audioLane.appendChild(clip);
+          }
+        }
+      }
     }
 
     function updateInspector(evalJson) {
@@ -727,12 +753,29 @@ const VIEWER_HTML: &str = r#"<!doctype html>
     }
 
     function syncAudio(isPlaying, timeNow) {
+      let voiceActive = false;
+      for (const item of audioPlayers) {
+        if (item.kind !== 'voice') continue;
+        const local = timeNow - item.start;
+        const maxDur = item.duration || (isFinite(item.el.duration) ? item.el.duration : 999);
+        if (local >= -0.05 && local <= maxDur + 0.12) { voiceActive = true; break; }
+      }
       for (const item of audioPlayers) {
         item.el.muted = muted;
         const local = timeNow - item.start;
-        if (isPlaying && local >= 0 && !muted) {
-          if (Math.abs(item.el.currentTime - local) > 0.25) item.el.currentTime = local;
-          item.el.playbackRate = speed;
+        const maxDur = item.duration || (item.loop ? meta.duration : (isFinite(item.el.duration) ? item.el.duration : 999));
+        if (isPlaying && local >= 0 && local < maxDur && !muted) {
+          let vol = item.baseVolume;
+          if (item.fadeIn > 0 && local < item.fadeIn) vol *= Math.max(0, local / item.fadeIn);
+          if (item.fadeOut > 0 && maxDur - local < item.fadeOut) vol *= Math.max(0, (maxDur - local) / item.fadeOut);
+          if (item.kind === 'bgm' && voiceActive) vol *= 0.28;
+          item.el.volume = Math.max(0, Math.min(1, vol));
+          const targetT = (item.loop && isFinite(item.el.duration) && item.el.duration > 0.2)
+            ? (local % item.el.duration) : local;
+          if (Math.abs(item.el.currentTime - targetT) > 0.28) {
+            try { item.el.currentTime = targetT; } catch (_) {}
+          }
+          item.el.playbackRate = Math.max(0.5, Math.min(2.0, speed * (item.rate || 1)));
           if (item.el.paused) item.el.play().catch(() => {});
         } else if (!item.el.paused) {
           item.el.pause();
@@ -750,9 +793,22 @@ const VIEWER_HTML: &str = r#"<!doctype html>
       const activeTracks = masterTrack ? [masterTrack] : tracks;
       audioPlayers = activeTracks.map(tr => {
         const el = new Audio(`/api/audio?id=${encodeURIComponent(tr.id)}`);
-        el.preload = masterTrack ? 'metadata' : 'none';
-        el.volume = Math.max(0, Math.min(1, tr.volume));
-        return { start: tr.start || 0, el };
+        el.preload = 'auto';
+        el.loop = !!tr.loop;
+        const baseVolume = Math.max(0, Math.min(1, tr.volume ?? 1.0));
+        el.volume = baseVolume;
+        return {
+          id: tr.id,
+          kind: tr.kind || 'sfx',
+          start: tr.start || 0,
+          duration: tr.duration || 0,
+          fadeIn: tr.fade_in || 0,
+          fadeOut: tr.fade_out || 0,
+          loop: !!tr.loop,
+          rate: tr.rate || 1,
+          baseVolume,
+          el
+        };
       });
       if (Array.isArray(data.projects)) {
         projectSelect.innerHTML = '';
@@ -917,6 +973,7 @@ const VIEWER_HTML: &str = r#"<!doctype html>
           if (looping) currentTime = 0;
           else { currentTime = meta.duration; setPlayingUI(false); syncAudio(false, currentTime); }
         }
+        syncAudio(playing, currentTime);
         renderAt(currentTime);
       }
       lastTick = now;
@@ -1090,8 +1147,6 @@ const VIEWER_HTML: &str = r#"<!doctype html>
       const hasAudio = aSamples && aSamples.length > 0 && aAsc && aAsc.byteLength > 0;
       const aData = hasAudio ? concatU8(aSamples.map(s => s.data)) : new Uint8Array(0);
       const mdat = mp4Box('mdat', vData, aData);
-      const vOffset = ftyp.byteLength + 8;
-      const aOffset = vOffset + vData.byteLength;
 
       const identityMatrix = concatU8([
         u32be(0x00010000), u32be(0), u32be(0),
@@ -1104,7 +1159,7 @@ const VIEWER_HTML: &str = r#"<!doctype html>
         identityMatrix, new Uint8Array(24), u32be(hasAudio ? 3 : 2)
       );
 
-      // Video track
+      // Video track metadata (with BT.709 nclx colr box for accurate cross-platform colors)
       const vTkhd = mp4FullBox('tkhd', 0, 3,
         u32be(0), u32be(0), u32be(1), u32be(0), u32be(durMs),
         new Uint8Array(8), u16be(0), u16be(0), u16be(0), u16be(0),
@@ -1116,11 +1171,12 @@ const VIEWER_HTML: &str = r#"<!doctype html>
       const vHdlr = mp4FullBox('hdlr', 0, 0, u32be(0), strBytes('vide'), new Uint8Array(12), strBytes('VideoHandler\0'));
       const vmhd = mp4FullBox('vmhd', 0, 1, new Uint8Array(8));
       const dinf = mp4Box('dinf', mp4FullBox('dref', 0, 0, u32be(1), mp4FullBox('url ', 0, 1)));
+      const colr = mp4Box('colr', strBytes('nclx'), u16be(1), u16be(1), u16be(1), new Uint8Array([0]));
       const avc1 = mp4Box('avc1',
         new Uint8Array(6), u16be(1), new Uint8Array(16), u16be(width), u16be(height),
         u32be(0x00480000), u32be(0x00480000), u32be(0), u16be(1),
         new Uint8Array(32), u16be(0x0018), u16be(0xffff),
-        mp4Box('avcC', avcC)
+        mp4Box('avcC', avcC), colr
       );
       const vStsd = mp4FullBox('stsd', 0, 0, u32be(1), avc1);
       const vSttsParts = [u32be(vSamples.length)];
@@ -1135,10 +1191,8 @@ const VIEWER_HTML: &str = r#"<!doctype html>
       const vStss = mp4FullBox('stss', 0, 0, u32be(keyIdxs.length), ...keyIdxs.map(u32be));
       const vStsc = mp4FullBox('stsc', 0, 0, u32be(1), u32be(1), u32be(vSamples.length), u32be(1));
       const vStsz = mp4FullBox('stsz', 0, 0, ...vStszParts);
-      const vStco = mp4FullBox('stco', 0, 0, u32be(1), u32be(vOffset));
-      const vTrak = mp4Box('trak', vTkhd, mp4Box('mdia', vMdhd, vHdlr, mp4Box('minf', vmhd, dinf, mp4Box('stbl', vStsd, vStts, vStss, vStsc, vStsz, vStco))));
 
-      const moovParts = [mvhd, vTrak];
+      let aParts = null;
       if (hasAudio) {
         const totalAUnits = aSamples.reduce((s, x) => s + x.dur, 0);
         const aDurMs = Math.max(1, Math.round((totalAUnits / aSampleRate) * mvhdScale));
@@ -1167,13 +1221,104 @@ const VIEWER_HTML: &str = r#"<!doctype html>
         const aStts = mp4FullBox('stts', 0, 0, ...aSttsParts);
         const aStsc = mp4FullBox('stsc', 0, 0, u32be(1), u32be(1), u32be(aSamples.length), u32be(1));
         const aStsz = mp4FullBox('stsz', 0, 0, ...aStszParts);
-        const aStco = mp4FullBox('stco', 0, 0, u32be(1), u32be(aOffset));
-        const aTrak = mp4Box('trak', aTkhd, mp4Box('mdia', aMdhd, aHdlr, mp4Box('minf', smhd, dinf, mp4Box('stbl', aStsd, aStts, aStsc, aStsz, aStco))));
-        moovParts.push(aTrak);
+        aParts = { aTkhd, aMdhd, aHdlr, smhd, aStsd, aStts, aStsc, aStsz };
       }
 
-      const moov = mp4Box('moov', ...moovParts);
-      return new Blob([ftyp, mdat, moov], { type: 'video/mp4' });
+      // FastStart two-pass layout: place moov before mdat for instant web streaming playback
+      function buildMoov(vOff, aOff) {
+        const vStco = mp4FullBox('stco', 0, 0, u32be(1), u32be(vOff));
+        const vTrak = mp4Box('trak', vTkhd, mp4Box('mdia', vMdhd, vHdlr, mp4Box('minf', vmhd, dinf, mp4Box('stbl', vStsd, vStts, vStss, vStsc, vStsz, vStco))));
+        const moovParts = [mvhd, vTrak];
+        if (aParts) {
+          const aStco = mp4FullBox('stco', 0, 0, u32be(1), u32be(aOff));
+          const aTrak = mp4Box('trak', aParts.aTkhd, mp4Box('mdia', aParts.aMdhd, aParts.aHdlr, mp4Box('minf', aParts.smhd, dinf, mp4Box('stbl', aParts.aStsd, aParts.aStts, aParts.aStsc, aParts.aStsz, aStco))));
+          moovParts.push(aTrak);
+        }
+        return mp4Box('moov', ...moovParts);
+      }
+
+      const probeMoov = buildMoov(0, 0);
+      const vOffset = ftyp.byteLength + probeMoov.byteLength + 8;
+      const aOffset = vOffset + vData.byteLength;
+      const moov = buildMoov(vOffset, aOffset);
+      return new Blob([ftyp, moov, mdat], { type: 'video/mp4' });
+    }
+
+    async function renderOfflineMasterAudio(duration, sampleRate = 48000) {
+      const tracks = meta.audio || [];
+      if (!tracks.length || typeof OfflineAudioContext === 'undefined') return null;
+      const totalSamples = Math.max(1, Math.ceil(duration * sampleRate));
+      const offline = new OfflineAudioContext(2, totalSamples, sampleRate);
+      const bgmBus = offline.createGain();
+      bgmBus.gain.setValueAtTime(1.0, 0);
+      bgmBus.connect(offline.destination);
+
+      const decoded = [];
+      for (const tr of tracks) {
+        try {
+          const res = await fetch(`/api/audio?id=${encodeURIComponent(tr.id)}`);
+          if (!res.ok) continue;
+          const abuf = await offline.decodeAudioData(await res.arrayBuffer());
+          decoded.push({ tr, abuf });
+        } catch (_) {}
+      }
+      if (!decoded.length) return null;
+
+      // Auto-duck BGM (-11.5dB) whenever any voice track is speaking
+      const voiceSpans = [];
+      for (const { tr, abuf } of decoded) {
+        if ((tr.kind || '') === 'voice') {
+          const st = Math.max(0, tr.start || 0);
+          const dur = tr.duration > 0 ? Math.min(tr.duration, abuf.duration) : abuf.duration;
+          voiceSpans.push([st, Math.min(duration, st + dur)]);
+        }
+      }
+      voiceSpans.sort((a, b) => a[0] - b[0]);
+      const merged = [];
+      for (const sp of voiceSpans) {
+        if (!merged.length || sp[0] > merged[merged.length - 1][1] + 0.35) merged.push([...sp]);
+        else merged[merged.length - 1][1] = Math.max(merged[merged.length - 1][1], sp[1]);
+      }
+      for (const [st, en] of merged) {
+        const duckIn = Math.max(0, st - 0.12);
+        const duckOut = Math.min(duration, en + 0.28);
+        bgmBus.gain.setValueAtTime(1.0, duckIn);
+        bgmBus.gain.linearRampToValueAtTime(0.27, Math.min(duration, st + 0.06));
+        bgmBus.gain.setValueAtTime(0.27, Math.min(duration, en));
+        bgmBus.gain.linearRampToValueAtTime(1.0, duckOut);
+      }
+
+      for (const { tr, abuf } of decoded) {
+        const src = offline.createBufferSource();
+        src.buffer = abuf;
+        src.loop = !!tr.loop;
+        if (tr.rate && tr.rate > 0.25 && tr.rate < 4) src.playbackRate.value = tr.rate;
+        if (tr.detune) src.detune.value = tr.detune;
+        const g = offline.createGain();
+        const baseVol = Math.max(0, Math.min(2, tr.volume ?? 1.0));
+        const st = Math.max(0, tr.start || 0);
+        const playDur = tr.duration > 0 ? tr.duration : (tr.loop ? Math.max(0.1, duration - st) : abuf.duration);
+        const en = Math.min(duration, st + playDur);
+        g.gain.setValueAtTime(tr.fade_in > 0 ? 0.0001 : baseVol, st);
+        if (tr.fade_in > 0) g.gain.linearRampToValueAtTime(baseVol, Math.min(en, st + tr.fade_in));
+        if (tr.fade_out > 0 && en - tr.fade_out > st) {
+          g.gain.setValueAtTime(baseVol, en - tr.fade_out);
+          g.gain.linearRampToValueAtTime(0.0001, en);
+        }
+        let head = src;
+        if (tr.lowpass && tr.lowpass > 80) {
+          const lp = offline.createBiquadFilter();
+          lp.type = 'lowpass';
+          lp.frequency.value = tr.lowpass;
+          head.connect(lp);
+          head = lp;
+        }
+        head.connect(g);
+        const dest = (tr.kind === 'bgm') ? bgmBus : offline.destination;
+        g.connect(dest);
+        src.start(st, 0, Math.max(0.05, en - st));
+      }
+      return await offline.startRendering();
     }
 
     async function exportMp4WebCodecs(rawW, rawH, fps, bitrate, withAudio) {
@@ -1182,9 +1327,12 @@ const VIEWER_HTML: &str = r#"<!doctype html>
       const codecs = ['avc1.640028', 'avc1.4d0028', 'avc1.420028', 'avc1.42001f'];
       let chosen = null;
       for (const codec of codecs) {
-        const cfg = { codec, width, height, bitrate, framerate: fps, avc: { format: 'avc' } };
-        const sup = await VideoEncoder.isConfigSupported(cfg).catch(() => null);
-        if (sup && sup.supported) { chosen = cfg; break; }
+        const qualityCfg = { codec, width, height, bitrate, framerate: fps, bitrateMode: 'variable', latencyMode: 'quality', avc: { format: 'avc' } };
+        const supQ = await VideoEncoder.isConfigSupported(qualityCfg).catch(() => null);
+        if (supQ && supQ.supported) { chosen = qualityCfg; break; }
+        const basicCfg = { codec, width, height, bitrate, framerate: fps, avc: { format: 'avc' } };
+        const supB = await VideoEncoder.isConfigSupported(basicCfg).catch(() => null);
+        if (supB && supB.supported) { chosen = basicCfg; break; }
       }
       if (!chosen) return false;
 
@@ -1221,26 +1369,44 @@ const VIEWER_HTML: &str = r#"<!doctype html>
         vecPlayer.load(meta, 0);
         vecPlayer.pause();
       }
+      const zeroCopyVec = !!(vecPlayer && vecCanvas.width === width && vecCanvas.height === height);
+
+      // Shot-aware keyframes: force I-frame at every shot cut, relax intra-shot GOP to 4s
+      const shotKeyFrames = new Set([0]);
+      for (const s of (meta.shots || [])) {
+        shotKeyFrames.add(Math.max(0, Math.round((s.start || 0) * fps)));
+      }
+      const maxGop = Math.max(24, Math.round(fps * 4));
+      let framesSinceKey = maxGop;
+
       const totalFrames = Math.max(1, Math.round(meta.duration * fps));
       for (let i = 0; i < totalFrames; i++) {
         if (exportAbort) { if (vecPlayer) vecPlayer.destroy(); venc.close(); throw new Error('已取消导出'); }
         const t = Math.min(meta.duration, i / fps);
-        octx.clearRect(0, 0, width, height);
+        let srcCanvas = off;
         if (vecPlayer) {
           vecPlayer.drawAt(t);
-          octx.drawImage(vecCanvas, 0, 0, width, height);
+          if (zeroCopyVec) {
+            srcCanvas = vecCanvas;
+          } else {
+            octx.clearRect(0, 0, width, height);
+            octx.drawImage(vecCanvas, 0, 0, width, height);
+          }
         } else {
+          octx.clearRect(0, 0, width, height);
           const r = await fetch(`/api/frame?t=${t.toFixed(3)}`);
           if (!r.ok) throw new Error('渲染帧失败');
           const bmp = await createImageBitmap(await r.blob());
           octx.drawImage(bmp, 0, 0, width, height);
           bmp.close();
         }
-        const vf = new VideoFrame(off, { timestamp: i * frameDurUs, duration: frameDurUs });
-        venc.encode(vf, { keyFrame: i % Math.max(12, Math.round(fps * 2)) === 0 });
+        const isKey = shotKeyFrames.has(i) || framesSinceKey >= maxGop;
+        framesSinceKey = isKey ? 1 : (framesSinceKey + 1);
+        const vf = new VideoFrame(srcCanvas, { timestamp: i * frameDurUs, duration: frameDurUs });
+        venc.encode(vf, { keyFrame: isKey });
         vf.close();
         while (venc.encodeQueueSize > 6) await new Promise(res => setTimeout(res, 8));
-        setExpProgress(((i + 1) / totalFrames) * 86, `正在渲染并编码第 ${i + 1} / ${totalFrames} 帧...`);
+        setExpProgress(((i + 1) / totalFrames) * 84, `正在渲染并编码第 ${i + 1} / ${totalFrames} 帧...`);
         await new Promise(res => setTimeout(res, 0));
       }
       if (vecPlayer) vecPlayer.destroy();
@@ -1248,20 +1414,17 @@ const VIEWER_HTML: &str = r#"<!doctype html>
       venc.close();
       if (!avcC || vSamples.length === 0) throw new Error('WebCodecs 未生成有效 H.264 数据');
 
-      // Optional hardware AAC audio encoding from master/bgm track
+      // Multi-track offline mix (Voice + Auto-Ducked BGM + SFX) -> 192kbps AAC
       const aSamples = [];
       let aSampleRate = 48000, aChannels = 2, aAsc = null;
       if (withAudio && typeof AudioEncoder !== 'undefined' && Array.isArray(meta.audio) && meta.audio.length > 0) {
         try {
-          setExpProgress(90, '正在编码 AAC 音轨并混入 MP4...');
-          const tr = meta.audio.find(x => x.kind === 'master') || meta.audio[0];
-          const aRes = await fetch(`/api/audio?id=${encodeURIComponent(tr.id)}`);
-          if (aRes.ok) {
-            const actx = new (window.AudioContext || window.webkitAudioContext)();
-            const abuf = await actx.decodeAudioData(await aRes.arrayBuffer());
+          setExpProgress(88, '正在离线混音（配音 + BGM闪避 + 音效）并编码 AAC...');
+          const abuf = await renderOfflineMasterAudio(meta.duration, 48000);
+          if (abuf) {
             aSampleRate = abuf.sampleRate;
             aChannels = Math.min(2, abuf.numberOfChannels);
-            const aCfg = { codec: 'mp4a.40.2', sampleRate: aSampleRate, numberOfChannels: aChannels, bitrate: 128000 };
+            const aCfg = { codec: 'mp4a.40.2', sampleRate: aSampleRate, numberOfChannels: aChannels, bitrate: 192000 };
             const aSup = await AudioEncoder.isConfigSupported(aCfg).catch(() => null);
             if (aSup && aSup.supported) {
               const aenc = new AudioEncoder({
@@ -1281,7 +1444,7 @@ const VIEWER_HTML: &str = r#"<!doctype html>
               const step = 1024;
               let chunkIdx = 0;
               for (let offF = 0; offF < maxFrames; offF += step) {
-                if (exportAbort) { aenc.close(); actx.close(); throw new Error('已取消导出'); }
+                if (exportAbort) { aenc.close(); throw new Error('已取消导出'); }
                 const n = Math.min(step, maxFrames - offF);
                 const planar = new Float32Array(n * aChannels);
                 for (let ch = 0; ch < aChannels; ch++) {
@@ -1305,12 +1468,11 @@ const VIEWER_HTML: &str = r#"<!doctype html>
               await aenc.flush();
               aenc.close();
             }
-            actx.close();
           }
         } catch (_) {}
       }
 
-      setExpProgress(96, '正在封装标准 MP4 容器...');
+      setExpProgress(96, '正在封装 FastStart 标准 MP4 容器...');
       const blob = muxMp4(width, height, fps, vSamples, avcC, aSamples, aSampleRate, aChannels, aAsc);
       downloadBlob(blob, `${meta.project}.mp4`);
       return true;

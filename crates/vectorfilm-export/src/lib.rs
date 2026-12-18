@@ -184,9 +184,30 @@ where
         .unwrap_or(false);
 
     if is_webm {
-        cmd.args(["-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p"]);
+        cmd.args([
+            "-c:v", "libvpx-vp9",
+            "-crf", "28",
+            "-b:v", "0",
+            "-pix_fmt", "yuva420p",
+        ]);
+        if !audio_inputs.is_empty() {
+            cmd.args(["-c:a", "libopus", "-b:a", "128k"]);
+        }
     } else {
-        cmd.args(["-c:v", "libx264", "-pix_fmt", "yuv420p"]);
+        cmd.args([
+            "-c:v", "libx264",
+            "-preset", "medium",
+            "-tune", "animation",
+            "-crf", "18",
+            "-pix_fmt", "yuv420p",
+            "-colorspace", "bt709",
+            "-color_primaries", "bt709",
+            "-color_trc", "bt709",
+            "-movflags", "+faststart",
+        ]);
+        if !audio_inputs.is_empty() {
+            cmd.args(["-c:a", "aac", "-b:a", "192k"]);
+        }
     }
     cmd.arg(output_path);
     cmd.stdin(Stdio::piped()).stderr(Stdio::piped());
@@ -641,9 +662,33 @@ pub fn export_web_bundle_json(
         .and_then(|v| v.as_str())
         .unwrap_or("vectorfilm");
 
+    let mut bundled_project = raw_project.clone();
+    if let Some(audio_arr) = bundled_project.get_mut("audio").and_then(|v| v.as_array_mut()) {
+        for tr in audio_arr.iter_mut() {
+            if let Some(src) = tr.get("source").and_then(|v| v.as_str()).map(|s| s.to_string()) {
+                if src.starts_with("data:") || src.starts_with("http://") || src.starts_with("https://") {
+                    continue;
+                }
+                let candidate = base_dir.join(&src);
+                let path = if candidate.exists() { candidate } else { PathBuf::from(&src) };
+                if let Ok(bytes) = fs::read(&path) {
+                    let mime = match path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase().as_str() {
+                        "mp3" => "audio/mpeg",
+                        "wav" => "audio/wav",
+                        "ogg" | "opus" => "audio/ogg",
+                        "m4a" | "aac" => "audio/mp4",
+                        _ => "audio/mpeg",
+                    };
+                    let b64 = base64::Engine::encode(&base64::engine::general_purpose::STANDARD, &bytes);
+                    tr["source"] = serde_json::Value::String(format!("data:{mime};base64,{b64}"));
+                }
+            }
+        }
+    }
+
     let total_frames = ((duration * fps).round() as usize).max(1);
     let payload = serde_json::json!({
-        "project": raw_project,
+        "project": bundled_project,
         "fps": fps,
         "assets": svg_map
     });

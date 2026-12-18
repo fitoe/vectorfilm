@@ -47,6 +47,7 @@
       this.firedCues = new Set();
       this.activeNodes = [];
       this.audioBuffers = new Map();
+      this.audioRawCache = new Map();
       this.audioTrackNodes = [];
       this.voiceAnalyser = null;
       this.voiceData = null;
@@ -117,6 +118,7 @@
       this.extentCache.clear();
       this.firedCues.clear();
       this.audioBuffers.clear();
+      this.audioRawCache.clear();
       this._preloadAudioTracks(project.audio || []);
       const w = project.canvas?.width || 1280;
       const h = project.canvas?.height || 720;
@@ -133,6 +135,14 @@
       this.playing = true;
       this.lastTs = performance.now();
       this._ensureAudio();
+      const tracks = this.project?.audio || [];
+      if (tracks.length && this.audioBuffers.size < tracks.length) {
+        this._preloadAudioTracks(tracks).then(() => {
+          if (this.playing && !this.muted && this.audioTrackNodes.length === 0) {
+            this._startAudioTracks(this.curTime);
+          }
+        });
+      }
       this._startAudioTracks(this.curTime);
       this._syncAudio(Math.max(0, this.curTime - 0.05), this.curTime);
     }
@@ -155,6 +165,7 @@
       this.firedCues.clear();
       this.curTime = Math.max(0, Math.min(this.project.duration || 1, t));
       this.drawAt(this.curTime);
+      if (this.playing && !this.muted) this._startAudioTracks(this.curTime);
     }
 
     destroy() {
@@ -351,12 +362,16 @@
       for (const tr of tracks) {
         if (!tr?.source || this.audioBuffers.has(tr.source)) continue;
         try {
-          const res = await fetch(tr.source);
-          if (!res.ok) continue;
-          const arr = await res.arrayBuffer();
+          let raw = this.audioRawCache.get(tr.source);
+          if (!raw) {
+            const res = await fetch(tr.source);
+            if (!res.ok) continue;
+            raw = await res.arrayBuffer();
+            this.audioRawCache.set(tr.source, raw);
+          }
           const ac = this._ensureAudio();
           if (!ac) continue;
-          const buf = await ac.decodeAudioData(arr);
+          const buf = await ac.decodeAudioData(raw.slice(0));
           this.audioBuffers.set(tr.source, buf);
         } catch {}
       }
@@ -379,18 +394,39 @@
         this.bgmGain.connect(this._audioOut());
       }
       const now = ac.currentTime;
+      const projDur = this.project?.duration || 60;
+      const playRate = this.playbackRate || 1.0;
       for (const tr of tracks) {
         const buf = this.audioBuffers.get(tr.source);
         if (!buf) continue;
         const startAt = tr.start || 0;
-        const endAt = startAt + buf.duration;
+        const trackDur = tr.duration > 0 ? tr.duration : (tr.loop ? Math.max(0.1, projDur - startAt) : buf.duration);
+        const endAt = startAt + trackDur;
         if (atTime >= endAt) continue;
         const src = ac.createBufferSource();
         src.buffer = buf;
-        if (tr.rate && tr.rate > 0.25 && tr.rate < 4) src.playbackRate.value = tr.rate;
+        src.loop = !!tr.loop;
+        const effRate = ((tr.rate && tr.rate > 0.25 && tr.rate < 4) ? tr.rate : 1.0) * playRate;
+        src.playbackRate.value = Math.max(0.25, Math.min(4.0, effRate));
         if (tr.detune) src.detune.value = tr.detune;
         const g = ac.createGain();
-        g.gain.value = tr.volume ?? 1.0;
+        const baseVol = tr.volume ?? 1.0;
+        const startDelay = Math.max(0, (startAt - atTime) / playRate);
+        const remDur = Math.max(0.05, (endAt - Math.max(atTime, startAt)) / playRate);
+        const absStart = now + startDelay;
+        const absEnd = absStart + remDur;
+        const fadeIn = Math.max(0, (tr.fade_in || 0) / playRate);
+        const fadeOut = Math.max(0, (tr.fade_out || 0) / playRate);
+        if (atTime <= startAt && fadeIn > 0.01) {
+          g.gain.setValueAtTime(0.0001, absStart);
+          g.gain.linearRampToValueAtTime(baseVol, Math.min(absEnd, absStart + fadeIn));
+        } else {
+          g.gain.setValueAtTime(baseVol, now);
+        }
+        if (fadeOut > 0.01 && absEnd - fadeOut > now) {
+          g.gain.setValueAtTime(baseVol, Math.max(now, absEnd - fadeOut));
+          g.gain.linearRampToValueAtTime(0.0001, absEnd);
+        }
         let head = src;
         if (tr.lowpass && tr.lowpass > 80) {
           const lp = ac.createBiquadFilter();
@@ -411,9 +447,10 @@
         }
 
         if (atTime <= startAt) {
-          src.start(now + (startAt - atTime), 0);
+          src.start(absStart, 0, remDur);
         } else {
-          src.start(now, atTime - startAt);
+          const offset = tr.loop ? ((atTime - startAt) % Math.max(0.1, buf.duration)) : (atTime - startAt);
+          src.start(now, offset, remDur);
         }
         this.audioTrackNodes.push(src);
       }
