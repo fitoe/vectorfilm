@@ -1204,6 +1204,15 @@
           orot += (rigVals.head_yaw || 0) * 6.5;
           oy += (rigVals.head_pitch || 0) * 3.5;
         }
+        // Anatomical Joint Angle Limits (Spine / Mixamo style physiological clamps)
+        const lim = b.limits || (
+          b.id === "head" ? [-25, 25] :
+          b.id === "neck" ? [-18, 18] :
+          (b.id === "spine" || b.id === "chest") ? [-20, 20] :
+          (b.id === "arm_l" || b.id === "arm_r") ? [-55, 55] :
+          (b.id === "leg_l" || b.id === "leg_r") ? [-65, 65] : null
+        );
+        if (lim) orot = Math.max(lim[0], Math.min(lim[1], orot));
         let wx = rx + ox, wy = ry + oy, wrot = rrot + orot;
         let restWx = rx, restWy = ry, restWrot = rrot;
         if (b.parent && byId.has(b.parent)) {
@@ -1373,15 +1382,8 @@
         tf.rotation += (lb.lean_deg ?? 0) + Math.sin(localT * freq * 2) * (lb.sway_deg ?? 1.5);
       }
 
-      // Standard Rig v1: Hierarchical Skeleton Bone Binding
-      if (layer.bone_bind && skelMap && skelMap.has(layer.bone_bind)) {
-        const b = skelMap.get(layer.bone_bind);
-        tf.position[0] += b.dx;
-        tf.position[1] += b.dy;
-        tf.rotation += b.drot;
-      }
-
       // Standard Rig v1: 8-Parameter Live2D/Rive Face Rig Binding
+      // (Note: bone_bind is applied as a true rigid-body joint-pivot matrix in _drawSymbol so sibling parts never shear!)
       if (layer.face_bind && rigVals) {
         this._applyFaceBind(tf, layer, rigVals);
       }
@@ -1540,6 +1542,12 @@
             if (ml?.vector_shape?.d) {
               const mtf = this._resolveTf(ml, st, sById, sCache, rigVals, skelMap);
               const curM = ctx.getTransform();
+              if (ml.bone_bind && skelMap && skelMap.has(ml.bone_bind)) {
+                const mb = skelMap.get(ml.bone_bind);
+                ctx.translate(mb.x, mb.y);
+                if (mb.drot) ctx.rotate((mb.drot * Math.PI) / 180);
+                ctx.translate(-mb.restX, -mb.restY);
+              }
               ctx.translate(mtf.position[0], mtf.position[1]);
               const mpx = mtf.pivot?.[0] || 0, mpy = mtf.pivot?.[1] || 0;
               if (mpx || mpy) ctx.translate(mpx, mpy);
@@ -1549,6 +1557,13 @@
               ctx.clip(this._path2d(ml.vector_shape.d), "evenodd");
               ctx.setTransform(curM);
             }
+          }
+          // True Rigid-Body Joint-Pivot Bone Transform: P' = R(drot) * (P - P_joint) + P_joint + (dx, dy)
+          if (l.bone_bind && skelMap && skelMap.has(l.bone_bind)) {
+            const b = skelMap.get(l.bone_bind);
+            ctx.translate(b.x, b.y);
+            if (b.drot) ctx.rotate((b.drot * Math.PI) / 180);
+            ctx.translate(-b.restX, -b.restY);
           }
           ctx.translate(tf.position[0], tf.position[1]);
           const px = tf.pivot?.[0] || 0, py = tf.pivot?.[1] || 0;

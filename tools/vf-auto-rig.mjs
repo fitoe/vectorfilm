@@ -54,6 +54,8 @@ function ensurePivot(layer) {
 
 function classifyFaceBind(id) {
   const s = id.toLowerCase();
+  // Exclude body garments so "cape" never matches "cap"
+  if (/(?:^|_)(cape|cloak|bodice|skirt|sash|collar|sleeve|arm|leg|boot|shadow|torso)/.test(s)) return null;
   if (s === "eye_l_mask") return "eye_l_mask";
   if (s === "eye_r_mask") return "eye_r_mask";
   if (s.includes("eye_l") && (s.includes("pupil") || s.includes("iris") || s.includes("hl"))) return "pupil_l";
@@ -66,21 +68,22 @@ function classifyFaceBind(id) {
   if (s.includes("brow_r")) return "brow_r";
   if (s.includes("brow")) return "brow_l";
   if (s.includes("mouth") || s.includes("lip")) return "mouth";
-  if (s.includes("hair_front") || s.includes("headband") || s.includes("ribbon_bow") || s.includes("crown") || s.includes("cap")) return "hair_front";
   if (s.includes("hair_back")) return "hair_back";
+  if (s.includes("hair") || s.includes("headband") || s.includes("ribbon_bow") || s.includes("crown") || /(?:^|_)cap(?:$|_)/.test(s)) return "hair_front";
   if (s.includes("face") || s.includes("nose") || s.includes("blush") || s.includes("beard") || s.includes("features")) return "face_anchor";
   return null;
 }
 
 function classifyBoneBind(id, faceBind) {
   const s = id.toLowerCase();
-  if (faceBind || s.includes("head") || s.includes("hood") || s.includes("spirit")) return "head";
+  if (s.includes("cape") || s.includes("cloak")) return "chest";
+  if (faceBind || s.includes("head") || s.includes("hair") || s.includes("hood") || s.includes("crown") || s.includes("spirit")) return "head";
   if (s.includes("neck") || s.includes("collar")) return "neck";
   if (s.includes("arm_l") || s.includes("sleeve_l")) return "arm_l";
   if (s.includes("arm_r") || s.includes("sleeve_r") || s.includes("arm") || s.includes("hand") || s.includes("forearm")) return "arm_r";
   if (s.includes("leg_b") || s.includes("boot")) return "leg_l";
   if (s.includes("leg_f")) return "leg_r";
-  if (s.includes("bodice") || s.includes("body") || s.includes("torso") || s.includes("epaulette") || s.includes("sash") || s.includes("cloak") || s.includes("cape")) return "chest";
+  if (s.includes("bodice") || s.includes("body") || s.includes("torso") || s.includes("epaulette") || s.includes("sash")) return "chest";
   if (s.includes("skirt") || s.includes("waist") || s.includes("belt")) return "hip";
   return null;
 }
@@ -169,23 +172,60 @@ for (const sym of project.symbols || []) {
   else if (sid.includes("mirror")) sym.lip_sync_speaker = "mirror";
   else if (sid.includes("snow_white_hero")) sym.lip_sync_speaker = "mother";
 
-  // Bind every layer to its skeleton bone + face_bind with accurate geometric pivot
+  // Bind every layer cleanly to its skeleton bone + face_bind with accurate geometric pivot
   for (const l of layers) {
     const lid = (l.id || "").toLowerCase();
-    // Skip layers that already have explicit parent inside head_group to avoid double bone offset
     const hasParent = !!l.parent;
     const fb = classifyFaceBind(lid);
-    if (fb && !l.face_bind) {
+    if (fb) {
       l.face_bind = fb;
       ensurePivot(l);
+    } else {
+      delete l.face_bind;
     }
-    if (!hasParent && !l.bone_bind) {
+    if (!hasParent) {
       const bb = classifyBoneBind(lid, fb);
       if (bb) l.bone_bind = bb;
+      else delete l.bone_bind;
+    } else {
+      delete l.bone_bind;
+    }
+    // Anatomical shoulder socket & running arm angle calibration for runner symbol
+    if (sym.id === "snow_white_runner" && lid === "swr_arm_pivot") {
+      l.transform = l.transform || {};
+      l.transform.position = [-2, -20];
+      l.transform.rotation = {
+        keyframes: [
+          [0, -6],
+          [0.44, 34, "ease_in_out"],
+          [0.87, -6, "ease_in_out"],
+          [1.31, 34, "ease_in_out"],
+          [1.74, -6, "ease_in_out"],
+          [2, 6],
+        ],
+      };
     }
   }
   riggedCount++;
 }
+
+// Pre-Flight Rig Consistency Linter: guarantee zero hair/head shear & zero cape misbinding
+let rigWarnings = 0;
+for (const sym of project.symbols || []) {
+  if (!sym.skeleton) continue;
+  for (const l of sym.layers || []) {
+    const lid = (l.id || "").toLowerCase();
+    if (!l.parent && lid.includes("hair") && l.bone_bind !== "head") {
+      console.warn(`[rig-qa] WARN: ${sym.id}.${l.id} missing head bone_bind`);
+      rigWarnings++;
+    }
+    if ((lid.includes("cape") || lid.includes("cloak")) && l.bone_bind === "head") {
+      console.warn(`[rig-qa] WARN: ${sym.id}.${l.id} misbound to head`);
+      rigWarnings++;
+    }
+  }
+}
+console.log(`[rig-qa] Pre-flight rig consistency check: ${rigWarnings} warnings.`);
 
 // Enhance shot-level emotional acting & eye-open/close arcs for Snow White story
 for (const shot of project.shots || []) {
