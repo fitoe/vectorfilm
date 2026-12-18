@@ -2119,6 +2119,7 @@ fn build_mood_post_process(mood: Mood) -> PostProcess {
             warmth: -0.05,
             dof_blur: 0.0,
             letterbox: 0.0,
+            ..Default::default()
         },
         Mood::JealousCrimson | Mood::PoisonEerie => PostProcess {
             bloom_intensity: 0.45,
@@ -2127,6 +2128,7 @@ fn build_mood_post_process(mood: Mood) -> PostProcess {
             warmth: 0.12,
             dof_blur: 0.0,
             letterbox: 0.0,
+            ..Default::default()
         },
         Mood::StormPanic | Mood::MoonlitGrief => PostProcess {
             bloom_intensity: 0.30,
@@ -2135,6 +2137,7 @@ fn build_mood_post_process(mood: Mood) -> PostProcess {
             warmth: -0.14,
             dof_blur: 0.0,
             letterbox: 0.0,
+            ..Default::default()
         },
         Mood::WarmHearth | Mood::DawnAwakening | Mood::JoyfulFinale => PostProcess {
             bloom_intensity: 0.42,
@@ -2143,6 +2146,7 @@ fn build_mood_post_process(mood: Mood) -> PostProcess {
             warmth: 0.16,
             dof_blur: 0.0,
             letterbox: 0.0,
+            ..Default::default()
         },
     }
 }

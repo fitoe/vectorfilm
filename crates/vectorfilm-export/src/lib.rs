@@ -777,6 +777,23 @@ function drawFrame(i) {{
       ctx.fillRect(0, H - bh, W, bh);
     }}
   }}
+  if (f.active_transition && f.active_transition.progress < 0.999) {{
+    const tr = f.active_transition, p = Math.max(0, Math.min(1, tr.progress));
+    if (tr.kind === 'flash_cut') {{
+      ctx.fillStyle = `rgba(255,255,255,${{1 - p}})`;
+      ctx.fillRect(0, 0, W, H);
+    }} else if (tr.kind === 'iris_circle') {{
+      const maxR = Math.hypot(W * 0.5, H * 0.5) + 4;
+      ctx.fillStyle = '#06080e';
+      ctx.beginPath(); ctx.rect(0, 0, W, H);
+      ctx.arc(W * 0.5, H * 0.5, maxR * p, 0, Math.PI * 2, true);
+      ctx.fill('evenodd');
+    }} else if (tr.kind === 'wipe_left') {{
+      ctx.fillStyle = '#06080e'; ctx.fillRect(W * p, 0, W * (1 - p), H);
+    }} else if (tr.kind === 'wipe_right') {{
+      ctx.fillStyle = '#06080e'; ctx.fillRect(0, 0, W * (1 - p), H);
+    }}
+  }}
   ctx.restore();
 }}
 

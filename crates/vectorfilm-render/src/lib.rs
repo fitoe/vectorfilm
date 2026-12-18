@@ -819,6 +819,9 @@ impl VectorRenderer for ResvgRenderer {
         if let Some(pp) = scene.post_process {
             apply_post_process(&mut pixmap, pp);
         }
+        if let Some(tr) = scene.active_transition {
+            apply_transition_overlay(&mut pixmap, tr);
+        }
 
         if scene.shot_fade < 1.0 - f32::EPSILON {
             let fade_alpha = ((1.0 - scene.shot_fade).clamp(0.0, 1.0) * 255.0).round() as u8;
@@ -1060,6 +1063,44 @@ pub(crate) fn apply_post_process(pixmap: &mut Pixmap, pp: vectorfilm_core::physi
         }
     }
 
+    // 2.5. Scene-wide directional rim-light & atmospheric key wash
+    let rim_int = pp.rim_intensity.clamp(0.0, 1.0);
+    if rim_int > 0.005 {
+        let data = pixmap.data_mut();
+        let rad = pp.rim_angle_deg.to_radians();
+        let lx = rad.cos();
+        let ly = rad.sin();
+        let rc = [
+            pp.rim_color[0] as f32 / 255.0,
+            pp.rim_color[1] as f32 / 255.0,
+            pp.rim_color[2] as f32 / 255.0,
+        ];
+        let wf = (w.max(1) - 1) as f32;
+        let hf = (h.max(1) - 1) as f32;
+        for y in 0..h {
+            let ny = (y as f32 / hf) * 2.0 - 1.0;
+            for x in 0..w {
+                let nx = (x as f32 / wf) * 2.0 - 1.0;
+                // Directional light falloff strongest toward light-source side of frame
+                let proj = ((nx * lx + ny * ly) * 0.5 + 0.5).clamp(0.0, 1.0);
+                let boost = proj * proj * rim_int * 0.42;
+                if boost > 0.002 {
+                    let idx = (y * w + x) * 4;
+                    let r = data[idx] as f32 / 255.0;
+                    let g = data[idx + 1] as f32 / 255.0;
+                    let b = data[idx + 2] as f32 / 255.0;
+                    // Screen-blend directional rim tint so highlights stay silky without clipping
+                    let nr = 1.0 - (1.0 - r) * (1.0 - rc[0] * boost);
+                    let ng = 1.0 - (1.0 - g) * (1.0 - rc[1] * boost);
+                    let nb = 1.0 - (1.0 - b) * (1.0 - rc[2] * boost);
+                    data[idx] = (nr.clamp(0.0, 1.0) * 255.0).round() as u8;
+                    data[idx + 1] = (ng.clamp(0.0, 1.0) * 255.0).round() as u8;
+                    data[idx + 2] = (nb.clamp(0.0, 1.0) * 255.0).round() as u8;
+                }
+            }
+        }
+    }
+
     // 3. Cinematic widescreen letterbox bars (e.g. 0.11 = 2.39:1 anamorphic scope)
     let lb = pp.letterbox.clamp(0.0, 0.25);
     if lb > 0.005 {
@@ -1085,6 +1126,79 @@ pub(crate) fn apply_post_process(pixmap: &mut Pixmap, pp: vectorfilm_core::physi
                 data[idx + 3] = 255;
             }
         }
+    }
+}
+
+/// Applies non-fade cinematic transitions (`FlashCut`, `IrisCircle`, `WipeLeft`, `WipeRight`)
+/// identically across both GPU (`WgpuRenderer`) and CPU (`ResvgRenderer`) backends.
+pub(crate) fn apply_transition_overlay(
+    pixmap: &mut Pixmap,
+    tr: vectorfilm_core::EvaluatedTransition,
+) {
+    use vectorfilm_core::TransitionKind;
+    let p = tr.progress.clamp(0.0, 1.0);
+    if p >= 0.999 || matches!(tr.kind, TransitionKind::Fade | TransitionKind::WhipPan) {
+        return;
+    }
+    let w = pixmap.width() as usize;
+    let h = pixmap.height() as usize;
+    let data = pixmap.data_mut();
+    match tr.kind {
+        TransitionKind::FlashCut => {
+            let flash = (1.0 - p).clamp(0.0, 1.0);
+            for px in data.chunks_exact_mut(4) {
+                px[0] = (px[0] as f32 + (255.0 - px[0] as f32) * flash).round() as u8;
+                px[1] = (px[1] as f32 + (255.0 - px[1] as f32) * flash).round() as u8;
+                px[2] = (px[2] as f32 + (255.0 - px[2] as f32) * flash).round() as u8;
+            }
+        }
+        TransitionKind::IrisCircle => {
+            let cx = w as f32 * 0.5;
+            let cy = h as f32 * 0.5;
+            let max_r = cx.hypot(cy) + 6.0;
+            let cur_r = max_r * p;
+            let feather = 6.0_f32;
+            for y in 0..h {
+                let dy = y as f32 - cy;
+                for x in 0..w {
+                    let dx = x as f32 - cx;
+                    let dist = dx.hypot(dy);
+                    if dist > cur_r {
+                        let mask = ((dist - cur_r) / feather).clamp(0.0, 1.0);
+                        let keep = 1.0 - mask;
+                        let idx = (y * w + x) * 4;
+                        data[idx] = (data[idx] as f32 * keep) as u8;
+                        data[idx + 1] = (data[idx + 1] as f32 * keep) as u8;
+                        data[idx + 2] = (data[idx + 2] as f32 * keep) as u8;
+                    }
+                }
+            }
+        }
+        TransitionKind::WipeLeft | TransitionKind::WipeRight => {
+            let cut_x = if tr.kind == TransitionKind::WipeLeft {
+                (w as f32 * p) as usize
+            } else {
+                (w as f32 * (1.0 - p)) as usize
+            };
+            for y in 0..h {
+                let row = y * w * 4;
+                for x in 0..w {
+                    let hide = if tr.kind == TransitionKind::WipeLeft {
+                        x > cut_x
+                    } else {
+                        x < cut_x
+                    };
+                    if hide {
+                        let idx = row + x * 4;
+                        data[idx] = 6;
+                        data[idx + 1] = 8;
+                        data[idx + 2] = 14;
+                        data[idx + 3] = 255;
+                    }
+                }
+            }
+        }
+        TransitionKind::Fade | TransitionKind::WhipPan => {}
     }
 }
 

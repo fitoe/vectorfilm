@@ -789,6 +789,10 @@ pub enum VectorDeform {
         #[serde(default)]
         pivot: [f32; 2],
     },
+    /// 2D Free-Form Puppet Pin / Cage Warp deformer (Gaussian RBF influence per pin for 2.5D head turns & organic motion!).
+    PuppetPins {
+        pins: Vec<PuppetPin>,
+    },
     WindFlow {
         strength: f32,
         speed: f32,
@@ -797,6 +801,22 @@ pub enum VectorDeform {
         #[serde(default = "default_wind_span")]
         span: f32,
     },
+}
+
+/// A single 2D control pin for `VectorDeform::PuppetPins` free-form cage deformation.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct PuppetPin {
+    /// Rest position `[x, y]` in local shape coordinates.
+    pub rest: [f32; 2],
+    /// Animated displacement `[dx, dy]` applied around `rest`.
+    pub offset: Animated<[f32; 2]>,
+    /// Gaussian influence falloff radius in pixels (default 120.0).
+    #[serde(default = "default_pin_radius")]
+    pub radius: f32,
+}
+
+fn default_pin_radius() -> f32 {
+    120.0
 }
 
 fn default_bend_span() -> f32 {
@@ -1202,6 +1222,20 @@ fn apply_deform_to_path(path: &mut BezierPath, deform: &VectorDeform, local_time
                     pivot[1] + (p[1] - pivot[1]) * sy,
                 ]
             }
+            VectorDeform::PuppetPins { pins } => {
+                let mut dx_sum = 0.0f32;
+                let mut dy_sum = 0.0f32;
+                for pin in pins {
+                    let off = pin.offset.sample(local_time).unwrap_or([0.0, 0.0]);
+                    let r = pin.radius.max(1.0);
+                    let ddx = p[0] - pin.rest[0];
+                    let ddy = p[1] - pin.rest[1];
+                    let w = (-(ddx * ddx + ddy * ddy) / (2.0 * r * r)).exp();
+                    dx_sum += off[0] * w;
+                    dy_sum += off[1] * w;
+                }
+                [p[0] + dx_sum, p[1] + dy_sum]
+            }
             VectorDeform::WindFlow {
                 strength,
                 speed,
@@ -1508,5 +1542,23 @@ mod tests {
         // Explicit shape hint [0, 0] forces zero shift
         let hinted = morph_bezier_paths_with_hints(&sq_a, &sq_b, 0.5, &[[0, 0]]);
         assert!((hinted.start[0] - 50.0).abs() < 1.0);
+    }
+
+    #[test]
+    fn puppet_pins_deform_bezier_anchors_smoothly() {
+        let mut path = BezierPath::from_svg_d("M 0 0 L 100 0 L 100 100 L 0 100 Z").unwrap();
+        let deform = VectorDeform::PuppetPins {
+            pins: vec![PuppetPin {
+                rest: [0.0, 0.0],
+                offset: Animated::Static([30.0, -20.0]),
+                radius: 40.0,
+            }],
+        };
+        apply_deform_to_path(&mut path, &deform, 0.0);
+        // Anchor directly on pin moves full [30, -20]; far anchor (100, 100) barely moves!
+        assert!((path.start[0] - 30.0).abs() < 0.5);
+        assert!((path.start[1] + 20.0).abs() < 0.5);
+        let far = path.segments[1].to;
+        assert!((far[0] - 100.0).abs() < 1.0);
     }
 }

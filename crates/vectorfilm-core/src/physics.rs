@@ -1422,6 +1422,31 @@ pub struct PostProcess {
     /// Radial depth-of-field edge blur intensity (0.0 = off, typical 0.35..0.85 keeps center razor-sharp).
     #[serde(default)]
     pub dof_blur: f32,
+    /// Optional scene-wide directional rim-light / atmospheric tint color `[r, g, b, a]`.
+    #[serde(default)]
+    pub rim_color: [u8; 4],
+    /// Scene-wide directional rim-light wash intensity (`0.0` = off, `0.15..0.55` = dramatic cinema rim glow).
+    #[serde(default)]
+    pub rim_intensity: f32,
+    /// Light source angle in degrees (`0` = right, `90` = bottom, `180` = left, `270` = top).
+    #[serde(default)]
+    pub rim_angle_deg: f32,
+}
+
+impl Default for PostProcess {
+    fn default() -> Self {
+        Self {
+            bloom_threshold: default_bloom_threshold(),
+            bloom_intensity: default_bloom_intensity(),
+            vignette: default_vignette(),
+            warmth: 0.0,
+            letterbox: 0.0,
+            dof_blur: 0.0,
+            rim_color: [255, 240, 200, 255],
+            rim_intensity: 0.0,
+            rim_angle_deg: 225.0,
+        }
+    }
 }
 
 fn default_bloom_threshold() -> f32 {

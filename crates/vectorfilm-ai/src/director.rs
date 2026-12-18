@@ -770,6 +770,7 @@ pub fn direct_film(
                 warmth: beat.warmth,
                 letterbox: 0.105,
                 dof_blur: if beat.framing == ShotFraming::CloseUp { 0.42 } else { 0.18 },
+                ..Default::default()
             }),
             camera_shake,
             transition_in: if idx == 0 {

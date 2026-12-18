@@ -83,7 +83,7 @@ pub fn scene_dsl_contract() -> serde_json::Value {
             "shape_hints": "Vec<[from_seg_idx, to_seg_idx]> (Adobe Flash-style morph anchor correspondence hints)",
             "fill": "Solid { color } | LinearGradient { start, end, color_start, color_end, stops }",
             "stroke": "{ color, width, trim_start, trim_end, trim_offset, taper_start, taper_end }",
-            "deforms": "Vec<Wave { amplitude, frequency, speed, vertical } | Bend { angle_deg, pivot, span } | SquashStretch { amount, pivot }>"
+            "deforms": "Vec<Wave { amplitude, frequency, speed, vertical } | Bend { angle_deg, pivot, span } | SquashStretch { amount, pivot } | PuppetPins { pins: [{ rest, offset, radius }] }>"
         },
         "layer_vfx_and_physics": {
             "masking": "is_mask: bool, masked_by: Option<mask_layer_id> (GPU 4x MSAA Stencil Buffer)",
@@ -91,7 +91,7 @@ pub fn scene_dsl_contract() -> serde_json::Value {
             "blend_mode": "normal | multiply | screen | add | overlay | darken | lighten",
             "screen_space": "bool (locks subtitles/HUD against camera zoom, shake, and Dutch roll)",
             "physics_and_vfx": "god_rays | water (WaterSurface) | sph_fluid | weather (rain/snow/fog/lightning) | skinned_ribbon | rigid_body | lip_sync",
-            "shot_effects": "camera_shake | post_process { bloom_threshold, bloom_intensity, vignette, warmth, letterbox, dof_blur } | physics_world | skeletons"
+            "shot_effects": "camera_shake | transitions (fade | flash_cut | iris_circle | wipe_left | wipe_right | whip_pan) | post_process { bloom_threshold, bloom_intensity, vignette, warmth, letterbox, dof_blur, rim_color, rim_intensity, rim_angle_deg } | physics_world | skeletons"
         },
         "constraints": [
             "All asset, symbol, shot, and layer IDs must be globally unique.",

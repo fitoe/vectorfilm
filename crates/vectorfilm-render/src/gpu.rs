@@ -2066,6 +2066,9 @@ impl VectorRenderer for WgpuRenderer {
         if let Some(pp) = scene.post_process {
             crate::apply_post_process(&mut pixmap, pp);
         }
+        if let Some(tr) = scene.active_transition {
+            crate::apply_transition_overlay(&mut pixmap, tr);
+        }
 
         Ok(pixmap)
     }

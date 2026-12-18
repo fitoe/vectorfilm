@@ -95,6 +95,24 @@ impl Default for Camera {
 pub enum TransitionKind {
     #[default]
     Fade,
+    /// Bright white anime impact flash cut.
+    FlashCut,
+    /// Classic Adobe Flash circular iris wipe opening/closing from center.
+    IrisCircle,
+    /// Directional cinema wipe from left to right.
+    WipeLeft,
+    /// Directional cinema wipe from right to left.
+    WipeRight,
+    /// High-speed horizontal camera whip pan.
+    WhipPan,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+pub struct EvaluatedTransition {
+    pub kind: TransitionKind,
+    /// Normalized transition completeness: `0.0` = fully covered/obscured, `1.0` = fully revealed.
+    pub progress: f32,
+    pub is_out: bool,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
@@ -745,6 +763,8 @@ pub struct EvaluatedScene {
     pub canvas: Canvas,
     pub background: [u8; 4],
     pub shot_fade: f32,
+    #[serde(default)]
+    pub active_transition: Option<EvaluatedTransition>,
     pub camera: Option<EvaluatedCamera>,
     pub post_process: Option<physics::PostProcess>,
     /// Evaluated world-space 2D bone segments `[start_x, start_y, end_x, end_y]` for Studio debug overlay.
@@ -997,6 +1017,7 @@ impl Project {
         let time = global_time.clamp(0.0, self.duration);
         let mut active_camera = None;
         let mut active_post_process = None;
+        let mut active_transition: Option<EvaluatedTransition> = None;
         let mut debug_bones: Vec<[f32; 4]> = Vec::new();
         let mut background = self.canvas.background;
         let mut shot_fade = 1.0_f32;
@@ -1032,13 +1053,39 @@ impl Project {
 
             if let Some(t_in) = shot.transition_in {
                 if t_in.duration > 0.0 && local_time < t_in.duration {
-                    shot_fade = shot_fade.min((local_time / t_in.duration).clamp(0.0, 1.0));
+                    let p = (local_time / t_in.duration).clamp(0.0, 1.0);
+                    if t_in.kind == TransitionKind::Fade {
+                        shot_fade = shot_fade.min(p);
+                    } else if t_in.kind == TransitionKind::WhipPan {
+                        let ease = 1.0 - (1.0 - p) * (1.0 - p);
+                        if let Some(cam) = &mut active_camera {
+                            cam.position[0] -= (1.0 - ease) * self.canvas.width as f32 * 0.85;
+                        }
+                    }
+                    active_transition = Some(EvaluatedTransition {
+                        kind: t_in.kind,
+                        progress: p,
+                        is_out: false,
+                    });
                 }
             }
             if let Some(t_out) = shot.transition_out {
                 let remaining = shot.duration - local_time;
                 if t_out.duration > 0.0 && remaining < t_out.duration {
-                    shot_fade = shot_fade.min((remaining / t_out.duration).clamp(0.0, 1.0));
+                    let p = (remaining / t_out.duration).clamp(0.0, 1.0);
+                    if t_out.kind == TransitionKind::Fade {
+                        shot_fade = shot_fade.min(p);
+                    } else if t_out.kind == TransitionKind::WhipPan {
+                        let ease = 1.0 - p * p;
+                        if let Some(cam) = &mut active_camera {
+                            cam.position[0] += ease * self.canvas.width as f32 * 0.85;
+                        }
+                    }
+                    active_transition = Some(EvaluatedTransition {
+                        kind: t_out.kind,
+                        progress: p,
+                        is_out: true,
+                    });
                 }
             }
 
@@ -1439,6 +1486,7 @@ impl Project {
             canvas: self.canvas,
             background,
             shot_fade,
+            active_transition,
             camera: active_camera,
             post_process: active_post_process,
             debug_bones,
