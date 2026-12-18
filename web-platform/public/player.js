@@ -42,6 +42,12 @@
       this.muted = false;
       this.firedCues = new Set();
       this.activeNodes = [];
+      this.audioBuffers = new Map();
+      this.audioTrackNodes = [];
+      this.voiceAnalyser = null;
+      this.voiceData = null;
+      this.bgmGain = null;
+      this.liveVoiceLevel = 0;
       this.curTime = 0;
       this.playing = false;
       this.lastTs = 0;
@@ -56,6 +62,8 @@
       this.pathCache.clear();
       this.taperCache.clear();
       this.firedCues.clear();
+      this.audioBuffers.clear();
+      this._preloadAudioTracks(project.audio || []);
       const w = project.canvas?.width || 1280;
       const h = project.canvas?.height || 720;
       if (this.canvas.width !== w || this.canvas.height !== h) {
@@ -71,6 +79,7 @@
       this.playing = true;
       this.lastTs = performance.now();
       this._ensureAudio();
+      this._startAudioTracks(this.curTime);
       this._syncAudio(Math.max(0, this.curTime - 0.05), this.curTime);
     }
 
@@ -147,6 +156,87 @@
         try { n.stop?.(); n.disconnect?.(); } catch {}
       }
       this.activeNodes = [];
+      for (const n of this.audioTrackNodes) {
+        try { n.stop?.(); n.disconnect?.(); } catch {}
+      }
+      this.audioTrackNodes = [];
+      this.liveVoiceLevel = 0;
+    }
+
+    async _preloadAudioTracks(tracks) {
+      if (!Array.isArray(tracks) || !tracks.length || typeof fetch === "undefined") return;
+      for (const tr of tracks) {
+        if (!tr?.source || this.audioBuffers.has(tr.source)) continue;
+        try {
+          const res = await fetch(tr.source);
+          if (!res.ok) continue;
+          const arr = await res.arrayBuffer();
+          const ac = this._ensureAudio();
+          if (!ac) continue;
+          const buf = await ac.decodeAudioData(arr);
+          this.audioBuffers.set(tr.source, buf);
+        } catch {}
+      }
+    }
+
+    _startAudioTracks(atTime) {
+      const tracks = this.project?.audio;
+      if (!Array.isArray(tracks) || !tracks.length || this.muted) return;
+      const ac = this._ensureAudio();
+      if (!ac) return;
+      if (!this.voiceAnalyser) {
+        this.voiceAnalyser = ac.createAnalyser();
+        this.voiceAnalyser.fftSize = 256;
+        this.voiceData = new Uint8Array(this.voiceAnalyser.frequencyBinCount);
+        this.voiceAnalyser.connect(ac.destination);
+      }
+      if (!this.bgmGain) {
+        this.bgmGain = ac.createGain();
+        this.bgmGain.gain.value = 1.0;
+        this.bgmGain.connect(ac.destination);
+      }
+      const now = ac.currentTime;
+      for (const tr of tracks) {
+        const buf = this.audioBuffers.get(tr.source);
+        if (!buf) continue;
+        const startAt = tr.start || 0;
+        const endAt = startAt + buf.duration;
+        if (atTime >= endAt) continue;
+        const src = ac.createBufferSource();
+        src.buffer = buf;
+        const g = ac.createGain();
+        g.gain.value = tr.volume ?? 1.0;
+        src.connect(g);
+        if (tr.kind === "voice") g.connect(this.voiceAnalyser);
+        else if (tr.kind === "bgm") g.connect(this.bgmGain);
+        else g.connect(ac.destination);
+
+        if (atTime <= startAt) {
+          src.start(now + (startAt - atTime), 0);
+        } else {
+          src.start(now, atTime - startAt);
+        }
+        this.audioTrackNodes.push(src);
+      }
+    }
+
+    _updateLiveVoiceAndDucking() {
+      if (!this.voiceAnalyser || !this.voiceData || !this.playing || this.muted) {
+        this.liveVoiceLevel = 0;
+        return;
+      }
+      this.voiceAnalyser.getByteTimeDomainData(this.voiceData);
+      let sum = 0;
+      for (let i = 0; i < this.voiceData.length; i++) {
+        const v = (this.voiceData[i] - 128) / 128;
+        sum += v * v;
+      }
+      const rms = Math.sqrt(sum / this.voiceData.length);
+      this.liveVoiceLevel = Math.min(1, rms * 3.8);
+      if (this.bgmGain && this.audioCtx) {
+        const target = this.liveVoiceLevel > 0.08 ? 0.35 : 1.0;
+        this.bgmGain.gain.setTargetAtTime(target, this.audioCtx.currentTime, 0.12);
+      }
     }
 
     _triggerCue(cue) {
@@ -273,6 +363,7 @@
           this.curTime = (this.curTime + (ts - this.lastTs) / 1000) % Math.max(0.1, this.project.duration || 1);
         }
         this.lastTs = ts;
+        this._updateLiveVoiceAndDucking();
         this._syncAudio(prevT, this.curTime);
         this.drawAt(this.curTime);
       } else {
@@ -555,8 +646,67 @@
       return d;
     }
 
+    // Multi-Bone Chain Cloth / Hair Wave Skinning (4-8 segment S-wave propagation!)
+    _buildChainSkinnedPath(cs, t) {
+      const root = this._sample(cs.root, t, [0, 0]);
+      const n = Math.min(12, Math.max(2, cs.segments || 6));
+      const segLen = cs.seg_len || 28;
+      const baseDeg = this._sample(cs.base_angle_deg, t, 90);
+      const ampDeg = this._sample(cs.wave_amp_deg, t, 14);
+      const freq = cs.wave_freq ?? 2.2;
+      const phaseStep = cs.wave_phase_step ?? 0.72;
+      const stiff = cs.stiffness ?? 0.85;
+      const widths = Array.isArray(cs.widths) && cs.widths.length >= 2 ? cs.widths : [18, 28, 10];
+
+      const joints = [[root[0], root[1]]];
+      const angles = [];
+      let cx = root[0], cy = root[1];
+      let curDeg = baseDeg;
+      for (let i = 0; i < n; i++) {
+        const frac = (i + 1) / n;
+        const wave = Math.sin(t * freq - i * phaseStep + (cs.phase || 0)) * ampDeg * Math.pow(frac, stiff);
+        curDeg = baseDeg + wave;
+        const rad = (curDeg * Math.PI) / 180;
+        angles.push(rad);
+        cx += Math.cos(rad) * segLen;
+        cy += Math.sin(rad) * segLen;
+        joints.push([cx, cy]);
+      }
+
+      const sampleWidth = (u) => {
+        const idxF = u * (widths.length - 1);
+        const i0 = Math.floor(idxF), i1 = Math.min(widths.length - 1, i0 + 1);
+        return widths[i0] + (widths[i1] - widths[i0]) * (idxF - i0);
+      };
+
+      const left = [], right = [];
+      for (let i = 0; i <= n; i++) {
+        const a = i === 0 ? angles[0] : i === n ? angles[n - 1] : (angles[i - 1] + angles[i]) * 0.5;
+        const nx = -Math.sin(a), ny = Math.cos(a);
+        const w = sampleWidth(i / n);
+        left.push([joints[i][0] + nx * w, joints[i][1] + ny * w]);
+        right.push([joints[i][0] - nx * w, joints[i][1] - ny * w]);
+      }
+
+      let d = `M ${left[0][0].toFixed(1)},${left[0][1].toFixed(1)}`;
+      for (let i = 1; i < left.length; i++) {
+        const prev = left[i - 1], cur = left[i];
+        d += ` Q ${((prev[0] + cur[0]) * 0.5).toFixed(1)},${((prev[1] + cur[1]) * 0.5).toFixed(1)} ${cur[0].toFixed(1)},${cur[1].toFixed(1)}`;
+      }
+      const lastA = angles[n - 1];
+      const tipW = sampleWidth(1);
+      const tip = [joints[n][0] + Math.cos(lastA) * tipW * 0.65, joints[n][1] + Math.sin(lastA) * tipW * 0.65];
+      d += ` Q ${tip[0].toFixed(1)},${tip[1].toFixed(1)} ${right[n][0].toFixed(1)},${right[n][1].toFixed(1)}`;
+      for (let i = right.length - 2; i >= 0; i--) {
+        const prev = right[i + 1], cur = right[i];
+        d += ` Q ${((prev[0] + cur[0]) * 0.5).toFixed(1)},${((prev[1] + cur[1]) * 0.5).toFixed(1)} ${cur[0].toFixed(1)},${cur[1].toFixed(1)}`;
+      }
+      return d + " Z";
+    }
+
     _resolveShapeD(vs, t) {
       if (vs.ik_skin) return this._buildSkinnedPath(vs, t);
+      if (vs.chain_skin) return this._buildChainSkinnedPath(vs.chain_skin, t);
       if (Array.isArray(vs.path_keyframes) && vs.path_keyframes.length) {
         const kfs = vs.path_keyframes;
         if (kfs[0].path) {
@@ -601,7 +751,7 @@
           }
         }
       }
-      const isDynamic = !!(vs.ik_skin || vs.path_keyframes?.length);
+      const isDynamic = !!(vs.ik_skin || vs.chain_skin || vs.path_keyframes?.length);
       const p2d = isDynamic ? new Path2D(d) : this._path2d(d);
       const fillRule = (d.match(/[Mm]/g) || []).length > 1 ? "evenodd" : "nonzero";
 
@@ -779,12 +929,18 @@
         }
       }
 
-      // Resolve Active 2.5D Rig Parameters
+      // Resolve Active 2.5D Rig Parameters (+ Live Voice Auto Lip-Sync!)
       const rigVals = {};
       if (sym.default_rig_params) Object.assign(rigVals, sym.default_rig_params);
       if (inst.rig_params) {
         for (const [k, track] of Object.entries(inst.rig_params)) {
           rigVals[k] = this._sample(track, localT, rigVals[k] ?? 0);
+        }
+      }
+      if (this.liveVoiceLevel > 0.01) {
+        rigVals.mouth_open = Math.max(rigVals.mouth_open || 0, this.liveVoiceLevel);
+        if (inst.auto_lip_sync) {
+          activeSlots.mouth = this.liveVoiceLevel > 0.45 ? "gasp" : this.liveVoiceLevel > 0.1 ? "speak" : "idle";
         }
       }
 
@@ -958,12 +1114,28 @@
       const bg = shot.background || this.project.canvas.background || [10, 14, 28, 255];
       const camRaw = shot.camera || {};
       const cam = {
-        position: this._sample(camRaw.position, localT, [0, 0]),
+        position: [...this._sample(camRaw.position, localT, [0, 0])],
         zoom: this._sample(camRaw.zoom, localT, 1),
         roll: this._sample(camRaw.roll, localT, 0),
         z: this._sample(camRaw.z, localT, 0),
         perspective: camRaw.perspective || 0,
+        focus_z: camRaw.focus_z !== undefined ? this._sample(camRaw.focus_z, localT, 0) : undefined,
+        aperture: camRaw.aperture !== undefined ? this._sample(camRaw.aperture, localT, 0) : 0,
       };
+      // Procedural Deterministic Camera Shake (handheld breath or dramatic impact)
+      if (camRaw.shake) {
+        const sh = typeof camRaw.shake === "object" && !camRaw.shake.keyframes ? camRaw.shake : { intensity: camRaw.shake };
+        const amp = this._sample(sh.intensity, localT, 0);
+        if (amp > 0.05) {
+          const f = sh.freq || 16;
+          const sx = (Math.sin(localT * f * 1.13) * 0.6 + Math.sin(localT * f * 2.41 + 1.7) * 0.4) * amp;
+          const sy = (Math.cos(localT * f * 0.97 + 0.5) * 0.6 + Math.sin(localT * f * 2.19 + 2.9) * 0.4) * amp;
+          const sr = Math.sin(localT * f * 0.83 + 1.1) * (sh.roll_deg ?? amp * 0.08);
+          cam.position[0] += sx;
+          cam.position[1] += sy;
+          cam.roll += sr;
+        }
+      }
 
       let shotFade = 1.0, activeTr = null;
       if (shot.transition_in && shot.transition_in.duration > 0 && localT < shot.transition_in.duration) {
@@ -1012,6 +1184,14 @@
         this._apply25D(ctx, tf, cam, l.screen_space);
         if (l.clip_mask_d) ctx.clip(this._path2d(l.clip_mask_d), "evenodd");
         this._filters(ctx, l.filters, localT);
+        // Camera Auto Depth-of-Field Blur (foreground/background optical bokeh!)
+        if (!l.screen_space && cam.aperture > 0.001 && cam.focus_z !== undefined) {
+          const dofBlur = Math.min(10, Math.abs((tf.z || 0) - cam.focus_z) * cam.aperture);
+          if (dofBlur > 0.45) {
+            const prevF = ctx.filter && ctx.filter !== "none" ? ctx.filter + " " : "";
+            ctx.filter = `${prevF}blur(${dofBlur.toFixed(1)}px)`;
+          }
+        }
 
         if (l.particles) {
           this._drawParticles(ctx, l, localT);
