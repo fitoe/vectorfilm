@@ -104,6 +104,7 @@
         return {
           ...shot,
           background: shot.background || st.background,
+          ground_y: shot.ground_y ?? st.ground_y,
           scene_light: shot.scene_light || st.scene_light,
           post_process: { ...(st.post_process || {}), ...(shot.post_process || {}) },
           layers: [...mergedLayers, ...extras],
@@ -1857,6 +1858,10 @@
         if (l.is_mask) continue;
         if (l.visibility && (localT < l.visibility.from || localT > l.visibility.to)) continue;
         const tf = this._resolveTf(l, localT, byId, tfCache, null);
+        // Framework Grounding Contract: lock grounded actors/props strictly to stage.ground_y (zero floating!)
+        if (l.ground && typeof shot.ground_y === "number") {
+          tf.position[1] = shot.ground_y + (l.ground_offset || 0);
+        }
         if (tf.opacity * shotFade <= 0.002) continue;
         visible.push({ l, tf, idx });
       }

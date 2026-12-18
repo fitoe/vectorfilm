@@ -186,6 +186,7 @@ export function auditVectorFilmAsset(doc, opts = {}) {
           }
         }
         const allLayers = [...stageLayers, ...(shot.layers || []), ...(shot.extra_layers || [])];
+        const effGroundY = shot.ground_y ?? (shot.stage && stageMap.has(shot.stage) ? stageMap.get(shot.stage).ground_y : undefined);
         for (const l of allLayers) {
           if (l.symbol_instance?.symbol && !symSet.has(l.symbol_instance.symbol)) {
             issues.push({
@@ -196,6 +197,42 @@ export function auditVectorFilmAsset(doc, opts = {}) {
               hint: "Include the symbol in project.symbols.",
             });
           }
+          // Framework Pre-Flight Gate 1: prevent black frames from stale visibility.to < shot.duration
+          if (l.visibility && typeof l.visibility.to === "number" && (l.visibility.from || 0) <= 0.05 && l.visibility.to < (shot.duration || 0) - 0.15) {
+            issues.push({
+              severity: "error",
+              code: "short_visibility_black_frame",
+              target: `${shot.id}.${l.id}`,
+              message: `Layer '${l.id}' visibility ends at ${l.visibility.to}s before shot ends (${shot.duration}s), risking black frames.`,
+              hint: "Omit `visibility` (auto-spans full shot) or extend `visibility.to` to shot.duration.",
+            });
+          }
+          // Framework Pre-Flight Gate 2: grounded actor requires stage/shot ground_y
+          if (l.ground && typeof effGroundY !== "number") {
+            issues.push({
+              severity: "error",
+              code: "missing_stage_ground_y",
+              target: `${shot.id}.${l.id}`,
+              message: `Layer '${l.id}' sets ground=true, but shot/stage '${shot.id}' defines no ground_y.`,
+              hint: "Add `ground_y` (e.g. 600) to the stage or shot.",
+            });
+          }
+        }
+      }
+    }
+
+    // Framework Pre-Flight Gate 3: voice tracks must not exceed project duration
+    if (Array.isArray(doc.audio)) {
+      const totalDur = Number(doc.duration || 0);
+      for (const tr of doc.audio) {
+        if ((tr.kind || "") === "voice" && typeof tr.duration === "number" && (tr.start || 0) + tr.duration > totalDur + 0.25) {
+          issues.push({
+            severity: "warning",
+            code: "voice_exceeds_duration",
+            target: `audio.${tr.id}`,
+            message: `Voice track '${tr.id}' ends at ${((tr.start || 0) + tr.duration).toFixed(2)}s > project duration ${totalDur}s.`,
+            hint: "Use Audio-First compilation (tools/vf-director-compile.mjs) so shot durations derive from audio.",
+          });
         }
       }
     }

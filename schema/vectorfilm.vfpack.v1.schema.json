@@ -10,7 +10,17 @@
     "id": { "type": "string", "minLength": 1 },
     "name": { "type": "string", "minLength": 1 },
     "genre": { "type": "string" },
-    "rig_standard": { "type": "string" },
+    "anchor": { "type": "string", "enum": ["bottom_center", "center"], "default": "bottom_center" },
+    "rig_standard": { "type": "string", "default": "vectorfilm.rig/v1" },
+    "slot_contract": {
+      "type": "object",
+      "description": "Standard 3-Slot Actor Contract (pose / expression / mouth) for universal story reuse.",
+      "properties": {
+        "pose": { "type": "array", "items": { "type": "string" } },
+        "expression": { "type": "array", "items": { "type": "string" } },
+        "mouth": { "type": "array", "items": { "type": "string" } }
+      }
+    },
     "features": { "type": "array", "items": { "type": "string" } },
     "symbol": { "type": "object" },
     "symbols": { "type": "array", "items": { "type": "object" } }

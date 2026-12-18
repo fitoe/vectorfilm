@@ -429,6 +429,7 @@ pub struct Layer {
     #[serde(default)]
     pub behaviors: Vec<Behavior>,
     pub transform: Transform,
+    #[serde(default = "Visibility::full_shot")]
     pub visibility: Visibility,
     #[serde(default)]
     pub blend_mode: BlendMode,
@@ -486,6 +487,13 @@ fn default_opacity_animated() -> Animated<f32> {
 pub struct Visibility {
     pub from: f32,
     pub to: f32,
+}
+
+impl Visibility {
+    /// Sentinel spanning the entire parent shot duration (used when `visibility` is omitted).
+    pub fn full_shot() -> Self {
+        Self { from: 0.0, to: f32::MAX }
+    }
 }
 
 impl Visibility {
@@ -904,11 +912,12 @@ impl Project {
                 } else if !layer.asset.is_empty() && !assets.contains(&layer.asset) {
                     errors.push(ValidationError::MissingAsset(layer.asset.clone()));
                 }
+                let is_full_shot = layer.visibility.to >= 1.0e30;
                 if !layer.visibility.from.is_finite()
-                    || !layer.visibility.to.is_finite()
+                    || (!is_full_shot && !layer.visibility.to.is_finite())
                     || layer.visibility.from < 0.0
-                    || layer.visibility.from > layer.visibility.to
-                    || layer.visibility.to > shot.duration + f32::EPSILON
+                    || (!is_full_shot && layer.visibility.from > layer.visibility.to)
+                    || (!is_full_shot && layer.visibility.to > shot.duration + f32::EPSILON)
                 {
                     errors.push(ValidationError::InvalidVisibility(layer.id.clone()));
                 }

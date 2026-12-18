@@ -107,6 +107,7 @@
         "id": { "type": "string", "minLength": 1 },
         "name": { "type": "string" },
         "background": { "$ref": "#/$defs/rgba" },
+        "ground_y": { "type": "number", "description": "Stage ground baseline Y coordinate; layers with ground=true lock feet here." },
         "scene_light": { "type": "object" },
         "post_process": { "type": "object" },
         "layers": { "type": "array", "items": { "type": "object" } }
@@ -121,6 +122,7 @@
         "stage": { "type": "string" },
         "start": { "type": "number", "minimum": 0 },
         "duration": { "type": "number", "exclusiveMinimum": 0 },
+        "ground_y": { "type": "number" },
         "camera": { "type": "object" },
         "scene_light": { "type": "object" },
         "post_process": { "type": "object" },
