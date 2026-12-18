@@ -397,10 +397,10 @@
       </div>
 
       <div class="stats">
-        <div class="stat"><div class="num">6 Crates</div><div class="lbl">纯 Rust 模块化内核，24 项单元测试全绿</div></div>
-        <div class="stat"><div class="num">4x MSAA</div><div class="lbl">wgpu 硬件抗锯齿 + Stencil 遮罩 + 高斯模糊</div></div>
-        <div class="stat"><div class="num">9 MCP Tools</div><div class="lbl">剧本编译 / SVG 导入 / 离线配音 / 原子补丁</div></div>
-        <div class="stat"><div class="num">60fps SWF</div><div class="lbl">独立纯矢量 HTML5 · Lottie · MP4 · GIF</div></div>
+        <div class="stat"><div class="num">6 Crates</div><div class="lbl">纯 Rust 模块化内核，34 项单元测试全绿</div></div>
+        <div class="stat"><div class="num">4x MSAA</div><div class="lbl">wgpu 硬件抗锯齿 + Stencil + 高斯模糊 + LRU</div></div>
+        <div class="stat"><div class="num">11 MCP Tools</div><div class="lbl">一句话导演 / SVG&amp;PNG 矢量化 / 离线配音 / 补丁</div></div>
+        <div class="stat"><div class="num">HLS Stream</div><div class="lbl">流式分片 HTML5 · Lottie Precomp · MP4 · GIF</div></div>
       </div>
     </div>
   </section>
@@ -532,8 +532,8 @@
             <span class="tag-chip">Studio UI</span>
           </div>
           <div class="crate-item" data-crate="cli">
-            <div><div class="crate-name">vectorfilm-cli</div><div class="crate-sub">统一命令行工具 + 9 工具原生 MCP Server</div></div>
-            <span class="tag-chip">9 MCP tools</span>
+            <div><div class="crate-name">vectorfilm-cli</div><div class="crate-sub">统一命令行工具 + 11 工具原生 MCP Server</div></div>
+            <span class="tag-chip">11 MCP tools</span>
           </div>
         </div>
         <div class="crate-detail" id="crateDetail"></div>
@@ -607,7 +607,7 @@
     <div class="container">
       <div class="sec-head">
         <span class="sec-eyebrow">AI Native &amp; MCP Server</span>
-        <h2>内置 9 个原生 MCP 工具，让任何大模型直接当导演</h2>
+        <h2>内置 11 个原生 MCP 工具，让任何大模型低成本讲故事</h2>
         <p>零代码 Studio 专注观看与导出，所有剧本创作、SVG 元件导入、局部补丁精修与渲染验证全部通过标准 MCP 协议完成。</p>
       </div>
       <div class="mcp-grid">
@@ -619,7 +619,9 @@
         <div class="mcp-card"><div class="fn">vectorfilm_direct</div><div class="info">多阶段商业导演流水线：动态分镜 → 色彩剧本 → 角色绑定 → 自动视觉质检修复。</div></div>
         <div class="mcp-card"><div class="fn">vectorfilm_plan</div><div class="info">从自然语言提示词直接规划合法的 vectorfilm.scene/v0 工程草稿。</div></div>
         <div class="mcp-card"><div class="fn">vectorfilm_generate_asset</div><div class="info">生成参数化矢量角色/道具部件与标准骨骼绑定层级。</div></div>
-        <div class="mcp-card"><div class="fn">vectorfilm_schema</div><div class="info">向 AI Agent 输出完整场景 DSL 契约与 ScenePatch 协议规范。</div></div>
+        <div class="mcp-card"><div class="fn">vectorfilm_create</div><div class="info">一句话端到端 2.5D 导演流水线：动态规划分镜、语义 VFX、配音对口型与 GPU 关键帧拼图。</div></div>
+        <div class="mcp-card"><div class="fn">vectorfilm_trace_image</div><div class="info">原生 Rust 光栅转矢量引擎（K-Means + EvenOdd 孔洞 + 三次 Bézier + 2×2 姿态图集切分）。</div></div>
+        <div class="mcp-card"><div class="fn">vectorfilm_schema</div><div class="info">向 AI Agent 输出完整自描述 2.5D 场景 DSL 契约与 ScenePatch 协议规范。</div></div>
       </div>
 
       <div class="grid-2" id="quickstart">
@@ -706,13 +708,13 @@ cd vectorfilm &amp;&amp; cargo build --release
           </ul>
         </div>
         <div class="rm-card">
-          <span class="rm-status rm-next">规划中 · v1.0</span>
-          <h3>交互状态机与生态</h3>
+          <span class="rm-status rm-done">已完成 · v0.2.0</span>
+          <h3>流式长片与商业内核</h3>
           <ul>
-            <li>Shape Hints 复杂轮廓防扭曲提示点</li>
-            <li>Lottie 嵌套预合成（Precomp）完整映射</li>
-            <li>WebAssembly 交互状态机（对标 Rive）</li>
-            <li>开源社区纯矢量角色/场景元件包市场</li>
+            <li>Shape Hints 防扭曲形变 + Camera.roll</li>
+            <li>Lottie 嵌套预合成（Precomp ty:0）</li>
+            <li>HLS 风格流式清单 + 滑动窗口 + GPU LRU</li>
+            <li>原生 PNG 矢量化与 11 工具 MCP Server</li>
           </ul>
         </div>
       </div>
