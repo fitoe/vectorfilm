@@ -19,7 +19,7 @@
           "id": "root",
           "parent": null,
           "x": 0,
-          "y": 0,
+          "y": 125,
           "rot": 0,
           "len": 18
         },
@@ -142,7 +142,7 @@
         "transform": {
           "position": [
             0,
-            0
+            125
           ],
           "scale": [
             1,
@@ -219,7 +219,7 @@
         "transform": {
           "position": [
             0,
-            0
+            125
           ],
           "scale": [
             1,
@@ -277,7 +277,7 @@
         "transform": {
           "position": [
             0,
-            0
+            125
           ],
           "scale": [
             1,
@@ -335,7 +335,7 @@
         "transform": {
           "position": [
             0,
-            0
+            125
           ],
           "scale": [
             1,
@@ -379,7 +379,7 @@
         "transform": {
           "position": [
             0,
-            0
+            125
           ],
           "scale": [
             1,
@@ -423,7 +423,7 @@
         "transform": {
           "position": [
             0,
-            0
+            125
           ],
           "scale": [
             1,
@@ -487,7 +487,14 @@
             "bend_dir": -1,
             "width_root": 11,
             "width_mid": 8.5,
-            "width_tip": 6.5
+            "width_tip": 6.5,
+            "hand_color": [
+              245,
+              214,
+              195,
+              255
+            ],
+            "hand_radius": 8.5
           },
           "fill": {
             "kind": "solid",
@@ -513,7 +520,7 @@
         "transform": {
           "position": [
             0,
-            0
+            125
           ],
           "scale": [
             1,
@@ -585,7 +592,14 @@
             "bend_dir": 1,
             "width_root": 11,
             "width_mid": 8.5,
-            "width_tip": 6.5
+            "width_tip": 6.5,
+            "hand_color": [
+              245,
+              214,
+              195,
+              255
+            ],
+            "hand_radius": 8.5
           },
           "fill": {
             "kind": "solid",
@@ -611,7 +625,7 @@
         "transform": {
           "position": [
             0,
-            0
+            125
           ],
           "scale": [
             1,
@@ -669,7 +683,7 @@
         "transform": {
           "position": [
             0,
-            0
+            125
           ],
           "scale": [
             1,
@@ -713,7 +727,7 @@
         "transform": {
           "position": [
             0,
-            0
+            125
           ],
           "scale": [
             1,
@@ -771,7 +785,7 @@
         "transform": {
           "position": [
             0,
-            0
+            125
           ],
           "scale": [
             1,
@@ -805,7 +819,7 @@
         "transform": {
           "position": [
             -81,
-            -370.24
+            -245.24
           ],
           "scale": [
             0.2126,
@@ -839,7 +853,7 @@
         "transform": {
           "position": [
             -81,
-            -370.24
+            -245.24
           ],
           "scale": [
             0.2126,
@@ -874,7 +888,7 @@
         "transform": {
           "position": [
             -492.71,
-            -773.16
+            -648.16
           ],
           "scale": [
             0.2126,
@@ -913,7 +927,7 @@
         "transform": {
           "position": [
             -492.71,
-            -773.16
+            -648.16
           ],
           "scale": [
             0.2126,
@@ -952,7 +966,7 @@
         "transform": {
           "position": [
             -492.71,
-            -773.16
+            -648.16
           ],
           "scale": [
             0.2126,
@@ -991,7 +1005,7 @@
         "transform": {
           "position": [
             -492.71,
-            -773.16
+            -648.16
           ],
           "scale": [
             0.2126,
@@ -1030,7 +1044,7 @@
         "transform": {
           "position": [
             -492.71,
-            -773.16
+            -648.16
           ],
           "scale": [
             0.2126,
@@ -1069,7 +1083,7 @@
         "transform": {
           "position": [
             -474.8,
-            -709.93
+            -584.93
           ],
           "scale": [
             0.2126,
@@ -1110,7 +1124,7 @@
         "transform": {
           "position": [
             -115.23,
-            -387.89
+            -262.89
           ],
           "scale": [
             0.2126,
@@ -1145,7 +1159,7 @@
         "transform": {
           "position": [
             -115.23,
-            -387.89
+            -262.89
           ],
           "scale": [
             0.2126,
@@ -1180,7 +1194,7 @@
         "transform": {
           "position": [
             -115.23,
-            -387.89
+            -262.89
           ],
           "scale": [
             0.2126,
@@ -1215,7 +1229,7 @@
         "transform": {
           "position": [
             -115.23,
-            -387.89
+            -262.89
           ],
           "scale": [
             0.2126,
@@ -1252,7 +1266,7 @@
         "transform": {
           "position": [
             -115.23,
-            -387.89
+            -262.89
           ],
           "scale": [
             0.2126,
@@ -1289,7 +1303,7 @@
         "transform": {
           "position": [
             -115.23,
-            -387.89
+            -262.89
           ],
           "scale": [
             0.2126,
@@ -1326,7 +1340,7 @@
         "transform": {
           "position": [
             -115.23,
-            -387.89
+            -262.89
           ],
           "scale": [
             0.2126,
@@ -1363,7 +1377,7 @@
         "transform": {
           "position": [
             -115.23,
-            -387.89
+            -262.89
           ],
           "scale": [
             0.2126,
@@ -1400,7 +1414,7 @@
         "transform": {
           "position": [
             -115.23,
-            -387.89
+            -262.89
           ],
           "scale": [
             0.2126,
@@ -1437,7 +1451,7 @@
         "transform": {
           "position": [
             -115.23,
-            -387.89
+            -262.89
           ],
           "scale": [
             0.2126,

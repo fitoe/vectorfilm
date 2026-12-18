@@ -375,6 +375,8 @@ function buildBodyWithIkAndPhysics(spec, dur = 10) {
       width_root: 11,
       width_mid: 8.5,
       width_tip: 6.5,
+      hand_color: P.skin,
+      hand_radius: 8.5,
     },
     fill: solid(armC),
     stroke: ink(1.8),
@@ -390,6 +392,8 @@ function buildBodyWithIkAndPhysics(spec, dur = 10) {
       width_root: 11,
       width_mid: 8.5,
       width_tip: 6.5,
+      hand_color: P.skin,
+      hand_radius: 8.5,
     },
     fill: solid(armC),
     stroke: ink(1.8),
@@ -500,6 +504,39 @@ export async function buildProCharacter(spec, { forceFetch = false } = {}) {
     });
   }
 
+  const yOff = Number(spec.yOffset || 0);
+  const scaleAll = Number(spec.bodyScale || 1.0);
+  const allLayers = [...bodyLayers, ...headLayers];
+  if (yOff !== 0 || scaleAll !== 1.0) {
+    for (const l of allLayers) {
+      if (l.transform && Array.isArray(l.transform.position)) {
+        l.transform.position = [
+          Number((l.transform.position[0] * scaleAll).toFixed(2)),
+          Number((l.transform.position[1] * scaleAll + yOff).toFixed(2)),
+        ];
+      }
+      if (scaleAll !== 1.0 && l.transform && Array.isArray(l.transform.scale)) {
+        l.transform.scale = [
+          Number((l.transform.scale[0] * scaleAll).toFixed(4)),
+          Number((l.transform.scale[1] * scaleAll).toFixed(4)),
+        ];
+      }
+    }
+  }
+
+  const baseBones = [
+    { id: "root", parent: null, x: 0, y: yOff, rot: 0, len: 18 },
+    { id: "hip", parent: "root", x: 0, y: -126 * scaleAll, rot: 0, len: 24 },
+    { id: "spine", parent: "hip", x: 0, y: -40 * scaleAll, rot: 0, len: 24 },
+    { id: "chest", parent: "spine", x: 0, y: -40 * scaleAll, rot: 0, len: 24 },
+    { id: "neck", parent: "chest", x: 0, y: -30 * scaleAll, rot: 0, len: 16 },
+    { id: "head", parent: "neck", x: 0, y: -22 * scaleAll, rot: 0, len: 36 },
+    { id: "arm_l", parent: "chest", x: -30 * scaleAll, y: -10 * scaleAll, rot: 0, len: 52 },
+    { id: "arm_r", parent: "chest", x: 30 * scaleAll, y: -10 * scaleAll, rot: 0, len: 52 },
+    { id: "leg_l", parent: "hip", x: -14 * scaleAll, y: 0, rot: 0, len: 64 },
+    { id: "leg_r", parent: "hip", x: 14 * scaleAll, y: 0, rot: 0, len: 64 },
+  ];
+
   const symbol = {
     id: spec.id,
     duration: dur,
@@ -509,18 +546,7 @@ export async function buildProCharacter(spec, { forceFetch = false } = {}) {
     skeleton: {
       standard: "vectorfilm.rig/v1",
       auto_breath: true,
-      bones: [
-        { id: "root", parent: null, x: 0, y: 0, rot: 0, len: 18 },
-        { id: "hip", parent: "root", x: 0, y: -126, rot: 0, len: 24 },
-        { id: "spine", parent: "hip", x: 0, y: -40, rot: 0, len: 24 },
-        { id: "chest", parent: "spine", x: 0, y: -40, rot: 0, len: 24 },
-        { id: "neck", parent: "chest", x: 0, y: -30, rot: 0, len: 16 },
-        { id: "head", parent: "neck", x: 0, y: -22, rot: 0, len: 36 },
-        { id: "arm_l", parent: "chest", x: -30, y: -10, rot: 0, len: 52 },
-        { id: "arm_r", parent: "chest", x: 30, y: -10, rot: 0, len: 52 },
-        { id: "leg_l", parent: "hip", x: -14, y: 0, rot: 0, len: 64 },
-        { id: "leg_r", parent: "hip", x: 14, y: 0, rot: 0, len: 64 },
-      ],
+      bones: baseBones,
     },
     default_rig_params: {
       head_yaw: 0,
@@ -532,7 +558,7 @@ export async function buildProCharacter(spec, { forceFetch = false } = {}) {
       mouth_smile: 0,
       auto_blink: 1,
     },
-    layers: [...bodyLayers, ...headLayers],
+    layers: allLayers,
   };
 
   // Cache offline .vfpack.json for zero-network future reuse
@@ -733,35 +759,76 @@ if (process.argv.includes("--showcase")) {
   console.log(`[vf-import-dicebear] Showcase written -> ${outPath} (offline packs in ${PACK_DIR})`);
 }
 
-// Upgrade Snow White 20-shot cinema featurette to pro pure-vector Viseme + IK + Physics characters!
+// Upgrade ALL 7 character symbols in Snow White 20-shot cinema featurette with exact ground-line alignment & rich per-shot expressions!
 if (process.argv.includes("--upgrade-snow-white")) {
   const idx = process.argv.indexOf("--upgrade-snow-white");
   const swPath = path.resolve(process.argv[idx + 1] || "examples/snow-white-20shot-cinema.json");
   const swProj = JSON.parse(fs.readFileSync(swPath, "utf8"));
+  const forceFetch = process.argv.includes("--force");
 
-  const [swSym, qSym, prSym] = await Promise.all([
-    buildProCharacter({ ...CAST_SPECS.snow_white, id: "snow_white_hero", duration: 6 }),
-    buildProCharacter({ ...CAST_SPECS.queen, id: "evil_queen_royal", duration: 6 }),
-    buildProCharacter({ ...CAST_SPECS.prince, id: "prince_hero", duration: 6 }),
+  const [swSym, swRunSym, qSym, qCuSym, prSym, dwSym, wtSym] = await Promise.all([
+    buildProCharacter({ ...CAST_SPECS.snow_white, id: "snow_white_hero", duration: 6, yOffset: 215 }, { forceFetch }),
+    buildProCharacter({ ...CAST_SPECS.snow_white, id: "snow_white_runner", duration: 4, yOffset: 145, bodyScale: 0.88 }, { forceFetch }),
+    buildProCharacter({ ...CAST_SPECS.queen, id: "evil_queen_royal", duration: 6, yOffset: 215 }, { forceFetch }),
+    buildProCharacter({ ...CAST_SPECS.queen, id: "evil_queen_closeup", duration: 6, headWidth: 230, headOriginY: -40, headOnly: true }, { forceFetch }),
+    buildProCharacter({ ...CAST_SPECS.prince, id: "prince_hero", duration: 6, yOffset: 125 }, { forceFetch }),
+    buildProCharacter({
+      id: "dwarf_friend", seed: "DwarfFriend", body: "tunic", duration: 6, yOffset: 145, bodyScale: 0.72,
+      skinColor: "f3cfb6", hairColor: "9a5832", hair: "short12", eyes: "variant03", eyebrows: "variant04",
+      mouths: { idle: "variant02", speak: "variant01", gasp: "variant26" },
+      primary: "#3D6B4F", primaryDark: "#244432", secondary: "#6E4A2E", secondaryDark: "#462E1B", accent: "#C98B2B",
+    }, { forceFetch }),
+    buildProCharacter({
+      id: "witch_peddler", seed: "OldPeddler", body: "regal_cloak", duration: 6, yOffset: 155,
+      skinColor: "d9c4b0", hairColor: "6e6e78", hair: "long09", eyes: "variant14", eyebrows: "variant10",
+      mouths: { idle: "variant16", speak: "variant14", gasp: "variant28" },
+      brow_mood: -0.6,
+      primary: "#38343E", primaryDark: "#1E1C24", secondary: "#2C2832", secondaryDark: "#18161E", accent: "#7A3A2E",
+    }, { forceFetch }),
   ]);
-  // Also create a close-up queen variant matching `evil_queen_closeup`
-  const qCuSym = await buildProCharacter({
-    ...CAST_SPECS.queen,
-    id: "evil_queen_closeup",
-    duration: 6,
-    headWidth: 230,
-    headOriginY: -40,
-    headOnly: true,
-  });
 
   const replacements = new Map([
     ["snow_white_hero", swSym],
+    ["snow_white_runner", swRunSym],
     ["evil_queen_royal", qSym],
     ["evil_queen_closeup", qCuSym],
     ["prince_hero", prSym],
+    ["dwarf_friend", dwSym],
+    ["witch_peddler", wtSym],
   ]);
 
   swProj.symbols = (swProj.symbols || []).map((s) => replacements.get(s.id) || s);
+
+  // Wire rich per-shot facial expressions & Lip-Sync on all 20 shots
+  for (const shot of swProj.shots || []) {
+    const sid = (shot.id || "").toLowerCase();
+    for (const l of [...(shot.layers || []), ...(shot.extra_layers || [])]) {
+      if (!l.symbol_instance) continue;
+      const symId = l.symbol_instance.symbol || "";
+      l.symbol_instance.auto_lip_sync = true;
+      l.symbol_instance.rig_params = l.symbol_instance.rig_params || {};
+      const rp = l.symbol_instance.rig_params;
+      if (symId === "evil_queen_closeup" || symId === "evil_queen_royal") {
+        l.symbol_instance.lip_sync_speaker = "queen";
+        if (sid.includes("shock")) { rp.brow_mood = -0.95; rp.mouth_open = 0.72; }
+        else if (sid.includes("order")) { rp.brow_mood = -0.85; }
+        else if (sid.includes("asks")) { rp.brow_mood = -0.25; rp.head_yaw = { keyframes: [[0, -0.2], [2, 0.3, "ease_in_out"], [3.5, 0]] }; }
+      } else if (symId === "snow_white_hero") {
+        if (sid.includes("sleep") || sid.includes("coffin")) {
+          rp.eye_open = 0.06; rp.auto_blink = 0; rp.mouth_open = 0;
+        } else if (sid.includes("awakening")) {
+          rp.auto_blink = 0;
+          rp.eye_open = { keyframes: [[0, 0.06], [1.6, 0.08], [3.2, 1.0, "ease_out"]] };
+          rp.head_yaw = { keyframes: [[0, 0], [3.5, 0.25, "ease_out"]] };
+        } else if (sid.includes("fear") || sid.includes("forest")) {
+          rp.brow_mood = 0.7; rp.head_yaw = { keyframes: [[0, -0.4], [1.2, 0.4, "ease_in_out"], [2.4, -0.3]] };
+        } else if (sid.includes("dawn") || sid.includes("cottage_warm")) {
+          rp.brow_mood = 0.2; rp.head_yaw = { keyframes: [[0, -0.2], [2.5, 0.25, "ease_in_out"], [4.5, 0]] };
+        }
+      }
+    }
+  }
+
   fs.writeFileSync(swPath, JSON.stringify(swProj, null, 2), "utf8");
-  console.log(`[vf-import-dicebear] Upgraded ${replacements.size} lead characters in ${path.basename(swPath)} to Pro Pure-Vector v2 (Viseme + IK + Physics)!`);
+  console.log(`[vf-import-dicebear] Upgraded ALL ${replacements.size} cast symbols in ${path.basename(swPath)} with exact ground alignment, IK hands, and per-shot expressions!`);
 }

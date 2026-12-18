@@ -1204,6 +1204,25 @@
           }
         }
       }
+      // Articulated Hand End-Effector on 2-Bone IK limbs (zero missing hands, locked to wrist!)
+      if (vs.ik_skin && vs.ik_skin.hand_color) {
+        const ik = this._solveIK2Bone(vs.ik_skin, t);
+        const ang = Math.atan2(ik.end[1] - ik.elbow[1], ik.end[0] - ik.elbow[0]);
+        const hr = vs.ik_skin.hand_radius || Math.max(6.5, (vs.ik_skin.width_tip || 6.5) * 1.18);
+        ctx.save();
+        ctx.translate(ik.end[0], ik.end[1]);
+        ctx.rotate(ang);
+        ctx.fillStyle = this._rgba(vs.ik_skin.hand_color, 1);
+        ctx.beginPath();
+        ctx.ellipse(hr * 0.45, 0, hr * 1.08, hr * 0.86, 0, 0, Math.PI * 2);
+        ctx.fill();
+        if (vs.stroke) {
+          ctx.strokeStyle = this._rgba(vs.stroke.color || [24, 24, 34, 220], 1);
+          ctx.lineWidth = Math.max(1.2, (vs.stroke.width || 1.6) * 0.85);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
       // Runtime Rig Debug Overlay (draws IK bones, joints, & targets directly on canvas!)
       if (this.debugRig && vs.ik_skin) {
         const ik = this._solveIK2Bone(vs.ik_skin, t);

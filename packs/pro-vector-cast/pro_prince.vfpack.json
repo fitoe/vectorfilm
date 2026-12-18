@@ -487,7 +487,14 @@
             "bend_dir": -1,
             "width_root": 11,
             "width_mid": 8.5,
-            "width_tip": 6.5
+            "width_tip": 6.5,
+            "hand_color": [
+              245,
+              214,
+              195,
+              255
+            ],
+            "hand_radius": 8.5
           },
           "fill": {
             "kind": "solid",
@@ -585,7 +592,14 @@
             "bend_dir": 1,
             "width_root": 11,
             "width_mid": 8.5,
-            "width_tip": 6.5
+            "width_tip": 6.5,
+            "hand_color": [
+              245,
+              214,
+              195,
+              255
+            ],
+            "hand_radius": 8.5
           },
           "fill": {
             "kind": "solid",
