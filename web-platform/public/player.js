@@ -1393,52 +1393,63 @@
 
     _drawProceduralMouth(ctx, pm, rigVals) {
       const cx = pm.x ?? 0, cy = pm.y ?? 0;
-      const w = (pm.width ?? 18) * (1 + (rigVals.mouth_smile || 0) * 0.12 - (rigVals.mouth_open || 0) * 0.14);
       const open = Math.max(0, Math.min(1, rigVals.mouth_open || 0));
       const smile = Math.max(-1, Math.min(1, rigVals.mouth_smile || 0));
-      const lipCol = this._rgba(pm.lip_color || [210, 62, 74, 255], 1);
-      const innerCol = this._rgba(pm.inner_color || [95, 22, 34, 255], 1);
-      const tongueCol = this._rgba(pm.tongue_color || [220, 108, 118, 255], 1);
+      const baseW = pm.width ?? 15;
+      const w = baseW * (1 + smile * 0.1 - open * 0.16);
+      const lipCol = this._rgba(pm.lip_color || [198, 68, 76, 255], 1);
+      const innerCol = this._rgba(pm.inner_color || [92, 26, 38, 255], 1);
+      const tongueCol = this._rgba(pm.tongue_color || [224, 114, 124, 255], 1);
       const hw = w * 0.5;
-      const cornerY = cy - smile * 3.8;
-      const upperMidY = cy - open * 2.2 - Math.max(0, smile) * 0.8;
-      const lowerMidY = cy + open * 11.5 + Math.max(0, smile) * 2.2;
+      const cornerY = cy - smile * 2.2;
 
       ctx.save();
-      if (open > 0.06) {
-        // Open mouth cavity
+      if (open > 0.05) {
+        // Smooth rounded D/oval storybook open mouth (cubic Bezier, no sharp football corners)
+        const topCtrlY = cornerY - open * 1.4 + Math.max(0, -smile) * 0.8;
+        const cavityH = Math.max(2.6, open * 11.2);
+        const botY = cornerY + cavityH;
+
         ctx.beginPath();
         ctx.moveTo(cx - hw, cornerY);
-        ctx.quadraticCurveTo(cx, upperMidY, cx + hw, cornerY);
-        ctx.quadraticCurveTo(cx, lowerMidY, cx - hw, cornerY);
+        ctx.bezierCurveTo(cx - hw * 0.45, topCtrlY, cx + hw * 0.45, topCtrlY, cx + hw, cornerY);
+        ctx.bezierCurveTo(cx + hw * 0.92, botY, cx - hw * 0.92, botY, cx - hw, cornerY);
         ctx.closePath();
         ctx.fillStyle = innerCol;
         ctx.fill();
-        if (open > 0.25) {
+
+        if (open > 0.22) {
           ctx.save();
           ctx.clip();
-          // Subtle upper teeth highlight
-          ctx.fillStyle = "rgba(255,250,248,0.88)";
-          ctx.fillRect(cx - hw * 0.72, upperMidY - 1, hw * 1.44, Math.min(3.2, open * 4.2));
-          // Soft tongue hint
+          // Curved upper teeth strip anchored cleanly to actual upper lip
+          if (smile > -0.25 && open > 0.3) {
+            const teethH = Math.min(2.6, open * 3.1);
+            ctx.fillStyle = "rgba(255,252,248,0.92)";
+            ctx.beginPath();
+            ctx.roundRect ? ctx.roundRect(cx - hw * 0.78, Math.min(cornerY, topCtrlY) - 0.8, hw * 1.56, teethH + 1.0, 1.5)
+              : ctx.rect(cx - hw * 0.78, Math.min(cornerY, topCtrlY) - 0.8, hw * 1.56, teethH + 1.0);
+            ctx.fill();
+          }
+          // Soft rounded tongue at bottom of cavity
           ctx.fillStyle = tongueCol;
           ctx.beginPath();
-          ctx.ellipse(cx, lowerMidY + 1, hw * 0.62, Math.max(2, open * 4.2), 0, 0, Math.PI * 2);
+          ctx.ellipse(cx, botY + 0.6, hw * 0.64, Math.max(1.8, cavityH * 0.42), 0, 0, Math.PI * 2);
           ctx.fill();
           ctx.restore();
         }
         ctx.strokeStyle = lipCol;
-        ctx.lineWidth = pm.stroke_width ?? 2.2;
+        ctx.lineWidth = pm.stroke_width ?? 2.0;
         ctx.lineCap = "round";
         ctx.lineJoin = "round";
         ctx.stroke();
       } else {
         // Closed expressive curved lip line
+        const midY = cy + smile * 2.6;
         ctx.beginPath();
         ctx.moveTo(cx - hw, cornerY);
-        ctx.quadraticCurveTo(cx, cy + smile * 3.2, cx + hw, cornerY);
+        ctx.quadraticCurveTo(cx, midY, cx + hw, cornerY);
         ctx.strokeStyle = lipCol;
-        ctx.lineWidth = pm.stroke_width ?? 2.5;
+        ctx.lineWidth = pm.stroke_width ?? 2.2;
         ctx.lineCap = "round";
         ctx.stroke();
       }

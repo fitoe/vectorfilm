@@ -476,15 +476,15 @@ export function forgeCharacter(spec) {
   layers.push(makeLayer("mouth", {
     bone_bind: "head",
     face_bind: "mouth",
-    pivot: [0, -262],
+    pivot: [0, -263],
     procedural_mouth: {
       x: 0,
-      y: -262,
-      width: 19,
+      y: -263,
+      width: 15,
       lip_color: P.lip,
-      inner_color: [108, 28, 42, 255],
-      tongue_color: [228, 118, 128, 255],
-      stroke_width: 2.4,
+      inner_color: [96, 26, 38, 255],
+      tongue_color: [224, 114, 124, 255],
+      stroke_width: 2.1,
     },
     z: z++,
   }));
