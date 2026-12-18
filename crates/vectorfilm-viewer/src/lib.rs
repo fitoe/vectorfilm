@@ -349,11 +349,11 @@ const VIEWER_HTML: &str = r#"<!doctype html>
         <div class="field">
           <label for="expFormat">导出格式</label>
           <select id="expFormat">
-            <option value="html">HTML5 纯矢量包（60fps SWF · 超轻量 ~70KB）</option>
-            <option value="mp4">MP4 视频（H.264）</option>
-            <option value="webm">WebM 视频（浏览器原生 · 无需 FFmpeg）</option>
+            <option value="html">HTML5 矢量包（独立网页 · 60fps 超轻量）</option>
+            <option value="mp4">MP4 视频</option>
+            <option value="webm">WebM 视频</option>
             <option value="gif">GIF 动图</option>
-            <option value="lottie">Lottie 矢量 JSON</option>
+            <option value="lottie">Lottie 矢量动效</option>
           </select>
         </div>
         <div class="form-grid">
@@ -378,11 +378,11 @@ const VIEWER_HTML: &str = r#"<!doctype html>
         </div>
         <div class="form-grid" id="expVideoOpts">
           <div class="field">
-            <label for="expBitrate">视频码率</label>
+            <label for="expBitrate">视频画质</label>
             <select id="expBitrate">
-              <option value="8000000">高画质 (8 Mbps)</option>
-              <option value="4000000" selected>标准 (4 Mbps)</option>
-              <option value="2000000">轻量 (2 Mbps)</option>
+              <option value="8000000">高画质</option>
+              <option value="4000000" selected>标准画质</option>
+              <option value="2000000">轻量体积</option>
             </select>
           </div>
           <div class="field" style="justify-content:flex-end;">
@@ -390,18 +390,6 @@ const VIEWER_HTML: &str = r#"<!doctype html>
               <input id="expAudio" type="checkbox" checked />
               <span>包含配乐与人声音轨</span>
             </label>
-          </div>
-        </div>
-        <div id="expFfmpegSection" style="display:none;flex-direction:column;gap:8px;">
-          <div id="expFfmpegBanner" class="ffmpeg-banner">正在检测本机 FFmpeg...</div>
-          <div id="expFfmpegActions" style="display:none;gap:8px;flex-wrap:wrap;align-items:center;">
-            <button id="expInstallFfmpegBtn" class="btn primary" type="button">一键安装 FFmpeg (推荐 · 提速 5~10x)</button>
-            <button id="expCopyFfmpegCmdBtn" class="btn" type="button">复制安装命令</button>
-            <button id="expRecheckFfmpegBtn" class="btn" type="button">重新检测</button>
-          </div>
-          <div id="expFfmpegPathWrap" class="field" style="display:none;">
-            <label for="expFfmpegPath">或直接填入本机已有的 ffmpeg.exe 路径（留空则降级使用浏览器原生编码）</label>
-            <input id="expFfmpegPath" type="text" placeholder="例如 C:\ffmpeg\bin\ffmpeg.exe" />
           </div>
         </div>
         <div id="expProgress" class="exp-progress">
@@ -655,6 +643,7 @@ const VIEWER_HTML: &str = r#"<!doctype html>
     }
 
     setInterval(async () => {
+      if (exportingNow) return;
       try {
         const res = await fetch('/api/version');
         const data = await res.json();
@@ -757,14 +746,6 @@ const VIEWER_HTML: &str = r#"<!doctype html>
     const expBitrate = document.getElementById('expBitrate');
     const expAudio = document.getElementById('expAudio');
     const expVideoOpts = document.getElementById('expVideoOpts');
-    const expFfmpegSection = document.getElementById('expFfmpegSection');
-    const expFfmpegBanner = document.getElementById('expFfmpegBanner');
-    const expFfmpegActions = document.getElementById('expFfmpegActions');
-    const expInstallFfmpegBtn = document.getElementById('expInstallFfmpegBtn');
-    const expCopyFfmpegCmdBtn = document.getElementById('expCopyFfmpegCmdBtn');
-    const expRecheckFfmpegBtn = document.getElementById('expRecheckFfmpegBtn');
-    const expFfmpegPathWrap = document.getElementById('expFfmpegPathWrap');
-    const expFfmpegPath = document.getElementById('expFfmpegPath');
     const expProgress = document.getElementById('expProgress');
     const expProgressText = document.getElementById('expProgressText');
     const expProgressPct = document.getElementById('expProgressPct');
@@ -779,74 +760,18 @@ const VIEWER_HTML: &str = r#"<!doctype html>
         const res = await fetch('/api/capabilities');
         const cap = await res.json();
         serverHasFfmpeg = !!cap.ffmpeg;
-        if (serverHasFfmpeg) {
-          expFfmpegBanner.className = 'ffmpeg-banner ok';
-          expFfmpegBanner.textContent = `✓ 已检测到 FFmpeg (${cap.ffmpeg_path || 'ffmpeg'})，将使用后端极速封装 MP4 并混入完整配乐/人声音轨`;
-          expFfmpegActions.style.display = 'none';
-          expFfmpegPathWrap.style.display = 'none';
-        } else if (typeof VideoEncoder !== 'undefined') {
-          expFfmpegBanner.className = 'ffmpeg-banner ok';
-          expFfmpegBanner.textContent = '✓ 已启用 WebCodecs 硬件加速 MP4 引擎（零安装 · 离线全速 H.264 + AAC 混音，约 5~12 秒成片）；如需使用 FFmpeg 也可点击下方安装。';
-          expFfmpegActions.style.display = 'flex';
-          expFfmpegPathWrap.style.display = 'flex';
-        } else {
-          expFfmpegBanner.className = 'ffmpeg-banner';
-          expFfmpegBanner.textContent = '未检测到本机 FFmpeg：推荐点击下方一键安装（提速 5~10 倍）；不安装也可直接点「开始导出」走浏览器零依赖编码。';
-          expFfmpegActions.style.display = 'flex';
-          expFfmpegPathWrap.style.display = 'flex';
-        }
       } catch (_) {}
     }
-
-    expInstallFfmpegBtn.onclick = async () => {
-      const orig = expInstallFfmpegBtn.textContent;
-      expInstallFfmpegBtn.disabled = true;
-      expInstallFfmpegBtn.textContent = '后台自动下载安装中...';
-      setExpProgress(5, '正在启动后台自动安装（无需手动确认）...');
-      try {
-        await fetch('/api/install_ffmpeg', { method: 'POST' });
-        for (let tick = 0; tick < 300; tick++) {
-          await new Promise(res => setTimeout(res, 600));
-          const stRes = await fetch('/api/install_ffmpeg_status');
-          const st = await stRes.json();
-          setExpProgress(st.progress || 10, st.message || '正在下载安装 FFmpeg...');
-          if (st.state === 'done') {
-            await refreshCapabilities();
-            updateExportModalFields();
-            break;
-          } else if (st.state === 'error') {
-            alert('自动安装失败：' + (st.message || '网络超时') + '\n可直接点击「开始导出」使用 WebCodecs 硬件加速导出 MP4。');
-            break;
-          }
-        }
-      } catch (e) {
-        setExpProgress(0, '安装请求失败: ' + e.message);
-      } finally {
-        expInstallFfmpegBtn.disabled = false;
-        expInstallFfmpegBtn.textContent = orig;
-      }
-    };
-    expCopyFfmpegCmdBtn.onclick = async () => {
-      const cmd = 'winget install --id Gyan.FFmpeg -e';
-      try { await navigator.clipboard.writeText(cmd); } catch (_) {}
-      expHint.textContent = `已复制命令：${cmd}`;
-    };
-    expRecheckFfmpegBtn.onclick = async () => {
-      expHint.textContent = '正在重新检测 FFmpeg...';
-      await refreshCapabilities();
-      updateExportModalFields();
-    };
 
     function updateExportModalFields() {
       const fmt = expFormat.value;
       const isVideo = (fmt === 'mp4' || fmt === 'webm');
       expVideoOpts.style.display = isVideo ? 'grid' : 'none';
-      expFfmpegSection.style.display = (fmt === 'mp4') ? 'flex' : 'none';
-      if (fmt === 'gif') expFps.value = '12';
-      else if (fmt === 'html') expHint.textContent = '60fps 纯矢量 SWF 独立网页，约 70KB，毫秒级导出';
-      else if (fmt === 'mp4') expHint.textContent = serverHasFfmpeg ? '使用 FFmpeg 后端封装 MP4 + 音轨' : (typeof VideoEncoder !== 'undefined' ? 'WebCodecs 硬件加速离线全速编码 H.264 + AAC MP4（零安装）' : '无 FFmpeg 时自动使用浏览器原生 MediaRecorder 编码');
-      else if (fmt === 'webm') expHint.textContent = '浏览器原生 VP9/VP8 编码，无需安装 FFmpeg';
-      else if (fmt === 'lottie') expHint.textContent = '导出标准 Lottie JSON 矢量动效';
+      if (fmt === 'gif') { expFps.value = '12'; expHint.textContent = '适合动图分享，建议 12 fps'; }
+      else if (fmt === 'html') expHint.textContent = '单文件 60fps 矢量网页，体积小、打开即播';
+      else if (fmt === 'mp4') expHint.textContent = '通用高清视频格式，支持音画同步导出';
+      else if (fmt === 'webm') expHint.textContent = '轻量化网页视频格式';
+      else if (fmt === 'lottie') expHint.textContent = '标准 Lottie 矢量动效文件';
     }
     expFormat.onchange = updateExportModalFields;
 
@@ -1056,8 +981,9 @@ const VIEWER_HTML: &str = r#"<!doctype html>
         const vf = new VideoFrame(off, { timestamp: i * frameDurUs, duration: frameDurUs });
         venc.encode(vf, { keyFrame: i % Math.max(12, Math.round(fps * 2)) === 0 });
         vf.close();
-        while (venc.encodeQueueSize > 8) await new Promise(res => setTimeout(res, 5));
-        setExpProgress(((i + 1) / totalFrames) * 86, `WebCodecs 硬件加速编码第 ${i + 1} / ${totalFrames} 帧...`);
+        while (venc.encodeQueueSize > 6) await new Promise(res => setTimeout(res, 8));
+        setExpProgress(((i + 1) / totalFrames) * 86, `正在渲染并编码第 ${i + 1} / ${totalFrames} 帧...`);
+        await new Promise(res => setTimeout(res, 0));
       }
       await venc.flush();
       venc.close();
@@ -1094,7 +1020,9 @@ const VIEWER_HTML: &str = r#"<!doctype html>
               aenc.configure(aCfg);
               const maxFrames = Math.min(abuf.length, Math.round(meta.duration * aSampleRate));
               const step = 1024;
+              let chunkIdx = 0;
               for (let offF = 0; offF < maxFrames; offF += step) {
+                if (exportAbort) { aenc.close(); actx.close(); throw new Error('已取消导出'); }
                 const n = Math.min(step, maxFrames - offF);
                 const planar = new Float32Array(n * aChannels);
                 for (let ch = 0; ch < aChannels; ch++) {
@@ -1110,6 +1038,10 @@ const VIEWER_HTML: &str = r#"<!doctype html>
                 });
                 aenc.encode(ad);
                 ad.close();
+                if ((++chunkIdx) % 24 === 0) {
+                  while (aenc.encodeQueueSize > 16) await new Promise(r => setTimeout(r, 4));
+                  await new Promise(r => setTimeout(r, 0));
+                }
               }
               await aenc.flush();
               aenc.close();
@@ -1171,7 +1103,6 @@ const VIEWER_HTML: &str = r#"<!doctype html>
       const fps = parseInt(expFps.value, 10) || 24;
       const bitrate = parseInt(expBitrate.value, 10) || 4000000;
       const includeAudio = expAudio.checked ? '1' : '0';
-      const customFfmpeg = (expFfmpegPath.value || '').trim();
       let reqW = meta.canvas.width, reqH = meta.canvas.height;
       let resParams = '';
       if (expRes.value && expRes.value !== 'orig') {
@@ -1181,28 +1112,30 @@ const VIEWER_HTML: &str = r#"<!doctype html>
         resParams = `&w=${reqW}&h=${reqH}`;
       }
 
+      playing = false;
+      playBtn.textContent = '播放';
+      syncAudio(false, currentTime);
       exportingNow = true;
       exportAbort = false;
       expStartBtn.disabled = true;
       expStartBtn.textContent = '导出中...';
       try {
-        if (fmt === 'mp4' && !serverHasFfmpeg && !customFfmpeg && typeof VideoEncoder !== 'undefined') {
-          setExpProgress(2, '启动 WebCodecs 硬件加速 MP4 编码器...');
+        if (fmt === 'mp4' && !serverHasFfmpeg && typeof VideoEncoder !== 'undefined') {
+          setExpProgress(2, '正在准备导出 MP4...');
           const ok = await exportMp4WebCodecs(reqW, reqH, fps, bitrate, expAudio.checked);
           if (ok) {
-            setExpProgress(100, 'MP4 导出完成，已触发浏览器下载！');
+            setExpProgress(100, '导出完成，已开始下载！');
           } else {
             await exportVideoInBrowser(fmt, reqW, reqH, fps, bitrate);
-            setExpProgress(100, '导出完成，已触发浏览器下载！');
+            setExpProgress(100, '导出完成，已开始下载！');
           }
-        } else if (fmt === 'webm' || (fmt === 'mp4' && !serverHasFfmpeg && !customFfmpeg)) {
-          setExpProgress(2, '启动浏览器原生零依赖视频编码器...');
+        } else if (fmt === 'webm' || (fmt === 'mp4' && !serverHasFfmpeg)) {
+          setExpProgress(2, '正在准备导出视频...');
           await exportVideoInBrowser(fmt, reqW, reqH, fps, bitrate);
-          setExpProgress(100, '导出完成，已触发浏览器下载！');
+          setExpProgress(100, '导出完成，已开始下载！');
         } else {
           setExpProgress(18, `正在生成 ${fmt.toUpperCase()} 文件...`);
-          let url = `/api/export?format=${encodeURIComponent(fmt)}&fps=${fps}&audio=${includeAudio}${resParams}`;
-          if (customFfmpeg) url += `&ffmpeg=${encodeURIComponent(customFfmpeg)}`;
+          const url = `/api/export?format=${encodeURIComponent(fmt)}&fps=${fps}&audio=${includeAudio}${resParams}`;
           const res = await fetch(url);
           if (!res.ok) throw new Error(await res.text());
           setExpProgress(85, '打包完成，正在下载...');
@@ -1221,7 +1154,7 @@ const VIEWER_HTML: &str = r#"<!doctype html>
     };
     window.addEventListener('keydown', (e) => {
       if (e.code === 'Escape') { assetModal.classList.remove('open'); if (!exportingNow) exportModal.classList.remove('open'); }
-      if (document.activeElement === assetSearch || document.activeElement === expFfmpegPath) return;
+      if (document.activeElement === assetSearch) return;
       if (e.code === 'Space') { e.preventDefault(); playBtn.click(); }
       if (e.code === 'ArrowLeft') { e.preventDefault(); prevBtn.click(); }
       if (e.code === 'ArrowRight') { e.preventDefault(); nextBtn.click(); }
