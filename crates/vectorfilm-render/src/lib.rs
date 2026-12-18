@@ -261,6 +261,11 @@ pub(crate) fn parse_text_svg(text: &TextStyle) -> Result<usvg::Tree, RenderError
         String::new()
     };
 
+    let family_esc = family
+        .replace('&', "&amp;")
+        .replace('"', "'")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;");
     let mut tspans = String::new();
     for (i, line) in lines.iter().enumerate() {
         let esc = line
@@ -269,7 +274,7 @@ pub(crate) fn parse_text_svg(text: &TextStyle) -> Result<usvg::Tree, RenderError
             .replace('>', "&gt;");
         let y = pad * 0.5 + text.font_size * 1.02 + i as f32 * line_h;
         tspans.push_str(&format!(
-            r#"  <text x="{x_pos}" y="{y}" text-anchor="{anchor_attr}" font-family="{family}" font-size="{}" fill="rgb({r},{g},{b})" fill-opacity="{alpha}"{stroke_attr}>{esc}</text>
+            r#"  <text x="{x_pos}" y="{y}" text-anchor="{anchor_attr}" font-family="{family_esc}" font-size="{}" fill="rgb({r},{g},{b})" fill-opacity="{alpha}"{stroke_attr}>{esc}</text>
 "#,
             text.font_size
         ));
