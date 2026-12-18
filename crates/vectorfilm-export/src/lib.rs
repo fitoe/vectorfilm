@@ -621,465 +621,75 @@ pub fn export_web_bundle(
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8"/>
-<title>{title} — VectorFilm 60fps SWF Vector Player</title>
+<title>{title} — VectorFilm 60fps Pure-Vector Player</title>
 <style>
   * {{ box-sizing:border-box; }}
-  body {{ margin:0; background:#090b10; color:#f1f5f9; font-family:"Microsoft YaHei",system-ui,sans-serif; display:flex; flex-direction:column; align-items:center; justify-content:center; height:100vh; gap:14px; }}
-  canvas {{ max-width:94vw; max-height:80vh; border-radius:10px; border:1px solid rgba(255,255,255,0.12); background:#000; box-shadow:0 20px 60px rgba(0,0,0,0.65); }}
-  .bar {{ display:flex; align-items:center; gap:12px; background:#12151d; padding:8px 16px; border-radius:10px; border:1px solid rgba(255,255,255,0.08); }}
-  button {{ background:#3b82f6; color:#fff; border:none; padding:6px 16px; border-radius:6px; cursor:pointer; font-weight:600; }}
-  button:hover {{ filter:brightness(1.12); }}
-  .meta {{ font-size:12px; color:#94a3b8; }}
+  body {{ margin:0; background:#111113; color:#f2f1ec; font-family:"Microsoft YaHei",system-ui,sans-serif; display:flex; flex-direction:column; align-items:center; justify-content:center; height:100vh; gap:14px; }}
+  canvas {{ max-width:94vw; max-height:80vh; border-radius:10px; border:1px solid #2b2b30; background:#000; box-shadow:0 20px 60px rgba(0,0,0,0.65); }}
+  .bar {{ display:flex; align-items:center; gap:10px; background:#18181b; padding:8px 14px; border-radius:10px; border:1px solid #2b2b30; flex-wrap:wrap; }}
+  button {{ background:#27272a; color:#fafafa; border:1px solid #3f3f46; padding:6px 14px; border-radius:6px; cursor:pointer; font-size:13px; }}
+  button:hover {{ background:#3f3f46; }}
+  button.accent {{ background:#c94a2b; border-color:#c94a2b; }}
+  .meta {{ font-size:12px; color:#a1a1aa; }}
 </style>
 </head>
 <body>
 <canvas id="stage" width="{w}" height="{h}"></canvas>
 <div class="bar">
-  <button id="play">播放</button>
-  <input id="scrub" type="range" min="0" max="1000" value="0" style="width:360px;"/>
-  <span id="lbl" style="font-variant-numeric:tabular-nums;min-width:110px;">0.00s / {dur:.1}s</span>
-  <span class="meta">VectorFilm SWF 60fps Pure-Vector Runtime</span>
+  <button id="play" class="accent">播放</button>
+  <button id="mute">声音：开</button>
+  <input id="scrub" type="range" min="0" max="1000" value="0" style="width:320px;accent-color:#c94a2b;"/>
+  <span id="lbl" style="font-variant-numeric:tabular-nums;min-width:108px;font-size:12px;color:#a1a1aa;">0.00s / {dur:.1}s</span>
+  <button id="rec">导出视频(含声)</button>
 </div>
+<script>{runtime_js}</script>
 <script>
 const DATA_GZ_B64 = "{b64_data}";
 const canvas = document.getElementById('stage');
-const ctx = canvas.getContext('2d');
 const scrub = document.getElementById('scrub');
 const lbl = document.getElementById('lbl');
 const playBtn = document.getElementById('play');
-let PROJ = null, SYM_MAP = new Map(), PATH_CACHE = new Map();
-let curTime = 0, playing = false, lastTs = 0;
-
-function getPath2D(d) {{
-  let p = PATH_CACHE.get(d);
-  if (!p) {{ p = new Path2D(d); PATH_CACHE.set(d, p); }}
-  return p;
-}}
-function rgba(c, mul=1) {{
-  if (!c) return 'rgba(0,0,0,0)';
-  return `rgba(${{Math.round(c[0])}},${{Math.round(c[1])}},${{Math.round(c[2])}},${{(c[3]/255)*mul}})`;
-}}
-function applyEase(e, u) {{
-  u = Math.max(0, Math.min(1, u));
-  if (!e || e === 'linear') return u;
-  if (e === 'step') return u < 1 ? 0 : 1;
-  if (e === 'ease_in') return u * u * u;
-  if (e === 'ease_out') return 1 - Math.pow(1 - u, 3);
-  if (e === 'ease_in_out') return u < 0.5 ? 4*u*u*u : 1 - Math.pow(-2*u + 2, 3) / 2;
-  return u;
-}}
-function lerpVal(a, b, u) {{
-  if (Array.isArray(a)) return a.map((v, i) => v + (b[i] - v) * u);
-  return a + (b - a) * u;
-}}
-function kfTime(k) {{ return Array.isArray(k) ? k[0] : k.time; }}
-function kfVal(k) {{ return Array.isArray(k) ? k[1] : k.value; }}
-function kfEase(k) {{ return Array.isArray(k) ? k[2] : k.easing; }}
-function sampleAnim(anim, t, fallback) {{
-  if (anim === undefined || anim === null) return fallback;
-  if (typeof anim === 'number' || Array.isArray(anim)) return anim;
-  const kfs = anim.keyframes;
-  if (!Array.isArray(kfs) || kfs.length === 0) return fallback;
-  if (t <= kfTime(kfs[0])) return kfVal(kfs[0]);
-  const last = kfs[kfs.length - 1];
-  if (t >= kfTime(last)) return kfVal(last);
-  for (let i = 0; i < kfs.length - 1; i++) {{
-    const k0 = kfs[i], k1 = kfs[i + 1];
-    const t0 = kfTime(k0), t1 = kfTime(k1);
-    if (t >= t0 && t <= t1) {{
-      const span = Math.max(1e-6, t1 - t0);
-      const u = applyEase(kfEase(k0), (t - t0) / span);
-      return lerpVal(kfVal(k0), kfVal(k1), u);
-    }}
-  }}
-  return kfVal(last);
-}}
-function sampleTransform(tf, t) {{
-  const d = tf || {{}};
-  return {{
-    position: sampleAnim(d.position, t, [0, 0]),
-    scale: sampleAnim(d.scale, t, [1, 1]),
-    rotation: sampleAnim(d.rotation, t, 0),
-    rotation_x: sampleAnim(d.rotation_x, t, 0),
-    rotation_y: sampleAnim(d.rotation_y, t, 0),
-    opacity: sampleAnim(d.opacity, t, 1),
-    z: sampleAnim(d.z, t, 0),
-  }};
-}}
-function mapBlend(m) {{
-  if (m === 'add') return 'lighter';
-  if (m === 'screen') return 'screen';
-  if (m === 'multiply') return 'multiply';
-  if (m === 'overlay') return 'overlay';
-  return 'source-over';
-}}
-function applyTransform25D(ctx, tf, cam, screenSpace) {{
-  const W = PROJ.canvas.width, H = PROJ.canvas.height;
-  const cx = W * 0.5, cy = H * 0.5;
-  if (!screenSpace && cam) {{
-    const persp = cam.perspective > 10 ? cam.perspective : 0;
-    const zRel = (tf.z || 0) - (cam.z || 0);
-    const pScale = persp > 0 ? Math.max(0.12, persp / Math.max(80, persp - zRel)) : 1.0;
-    ctx.translate(cx, cy);
-    ctx.scale(cam.zoom * pScale, cam.zoom * pScale);
-    if (cam.roll) ctx.rotate(-cam.roll * Math.PI / 180);
-    ctx.translate(-cx - cam.position[0], -cy - cam.position[1]);
-  }}
-  ctx.translate(tf.position[0], tf.position[1]);
-  if (tf.rotation) ctx.rotate(tf.rotation * Math.PI / 180);
-  const rx = Math.cos((tf.rotation_x || 0) * Math.PI / 180);
-  const ry = Math.cos((tf.rotation_y || 0) * Math.PI / 180);
-  ctx.scale(tf.scale[0] * ry, tf.scale[1] * rx);
-}}
-function drawVectorShape(ctx, vs, t, overrideColor) {{
-  let d = vs.d;
-  if ((!d || !d.length) && Array.isArray(vs.path_keyframes) && vs.path_keyframes.length) {{
-    let chosen = vs.path_keyframes[0].d;
-    for (const pk of vs.path_keyframes) {{ if (t >= pk.time) chosen = pk.d; }}
-    d = chosen;
-  }}
-  if (!d) return;
-  const p2d = getPath2D(d);
-  if (vs.fill || overrideColor) {{
-    if (overrideColor) {{
-      ctx.fillStyle = rgba(overrideColor, 1);
-    }} else if (vs.fill.kind === 'solid') {{
-      ctx.fillStyle = rgba(sampleAnim(vs.fill.color, t, [255,255,255,255]), 1);
-    }} else if (vs.fill.kind === 'linear_gradient') {{
-      const g = ctx.createLinearGradient(vs.fill.start[0], vs.fill.start[1], vs.fill.end[0], vs.fill.end[1]);
-      if (vs.fill.stops && vs.fill.stops.length >= 2) {{
-        for (const s of vs.fill.stops) g.addColorStop(s.offset, rgba(sampleAnim(s.color, t, [255,255,255,255]), 1));
-      }} else {{
-        g.addColorStop(0, rgba(sampleAnim(vs.fill.color_start, t, [255,255,255,255]), 1));
-        g.addColorStop(1, rgba(sampleAnim(vs.fill.color_end, t, [0,0,0,255]), 1));
-      }}
-      ctx.fillStyle = g;
-    }} else if (vs.fill.kind === 'radial_gradient') {{
-      const g = ctx.createRadialGradient(vs.fill.center[0], vs.fill.center[1], 0, vs.fill.center[0], vs.fill.center[1], Math.max(1, vs.fill.radius));
-      if (vs.fill.stops && vs.fill.stops.length >= 2) {{
-        for (const s of vs.fill.stops) g.addColorStop(s.offset, rgba(sampleAnim(s.color, t, [255,255,255,255]), 1));
-      }} else {{
-        g.addColorStop(0, rgba(sampleAnim(vs.fill.color_inner, t, [255,255,255,255]), 1));
-        g.addColorStop(1, rgba(sampleAnim(vs.fill.color_outer, t, [0,0,0,255]), 1));
-      }}
-      ctx.fillStyle = g;
-    }}
-    const fillRule = ((d.match(/[Mm]/g) || []).length > 1) ? 'evenodd' : 'nonzero';
-    ctx.fill(p2d, fillRule);
-  }}
-  if (vs.stroke) {{
-    const w = sampleAnim(vs.stroke.width, t, 1);
-    if (w > 0.05) {{
-      ctx.strokeStyle = rgba(sampleAnim(vs.stroke.color, t, [255,255,255,255]), 1);
-      ctx.lineWidth = w;
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      ctx.stroke(p2d);
-    }}
-  }}
-}}
-function wrapLines(ctx, text, maxW) {{
-  if (!maxW || maxW <= 0) return text.split('\n');
-  const out = [];
-  for (const para of text.split('\n')) {{
-    let line = '';
-    for (const ch of para) {{
-      const test = line + ch;
-      if (line.length > 0 && ctx.measureText(test).width > maxW) {{
-        out.push(line);
-        line = ch;
-      }} else {{
-        line = test;
-      }}
-    }}
-    if (line.length > 0 || para.length === 0) out.push(line);
-  }}
-  return out;
-}}
-function applyFilters(ctx, filters, t) {{
-  if (!filters || !filters.length) return;
-  for (const fl of filters) {{
-    if (fl.kind === 'drop_shadow') {{
-      ctx.shadowOffsetX = fl.offset[0]; ctx.shadowOffsetY = fl.offset[1];
-      ctx.shadowBlur = fl.blur; ctx.shadowColor = rgba(sampleAnim(fl.color, t, [0,0,0,180]), 1);
-    }} else if (fl.kind === 'glow') {{
-      ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0;
-      ctx.shadowBlur = fl.blur * 1.25; ctx.shadowColor = rgba(sampleAnim(fl.color, t, [255,255,255,180]), Math.min(1, fl.strength || 1));
-    }} else if (fl.kind === 'blur' && fl.radius > 0.5) {{
-      ctx.filter = `blur(${{fl.radius.toFixed(1)}}px)`;
-    }}
-  }}
-}}
-const SVG_NS = 'http://www.w3.org/2000/svg';
-const SVG_PATH_CACHE = new Map();
-function evalFollowPath(fp, t) {{
-  if (!fp || !fp.d) return null;
-  let el = SVG_PATH_CACHE.get(fp.d);
-  if (!el) {{
-    el = document.createElementNS(SVG_NS, 'path');
-    el.setAttribute('d', fp.d);
-    SVG_PATH_CACHE.set(fp.d, el);
-  }}
-  const total = el.getTotalLength();
-  if (!total || !isFinite(total)) return null;
-  const prog = Math.max(0, Math.min(1, sampleAnim(fp.progress, t, 0)));
-  const len = prog * total;
-  const pt = el.getPointAtLength(len);
-  let angle = 0;
-  if (fp.orient_to_path) {{
-    const p0 = el.getPointAtLength(Math.max(0, len - 1));
-    const p1 = el.getPointAtLength(Math.min(total, len + 1));
-    angle = Math.atan2(p1.y - p0.y, p1.x - p0.x) * 180 / Math.PI;
-  }}
-  return {{ x: pt.x, y: pt.y, angle }};
-}}
-function drawSymbol(ctx, inst, localT, depth) {{
-  if (depth > 4) return;
-  const sym = SYM_MAP.get(inst.symbol);
-  if (!sym) return;
-  const dur = Math.max(0.05, sym.duration || 1.0);
-  let st = localT * (inst.speed ?? 1.0) + (inst.time_offset || 0);
-  if (inst.play_mode === 'single_frame' && inst.frame_time != null) st = inst.frame_time;
-  else if (inst.play_mode === 'play_once') st = Math.max(0, Math.min(dur, st));
-  else st = ((st % dur) + dur) % dur;
-
-  const ov = inst.color_overrides || {{}};
-  const items = [];
-  let seq = 0;
-  if (Array.isArray(sym.parts)) {{
-    for (const part of sym.parts) {{
-      items.push({{ kind: 'part', part, z: 0, seq: seq++ }});
-    }}
-  }}
-  if (Array.isArray(sym.layers) && sym.layers.length) {{
-    const symById = new Map(sym.layers.map(l => [l.id, l]));
-    const symTfCache = new Map();
-    for (const l of sym.layers) {{
-      if (l.is_mask) continue;
-      if (l.visibility && (st < l.visibility.from || st > l.visibility.to)) continue;
-      const tf = resolveWorldTransform(l, st, symById, symTfCache);
-      if (tf.opacity <= 0.002) continue;
-      items.push({{ kind: 'layer', l, tf, z: tf.z || 0, seq: seq++ }});
-    }}
-  }}
-  items.sort((a, b) => (a.z - b.z) || (a.seq - b.seq));
-  for (const it of items) {{
-    if (it.kind === 'part') {{
-      ctx.save();
-      if (it.part.offset) ctx.translate(it.part.offset[0], it.part.offset[1]);
-      drawVectorShape(ctx, it.part.shape, st, ov[it.part.id]);
-      ctx.restore();
-    }} else {{
-      const l = it.l, tf = it.tf;
-      ctx.save();
-      ctx.globalAlpha *= Math.max(0, Math.min(1, tf.opacity));
-      if (l.blend_mode && l.blend_mode !== 'normal') ctx.globalCompositeOperation = mapBlend(l.blend_mode);
-      ctx.translate(tf.position[0], tf.position[1]);
-      if (tf.rotation) ctx.rotate(tf.rotation * Math.PI / 180);
-      ctx.scale(tf.scale[0], tf.scale[1]);
-      applyFilters(ctx, l.filters, st);
-      if (l.vector_shape) drawVectorShape(ctx, l.vector_shape, st, ov[l.id]);
-      if (l.symbol_instance) drawSymbol(ctx, l.symbol_instance, st, depth + 1);
-      ctx.restore();
-    }}
-  }}
-}}
-function resolveWorldTransform(layer, localT, byId, cache) {{
-  if (cache.has(layer.id)) return cache.get(layer.id);
-  const tf = sampleTransform(layer.transform, localT);
-  if (layer.follow_path) {{
-    const fp = evalFollowPath(layer.follow_path, localT);
-    if (fp) {{
-      tf.position = [fp.x, fp.y];
-      if (layer.follow_path.orient_to_path) tf.rotation += fp.angle;
-    }}
-  }}
-  if (layer.parent && byId.has(layer.parent)) {{
-    const p = resolveWorldTransform(byId.get(layer.parent), localT, byId, cache);
-    const rad = (p.rotation || 0) * Math.PI / 180;
-    const c = Math.cos(rad), s = Math.sin(rad);
-    const sx = tf.position[0] * p.scale[0], sy = tf.position[1] * p.scale[1];
-    tf.position = [p.position[0] + sx * c - sy * s, p.position[1] + sx * s + sy * c];
-    tf.scale = [tf.scale[0] * p.scale[0], tf.scale[1] * p.scale[1]];
-    tf.rotation += p.rotation;
-    tf.opacity *= p.opacity;
-    tf.z += p.z;
-  }}
-  cache.set(layer.id, tf);
-  return tf;
-}}
-function drawAt(t) {{
-  if (!PROJ) return;
-  const dur = Math.max(0.05, PROJ.duration || 1);
-  curTime = Math.max(0, Math.min(dur, t));
-  scrub.value = Math.round((curTime / dur) * 1000);
-  lbl.textContent = `${{curTime.toFixed(2)}}s / ${{dur.toFixed(1)}}s`;
-  const W = PROJ.canvas.width, H = PROJ.canvas.height;
-  let shot = PROJ.shots[PROJ.shots.length - 1];
-  for (const s of PROJ.shots) {{
-    if (curTime >= s.start && curTime <= s.start + s.duration) {{ shot = s; break; }}
-  }}
-  if (!shot) return;
-  const localT = Math.max(0, Math.min(shot.duration, curTime - shot.start));
-  const bg = shot.background || PROJ.canvas.background || [12, 14, 24, 255];
-  const camRaw = shot.camera || {{}};
-  const cam = {{
-    position: sampleAnim(camRaw.position, localT, [0, 0]),
-    zoom: sampleAnim(camRaw.zoom, localT, 1),
-    roll: sampleAnim(camRaw.roll, localT, 0),
-    z: sampleAnim(camRaw.z, localT, 0),
-    perspective: camRaw.perspective || 0,
-  }};
-
-  let shotFade = 1.0, activeTr = null;
-  if (shot.transition_in && shot.transition_in.duration > 0 && localT < shot.transition_in.duration) {{
-    const p = Math.max(0, Math.min(1, localT / shot.transition_in.duration));
-    if (shot.transition_in.kind === 'fade') shotFade *= p;
-    else activeTr = {{ kind: shot.transition_in.kind, progress: p }};
-  }}
-  if (shot.transition_out && shot.transition_out.duration > 0 && localT > shot.duration - shot.transition_out.duration) {{
-    const p = Math.max(0, Math.min(1, (shot.duration - localT) / shot.transition_out.duration));
-    if (shot.transition_out.kind === 'fade') shotFade *= p;
-    else activeTr = {{ kind: shot.transition_out.kind, progress: p }};
-  }}
-
-  ctx.save();
-  ctx.globalCompositeOperation = 'source-over';
-  ctx.globalAlpha = 1;
-  ctx.fillStyle = rgba(bg, 1);
-  ctx.fillRect(0, 0, W, H);
-
-  const byId = new Map(shot.layers.map(l => [l.id, l]));
-  const tfCache = new Map();
-  const visible = [];
-  for (let idx = 0; idx < shot.layers.length; idx++) {{
-    const l = shot.layers[idx];
-    if (l.is_mask) continue;
-    if (l.visibility && (localT < l.visibility.from || localT > l.visibility.to)) continue;
-    const tf = resolveWorldTransform(l, localT, byId, tfCache);
-    if (tf.opacity * shotFade <= 0.002) continue;
-    visible.push({{ l, tf, idx }});
-  }}
-  visible.sort((a, b) => (a.l.screen_space === b.l.screen_space) ? ((a.tf.z - b.tf.z) || (a.idx - b.idx)) : (a.l.screen_space ? 1 : -1));
-
-  for (const {{ l, tf }} of visible) {{
-    ctx.save();
-    ctx.globalAlpha = Math.max(0, Math.min(1, tf.opacity * shotFade));
-    ctx.globalCompositeOperation = mapBlend(l.blend_mode);
-    if (l.masked_by && byId.has(l.masked_by)) {{
-      const ml = byId.get(l.masked_by);
-      if (ml && ml.vector_shape && ml.vector_shape.d) {{
-        const mtf = resolveWorldTransform(ml, localT, byId, tfCache);
-        applyTransform25D(ctx, mtf, cam, ml.screen_space);
-        ctx.clip(getPath2D(ml.vector_shape.d), 'evenodd');
-        ctx.setTransform(1, 0, 0, 1, 0, 0);
-      }}
-    }}
-    applyTransform25D(ctx, tf, cam, l.screen_space);
-    if (l.clip_mask_d) {{
-      ctx.clip(getPath2D(l.clip_mask_d), 'evenodd');
-    }}
-
-    applyFilters(ctx, l.filters, localT);
-
-    if (l.vector_shape) {{
-      drawVectorShape(ctx, l.vector_shape, localT, null);
-    }} else if (l.symbol_instance) {{
-      drawSymbol(ctx, l.symbol_instance, localT, 0);
-    }} else if (l.mesh && l.mesh.vertices && l.mesh.indices) {{
-      const vs = l.mesh.vertices, idxs = l.mesh.indices;
-      for (let k = 0; k + 2 < idxs.length; k += 3) {{
-        const a = vs[idxs[k]], b = vs[idxs[k + 1]], c = vs[idxs[k + 2]];
-        if (!a || !b || !c) continue;
-        ctx.fillStyle = `rgba(${{Math.round(((a.color[0]+b.color[0]+c.color[0])/3)*255)}},${{Math.round(((a.color[1]+b.color[1]+c.color[1])/3)*255)}},${{Math.round(((a.color[2]+b.color[2]+c.color[2])/3)*255)}},${{(a.color[3]+b.color[3]+c.color[3])/3}})`;
-        ctx.beginPath(); ctx.moveTo(a.position[0], a.position[1]); ctx.lineTo(b.position[0], b.position[1]); ctx.lineTo(c.position[0], c.position[1]); ctx.closePath(); ctx.fill();
-      }}
-    }} else if (l.text) {{
-      const tx = l.text;
-      ctx.font = `${{tx.font_size}}px ${{tx.font_family || '"Microsoft YaHei", system-ui, sans-serif'}}`;
-      ctx.textAlign = tx.align === 'center' ? 'center' : (tx.align === 'right' ? 'right' : 'left');
-      ctx.textBaseline = l.anchor === 'center' ? 'middle' : 'top';
-      const lines = wrapLines(ctx, tx.content || '', tx.max_width || 0);
-      const lh = tx.font_size * (tx.line_height || 1.3);
-      const startY = l.anchor === 'center' ? -((lines.length - 1) * lh) * 0.5 : 0;
-      lines.forEach((line, li) => {{
-        const y = startY + li * lh;
-        if (tx.stroke_color && tx.stroke_width > 0.1) {{
-          ctx.strokeStyle = rgba(tx.stroke_color, 1);
-          ctx.lineWidth = tx.stroke_width;
-          ctx.lineJoin = 'round';
-          ctx.strokeText(line, 0, y);
-        }}
-        ctx.fillStyle = rgba(tx.color, 1);
-        ctx.fillText(line, 0, y);
-      }});
-    }}
-    ctx.restore();
-  }}
-
-  if (shot.post_process) {{
-    const pp = shot.post_process;
-    if (pp.vignette > 0.01) {{
-      const vg = ctx.createRadialGradient(W*0.5, H*0.5, Math.min(W,H)*0.28, W*0.5, H*0.5, Math.hypot(W,H)*0.56);
-      vg.addColorStop(0, 'rgba(0,0,0,0)');
-      vg.addColorStop(1, `rgba(0,0,0,${{Math.min(0.85, pp.vignette * 1.15)}})`);
-      ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
-    }}
-    if (pp.letterbox > 0.005) {{
-      const bh = H * Math.min(0.25, pp.letterbox);
-      ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, bh); ctx.fillRect(0, H - bh, W, bh);
-    }}
-  }}
-  if (activeTr && activeTr.progress < 0.999) {{
-    const p = activeTr.progress;
-    if (activeTr.kind === 'flash_cut') {{
-      ctx.fillStyle = `rgba(255,255,255,${{1 - p}})`; ctx.fillRect(0, 0, W, H);
-    }} else if (activeTr.kind === 'iris_circle') {{
-      const maxR = Math.hypot(W*0.5, H*0.5) + 4;
-      ctx.fillStyle = '#06080e'; ctx.beginPath(); ctx.rect(0, 0, W, H);
-      ctx.arc(W*0.5, H*0.5, maxR * p, 0, Math.PI * 2, true); ctx.fill('evenodd');
-    }} else if (activeTr.kind === 'wipe_left') {{
-      ctx.fillStyle = '#06080e'; ctx.fillRect(W * p, 0, W * (1 - p), H);
-    }} else if (activeTr.kind === 'wipe_right') {{
-      ctx.fillStyle = '#06080e'; ctx.fillRect(0, 0, W * (1 - p), H);
-    }}
-  }}
-  ctx.restore();
-}}
-
-function tick(ts) {{
-  if (playing && PROJ) {{
-    if (lastTs) curTime = (curTime + (ts - lastTs) / 1000) % Math.max(0.1, PROJ.duration);
-    lastTs = ts;
-    drawAt(curTime);
-  }} else {{
-    lastTs = 0;
-  }}
-  requestAnimationFrame(tick);
-}}
-
-playBtn.onclick = () => {{ playing = !playing; playBtn.textContent = playing ? '暂停' : '播放'; }};
+const muteBtn = document.getElementById('mute');
+const recBtn = document.getElementById('rec');
+const player = new VectorFilmPlayer(canvas, (t, dur) => {{
+  scrub.value = Math.round((t / Math.max(0.1, dur)) * 1000);
+  lbl.textContent = t.toFixed(2) + 's / ' + dur.toFixed(1) + 's';
+}});
+playBtn.onclick = () => {{ const p = player.toggle(); playBtn.textContent = p ? '暂停' : '播放'; }};
+muteBtn.onclick = () => {{ const m = player.setMuted(!player.muted); muteBtn.textContent = m ? '声音：关' : '声音：开'; }};
 scrub.oninput = (e) => {{
-  if (!PROJ) return;
-  playing = false; playBtn.textContent = '播放';
-  drawAt((parseInt(e.target.value, 10) / 1000) * PROJ.duration);
+  if (!player.project) return;
+  player.pause(); playBtn.textContent = '播放';
+  player.seek((parseInt(e.target.value, 10) / 1000) * player.project.duration);
+}};
+recBtn.onclick = async () => {{
+  recBtn.disabled = true;
+  try {{
+    const {{ blob, ext }} = await player.exportVideo({{ fps: 60, onProgress: (p) => {{ recBtn.textContent = '录制中 ' + Math.round(p * 100) + '%'; }} }});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = '{title}.' + ext;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }} catch (err) {{
+    alert('录制失败: ' + err.message);
+  }} finally {{
+    recBtn.disabled = false; recBtn.textContent = '导出视频(含声)';
+  }}
 }};
 window.addEventListener('keydown', (e) => {{ if (e.code === 'Space') {{ e.preventDefault(); playBtn.click(); }} }});
-
 (async function boot() {{
   try {{
     const bin = Uint8Array.from(atob(DATA_GZ_B64), c => c.charCodeAt(0));
     const ds = new DecompressionStream('gzip');
     const text = await new Response(new Blob([bin]).stream().pipeThrough(ds)).text();
     const payload = JSON.parse(text);
-    PROJ = payload.project;
-    SYM_MAP = new Map((PROJ.symbols || []).map(s => [s.id, s]));
-    drawAt(Math.min(1.2, PROJ.duration * 0.5));
-    requestAnimationFrame(tick);
+    player.load(payload.project, 0);
   }} catch (err) {{
-    ctx.fillStyle = '#090b10'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#111113'; ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.fillStyle = '#f87171'; ctx.font = '20px sans-serif';
-    ctx.fillText('SWF Runtime Error: ' + (err && err.message ? err.message : String(err)), 32, 60);
+    ctx.fillText('VectorFilm Runtime Error: ' + (err && err.message ? err.message : String(err)), 32, 60);
     console.error(err);
   }}
 }})();
@@ -1091,6 +701,7 @@ window.addEventListener('keydown', (e) => {{ if (e.code === 'Space') {{ e.preven
         h = project.canvas.height,
         dur = project.duration,
         b64_data = b64_data,
+        runtime_js = UNIFIED_PLAYER_RUNTIME_JS,
     );
 
     fs::write(output_path, html)?;
@@ -1563,7 +1174,9 @@ mod tests {
         export_web_bundle(&project, Path::new("."), 12.0, &html_out).expect("export web bundle");
         let html = fs::read_to_string(&html_out).unwrap();
         assert!(html.contains("cam.roll"));
-        assert!(html.contains("l.mesh"));
+        assert!(html.contains("VectorFilmPlayer"));
+        assert!(html.contains("exportVideo"));
+        assert!(html.contains("chain_skin"));
 
         let _ = fs::remove_file(lottie_out);
         let _ = fs::remove_file(html_out);

@@ -1,0 +1,559 @@
+{
+  "schema": "vectorfilm.vfpack/v1",
+  "id": "vfpack_scifi_explorer",
+  "name": "赛博科幻 · 机械猫武士与全息探索者包",
+  "genre": "scifi",
+  "rig_standard": "humanoid_12_25d",
+  "features": [
+    "slot_swapping",
+    "25d_head_turn",
+    "ik_skin",
+    "chain_skin",
+    "follow_spring",
+    "taper_ink",
+    "cel_shade"
+  ],
+  "symbols": [
+    {
+      "id": "cyber_cat_explorer",
+      "duration": 4,
+      "default_slots": {
+        "visor": "scan"
+      },
+      "default_rig_params": {
+        "head_turn": 0.2
+      },
+      "parts": [],
+      "layers": [
+        {
+          "id": "neon_scarf_wave",
+          "cel_shade": {
+            "rim": 0.9,
+            "shadow": 0.6
+          },
+          "vector_shape": {
+            "chain_skin": {
+              "root": [
+                -22,
+                -74
+              ],
+              "segments": 6,
+              "seg_len": 32,
+              "base_angle_deg": 158,
+              "wave_amp_deg": 20,
+              "wave_freq": 3.1,
+              "wave_phase_step": 0.78,
+              "stiffness": 0.85,
+              "widths": [
+                14,
+                18,
+                22,
+                20,
+                16,
+                11,
+                4
+              ]
+            },
+            "fill": {
+              "kind": "linear_gradient",
+              "start": [
+                -180,
+                -100
+              ],
+              "end": [
+                -20,
+                -40
+              ],
+              "stops": [
+                {
+                  "offset": 0,
+                  "color": [
+                    244,
+                    58,
+                    92,
+                    250
+                  ]
+                },
+                {
+                  "offset": 1,
+                  "color": [
+                    142,
+                    20,
+                    56,
+                    255
+                  ]
+                }
+              ]
+            },
+            "stroke": {
+              "color": [
+                32,
+                12,
+                28,
+                220
+              ],
+              "width": 1.8,
+              "ink": true
+            }
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 1
+          }
+        },
+        {
+          "id": "cyber_root",
+          "vector_shape": {
+            "d": "M 0,0"
+          },
+          "transform": {
+            "position": {
+              "keyframes": [
+                [
+                  0,
+                  [
+                    0,
+                    0
+                  ]
+                ],
+                [
+                  2,
+                  [
+                    0,
+                    -5
+                  ],
+                  "ease_in_out"
+                ],
+                [
+                  4,
+                  [
+                    0,
+                    0
+                  ],
+                  "ease_in_out"
+                ]
+              ]
+            },
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 4
+          }
+        },
+        {
+          "id": "armor_torso",
+          "parent": "cyber_root",
+          "cel_shade": {
+            "rim": 0.95,
+            "shadow": 0.75
+          },
+          "vector_shape": {
+            "d": "M -46,-74 L 46,-74 L 38,54 C 14,66 -14,66 -38,54 Z",
+            "fill": {
+              "kind": "linear_gradient",
+              "start": [
+                -46,
+                -74
+              ],
+              "end": [
+                46,
+                54
+              ],
+              "stops": [
+                {
+                  "offset": 0,
+                  "color": [
+                    56,
+                    68,
+                    108,
+                    255
+                  ]
+                },
+                {
+                  "offset": 0.55,
+                  "color": [
+                    34,
+                    42,
+                    72,
+                    255
+                  ]
+                },
+                {
+                  "offset": 1,
+                  "color": [
+                    20,
+                    24,
+                    46,
+                    255
+                  ]
+                }
+              ]
+            },
+            "stroke": {
+              "color": [
+                16,
+                18,
+                32,
+                240
+              ],
+              "width": 2.2,
+              "ink": true
+            }
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 5
+          }
+        },
+        {
+          "id": "cat_helmet",
+          "parent": "cyber_root",
+          "cel_shade": {
+            "rim": 0.95,
+            "shadow": 0.65
+          },
+          "rig_bind": {
+            "param": "head_turn",
+            "tx": 10
+          },
+          "vector_shape": {
+            "d": "M -44,-132 L -52,-192 L -18,-166 C -6,-172 6,-172 18,-166 L 52,-192 L 44,-132 C 50,-98 30,-74 0,-72 C -30,-74 -50,-98 -44,-132 Z",
+            "fill": {
+              "kind": "linear_gradient",
+              "start": [
+                -48,
+                -180
+              ],
+              "end": [
+                48,
+                -72
+              ],
+              "stops": [
+                {
+                  "offset": 0,
+                  "color": [
+                    74,
+                    88,
+                    138,
+                    255
+                  ]
+                },
+                {
+                  "offset": 0.6,
+                  "color": [
+                    40,
+                    48,
+                    84,
+                    255
+                  ]
+                },
+                {
+                  "offset": 1,
+                  "color": [
+                    24,
+                    28,
+                    52,
+                    255
+                  ]
+                }
+              ]
+            },
+            "stroke": {
+              "color": [
+                14,
+                18,
+                34,
+                240
+              ],
+              "width": 2.2,
+              "ink": true
+            }
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 8
+          }
+        },
+        {
+          "id": "visor_scan",
+          "parent": "cyber_root",
+          "slot": "visor",
+          "slot_variant": "scan",
+          "rig_bind": {
+            "param": "head_turn",
+            "tx": 22
+          },
+          "vector_shape": {
+            "d": "M -34,-128 C -14,-138 14,-138 34,-128 C 36,-110 20,-102 0,-102 C -20,-102 -36,-110 -34,-128 Z",
+            "fill": {
+              "kind": "radial_gradient",
+              "center": [
+                0,
+                -118
+              ],
+              "radius": 38,
+              "stops": [
+                {
+                  "offset": 0,
+                  "color": [
+                    142,
+                    248,
+                    255,
+                    255
+                  ]
+                },
+                {
+                  "offset": 0.65,
+                  "color": [
+                    48,
+                    182,
+                    238,
+                    245
+                  ]
+                },
+                {
+                  "offset": 1,
+                  "color": [
+                    24,
+                    82,
+                    136,
+                    255
+                  ]
+                }
+              ]
+            },
+            "stroke": {
+              "color": [
+                202,
+                252,
+                255,
+                220
+              ],
+              "width": 1.8,
+              "ink": true
+            }
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 10
+          }
+        },
+        {
+          "id": "visor_alert",
+          "parent": "cyber_root",
+          "slot": "visor",
+          "slot_variant": "alert",
+          "rig_bind": {
+            "param": "head_turn",
+            "tx": 22
+          },
+          "vector_shape": {
+            "d": "M -34,-128 C -14,-138 14,-138 34,-128 C 36,-110 20,-102 0,-102 C -20,-102 -36,-110 -34,-128 Z",
+            "fill": {
+              "kind": "radial_gradient",
+              "center": [
+                0,
+                -118
+              ],
+              "radius": 38,
+              "stops": [
+                {
+                  "offset": 0,
+                  "color": [
+                    255,
+                    198,
+                    142,
+                    255
+                  ]
+                },
+                {
+                  "offset": 0.6,
+                  "color": [
+                    244,
+                    62,
+                    82,
+                    250
+                  ]
+                },
+                {
+                  "offset": 1,
+                  "color": [
+                    120,
+                    18,
+                    36,
+                    255
+                  ]
+                }
+              ]
+            },
+            "stroke": {
+              "color": [
+                255,
+                220,
+                210,
+                230
+              ],
+              "width": 1.8,
+              "ink": true
+            }
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 10
+          }
+        },
+        {
+          "id": "cyber_arm_ik",
+          "parent": "cyber_root",
+          "cel_shade": {
+            "rim": 0.9,
+            "shadow": 0.6
+          },
+          "vector_shape": {
+            "ik_skin": {
+              "root": [
+                40,
+                -64
+              ],
+              "target": {
+                "keyframes": [
+                  [
+                    0,
+                    [
+                      96,
+                      -12
+                    ]
+                  ],
+                  [
+                    1.8,
+                    [
+                      122,
+                      -62
+                    ],
+                    "back_out"
+                  ],
+                  [
+                    4,
+                    [
+                      96,
+                      -12
+                    ],
+                    "ease_in_out"
+                  ]
+                ]
+              },
+              "l1": 50,
+              "l2": 48,
+              "bend_dir": 1,
+              "width_root": 15,
+              "width_elbow": 12,
+              "width_end": 8
+            },
+            "fill": {
+              "kind": "linear_gradient",
+              "start": [
+                40,
+                -64
+              ],
+              "end": [
+                122,
+                -20
+              ],
+              "stops": [
+                {
+                  "offset": 0,
+                  "color": [
+                    64,
+                    78,
+                    124,
+                    255
+                  ]
+                },
+                {
+                  "offset": 1,
+                  "color": [
+                    106,
+                    218,
+                    248,
+                    255
+                  ]
+                }
+              ]
+            },
+            "stroke": {
+              "color": [
+                18,
+                22,
+                40,
+                235
+              ],
+              "width": 2,
+              "ink": true
+            }
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 12
+          }
+        }
+      ]
+    }
+  ]
+}

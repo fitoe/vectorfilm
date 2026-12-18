@@ -1,0 +1,5933 @@
+{
+  "schema": "vectorfilm.vfpack/v1",
+  "id": "vfpack_fairy_royalty",
+  "name": "童话王室角色与宫廷道具包（商业标杆版）",
+  "genre": "fairy_tale",
+  "rig_standard": "humanoid_12_25d",
+  "features": [
+    "slot_swapping",
+    "25d_head_turn",
+    "ik_skin",
+    "chain_skin",
+    "follow_spring",
+    "taper_ink",
+    "cel_shade"
+  ],
+  "symbols": [
+    {
+      "id": "gothic_candle",
+      "duration": 2,
+      "parts": [],
+      "layers": [
+        {
+          "id": "halo_outer",
+          "parent": null,
+          "screen_space": false,
+          "blend_mode": "screen",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M -140,-100 A 140,140 0 1,0 140,-100 A 140,140 0 1,0 -140,-100 Z",
+            "fill": {
+              "kind": "radial_gradient",
+              "center": [
+                0,
+                -100
+              ],
+              "radius": 140,
+              "stops": [
+                {
+                  "offset": 0,
+                  "color": [
+                    255,
+                    206,
+                    118,
+                    125
+                  ]
+                },
+                {
+                  "offset": 0.45,
+                  "color": [
+                    235,
+                    142,
+                    58,
+                    45
+                  ]
+                },
+                {
+                  "offset": 1,
+                  "color": [
+                    235,
+                    142,
+                    58,
+                    0
+                  ]
+                }
+              ]
+            },
+            "stroke": null,
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": {
+              "keyframes": [
+                [
+                  0,
+                  [
+                    1,
+                    1
+                  ]
+                ],
+                [
+                  0.5,
+                  [
+                    1.08,
+                    1.05
+                  ],
+                  "ease_in_out"
+                ],
+                [
+                  1.1,
+                  [
+                    0.95,
+                    0.97
+                  ],
+                  "ease_in_out"
+                ],
+                [
+                  2,
+                  [
+                    1,
+                    1
+                  ],
+                  "ease_in_out"
+                ]
+              ]
+            },
+            "rotation": 0,
+            "opacity": 1,
+            "z": 0
+          }
+        },
+        {
+          "id": "bracket",
+          "parent": null,
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M -22,12 C -24,-2 -12,-8 0,-8 C 12,-8 24,-2 22,12 L 12,18 L 6,58 L -6,58 L -12,18 Z",
+            "fill": {
+              "kind": "linear_gradient",
+              "start": [
+                -20,
+                0
+              ],
+              "end": [
+                20,
+                0
+              ],
+              "stops": [
+                {
+                  "offset": 0,
+                  "color": [
+                    74,
+                    56,
+                    36,
+                    255
+                  ]
+                },
+                {
+                  "offset": 0.5,
+                  "color": [
+                    154,
+                    122,
+                    68,
+                    255
+                  ]
+                },
+                {
+                  "offset": 1,
+                  "color": [
+                    54,
+                    40,
+                    26,
+                    255
+                  ]
+                }
+              ]
+            },
+            "stroke": {
+              "color": [
+                32,
+                22,
+                16,
+                220
+              ],
+              "width": 1.5,
+              "ink": true
+            },
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 2
+          }
+        },
+        {
+          "id": "wax",
+          "parent": null,
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M -11,-78 C -11,-82 11,-82 11,-78 L 12,2 C 12,6 -12,6 -12,2 Z",
+            "fill": {
+              "kind": "linear_gradient",
+              "start": [
+                -12,
+                -40
+              ],
+              "end": [
+                12,
+                -40
+              ],
+              "stops": [
+                {
+                  "offset": 0,
+                  "color": [
+                    196,
+                    178,
+                    152,
+                    255
+                  ]
+                },
+                {
+                  "offset": 0.4,
+                  "color": [
+                    246,
+                    236,
+                    214,
+                    255
+                  ]
+                },
+                {
+                  "offset": 1,
+                  "color": [
+                    142,
+                    122,
+                    102,
+                    255
+                  ]
+                }
+              ]
+            },
+            "stroke": null,
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 3
+          }
+        },
+        {
+          "id": "flame_outer",
+          "parent": null,
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M 0,-124 C 12,-104 12,-86 0,-80 C -12,-86 -12,-104 0,-124 Z",
+            "fill": {
+              "kind": "linear_gradient",
+              "start": [
+                0,
+                -124
+              ],
+              "end": [
+                0,
+                -80
+              ],
+              "stops": [
+                {
+                  "offset": 0,
+                  "color": [
+                    255,
+                    252,
+                    218,
+                    255
+                  ]
+                },
+                {
+                  "offset": 0.55,
+                  "color": [
+                    255,
+                    176,
+                    62,
+                    250
+                  ]
+                },
+                {
+                  "offset": 1,
+                  "color": [
+                    224,
+                    92,
+                    28,
+                    230
+                  ]
+                }
+              ]
+            },
+            "stroke": null,
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": {
+              "keyframes": [
+                [
+                  0,
+                  [
+                    1,
+                    1
+                  ]
+                ],
+                [
+                  0.6,
+                  [
+                    0.92,
+                    1.12
+                  ],
+                  "ease_in_out"
+                ],
+                [
+                  1.3,
+                  [
+                    1.06,
+                    0.94
+                  ],
+                  "ease_in_out"
+                ],
+                [
+                  2,
+                  [
+                    1,
+                    1
+                  ],
+                  "ease_in_out"
+                ]
+              ]
+            },
+            "rotation": {
+              "keyframes": [
+                [
+                  0,
+                  -3
+                ],
+                [
+                  0.5,
+                  4,
+                  "ease_in_out"
+                ],
+                [
+                  1.1,
+                  -2,
+                  "ease_in_out"
+                ],
+                [
+                  1.6,
+                  5,
+                  "ease_in_out"
+                ],
+                [
+                  2,
+                  -3,
+                  "ease_in_out"
+                ]
+              ]
+            },
+            "opacity": 1,
+            "z": 5
+          }
+        },
+        {
+          "id": "flame_core",
+          "parent": null,
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M 0,-108 C 5,-98 5,-88 0,-84 C -5,-88 -5,-98 0,-108 Z",
+            "fill": {
+              "kind": "solid",
+              "color": [
+                255,
+                255,
+                242,
+                255
+              ]
+            },
+            "stroke": null,
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 6
+          }
+        }
+      ]
+    },
+    {
+      "id": "magic_mirror",
+      "duration": 3.2,
+      "parts": [],
+      "layers": [
+        {
+          "id": "mirror_back_glow",
+          "parent": null,
+          "screen_space": false,
+          "blend_mode": "screen",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M -220,0 A 220,280 0 1,0 220,0 A 220,280 0 1,0 -220,0 Z",
+            "fill": {
+              "kind": "radial_gradient",
+              "center": [
+                0,
+                0
+              ],
+              "radius": 260,
+              "stops": [
+                {
+                  "offset": 0,
+                  "color": [
+                    74,
+                    234,
+                    188,
+                    105
+                  ]
+                },
+                {
+                  "offset": 0.55,
+                  "color": [
+                    34,
+                    138,
+                    118,
+                    45
+                  ]
+                },
+                {
+                  "offset": 1,
+                  "color": [
+                    20,
+                    60,
+                    68,
+                    0
+                  ]
+                }
+              ]
+            },
+            "stroke": null,
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": {
+              "keyframes": [
+                [
+                  0,
+                  [
+                    0.96,
+                    0.96
+                  ]
+                ],
+                [
+                  1.6,
+                  [
+                    1.1,
+                    1.07
+                  ],
+                  "ease_in_out"
+                ],
+                [
+                  3.2,
+                  [
+                    0.96,
+                    0.96
+                  ],
+                  "ease_in_out"
+                ]
+              ]
+            },
+            "rotation": 0,
+            "opacity": 1,
+            "z": 0
+          }
+        },
+        {
+          "id": "frame_outer",
+          "parent": null,
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M 0,-268 C 36,-258 66,-238 92,-216 C 148,-172 178,-94 176,4 C 174,108 134,196 64,234 C 36,248 16,258 0,264 C -16,258 -36,248 -64,234 C -134,196 -174,108 -176,4 C -178,-94 -148,-172 -92,-216 C -66,-238 -36,-258 0,-268 Z",
+            "fill": {
+              "kind": "linear_gradient",
+              "start": [
+                -160,
+                -240
+              ],
+              "end": [
+                160,
+                240
+              ],
+              "stops": [
+                {
+                  "offset": 0,
+                  "color": [
+                    224,
+                    188,
+                    110,
+                    255
+                  ]
+                },
+                {
+                  "offset": 0.35,
+                  "color": [
+                    142,
+                    104,
+                    48,
+                    255
+                  ]
+                },
+                {
+                  "offset": 0.68,
+                  "color": [
+                    204,
+                    166,
+                    92,
+                    255
+                  ]
+                },
+                {
+                  "offset": 1,
+                  "color": [
+                    82,
+                    56,
+                    26,
+                    255
+                  ]
+                }
+              ]
+            },
+            "stroke": {
+              "color": [
+                42,
+                28,
+                14,
+                240
+              ],
+              "width": 3,
+              "ink": true
+            },
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 2
+          }
+        },
+        {
+          "id": "frame_crest",
+          "parent": null,
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M 0,-308 C 14,-286 24,-274 42,-268 C 24,-256 16,-244 0,-234 C -16,-244 -24,-256 -42,-268 C -24,-274 -14,-286 0,-308 Z M -62,-242 C -38,-254 -18,-248 -14,-234 C -32,-226 -48,-228 -62,-242 Z M 62,-242 C 38,-254 18,-248 14,-234 C 32,-226 48,-228 62,-242 Z",
+            "fill": {
+              "kind": "linear_gradient",
+              "start": [
+                0,
+                -308
+              ],
+              "end": [
+                0,
+                -224
+              ],
+              "stops": [
+                {
+                  "offset": 0,
+                  "color": [
+                    252,
+                    224,
+                    152,
+                    255
+                  ]
+                },
+                {
+                  "offset": 1,
+                  "color": [
+                    136,
+                    98,
+                    42,
+                    255
+                  ]
+                }
+              ]
+            },
+            "stroke": {
+              "color": [
+                54,
+                36,
+                18,
+                230
+              ],
+              "width": 2,
+              "ink": true
+            },
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 3
+          }
+        },
+        {
+          "id": "frame_bevel",
+          "parent": null,
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M 0,-228 C 86,-228 144,-132 144,2 C 144,136 86,226 0,226 C -86,226 -144,136 -144,2 C -144,-132 -86,-228 0,-228 Z",
+            "fill": {
+              "kind": "solid",
+              "color": [
+                20,
+                32,
+                40,
+                255
+              ]
+            },
+            "stroke": {
+              "color": [
+                232,
+                198,
+                126,
+                240
+              ],
+              "width": 4,
+              "ink": false
+            },
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 4
+          }
+        },
+        {
+          "id": "glass_mask",
+          "parent": null,
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": true,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M 0,-222 C 82,-222 138,-128 138,2 C 138,132 82,220 0,220 C -82,220 -138,132 -138,2 C -138,-128 -82,-222 0,-222 Z",
+            "fill": {
+              "kind": "solid",
+              "color": [
+                255,
+                255,
+                255,
+                255
+              ]
+            },
+            "stroke": null,
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 4
+          }
+        },
+        {
+          "id": "glass_surface",
+          "parent": null,
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": "glass_mask",
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M -150,-230 L 150,-230 L 150,230 L -150,230 Z",
+            "fill": {
+              "kind": "radial_gradient",
+              "center": [
+                0,
+                -24
+              ],
+              "radius": 210,
+              "stops": [
+                {
+                  "offset": 0,
+                  "color": [
+                    134,
+                    250,
+                    212,
+                    250
+                  ]
+                },
+                {
+                  "offset": 0.42,
+                  "color": [
+                    38,
+                    146,
+                    130,
+                    252
+                  ]
+                },
+                {
+                  "offset": 0.82,
+                  "color": [
+                    14,
+                    52,
+                    62,
+                    255
+                  ]
+                },
+                {
+                  "offset": 1,
+                  "color": [
+                    10,
+                    22,
+                    32,
+                    255
+                  ]
+                }
+              ]
+            },
+            "stroke": null,
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 5
+          }
+        },
+        {
+          "id": "smoke_1",
+          "parent": null,
+          "screen_space": false,
+          "blend_mode": "screen",
+          "is_mask": false,
+          "masked_by": "glass_mask",
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M -140,110 C -70,40 -40,-40 15,-85 C 65,-125 120,-70 150,-140 L 150,20 C 90,60 40,120 -35,165 C -90,195 -120,160 -140,110 Z",
+            "fill": {
+              "kind": "radial_gradient",
+              "center": [
+                0,
+                0
+              ],
+              "radius": 170,
+              "stops": [
+                {
+                  "offset": 0,
+                  "color": [
+                    185,
+                    255,
+                    232,
+                    135
+                  ]
+                },
+                {
+                  "offset": 1,
+                  "color": [
+                    42,
+                    168,
+                    148,
+                    0
+                  ]
+                }
+              ]
+            },
+            "stroke": null,
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": {
+              "keyframes": [
+                [
+                  0,
+                  [
+                    -18,
+                    22
+                  ]
+                ],
+                [
+                  1.6,
+                  [
+                    18,
+                    -20
+                  ],
+                  "ease_in_out"
+                ],
+                [
+                  3.2,
+                  [
+                    -18,
+                    22
+                  ],
+                  "ease_in_out"
+                ]
+              ]
+            },
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": {
+              "keyframes": [
+                [
+                  0,
+                  -6
+                ],
+                [
+                  1.6,
+                  7,
+                  "ease_in_out"
+                ],
+                [
+                  3.2,
+                  -6,
+                  "ease_in_out"
+                ]
+              ]
+            },
+            "opacity": 1,
+            "z": 6
+          }
+        },
+        {
+          "id": "spirit_face",
+          "parent": null,
+          "screen_space": false,
+          "blend_mode": "screen",
+          "is_mask": false,
+          "masked_by": "glass_mask",
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M 0,-112 C 42,-112 68,-74 64,-22 C 60,30 34,78 0,94 C -34,78 -60,30 -64,-22 C -68,-74 -42,-112 0,-112 Z",
+            "fill": {
+              "kind": "radial_gradient",
+              "center": [
+                0,
+                -24
+              ],
+              "radius": 106,
+              "stops": [
+                {
+                  "offset": 0,
+                  "color": [
+                    232,
+                    255,
+                    246,
+                    205
+                  ]
+                },
+                {
+                  "offset": 0.6,
+                  "color": [
+                    118,
+                    232,
+                    200,
+                    105
+                  ]
+                },
+                {
+                  "offset": 1,
+                  "color": [
+                    48,
+                    148,
+                    134,
+                    0
+                  ]
+                }
+              ]
+            },
+            "stroke": null,
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": {
+              "keyframes": [
+                [
+                  0,
+                  [
+                    0,
+                    6
+                  ]
+                ],
+                [
+                  1.6,
+                  [
+                    0,
+                    -7
+                  ],
+                  "ease_in_out"
+                ],
+                [
+                  3.2,
+                  [
+                    0,
+                    6
+                  ],
+                  "ease_in_out"
+                ]
+              ]
+            },
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 7
+          }
+        },
+        {
+          "id": "spirit_eyes",
+          "parent": null,
+          "screen_space": false,
+          "blend_mode": "screen",
+          "is_mask": false,
+          "masked_by": "glass_mask",
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M -36,-24 C -24,-34 -12,-32 -8,-22 C -16,-16 -28,-16 -36,-24 Z M 36,-24 C 24,-34 12,-32 8,-22 C 16,-16 28,-16 36,-24 Z",
+            "fill": {
+              "kind": "solid",
+              "color": [
+                246,
+                255,
+                250,
+                245
+              ]
+            },
+            "stroke": null,
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": {
+              "keyframes": [
+                [
+                  0,
+                  [
+                    0,
+                    6
+                  ]
+                ],
+                [
+                  1.6,
+                  [
+                    0,
+                    -7
+                  ],
+                  "ease_in_out"
+                ],
+                [
+                  3.2,
+                  [
+                    0,
+                    6
+                  ],
+                  "ease_in_out"
+                ]
+              ]
+            },
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 8
+          }
+        },
+        {
+          "id": "spirit_mouth",
+          "parent": null,
+          "screen_space": false,
+          "blend_mode": "screen",
+          "is_mask": false,
+          "masked_by": "glass_mask",
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M -18,0 C -8,-7 8,-7 18,0 C 8,10 -8,10 -18,0 Z",
+            "fill": {
+              "kind": "solid",
+              "color": [
+                232,
+                255,
+                246,
+                225
+              ]
+            },
+            "stroke": null,
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              36
+            ],
+            "scale": {
+              "keyframes": [
+                [
+                  0,
+                  [
+                    1,
+                    0.35
+                  ]
+                ],
+                [
+                  0.4,
+                  [
+                    1.05,
+                    1.15
+                  ]
+                ],
+                [
+                  0.85,
+                  [
+                    0.95,
+                    0.45
+                  ]
+                ],
+                [
+                  1.3,
+                  [
+                    1.1,
+                    1.3
+                  ]
+                ],
+                [
+                  1.85,
+                  [
+                    1,
+                    0.5
+                  ]
+                ],
+                [
+                  2.4,
+                  [
+                    1.08,
+                    1.2
+                  ]
+                ],
+                [
+                  3.2,
+                  [
+                    1,
+                    0.35
+                  ]
+                ]
+              ]
+            },
+            "rotation": 0,
+            "opacity": 1,
+            "z": 8
+          }
+        },
+        {
+          "id": "glass_sheen",
+          "parent": null,
+          "screen_space": false,
+          "blend_mode": "screen",
+          "is_mask": false,
+          "masked_by": "glass_mask",
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M -140,-130 L 60,-230 L 110,-210 L -110,-65 Z M -130,-10 L 120,-155 L 138,-138 L -118,18 Z",
+            "fill": {
+              "kind": "solid",
+              "color": [
+                255,
+                255,
+                255,
+                36
+              ]
+            },
+            "stroke": null,
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 9
+          }
+        }
+      ]
+    },
+    {
+      "id": "evil_queen_royal",
+      "duration": 4,
+      "parts": [],
+      "layers": [
+        {
+          "id": "cape_wave_trail",
+          "vector_shape": {
+            "chain_skin": {
+              "root": [
+                -46,
+                -102
+              ],
+              "segments": 6,
+              "seg_len": 54,
+              "base_angle_deg": 102,
+              "wave_amp_deg": 14,
+              "wave_freq": 2.3,
+              "wave_phase_step": 0.78,
+              "stiffness": 0.9,
+              "widths": [
+                14,
+                24,
+                34,
+                42,
+                46,
+                40,
+                14
+              ]
+            },
+            "fill": {
+              "kind": "linear_gradient",
+              "start": [
+                -120,
+                -100
+              ],
+              "end": [
+                -40,
+                220
+              ],
+              "stops": [
+                {
+                  "offset": 0,
+                  "color": [
+                    118,
+                    28,
+                    58,
+                    235
+                  ]
+                },
+                {
+                  "offset": 1,
+                  "color": [
+                    38,
+                    12,
+                    34,
+                    245
+                  ]
+                }
+              ]
+            },
+            "stroke": {
+              "color": [
+                22,
+                8,
+                24,
+                210
+              ],
+              "width": 1.8,
+              "ink": true
+            }
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 1
+          }
+        },
+        {
+          "id": "queen_shadow",
+          "parent": null,
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M -118,220 A 118,24 0 1,0 118,220 A 118,24 0 1,0 -118,220 Z",
+            "fill": {
+              "kind": "radial_gradient",
+              "center": [
+                0,
+                220
+              ],
+              "radius": 118,
+              "stops": [
+                {
+                  "offset": 0,
+                  "color": [
+                    8,
+                    6,
+                    16,
+                    195
+                  ]
+                },
+                {
+                  "offset": 1,
+                  "color": [
+                    8,
+                    6,
+                    16,
+                    0
+                  ]
+                }
+              ]
+            },
+            "stroke": null,
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 0
+          }
+        },
+        {
+          "id": "cloak_base",
+          "parent": null,
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M -46,-116 C -64,-44 -96,86 -124,218 C -46,232 48,230 112,216 C 84,96 64,-34 46,-116 Z",
+            "fill": {
+              "kind": "linear_gradient",
+              "start": [
+                -80,
+                -110
+              ],
+              "end": [
+                80,
+                220
+              ],
+              "stops": [
+                {
+                  "offset": 0,
+                  "color": [
+                    84,
+                    24,
+                    54,
+                    255
+                  ]
+                },
+                {
+                  "offset": 0.45,
+                  "color": [
+                    48,
+                    16,
+                    44,
+                    255
+                  ]
+                },
+                {
+                  "offset": 1,
+                  "color": [
+                    24,
+                    10,
+                    28,
+                    255
+                  ]
+                }
+              ]
+            },
+            "stroke": {
+              "color": [
+                18,
+                8,
+                22,
+                230
+              ],
+              "width": 2.2,
+              "ink": true
+            },
+            "deforms": [
+              {
+                "kind": "wind_flow",
+                "strength": 7,
+                "speed": 1.1,
+                "anchor_y": -116,
+                "span": 330
+              }
+            ],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 2
+          }
+        },
+        {
+          "id": "cloak_fold_l",
+          "parent": null,
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M -44,-110 C -58,-34 -82,86 -108,216 L -62,222 C -46,112 -32,-18 -24,-108 Z",
+            "fill": {
+              "kind": "linear_gradient",
+              "start": [
+                -90,
+                0
+              ],
+              "end": [
+                -25,
+                0
+              ],
+              "stops": [
+                {
+                  "offset": 0,
+                  "color": [
+                    138,
+                    42,
+                    72,
+                    220
+                  ]
+                },
+                {
+                  "offset": 1,
+                  "color": [
+                    58,
+                    18,
+                    46,
+                    0
+                  ]
+                }
+              ]
+            },
+            "stroke": null,
+            "deforms": [
+              {
+                "kind": "wind_flow",
+                "strength": 7,
+                "speed": 1.1,
+                "anchor_y": -116,
+                "span": 330
+              }
+            ],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 3
+          }
+        },
+        {
+          "id": "cloak_fold_r",
+          "parent": null,
+          "screen_space": false,
+          "blend_mode": "screen",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M 24,-106 C 36,-10 52,102 74,218 L 108,214 C 82,92 62,-32 44,-110 Z",
+            "fill": {
+              "kind": "linear_gradient",
+              "start": [
+                30,
+                0
+              ],
+              "end": [
+                105,
+                0
+              ],
+              "stops": [
+                {
+                  "offset": 0,
+                  "color": [
+                    20,
+                    8,
+                    24,
+                    0
+                  ]
+                },
+                {
+                  "offset": 1,
+                  "color": [
+                    94,
+                    206,
+                    178,
+                    95
+                  ]
+                }
+              ]
+            },
+            "stroke": null,
+            "deforms": [
+              {
+                "kind": "wind_flow",
+                "strength": 7,
+                "speed": 1.1,
+                "anchor_y": -116,
+                "span": 330
+              }
+            ],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 4
+          }
+        },
+        {
+          "id": "upper_anchor",
+          "parent": null,
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M 0,0",
+            "fill": null,
+            "stroke": null,
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": {
+              "keyframes": [
+                [
+                  0,
+                  [
+                    0,
+                    0
+                  ]
+                ],
+                [
+                  2,
+                  [
+                    0,
+                    -4.5
+                  ],
+                  "ease_in_out"
+                ],
+                [
+                  4,
+                  [
+                    0,
+                    0
+                  ],
+                  "ease_in_out"
+                ]
+              ]
+            },
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 5
+          }
+        },
+        {
+          "id": "bodice",
+          "parent": "upper_anchor",
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M -36,-116 C -22,-124 22,-124 36,-116 L 26,-16 C 10,-8 -10,-8 -26,-16 Z",
+            "fill": {
+              "kind": "linear_gradient",
+              "start": [
+                -32,
+                -120
+              ],
+              "end": [
+                32,
+                -16
+              ],
+              "stops": [
+                {
+                  "offset": 0,
+                  "color": [
+                    52,
+                    24,
+                    68,
+                    255
+                  ]
+                },
+                {
+                  "offset": 0.5,
+                  "color": [
+                    32,
+                    16,
+                    46,
+                    255
+                  ]
+                },
+                {
+                  "offset": 1,
+                  "color": [
+                    18,
+                    10,
+                    28,
+                    255
+                  ]
+                }
+              ]
+            },
+            "stroke": null,
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 6
+          }
+        },
+        {
+          "id": "waist_belt",
+          "parent": "upper_anchor",
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M -28,-22 C -10,-12 10,-12 28,-22 L 26,-12 C 10,-2 -10,-2 -26,-12 Z",
+            "fill": {
+              "kind": "linear_gradient",
+              "start": [
+                -28,
+                -18
+              ],
+              "end": [
+                28,
+                -18
+              ],
+              "stops": [
+                {
+                  "offset": 0,
+                  "color": [
+                    142,
+                    102,
+                    44,
+                    255
+                  ]
+                },
+                {
+                  "offset": 0.5,
+                  "color": [
+                    242,
+                    206,
+                    128,
+                    255
+                  ]
+                },
+                {
+                  "offset": 1,
+                  "color": [
+                    120,
+                    84,
+                    36,
+                    255
+                  ]
+                }
+              ]
+            },
+            "stroke": null,
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 7
+          }
+        },
+        {
+          "id": "high_collar",
+          "parent": "upper_anchor",
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M -38,-116 C -68,-144 -76,-196 -52,-226 C -24,-204 -14,-164 -10,-128 L 10,-128 C 14,-164 24,-204 52,-226 C 76,-196 68,-144 38,-116 Z",
+            "fill": {
+              "kind": "linear_gradient",
+              "start": [
+                0,
+                -226
+              ],
+              "end": [
+                0,
+                -116
+              ],
+              "stops": [
+                {
+                  "offset": 0,
+                  "color": [
+                    242,
+                    236,
+                    224,
+                    255
+                  ]
+                },
+                {
+                  "offset": 0.6,
+                  "color": [
+                    188,
+                    178,
+                    168,
+                    255
+                  ]
+                },
+                {
+                  "offset": 1,
+                  "color": [
+                    118,
+                    104,
+                    108,
+                    255
+                  ]
+                }
+              ]
+            },
+            "stroke": {
+              "color": [
+                218,
+                182,
+                106,
+                240
+              ],
+              "width": 2.5,
+              "ink": true
+            },
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 8
+          }
+        },
+        {
+          "id": "neck",
+          "parent": "upper_anchor",
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M -12,-142 L 12,-142 L 15,-112 C 6,-106 -6,-106 -15,-112 Z",
+            "fill": {
+              "kind": "linear_gradient",
+              "start": [
+                -12,
+                -126
+              ],
+              "end": [
+                12,
+                -126
+              ],
+              "stops": [
+                {
+                  "offset": 0,
+                  "color": [
+                    202,
+                    186,
+                    178,
+                    255
+                  ]
+                },
+                {
+                  "offset": 0.65,
+                  "color": [
+                    238,
+                    226,
+                    218,
+                    255
+                  ]
+                },
+                {
+                  "offset": 1,
+                  "color": [
+                    168,
+                    152,
+                    150,
+                    255
+                  ]
+                }
+              ]
+            },
+            "stroke": null,
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 9
+          }
+        },
+        {
+          "id": "hood",
+          "parent": "upper_anchor",
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M 0,-212 C 34,-212 46,-184 42,-154 C 38,-132 24,-120 0,-118 C -24,-120 -38,-132 -42,-154 C -46,-184 -34,-212 0,-212 Z",
+            "fill": {
+              "kind": "solid",
+              "color": [
+                20,
+                14,
+                28,
+                255
+              ]
+            },
+            "stroke": {
+              "color": [
+                42,
+                32,
+                56,
+                220
+              ],
+              "width": 1.8,
+              "ink": true
+            },
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 10
+          }
+        },
+        {
+          "id": "queen_face",
+          "parent": "upper_anchor",
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M 4,-196 C 24,-194 34,-176 32,-156 C 30,-138 18,-126 4,-124 C -10,-126 -16,-142 -14,-164 C -12,-184 -6,-196 4,-196 Z",
+            "fill": {
+              "kind": "linear_gradient",
+              "start": [
+                -12,
+                -160
+              ],
+              "end": [
+                34,
+                -160
+              ],
+              "stops": [
+                {
+                  "offset": 0,
+                  "color": [
+                    196,
+                    180,
+                    174,
+                    255
+                  ]
+                },
+                {
+                  "offset": 0.65,
+                  "color": [
+                    242,
+                    232,
+                    224,
+                    255
+                  ]
+                },
+                {
+                  "offset": 1,
+                  "color": [
+                    206,
+                    242,
+                    232,
+                    255
+                  ]
+                }
+              ]
+            },
+            "stroke": null,
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 11
+          }
+        },
+        {
+          "id": "queen_features",
+          "parent": "upper_anchor",
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M 8,-172 C 16,-177 25,-175 29,-170 M 10,-163 C 16,-167 24,-166 28,-162 C 23,-159 15,-159 10,-163 Z",
+            "fill": {
+              "kind": "solid",
+              "color": [
+                38,
+                20,
+                44,
+                240
+              ]
+            },
+            "stroke": {
+              "color": [
+                26,
+                14,
+                32,
+                240
+              ],
+              "width": 1.4,
+              "ink": false
+            },
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 12
+          }
+        },
+        {
+          "id": "queen_lips",
+          "parent": "upper_anchor",
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M 14,-142 C 19,-145 24,-144 27,-142 C 23,-137 17,-137 14,-142 Z",
+            "fill": {
+              "kind": "solid",
+              "color": [
+                158,
+                26,
+                48,
+                255
+              ]
+            },
+            "stroke": null,
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 12
+          }
+        },
+        {
+          "id": "crown",
+          "parent": "upper_anchor",
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M -32,-204 L -36,-244 L -16,-222 L 0,-256 L 16,-222 L 36,-244 L 32,-204 C 14,-198 -14,-198 -32,-204 Z",
+            "fill": {
+              "kind": "linear_gradient",
+              "start": [
+                -34,
+                -230
+              ],
+              "end": [
+                34,
+                -220
+              ],
+              "stops": [
+                {
+                  "offset": 0,
+                  "color": [
+                    156,
+                    112,
+                    46,
+                    255
+                  ]
+                },
+                {
+                  "offset": 0.45,
+                  "color": [
+                    252,
+                    224,
+                    144,
+                    255
+                  ]
+                },
+                {
+                  "offset": 0.8,
+                  "color": [
+                    186,
+                    140,
+                    62,
+                    255
+                  ]
+                },
+                {
+                  "offset": 1,
+                  "color": [
+                    238,
+                    212,
+                    148,
+                    255
+                  ]
+                }
+              ]
+            },
+            "stroke": {
+              "color": [
+                66,
+                42,
+                18,
+                230
+              ],
+              "width": 1.8,
+              "ink": true
+            },
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 13
+          }
+        },
+        {
+          "id": "right_arm_ik",
+          "parent": "upper_anchor",
+          "cel_shade": {
+            "rim": 0.9,
+            "shadow": 0.6
+          },
+          "vector_shape": {
+            "ik_skin": {
+              "root": [
+                24,
+                -100
+              ],
+              "target": {
+                "keyframes": [
+                  [
+                    0,
+                    [
+                      96,
+                      -42
+                    ]
+                  ],
+                  [
+                    1.6,
+                    [
+                      118,
+                      -76
+                    ],
+                    "back_out"
+                  ],
+                  [
+                    3.2,
+                    [
+                      104,
+                      -56
+                    ],
+                    "cubic_bezier(0.22,1,0.36,1)"
+                  ],
+                  [
+                    4,
+                    [
+                      96,
+                      -42
+                    ],
+                    "ease_in_out"
+                  ]
+                ]
+              },
+              "l1": 52,
+              "l2": 50,
+              "bend_dir": 1,
+              "width_root": 15,
+              "width_elbow": 11,
+              "width_end": 7
+            },
+            "fill": {
+              "kind": "linear_gradient",
+              "start": [
+                24,
+                -104
+              ],
+              "end": [
+                118,
+                -58
+              ],
+              "stops": [
+                {
+                  "offset": 0,
+                  "color": [
+                    48,
+                    20,
+                    62,
+                    255
+                  ]
+                },
+                {
+                  "offset": 0.7,
+                  "color": [
+                    120,
+                    36,
+                    66,
+                    255
+                  ]
+                },
+                {
+                  "offset": 1,
+                  "color": [
+                    236,
+                    224,
+                    216,
+                    255
+                  ]
+                }
+              ]
+            },
+            "stroke": {
+              "color": [
+                22,
+                10,
+                28,
+                220
+              ],
+              "width": 1.8,
+              "ink": true
+            }
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 14
+          }
+        }
+      ]
+    },
+    {
+      "id": "evil_queen_closeup",
+      "duration": 4,
+      "default_slots": {
+        "brows": "proud",
+        "eyes": "proud",
+        "mouth": "speak"
+      },
+      "default_rig_params": {
+        "head_turn": 0.25
+      },
+      "parts": [],
+      "layers": [
+        {
+          "id": "qc_root",
+          "parent": null,
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M 0,0",
+            "fill": null,
+            "stroke": null,
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": {
+              "keyframes": [
+                [
+                  0,
+                  [
+                    0,
+                    0
+                  ]
+                ],
+                [
+                  2,
+                  [
+                    0,
+                    -7
+                  ],
+                  "ease_in_out"
+                ],
+                [
+                  4,
+                  [
+                    0,
+                    0
+                  ],
+                  "ease_in_out"
+                ]
+              ]
+            },
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 0
+          }
+        },
+        {
+          "id": "qc_collar",
+          "parent": "qc_root",
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M -130,60 C -220,-30 -240,-175 -170,-255 C -75,-190 -42,-78 -28,25 L 28,25 C 42,-78 75,-190 170,-255 C 240,-175 220,-30 130,60 Z",
+            "fill": {
+              "kind": "linear_gradient",
+              "start": [
+                0,
+                -255
+              ],
+              "end": [
+                0,
+                60
+              ],
+              "stops": [
+                {
+                  "offset": 0,
+                  "color": [
+                    244,
+                    238,
+                    228,
+                    255
+                  ]
+                },
+                {
+                  "offset": 0.6,
+                  "color": [
+                    186,
+                    174,
+                    168,
+                    255
+                  ]
+                },
+                {
+                  "offset": 1,
+                  "color": [
+                    110,
+                    96,
+                    106,
+                    255
+                  ]
+                }
+              ]
+            },
+            "stroke": {
+              "color": [
+                218,
+                182,
+                106,
+                240
+              ],
+              "width": 4,
+              "ink": true
+            },
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 6
+          },
+          "cel_shade": {
+            "rim": 0.9,
+            "shadow": 0.7
+          },
+          "rig_bind": {
+            "param": "head_turn",
+            "tx": -12,
+            "rot": -3
+          }
+        },
+        {
+          "id": "qc_shoulders",
+          "parent": "qc_root",
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M -230,290 C -210,120 -138,52 0,48 C 138,52 210,120 230,290 Z",
+            "fill": {
+              "kind": "linear_gradient",
+              "start": [
+                -180,
+                60
+              ],
+              "end": [
+                180,
+                260
+              ],
+              "stops": [
+                {
+                  "offset": 0,
+                  "color": [
+                    104,
+                    24,
+                    54,
+                    255
+                  ]
+                },
+                {
+                  "offset": 0.55,
+                  "color": [
+                    44,
+                    16,
+                    46,
+                    255
+                  ]
+                },
+                {
+                  "offset": 1,
+                  "color": [
+                    20,
+                    10,
+                    28,
+                    255
+                  ]
+                }
+              ]
+            },
+            "stroke": {
+              "color": [
+                18,
+                8,
+                24,
+                230
+              ],
+              "width": 3,
+              "ink": true
+            },
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 7
+          },
+          "cel_shade": {
+            "rim": 0.85,
+            "shadow": 0.8
+          }
+        },
+        {
+          "id": "qc_hood",
+          "parent": "qc_root",
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M 0,-212 C 114,-212 146,-120 132,-22 C 118,48 68,86 0,92 C -68,86 -118,48 -132,-22 C -146,-120 -114,-212 0,-212 Z",
+            "fill": {
+              "kind": "solid",
+              "color": [
+                18,
+                12,
+                26,
+                255
+              ]
+            },
+            "stroke": {
+              "color": [
+                46,
+                36,
+                62,
+                220
+              ],
+              "width": 2.5,
+              "ink": true
+            },
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 8
+          }
+        },
+        {
+          "id": "qc_face",
+          "parent": "qc_root",
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M 0,-166 C 78,-164 106,-106 100,-34 C 92,30 52,76 0,82 C -52,76 -92,30 -100,-34 C -106,-106 -78,-164 0,-166 Z",
+            "fill": {
+              "kind": "linear_gradient",
+              "start": [
+                -96,
+                -40
+              ],
+              "end": [
+                100,
+                -40
+              ],
+              "stops": [
+                {
+                  "offset": 0,
+                  "color": [
+                    214,
+                    192,
+                    186,
+                    255
+                  ]
+                },
+                {
+                  "offset": 0.55,
+                  "color": [
+                    248,
+                    238,
+                    230,
+                    255
+                  ]
+                },
+                {
+                  "offset": 1,
+                  "color": [
+                    224,
+                    206,
+                    198,
+                    255
+                  ]
+                }
+              ]
+            },
+            "stroke": {
+              "color": [
+                124,
+                96,
+                98,
+                180
+              ],
+              "width": 2.2,
+              "ink": true
+            },
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 9
+          },
+          "cel_shade": {
+            "rim": 0.95,
+            "shadow": 0.65
+          },
+          "rig_bind": {
+            "param": "head_turn",
+            "tx": 16,
+            "sx": -0.06,
+            "abs_sx": true
+          }
+        },
+        {
+          "id": "qc_eyes_proud",
+          "parent": "qc_root",
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M -58,-66 C -42,-80 -20,-78 -10,-64 C -22,-56 -44,-56 -58,-66 Z M 16,-64 C 28,-78 50,-78 62,-64 C 50,-56 28,-56 16,-64 Z",
+            "fill": {
+              "kind": "solid",
+              "color": [
+                250,
+                248,
+                246,
+                255
+              ]
+            },
+            "stroke": null,
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 10
+          },
+          "slot": "eyes",
+          "slot_variant": "proud",
+          "rig_bind": {
+            "param": "head_turn",
+            "tx": 34
+          }
+        },
+        {
+          "id": "qc_pup_proud",
+          "parent": "qc_root",
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M -38,-66 A 8,8 0 1,0 -22,-66 A 8,8 0 1,0 -38,-66 Z M 34,-66 A 8,8 0 1,0 50,-66 A 8,8 0 1,0 34,-66 Z",
+            "fill": {
+              "kind": "solid",
+              "color": [
+                38,
+                68,
+                64,
+                255
+              ]
+            },
+            "stroke": null,
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 11
+          },
+          "slot": "eyes",
+          "slot_variant": "proud",
+          "rig_bind": {
+            "param": "head_turn",
+            "tx": 38
+          }
+        },
+        {
+          "id": "qc_lids_proud",
+          "parent": "qc_root",
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M -62,-68 C -44,-82 -20,-80 -8,-66 L -10,-74 C -24,-86 -44,-86 -62,-68 Z M 14,-66 C 28,-80 52,-80 66,-66 L 62,-74 C 48,-86 28,-86 14,-66 Z",
+            "fill": {
+              "kind": "solid",
+              "color": [
+                76,
+                36,
+                86,
+                245
+              ]
+            },
+            "stroke": null,
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 12
+          },
+          "slot": "eyes",
+          "slot_variant": "proud",
+          "rig_bind": {
+            "param": "head_turn",
+            "tx": 34
+          }
+        },
+        {
+          "id": "qc_eyes_shock",
+          "parent": "qc_root",
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M -66,-64 C -48,-80 -20,-80 -10,-62 C -22,-50 -48,-50 -66,-64 Z M 10,-62 C 20,-80 48,-80 66,-64 C 48,-50 22,-50 10,-62 Z",
+            "fill": {
+              "kind": "solid",
+              "color": [
+                254,
+                252,
+                250,
+                255
+              ]
+            },
+            "stroke": null,
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 10
+          },
+          "slot": "eyes",
+          "slot_variant": "shock",
+          "rig_bind": {
+            "param": "head_turn",
+            "tx": 34
+          }
+        },
+        {
+          "id": "qc_pup_shock",
+          "parent": "qc_root",
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M -44,-64 A 6,6 0 1,0 -32,-64 A 6,6 0 1,0 -44,-64 Z M 32,-64 A 6,6 0 1,0 44,-64 A 6,6 0 1,0 32,-64 Z",
+            "fill": {
+              "kind": "solid",
+              "color": [
+                26,
+                54,
+                52,
+                255
+              ]
+            },
+            "stroke": null,
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 11
+          },
+          "slot": "eyes",
+          "slot_variant": "shock",
+          "rig_bind": {
+            "param": "head_turn",
+            "tx": 38
+          }
+        },
+        {
+          "id": "qc_lids_shock",
+          "parent": "qc_root",
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M -70,-66 C -50,-84 -20,-84 -8,-62 C -22,-74 -48,-74 -68,-62 Z M 8,-62 C 20,-84 50,-84 70,-66 C 48,-74 22,-74 8,-62 Z",
+            "fill": {
+              "kind": "solid",
+              "color": [
+                46,
+                16,
+                42,
+                250
+              ]
+            },
+            "stroke": null,
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 12
+          },
+          "slot": "eyes",
+          "slot_variant": "shock",
+          "rig_bind": {
+            "param": "head_turn",
+            "tx": 34
+          }
+        },
+        {
+          "id": "qc_brows_proud",
+          "parent": "qc_root",
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M -62,-94 C -42,-114 -20,-112 -6,-98 M 16,-98 C 32,-114 54,-112 68,-94",
+            "fill": null,
+            "stroke": {
+              "color": [
+                26,
+                16,
+                32,
+                245
+              ],
+              "width": 5.5,
+              "taper": {
+                "start": 0.25,
+                "peak": 1.3,
+                "end": 0.15
+              }
+            },
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 12
+          },
+          "slot": "brows",
+          "slot_variant": "proud",
+          "rig_bind": {
+            "param": "head_turn",
+            "tx": 34
+          }
+        },
+        {
+          "id": "qc_brows_rage",
+          "parent": "qc_root",
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M -74,-100 L -12,-76 M 12,-76 L 74,-100",
+            "fill": null,
+            "stroke": {
+              "color": [
+                22,
+                10,
+                24,
+                250
+              ],
+              "width": 6.5,
+              "taper": {
+                "start": 0.3,
+                "peak": 1.35,
+                "end": 0.2
+              }
+            },
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 12
+          },
+          "slot": "brows",
+          "slot_variant": "rage",
+          "rig_bind": {
+            "param": "head_turn",
+            "tx": 34
+          }
+        },
+        {
+          "id": "qc_nose",
+          "parent": "qc_root",
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M 2,-46 C 10,-26 14,-14 2,-8",
+            "fill": null,
+            "stroke": {
+              "color": [
+                154,
+                124,
+                124,
+                180
+              ],
+              "width": 2.2,
+              "ink": false
+            },
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 11
+          },
+          "rig_bind": {
+            "param": "head_turn",
+            "tx": 42
+          }
+        },
+        {
+          "id": "qc_mouth_speak",
+          "parent": "qc_root",
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M -24,0 C -10,-10 10,-10 24,0 C 12,14 -12,14 -24,0 Z",
+            "fill": {
+              "kind": "solid",
+              "color": [
+                164,
+                24,
+                46,
+                255
+              ]
+            },
+            "stroke": null,
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              26
+            ],
+            "scale": {
+              "keyframes": [
+                [
+                  0,
+                  [
+                    1,
+                    0.45
+                  ]
+                ],
+                [
+                  0.35,
+                  [
+                    1.06,
+                    1.1
+                  ]
+                ],
+                [
+                  0.75,
+                  [
+                    0.95,
+                    0.5
+                  ]
+                ],
+                [
+                  1.15,
+                  [
+                    1.08,
+                    1.25
+                  ]
+                ],
+                [
+                  1.65,
+                  [
+                    1,
+                    0.5
+                  ]
+                ],
+                [
+                  2.1,
+                  [
+                    1.08,
+                    1.15
+                  ]
+                ],
+                [
+                  2.8,
+                  [
+                    1,
+                    0.45
+                  ]
+                ],
+                [
+                  4,
+                  [
+                    1,
+                    0.45
+                  ]
+                ]
+              ]
+            },
+            "rotation": 0,
+            "opacity": 1,
+            "z": 12
+          },
+          "slot": "mouth",
+          "slot_variant": "speak",
+          "rig_bind": {
+            "param": "head_turn",
+            "tx": 34
+          }
+        },
+        {
+          "id": "qc_mouth_gasp",
+          "parent": "qc_root",
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M -24,0 C -12,-14 12,-14 24,0 C 14,18 -14,18 -24,0 Z",
+            "fill": {
+              "kind": "solid",
+              "color": [
+                110,
+                14,
+                30,
+                255
+              ]
+            },
+            "stroke": {
+              "color": [
+                182,
+                28,
+                48,
+                255
+              ],
+              "width": 4,
+              "ink": false
+            },
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              28
+            ],
+            "scale": {
+              "keyframes": [
+                [
+                  0,
+                  [
+                    0.9,
+                    0.45
+                  ]
+                ],
+                [
+                  0.35,
+                  [
+                    1.12,
+                    1.22
+                  ],
+                  "back_out"
+                ],
+                [
+                  1.4,
+                  [
+                    0.96,
+                    0.72
+                  ]
+                ],
+                [
+                  4,
+                  [
+                    0.92,
+                    0.6
+                  ]
+                ]
+              ]
+            },
+            "rotation": 0,
+            "opacity": 1,
+            "z": 12
+          },
+          "slot": "mouth",
+          "slot_variant": "gasp",
+          "rig_bind": {
+            "param": "head_turn",
+            "tx": 34
+          }
+        },
+        {
+          "id": "qc_crown",
+          "parent": "qc_root",
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M -96,-190 L -110,-292 L -46,-234 L 0,-320 L 46,-234 L 110,-292 L 96,-190 C 44,-174 -44,-174 -96,-190 Z",
+            "fill": {
+              "kind": "linear_gradient",
+              "start": [
+                -100,
+                -250
+              ],
+              "end": [
+                100,
+                -240
+              ],
+              "stops": [
+                {
+                  "offset": 0,
+                  "color": [
+                    156,
+                    112,
+                    46,
+                    255
+                  ]
+                },
+                {
+                  "offset": 0.45,
+                  "color": [
+                    252,
+                    224,
+                    144,
+                    255
+                  ]
+                },
+                {
+                  "offset": 1,
+                  "color": [
+                    186,
+                    140,
+                    62,
+                    255
+                  ]
+                }
+              ]
+            },
+            "stroke": {
+              "color": [
+                66,
+                42,
+                18,
+                230
+              ],
+              "width": 3,
+              "ink": true
+            },
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 13
+          },
+          "cel_shade": {
+            "rim": 0.9,
+            "shadow": 0.5
+          },
+          "rig_bind": {
+            "param": "head_turn",
+            "tx": 14,
+            "rot": 4
+          }
+        }
+      ]
+    },
+    {
+      "id": "snow_white_hero",
+      "duration": 5,
+      "parts": [],
+      "layers": [
+        {
+          "id": "hero_root",
+          "parent": null,
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M 0,0",
+            "fill": null,
+            "stroke": null,
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": {
+              "keyframes": [
+                [
+                  0,
+                  [
+                    0,
+                    0
+                  ]
+                ],
+                [
+                  2.5,
+                  [
+                    0,
+                    -5
+                  ],
+                  "ease_in_out"
+                ],
+                [
+                  5,
+                  [
+                    0,
+                    0
+                  ],
+                  "ease_in_out"
+                ]
+              ]
+            },
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 0
+          }
+        },
+        {
+          "id": "hair_back",
+          "parent": "hero_root",
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M -104,-154 C -136,-106 -142,-34 -126,18 C -138,44 -144,68 -122,82 C -96,96 -62,84 -42,72 L 42,72 C 62,84 96,96 122,82 C 144,68 138,44 126,18 C 142,-34 136,-106 104,-154 C 78,-196 42,-216 0,-216 C -42,-216 -78,-196 -104,-154 Z",
+            "fill": {
+              "kind": "linear_gradient",
+              "start": [
+                0,
+                -216
+              ],
+              "end": [
+                0,
+                92
+              ],
+              "stops": [
+                {
+                  "offset": 0,
+                  "color": [
+                    24,
+                    26,
+                    44,
+                    255
+                  ]
+                },
+                {
+                  "offset": 0.55,
+                  "color": [
+                    14,
+                    15,
+                    26,
+                    255
+                  ]
+                },
+                {
+                  "offset": 1,
+                  "color": [
+                    30,
+                    34,
+                    58,
+                    255
+                  ]
+                }
+              ]
+            },
+            "stroke": {
+              "color": [
+                10,
+                10,
+                18,
+                230
+              ],
+              "width": 2.2,
+              "ink": true
+            },
+            "deforms": [
+              {
+                "kind": "wind_flow",
+                "strength": 6,
+                "speed": 1.3,
+                "anchor_y": -180,
+                "span": 260
+              }
+            ],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 2
+          }
+        },
+        {
+          "id": "skirt_top",
+          "parent": "hero_root",
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M -78,196 C -102,248 -134,310 -156,370 L 156,370 C 134,310 102,248 78,196 Z",
+            "fill": {
+              "kind": "linear_gradient",
+              "start": [
+                -120,
+                200
+              ],
+              "end": [
+                120,
+                360
+              ],
+              "stops": [
+                {
+                  "offset": 0,
+                  "color": [
+                    242,
+                    212,
+                    126,
+                    255
+                  ]
+                },
+                {
+                  "offset": 0.5,
+                  "color": [
+                    226,
+                    186,
+                    88,
+                    255
+                  ]
+                },
+                {
+                  "offset": 1,
+                  "color": [
+                    176,
+                    134,
+                    52,
+                    255
+                  ]
+                }
+              ]
+            },
+            "stroke": {
+              "color": [
+                98,
+                68,
+                28,
+                200
+              ],
+              "width": 2,
+              "ink": true
+            },
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 4
+          }
+        },
+        {
+          "id": "skirt_folds",
+          "parent": "hero_root",
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M -54,198 C -64,252 -82,312 -98,370 L -64,370 C -50,312 -38,252 -32,198 Z M 22,198 C 30,252 44,312 62,370 L 98,370 C 78,312 60,252 46,198 Z",
+            "fill": {
+              "kind": "solid",
+              "color": [
+                158,
+                114,
+                42,
+                115
+              ]
+            },
+            "stroke": null,
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 5
+          }
+        },
+        {
+          "id": "arm_l",
+          "parent": "hero_root",
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M -108,144 C -114,196 -106,246 -94,284 L -68,280 C -76,240 -78,194 -72,146 Z",
+            "fill": {
+              "kind": "linear_gradient",
+              "start": [
+                -110,
+                150
+              ],
+              "end": [
+                -70,
+                270
+              ],
+              "stops": [
+                {
+                  "offset": 0,
+                  "color": [
+                    238,
+                    212,
+                    200,
+                    255
+                  ]
+                },
+                {
+                  "offset": 1,
+                  "color": [
+                    248,
+                    232,
+                    222,
+                    255
+                  ]
+                }
+              ]
+            },
+            "stroke": {
+              "color": [
+                154,
+                118,
+                110,
+                150
+              ],
+              "width": 1.5,
+              "ink": true
+            },
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 5
+          }
+        },
+        {
+          "id": "arm_r",
+          "parent": "hero_root",
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M 108,144 C 114,196 106,246 94,284 L 68,280 C 76,240 78,194 72,146 Z",
+            "fill": {
+              "kind": "linear_gradient",
+              "start": [
+                110,
+                150
+              ],
+              "end": [
+                70,
+                270
+              ],
+              "stops": [
+                {
+                  "offset": 0,
+                  "color": [
+                    238,
+                    212,
+                    200,
+                    255
+                  ]
+                },
+                {
+                  "offset": 1,
+                  "color": [
+                    248,
+                    232,
+                    222,
+                    255
+                  ]
+                }
+              ]
+            },
+            "stroke": {
+              "color": [
+                154,
+                118,
+                110,
+                150
+              ],
+              "width": 1.5,
+              "ink": true
+            },
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 5
+          }
+        },
+        {
+          "id": "sleeve_l",
+          "parent": "hero_root",
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M -68,48 C -114,42 -142,84 -128,134 C -116,166 -84,174 -58,154 Z",
+            "fill": {
+              "kind": "radial_gradient",
+              "center": [
+                -96,
+                88
+              ],
+              "radius": 66,
+              "stops": [
+                {
+                  "offset": 0,
+                  "color": [
+                    68,
+                    102,
+                    168,
+                    255
+                  ]
+                },
+                {
+                  "offset": 0.7,
+                  "color": [
+                    30,
+                    50,
+                    96,
+                    255
+                  ]
+                },
+                {
+                  "offset": 1,
+                  "color": [
+                    18,
+                    28,
+                    58,
+                    255
+                  ]
+                }
+              ]
+            },
+            "stroke": {
+              "color": [
+                16,
+                24,
+                48,
+                230
+              ],
+              "width": 2,
+              "ink": true
+            },
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 6
+          }
+        },
+        {
+          "id": "sleeve_l_slashes",
+          "parent": "hero_root",
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M -112,78 C -106,96 -104,116 -108,134 C -98,122 -94,98 -100,76 Z M -90,68 C -84,88 -82,110 -86,130 C -76,118 -72,92 -78,68 Z",
+            "fill": {
+              "kind": "solid",
+              "color": [
+                184,
+                42,
+                56,
+                235
+              ]
+            },
+            "stroke": null,
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 7
+          }
+        },
+        {
+          "id": "sleeve_r",
+          "parent": "hero_root",
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M 68,48 C 114,42 142,84 128,134 C 116,166 84,174 58,154 Z",
+            "fill": {
+              "kind": "radial_gradient",
+              "center": [
+                96,
+                88
+              ],
+              "radius": 66,
+              "stops": [
+                {
+                  "offset": 0,
+                  "color": [
+                    84,
+                    122,
+                    192,
+                    255
+                  ]
+                },
+                {
+                  "offset": 0.68,
+                  "color": [
+                    34,
+                    56,
+                    108,
+                    255
+                  ]
+                },
+                {
+                  "offset": 1,
+                  "color": [
+                    18,
+                    28,
+                    58,
+                    255
+                  ]
+                }
+              ]
+            },
+            "stroke": {
+              "color": [
+                16,
+                24,
+                48,
+                230
+              ],
+              "width": 2,
+              "ink": true
+            },
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 6
+          }
+        },
+        {
+          "id": "sleeve_r_slashes",
+          "parent": "hero_root",
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M 112,78 C 106,96 104,116 108,134 C 98,122 94,98 100,76 Z M 90,68 C 84,88 82,110 86,130 C 76,118 72,92 78,68 Z",
+            "fill": {
+              "kind": "solid",
+              "color": [
+                184,
+                42,
+                56,
+                235
+              ]
+            },
+            "stroke": null,
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 7
+          }
+        },
+        {
+          "id": "bodice_main",
+          "parent": "hero_root",
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M -68,52 C -46,64 -20,76 0,88 C 20,76 46,64 68,52 L 78,196 C 48,214 20,224 0,228 C -20,224 -48,214 -78,196 Z",
+            "fill": {
+              "kind": "linear_gradient",
+              "start": [
+                -74,
+                60
+              ],
+              "end": [
+                74,
+                210
+              ],
+              "stops": [
+                {
+                  "offset": 0,
+                  "color": [
+                    44,
+                    68,
+                    124,
+                    255
+                  ]
+                },
+                {
+                  "offset": 0.55,
+                  "color": [
+                    28,
+                    44,
+                    86,
+                    255
+                  ]
+                },
+                {
+                  "offset": 1,
+                  "color": [
+                    16,
+                    26,
+                    56,
+                    255
+                  ]
+                }
+              ]
+            },
+            "stroke": {
+              "color": [
+                14,
+                20,
+                42,
+                230
+              ],
+              "width": 2.2,
+              "ink": true
+            },
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 8
+          }
+        },
+        {
+          "id": "bodice_trim",
+          "parent": "hero_root",
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M -64,56 C -42,68 -18,80 0,92 C 18,80 42,68 64,56 M -76,194 C -46,210 -18,220 0,224 C 18,220 46,210 76,194",
+            "fill": null,
+            "stroke": {
+              "color": [
+                238,
+                204,
+                122,
+                230
+              ],
+              "width": 3,
+              "ink": false
+            },
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 9
+          }
+        },
+        {
+          "id": "white_collar",
+          "parent": "hero_root",
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M -54,48 C -72,18 -68,-14 -42,-28 C -34,4 -22,34 -18,58 Z M 54,48 C 72,18 68,-14 42,-28 C 34,4 22,34 18,58 Z",
+            "fill": {
+              "kind": "linear_gradient",
+              "start": [
+                0,
+                -28
+              ],
+              "end": [
+                0,
+                58
+              ],
+              "stops": [
+                {
+                  "offset": 0,
+                  "color": [
+                    252,
+                    250,
+                    246,
+                    255
+                  ]
+                },
+                {
+                  "offset": 1,
+                  "color": [
+                    218,
+                    214,
+                    224,
+                    255
+                  ]
+                }
+              ]
+            },
+            "stroke": {
+              "color": [
+                172,
+                168,
+                184,
+                210
+              ],
+              "width": 1.8,
+              "ink": true
+            },
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 9
+          }
+        },
+        {
+          "id": "neck_chest",
+          "parent": "hero_root",
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M -22,-8 L 22,-8 L 36,48 C 18,74 -18,74 -36,48 Z",
+            "fill": {
+              "kind": "linear_gradient",
+              "start": [
+                0,
+                -8
+              ],
+              "end": [
+                0,
+                74
+              ],
+              "stops": [
+                {
+                  "offset": 0,
+                  "color": [
+                    224,
+                    192,
+                    180,
+                    255
+                  ]
+                },
+                {
+                  "offset": 0.45,
+                  "color": [
+                    248,
+                    232,
+                    222,
+                    255
+                  ]
+                },
+                {
+                  "offset": 1,
+                  "color": [
+                    242,
+                    222,
+                    210,
+                    255
+                  ]
+                }
+              ]
+            },
+            "stroke": null,
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 10
+          }
+        },
+        {
+          "id": "neck_shadow",
+          "parent": "hero_root",
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M -22,-8 C -10,16 10,16 22,-8 C 10,2 -10,2 -22,-8 Z",
+            "fill": {
+              "kind": "solid",
+              "color": [
+                186,
+                146,
+                138,
+                155
+              ]
+            },
+            "stroke": null,
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 11
+          }
+        },
+        {
+          "id": "head_group",
+          "parent": "hero_root",
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M 0,0",
+            "fill": null,
+            "stroke": null,
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              -78
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": {
+              "keyframes": [
+                [
+                  0,
+                  -1.8
+                ],
+                [
+                  2.5,
+                  2.4,
+                  "ease_in_out"
+                ],
+                [
+                  5,
+                  -1.8,
+                  "ease_in_out"
+                ]
+              ]
+            },
+            "opacity": 1,
+            "z": 12
+          }
+        },
+        {
+          "id": "face_base",
+          "parent": "head_group",
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M 0,-96 C 58,-96 86,-56 84,-4 C 82,42 46,84 0,90 C -46,84 -82,42 -84,-4 C -86,-56 -58,-96 0,-96 Z",
+            "fill": {
+              "kind": "radial_gradient",
+              "center": [
+                -16,
+                -24
+              ],
+              "radius": 124,
+              "stops": [
+                {
+                  "offset": 0,
+                  "color": [
+                    255,
+                    246,
+                    238,
+                    255
+                  ]
+                },
+                {
+                  "offset": 0.65,
+                  "color": [
+                    248,
+                    230,
+                    218,
+                    255
+                  ]
+                },
+                {
+                  "offset": 1,
+                  "color": [
+                    226,
+                    198,
+                    186,
+                    255
+                  ]
+                }
+              ]
+            },
+            "stroke": {
+              "color": [
+                124,
+                92,
+                86,
+                175
+              ],
+              "width": 1.8,
+              "ink": true
+            },
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 13
+          }
+        },
+        {
+          "id": "blush_l",
+          "parent": "head_group",
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M -64,18 A 24,14 0 1,0 -16,18 A 24,14 0 1,0 -64,18 Z",
+            "fill": {
+              "kind": "radial_gradient",
+              "center": [
+                -40,
+                18
+              ],
+              "radius": 24,
+              "stops": [
+                {
+                  "offset": 0,
+                  "color": [
+                    238,
+                    134,
+                    134,
+                    108
+                  ]
+                },
+                {
+                  "offset": 1,
+                  "color": [
+                    238,
+                    134,
+                    134,
+                    0
+                  ]
+                }
+              ]
+            },
+            "stroke": null,
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 14
+          }
+        },
+        {
+          "id": "blush_r",
+          "parent": "head_group",
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M 16,18 A 24,14 0 1,0 64,18 A 24,14 0 1,0 16,18 Z",
+            "fill": {
+              "kind": "radial_gradient",
+              "center": [
+                40,
+                18
+              ],
+              "radius": 24,
+              "stops": [
+                {
+                  "offset": 0,
+                  "color": [
+                    238,
+                    134,
+                    134,
+                    108
+                  ]
+                },
+                {
+                  "offset": 1,
+                  "color": [
+                    238,
+                    134,
+                    134,
+                    0
+                  ]
+                }
+              ]
+            },
+            "stroke": null,
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 14
+          }
+        },
+        {
+          "id": "eye_l_root",
+          "parent": "head_group",
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M 0,0",
+            "fill": null,
+            "stroke": null,
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              -34,
+              -6
+            ],
+            "scale": {
+              "keyframes": [
+                [
+                  0,
+                  [
+                    1,
+                    1
+                  ]
+                ],
+                [
+                  1.6,
+                  [
+                    1,
+                    1
+                  ]
+                ],
+                [
+                  1.72,
+                  [
+                    1,
+                    0.06
+                  ],
+                  "ease_in_out"
+                ],
+                [
+                  1.86,
+                  [
+                    1,
+                    1
+                  ],
+                  "ease_in_out"
+                ],
+                [
+                  3.9,
+                  [
+                    1,
+                    1
+                  ]
+                ],
+                [
+                  4.02,
+                  [
+                    1,
+                    0.06
+                  ],
+                  "ease_in_out"
+                ],
+                [
+                  4.16,
+                  [
+                    1,
+                    1
+                  ],
+                  "ease_in_out"
+                ],
+                [
+                  5,
+                  [
+                    1,
+                    1
+                  ]
+                ]
+              ]
+            },
+            "rotation": 0,
+            "opacity": 1,
+            "z": 15
+          }
+        },
+        {
+          "id": "eye_l_sclera",
+          "parent": "eye_l_root",
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M -22,0 C -14,-14 12,-14 20,0 C 12,11 -14,11 -22,0 Z",
+            "fill": {
+              "kind": "solid",
+              "color": [
+                254,
+                252,
+                250,
+                255
+              ]
+            },
+            "stroke": null,
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 15
+          }
+        },
+        {
+          "id": "eye_l_iris",
+          "parent": "eye_l_root",
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M -11,-1 A 11,11.5 0 1,0 11,-1 A 11,11.5 0 1,0 -11,-1 Z",
+            "fill": {
+              "kind": "radial_gradient",
+              "center": [
+                0,
+                2
+              ],
+              "radius": 12,
+              "stops": [
+                {
+                  "offset": 0,
+                  "color": [
+                    142,
+                    88,
+                    56,
+                    255
+                  ]
+                },
+                {
+                  "offset": 0.6,
+                  "color": [
+                    74,
+                    42,
+                    32,
+                    255
+                  ]
+                },
+                {
+                  "offset": 1,
+                  "color": [
+                    32,
+                    20,
+                    24,
+                    255
+                  ]
+                }
+              ]
+            },
+            "stroke": null,
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 16
+          }
+        },
+        {
+          "id": "eye_l_pupil",
+          "parent": "eye_l_root",
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M -5,-1 A 5,5.5 0 1,0 5,-1 A 5,5.5 0 1,0 -5,-1 Z",
+            "fill": {
+              "kind": "solid",
+              "color": [
+                18,
+                14,
+                22,
+                255
+              ]
+            },
+            "stroke": null,
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 17
+          }
+        },
+        {
+          "id": "eye_l_hl",
+          "parent": "eye_l_root",
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M -6,-5 A 3.6,3.6 0 1,0 1.2,-5 A 3.6,3.6 0 1,0 -6,-5 Z M 3,3 A 1.8,1.8 0 1,0 6.6,3 A 1.8,1.8 0 1,0 3,3 Z",
+            "fill": {
+              "kind": "solid",
+              "color": [
+                255,
+                255,
+                255,
+                250
+              ]
+            },
+            "stroke": null,
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 18
+          }
+        },
+        {
+          "id": "eye_l_lash",
+          "parent": "eye_l_root",
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M -25,-2 C -16,-16 12,-16 21,-1 C 12,-11 -14,-11 -23,1 Z",
+            "fill": {
+              "kind": "solid",
+              "color": [
+                24,
+                18,
+                28,
+                255
+              ]
+            },
+            "stroke": null,
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 19
+          }
+        },
+        {
+          "id": "eye_r_root",
+          "parent": "head_group",
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M 0,0",
+            "fill": null,
+            "stroke": null,
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              34,
+              -6
+            ],
+            "scale": {
+              "keyframes": [
+                [
+                  0,
+                  [
+                    1,
+                    1
+                  ]
+                ],
+                [
+                  1.6,
+                  [
+                    1,
+                    1
+                  ]
+                ],
+                [
+                  1.72,
+                  [
+                    1,
+                    0.06
+                  ],
+                  "ease_in_out"
+                ],
+                [
+                  1.86,
+                  [
+                    1,
+                    1
+                  ],
+                  "ease_in_out"
+                ],
+                [
+                  3.9,
+                  [
+                    1,
+                    1
+                  ]
+                ],
+                [
+                  4.02,
+                  [
+                    1,
+                    0.06
+                  ],
+                  "ease_in_out"
+                ],
+                [
+                  4.16,
+                  [
+                    1,
+                    1
+                  ],
+                  "ease_in_out"
+                ],
+                [
+                  5,
+                  [
+                    1,
+                    1
+                  ]
+                ]
+              ]
+            },
+            "rotation": 0,
+            "opacity": 1,
+            "z": 15
+          }
+        },
+        {
+          "id": "eye_r_sclera",
+          "parent": "eye_r_root",
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M -20,0 C -12,-14 14,-14 22,0 C 14,11 -12,11 -20,0 Z",
+            "fill": {
+              "kind": "solid",
+              "color": [
+                254,
+                252,
+                250,
+                255
+              ]
+            },
+            "stroke": null,
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 15
+          }
+        },
+        {
+          "id": "eye_r_iris",
+          "parent": "eye_r_root",
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M -11,-1 A 11,11.5 0 1,0 11,-1 A 11,11.5 0 1,0 -11,-1 Z",
+            "fill": {
+              "kind": "radial_gradient",
+              "center": [
+                0,
+                2
+              ],
+              "radius": 12,
+              "stops": [
+                {
+                  "offset": 0,
+                  "color": [
+                    142,
+                    88,
+                    56,
+                    255
+                  ]
+                },
+                {
+                  "offset": 0.6,
+                  "color": [
+                    74,
+                    42,
+                    32,
+                    255
+                  ]
+                },
+                {
+                  "offset": 1,
+                  "color": [
+                    32,
+                    20,
+                    24,
+                    255
+                  ]
+                }
+              ]
+            },
+            "stroke": null,
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 16
+          }
+        },
+        {
+          "id": "eye_r_pupil",
+          "parent": "eye_r_root",
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M -5,-1 A 5,5.5 0 1,0 5,-1 A 5,5.5 0 1,0 -5,-1 Z",
+            "fill": {
+              "kind": "solid",
+              "color": [
+                18,
+                14,
+                22,
+                255
+              ]
+            },
+            "stroke": null,
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 17
+          }
+        },
+        {
+          "id": "eye_r_hl",
+          "parent": "eye_r_root",
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M -6,-5 A 3.6,3.6 0 1,0 1.2,-5 A 3.6,3.6 0 1,0 -6,-5 Z M 3,3 A 1.8,1.8 0 1,0 6.6,3 A 1.8,1.8 0 1,0 3,3 Z",
+            "fill": {
+              "kind": "solid",
+              "color": [
+                255,
+                255,
+                255,
+                250
+              ]
+            },
+            "stroke": null,
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 18
+          }
+        },
+        {
+          "id": "eye_r_lash",
+          "parent": "eye_r_root",
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M -21,-1 C -12,-16 16,-16 25,-2 C 14,-11 -12,-11 -21,1 Z",
+            "fill": {
+              "kind": "solid",
+              "color": [
+                24,
+                18,
+                28,
+                255
+              ]
+            },
+            "stroke": null,
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 19
+          }
+        },
+        {
+          "id": "brows",
+          "parent": "head_group",
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M -54,-26 C -42,-34 -24,-34 -14,-27 M 14,-27 C 24,-34 42,-34 54,-26",
+            "fill": null,
+            "stroke": {
+              "color": [
+                38,
+                28,
+                36,
+                220
+              ],
+              "width": 2.6,
+              "ink": false
+            },
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 20
+          }
+        },
+        {
+          "id": "nose",
+          "parent": "head_group",
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M -2,8 C 2,16 4,22 -1,25",
+            "fill": null,
+            "stroke": {
+              "color": [
+                176,
+                134,
+                122,
+                175
+              ],
+              "width": 1.8,
+              "ink": false
+            },
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 20
+          }
+        },
+        {
+          "id": "lips_upper",
+          "parent": "head_group",
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M -18,46 C -11,40 -4,41 0,44 C 4,41 11,40 18,46 C 9,49 -9,49 -18,46 Z",
+            "fill": {
+              "kind": "solid",
+              "color": [
+                186,
+                36,
+                52,
+                245
+              ]
+            },
+            "stroke": null,
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 21
+          }
+        },
+        {
+          "id": "lips_lower",
+          "parent": "head_group",
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M -15,47 C -7,57 7,57 15,47 C 6,50 -6,50 -15,47 Z",
+            "fill": {
+              "kind": "linear_gradient",
+              "start": [
+                0,
+                47
+              ],
+              "end": [
+                0,
+                56
+              ],
+              "stops": [
+                {
+                  "offset": 0,
+                  "color": [
+                    212,
+                    54,
+                    68,
+                    245
+                  ]
+                },
+                {
+                  "offset": 1,
+                  "color": [
+                    168,
+                    28,
+                    46,
+                    245
+                  ]
+                }
+              ]
+            },
+            "stroke": null,
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 21
+          }
+        },
+        {
+          "id": "lip_gloss",
+          "parent": "head_group",
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M -5,51 C -2,53 3,53 6,51",
+            "fill": null,
+            "stroke": {
+              "color": [
+                255,
+                228,
+                228,
+                170
+              ],
+              "width": 1.8,
+              "ink": false
+            },
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 22
+          }
+        },
+        {
+          "id": "hair_front",
+          "parent": "head_group",
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M -88,-24 C -94,-88 -54,-126 0,-126 C 54,-126 94,-88 88,-24 C 82,-54 62,-78 36,-86 C 18,-62 4,-54 -14,-82 C -48,-76 -76,-54 -88,-24 Z",
+            "fill": {
+              "kind": "linear_gradient",
+              "start": [
+                0,
+                -126
+              ],
+              "end": [
+                0,
+                -24
+              ],
+              "stops": [
+                {
+                  "offset": 0,
+                  "color": [
+                    28,
+                    32,
+                    52,
+                    255
+                  ]
+                },
+                {
+                  "offset": 0.55,
+                  "color": [
+                    16,
+                    18,
+                    30,
+                    255
+                  ]
+                },
+                {
+                  "offset": 1,
+                  "color": [
+                    12,
+                    13,
+                    22,
+                    255
+                  ]
+                }
+              ]
+            },
+            "stroke": {
+              "color": [
+                10,
+                10,
+                18,
+                220
+              ],
+              "width": 1.8,
+              "ink": true
+            },
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 23
+          }
+        },
+        {
+          "id": "hair_sheen",
+          "parent": "head_group",
+          "screen_space": false,
+          "blend_mode": "screen",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M -64,-78 C -42,-98 -16,-104 12,-100 C 38,-96 58,-84 68,-68 C 52,-76 34,-84 10,-86 C -18,-88 -42,-82 -64,-78 Z",
+            "fill": {
+              "kind": "linear_gradient",
+              "start": [
+                -64,
+                -84
+              ],
+              "end": [
+                68,
+                -84
+              ],
+              "stops": [
+                {
+                  "offset": 0,
+                  "color": [
+                    110,
+                    146,
+                    214,
+                    0
+                  ]
+                },
+                {
+                  "offset": 0.35,
+                  "color": [
+                    126,
+                    168,
+                    238,
+                    118
+                  ]
+                },
+                {
+                  "offset": 0.65,
+                  "color": [
+                    148,
+                    188,
+                    250,
+                    96
+                  ]
+                },
+                {
+                  "offset": 1,
+                  "color": [
+                    110,
+                    146,
+                    214,
+                    0
+                  ]
+                }
+              ]
+            },
+            "stroke": null,
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 24
+          }
+        },
+        {
+          "id": "headband",
+          "parent": "head_group",
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M -84,-64 C -60,-108 60,-108 84,-64 C 66,-94 -66,-94 -84,-64 Z",
+            "fill": {
+              "kind": "solid",
+              "color": [
+                182,
+                34,
+                48,
+                255
+              ]
+            },
+            "stroke": {
+              "color": [
+                112,
+                18,
+                28,
+                220
+              ],
+              "width": 1.6,
+              "ink": true
+            },
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 25
+          }
+        },
+        {
+          "id": "ribbon_bow",
+          "parent": "head_group",
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M 18,-102 C 36,-132 68,-126 64,-102 C 56,-88 32,-92 18,-102 Z M 18,-102 C -4,-132 -32,-124 -26,-100 C -16,-88 6,-92 18,-102 Z M 10,-106 A 9,8 0 1,0 26,-106 A 9,8 0 1,0 10,-106 Z",
+            "fill": {
+              "kind": "linear_gradient",
+              "start": [
+                -26,
+                -126
+              ],
+              "end": [
+                64,
+                -90
+              ],
+              "stops": [
+                {
+                  "offset": 0,
+                  "color": [
+                    216,
+                    48,
+                    62,
+                    255
+                  ]
+                },
+                {
+                  "offset": 0.55,
+                  "color": [
+                    176,
+                    28,
+                    44,
+                    255
+                  ]
+                },
+                {
+                  "offset": 1,
+                  "color": [
+                    132,
+                    18,
+                    32,
+                    255
+                  ]
+                }
+              ]
+            },
+            "stroke": {
+              "color": [
+                92,
+                14,
+                24,
+                220
+              ],
+              "width": 1.6,
+              "ink": true
+            },
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 26
+          },
+          "follow_spring": {
+            "lag": 0.08,
+            "stiffness": 14,
+            "damping": 0.35,
+            "lag_rot": 0.5
+          },
+          "cel_shade": {
+            "rim": 0.9,
+            "shadow": 0.5
+          }
+        },
+        {
+          "id": "bird_root",
+          "parent": "hero_root",
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M 0,0",
+            "fill": null,
+            "stroke": null,
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              108,
+              32
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": {
+              "keyframes": [
+                [
+                  0,
+                  -4
+                ],
+                [
+                  1.4,
+                  5,
+                  "ease_in_out"
+                ],
+                [
+                  2.8,
+                  -2,
+                  "ease_in_out"
+                ],
+                [
+                  5,
+                  -4,
+                  "ease_in_out"
+                ]
+              ]
+            },
+            "opacity": 1,
+            "z": 28
+          }
+        },
+        {
+          "id": "bird_body",
+          "parent": "bird_root",
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M -22,6 C -26,-16 -6,-30 12,-24 C 24,-20 30,-8 32,6 L 46,18 L 24,18 C 10,24 -14,22 -22,6 Z",
+            "fill": {
+              "kind": "linear_gradient",
+              "start": [
+                -20,
+                -28
+              ],
+              "end": [
+                32,
+                20
+              ],
+              "stops": [
+                {
+                  "offset": 0,
+                  "color": [
+                    94,
+                    174,
+                    238,
+                    255
+                  ]
+                },
+                {
+                  "offset": 0.6,
+                  "color": [
+                    52,
+                    118,
+                    196,
+                    255
+                  ]
+                },
+                {
+                  "offset": 1,
+                  "color": [
+                    238,
+                    224,
+                    204,
+                    255
+                  ]
+                }
+              ]
+            },
+            "stroke": {
+              "color": [
+                28,
+                56,
+                98,
+                220
+              ],
+              "width": 1.5,
+              "ink": true
+            },
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 28
+          }
+        },
+        {
+          "id": "bird_wing",
+          "parent": "bird_root",
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M -4,-6 C 10,-18 28,-12 34,2 C 18,8 4,6 -4,-6 Z",
+            "fill": {
+              "kind": "solid",
+              "color": [
+                42,
+                98,
+                176,
+                255
+              ]
+            },
+            "stroke": null,
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": {
+              "keyframes": [
+                [
+                  0,
+                  0
+                ],
+                [
+                  0.35,
+                  -24,
+                  "ease_out"
+                ],
+                [
+                  0.75,
+                  0,
+                  "ease_in_out"
+                ],
+                [
+                  2.4,
+                  0
+                ],
+                [
+                  2.75,
+                  -20,
+                  "ease_out"
+                ],
+                [
+                  3.15,
+                  0,
+                  "ease_in_out"
+                ],
+                [
+                  5,
+                  0
+                ]
+              ]
+            },
+            "opacity": 1,
+            "z": 29
+          }
+        },
+        {
+          "id": "bird_beak",
+          "parent": "bird_root",
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M -22,-8 L -34,-4 L -22,0 Z",
+            "fill": {
+              "kind": "solid",
+              "color": [
+                238,
+                184,
+                72,
+                255
+              ]
+            },
+            "stroke": null,
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 29
+          }
+        },
+        {
+          "id": "bird_eye",
+          "parent": "bird_root",
+          "screen_space": false,
+          "blend_mode": "normal",
+          "is_mask": false,
+          "masked_by": null,
+          "filters": [],
+          "visibility": null,
+          "vector_shape": {
+            "d": "M -14,-11 A 2.8,2.8 0 1,0 -8.4,-11 A 2.8,2.8 0 1,0 -14,-11 Z",
+            "fill": {
+              "kind": "solid",
+              "color": [
+                18,
+                20,
+                30,
+                255
+              ]
+            },
+            "stroke": null,
+            "deforms": [],
+            "path_keyframes": []
+          },
+          "transform": {
+            "position": [
+              0,
+              0
+            ],
+            "scale": [
+              1,
+              1
+            ],
+            "rotation": 0,
+            "opacity": 1,
+            "z": 30
+          }
+        }
+      ]
+    }
+  ]
+}

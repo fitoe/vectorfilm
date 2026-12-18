@@ -39,6 +39,8 @@
       this.bloomCanvas = null;
       this.bloomCtx = null;
       this.audioCtx = null;
+      this.masterGain = null;
+      this.recordDest = null;
       this.muted = false;
       this.firedCues = new Set();
       this.activeNodes = [];
@@ -144,11 +146,86 @@
         const AC = typeof window !== "undefined" && (window.AudioContext || window.webkitAudioContext);
         if (!AC) return null;
         this.audioCtx = new AC();
+        this.masterGain = this.audioCtx.createGain();
+        this.masterGain.gain.value = 1.0;
+        this.masterGain.connect(this.audioCtx.destination);
       }
       if (this.audioCtx.state === "suspended") {
         this.audioCtx.resume().catch(() => {});
       }
       return this.audioCtx;
+    }
+
+    _audioOut() {
+      const ac = this._ensureAudio();
+      if (!ac) return null;
+      return this.masterGain || ac.destination;
+    }
+
+    /** Export 60fps Video + Synchronized Web Audio (MP4/WebM, zero-FFmpeg!) */
+    exportVideo(opts = {}) {
+      return new Promise((resolve, reject) => {
+        if (!this.project) return reject(new Error("No project loaded"));
+        if (typeof MediaRecorder === "undefined" || !this.canvas.captureStream) {
+          return reject(new Error("当前浏览器不支持 MediaRecorder / captureStream 录制"));
+        }
+        const fps = opts.fps || 60;
+        const bitrate = opts.bitrate || 8_000_000;
+        const onProgress = opts.onProgress || (() => {});
+        const candidates = [
+          "video/mp4;codecs=avc1.42E01E,mp4a.40.2",
+          "video/mp4",
+          "video/webm;codecs=vp9,opus",
+          "video/webm;codecs=vp8,opus",
+          "video/webm",
+        ];
+        const mimeType = candidates.find((m) => MediaRecorder.isTypeSupported(m)) || "";
+        const ext = mimeType.includes("mp4") ? "mp4" : "webm";
+
+        const wasMuted = this.muted;
+        this.muted = false;
+        const ac = this._ensureAudio();
+        const stream = new MediaStream();
+        for (const vt of this.canvas.captureStream(fps).getVideoTracks()) stream.addTrack(vt);
+        if (ac && this.masterGain && ac.createMediaStreamDestination) {
+          this.recordDest = ac.createMediaStreamDestination();
+          this.masterGain.connect(this.recordDest);
+          for (const at of this.recordDest.stream.getAudioTracks()) stream.addTrack(at);
+        }
+
+        const chunks = [];
+        const rec = new MediaRecorder(stream, mimeType ? { mimeType, videoBitsPerSecond: bitrate } : { videoBitsPerSecond: bitrate });
+        rec.ondataavailable = (e) => { if (e.data && e.data.size > 0) chunks.push(e.data); };
+        rec.onerror = (e) => reject(e.error || new Error("MediaRecorder error"));
+        rec.onstop = () => {
+          if (this.recordDest && this.masterGain) {
+            try { this.masterGain.disconnect(this.recordDest); } catch {}
+            this.recordDest = null;
+          }
+          this.muted = wasMuted;
+          const blob = new Blob(chunks, { type: mimeType || "video/webm" });
+          resolve({ blob, ext, mimeType: mimeType || "video/webm" });
+        };
+
+        const dur = Math.max(0.2, this.project.duration || 1);
+        this.pause();
+        this.seek(0);
+        rec.start(250);
+        this.play();
+
+        const check = () => {
+          const p = Math.min(1, this.curTime / dur);
+          onProgress(p);
+          if (!this.playing || this.curTime >= dur - 0.04) {
+            this.pause();
+            onProgress(1);
+            if (rec.state !== "inactive") rec.stop();
+          } else {
+            requestAnimationFrame(check);
+          }
+        };
+        requestAnimationFrame(check);
+      });
     }
 
     _stopAudio() {
@@ -188,12 +265,12 @@
         this.voiceAnalyser = ac.createAnalyser();
         this.voiceAnalyser.fftSize = 256;
         this.voiceData = new Uint8Array(this.voiceAnalyser.frequencyBinCount);
-        this.voiceAnalyser.connect(ac.destination);
+        this.voiceAnalyser.connect(this._audioOut());
       }
       if (!this.bgmGain) {
         this.bgmGain = ac.createGain();
         this.bgmGain.gain.value = 1.0;
-        this.bgmGain.connect(ac.destination);
+        this.bgmGain.connect(this._audioOut());
       }
       const now = ac.currentTime;
       for (const tr of tracks) {
@@ -209,7 +286,7 @@
         src.connect(g);
         if (tr.kind === "voice") g.connect(this.voiceAnalyser);
         else if (tr.kind === "bgm") g.connect(this.bgmGain);
-        else g.connect(ac.destination);
+        else g.connect(this._audioOut());
 
         if (atTime <= startAt) {
           src.start(now + (startAt - atTime), 0);
@@ -241,7 +318,8 @@
 
     _triggerCue(cue) {
       const ac = this._ensureAudio();
-      if (!ac) return;
+      const out = this._audioOut();
+      if (!ac || !out) return;
       const now = ac.currentTime;
       const dur = Math.max(0.15, cue.duration || 1.5);
       const gainVal = cue.gain ?? 0.16;
@@ -266,7 +344,7 @@
         g.gain.setValueAtTime(0.001, now);
         g.gain.linearRampToValueAtTime(gainVal, now + dur * 0.3);
         g.gain.exponentialRampToValueAtTime(0.001, now + dur);
-        src.connect(flt).connect(g).connect(ac.destination);
+        src.connect(flt).connect(g).connect(out);
         src.start(now);
         src.stop(now + dur + 0.05);
         this.activeNodes.push(src);
@@ -278,7 +356,7 @@
         osc.frequency.exponentialRampToValueAtTime(220, now + 0.16);
         g.gain.setValueAtTime(gainVal, now);
         g.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
-        osc.connect(g).connect(ac.destination);
+        osc.connect(g).connect(out);
         osc.start(now);
         osc.stop(now + 0.26);
         this.activeNodes.push(osc);
@@ -294,7 +372,7 @@
           g.gain.setValueAtTime(0.001, t0);
           g.gain.linearRampToValueAtTime(gainVal * 0.65, t0 + 0.02);
           g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.12);
-          osc.connect(g).connect(ac.destination);
+          osc.connect(g).connect(out);
           osc.start(t0);
           osc.stop(t0 + 0.14);
           this.activeNodes.push(osc);
@@ -313,7 +391,7 @@
           g.gain.setValueAtTime(0.001, now);
           g.gain.linearRampToValueAtTime(gainVal / freqs.length, now + 0.04);
           g.gain.exponentialRampToValueAtTime(0.001, now + dur);
-          osc.connect(flt).connect(g).connect(ac.destination);
+          osc.connect(flt).connect(g).connect(out);
           osc.start(now);
           osc.stop(now + dur + 0.05);
           this.activeNodes.push(osc);
@@ -331,7 +409,7 @@
           g.gain.setValueAtTime(0.001, now + startOff);
           g.gain.linearRampToValueAtTime(gainVal / freqs.length, now + startOff + Math.min(0.45, dur * 0.25));
           g.gain.exponentialRampToValueAtTime(0.001, now + dur);
-          osc.connect(g).connect(ac.destination);
+          osc.connect(g).connect(out);
           osc.start(now + startOff);
           osc.stop(now + dur + 0.05);
           this.activeNodes.push(osc);
