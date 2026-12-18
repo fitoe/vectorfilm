@@ -9,6 +9,7 @@ use thiserror::Error;
 
 pub mod acting;
 pub mod humanoid;
+pub mod interactive;
 pub mod physics;
 pub mod rig;
 pub mod stream;

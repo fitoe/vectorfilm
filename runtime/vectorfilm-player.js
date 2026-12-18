@@ -62,7 +62,174 @@
       this.lastTs = 0;
       this.rafId = null;
       this._curLight = null;
+      // Flash/SWF-grade Interactive Runtime State
+      this.vars = {};
+      this.slotOverrides = new Map();
+      this.visOverrides = new Map();
+      this._hitRegions = [];
+      this._hoveredLayerId = null;
+      this._pressedLayerId = null;
+      this._lastShotId = null;
+      this._mcClock = 0;
       this._tick = this._tick.bind(this);
+      this._bindPointerEvents();
+    }
+
+    _canvasPointFromEvent(ev) {
+      if (!this.canvas || !this.canvas.getBoundingClientRect) return null;
+      const rect = this.canvas.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return null;
+      const cw = this.canvas.width || 1280, ch = this.canvas.height || 720;
+      // Account for `object-fit: contain` letterboxing
+      const scale = Math.min(rect.width / cw, rect.height / ch);
+      const drawW = cw * scale, drawH = ch * scale;
+      const offX = (rect.width - drawW) * 0.5, offY = (rect.height - drawH) * 0.5;
+      const x = (ev.clientX - rect.left - offX) / scale;
+      const y = (ev.clientY - rect.top - offY) / scale;
+      if (x < 0 || y < 0 || x > cw || y > ch) return null;
+      return [x, y];
+    }
+
+    _hitTestPoint(cx, cy) {
+      const ctx = this.ctx;
+      for (let i = this._hitRegions.length - 1; i >= 0; i--) {
+        const hr = this._hitRegions[i];
+        if (hr.path2d && hr.matrix) {
+          ctx.save();
+          ctx.setTransform(hr.matrix);
+          const hit = ctx.isPointInPath(hr.path2d, cx, cy);
+          ctx.restore();
+          if (hit) return hr.layer;
+        } else if (hr.bounds) {
+          const [x0, y0, x1, y1] = hr.bounds;
+          if (cx >= x0 && cx <= x1 && cy >= y0 && cy <= y1) return hr.layer;
+        }
+      }
+      return null;
+    }
+
+    _setButtonState(layer, state) {
+      if (!layer || !layer.symbol_instance) return;
+      let ov = this.slotOverrides.get(layer.id);
+      if (!ov) { ov = {}; this.slotOverrides.set(layer.id, ov); }
+      ov.state = state;
+    }
+
+    _bindPointerEvents() {
+      if (!this.canvas || typeof this.canvas.addEventListener !== "function") return;
+      this.canvas.addEventListener("mousemove", (ev) => {
+        if (!this._hitRegions.length) return;
+        const pt = this._canvasPointFromEvent(ev);
+        const hit = pt ? this._hitTestPoint(pt[0], pt[1]) : null;
+        const hitId = hit ? hit.id : null;
+        if (hitId !== this._hoveredLayerId) {
+          const prev = this._hitRegions.find((r) => r.layer.id === this._hoveredLayerId)?.layer;
+          if (prev) {
+            this._setButtonState(prev, "up");
+            if (prev.interactive?.on_hover_out) this.executeActions(prev.interactive.on_hover_out);
+          }
+          this._hoveredLayerId = hitId;
+          if (hit) {
+            this._setButtonState(hit, this._pressedLayerId === hitId ? "down" : "over");
+            if (hit.interactive?.on_hover_in) this.executeActions(hit.interactive.on_hover_in);
+          }
+          this.canvas.style.cursor = hit ? (hit.interactive?.cursor || "pointer") : "";
+          if (!this.playing) this.drawAt(this.curTime);
+        }
+      });
+      this.canvas.addEventListener("mousedown", (ev) => {
+        if (!this._hitRegions.length) return;
+        const pt = this._canvasPointFromEvent(ev);
+        const hit = pt ? this._hitTestPoint(pt[0], pt[1]) : null;
+        this._pressedLayerId = hit ? hit.id : null;
+        if (hit) {
+          this._setButtonState(hit, "down");
+          if (hit.interactive?.on_press) this.executeActions(hit.interactive.on_press);
+          if (!this.playing) this.drawAt(this.curTime);
+        }
+      });
+      this.canvas.addEventListener("mouseup", () => {
+        if (this._pressedLayerId) {
+          const prev = this._hitRegions.find((r) => r.layer.id === this._pressedLayerId)?.layer;
+          if (prev) this._setButtonState(prev, this._hoveredLayerId === prev.id ? "over" : "up");
+          this._pressedLayerId = null;
+          if (!this.playing) this.drawAt(this.curTime);
+        }
+      });
+      this.canvas.addEventListener("click", (ev) => {
+        if (!this._hitRegions.length) return;
+        const pt = this._canvasPointFromEvent(ev);
+        const hit = pt ? this._hitTestPoint(pt[0], pt[1]) : null;
+        if (hit && hit.interactive?.on_click) {
+          ev.stopPropagation();
+          this.executeActions(hit.interactive.on_click);
+          if (!this.playing) this.drawAt(this.curTime);
+        }
+      });
+    }
+
+    _evalCondition(cond) {
+      if (!cond || !cond.var) return true;
+      const val = this.vars[cond.var];
+      if (cond.eq !== undefined && val !== cond.eq) return false;
+      if (cond.gt !== undefined && !(Number(val || 0) > cond.gt)) return false;
+      if (cond.lt !== undefined && !(Number(val || 0) < cond.lt)) return false;
+      return true;
+    }
+
+    _resolveShotTime(label, time) {
+      if (typeof time === "number" && isFinite(time)) return time;
+      if (label && this._compiledShots) {
+        const s = this._compiledShots.find((sh) => sh.label === label || sh.id === label);
+        if (s) return s.start || 0;
+      }
+      return null;
+    }
+
+    executeActions(actions) {
+      if (!Array.isArray(actions) || !actions.length) return;
+      for (const act of actions) {
+        if (!act || !act.action) continue;
+        if (act.if && !this._evalCondition(act.if)) continue;
+        const k = act.action;
+        if (k === "play") this.play();
+        else if (k === "stop") this.pause();
+        else if (k === "toggle_play") this.toggle();
+        else if (k === "goto_and_play" || k === "goto_and_stop") {
+          const t = this._resolveShotTime(act.label, act.time);
+          if (t !== null) {
+            this._lastShotId = null;
+            if (k === "goto_and_stop") { this.pause(); this.seek(t); }
+            else { this.seek(t); this.play(); }
+          }
+        } else if (k === "set_slot" && act.layer && act.slot) {
+          let ov = this.slotOverrides.get(act.layer);
+          if (!ov) { ov = {}; this.slotOverrides.set(act.layer, ov); }
+          ov[act.slot] = act.variant;
+        } else if (k === "set_var" && act.name) {
+          this.vars[act.name] = act.value;
+        } else if (k === "add_var" && act.name) {
+          this.vars[act.name] = Number(this.vars[act.name] || 0) + Number(act.delta || 0);
+        } else if (k === "set_visible" && act.layer) {
+          this.visOverrides.set(act.layer, !!act.visible);
+        } else if (k === "play_sfx" && act.source) {
+          this._ensureAudio();
+          const url = this._resolveAudioUrl(act.source);
+          if (url && this.audioCtx && !this.muted) {
+            fetch(url).then((r) => r.arrayBuffer()).then((ab) => this.audioCtx.decodeAudioData(ab)).then((buf) => {
+              const src = this.audioCtx.createBufferSource();
+              const g = this.audioCtx.createGain();
+              g.gain.value = act.volume ?? 0.75;
+              src.buffer = buf;
+              src.connect(g);
+              g.connect(this.masterGain || this.audioCtx.destination);
+              src.start();
+            }).catch(() => {});
+          }
+        } else if (k === "open_url" && typeof act.url === "string" && /^https?:\/\//i.test(act.url)) {
+          if (typeof window !== "undefined") window.open(act.url, "_blank", "noopener");
+        }
+      }
     }
 
     _compileStages(project) {
@@ -122,6 +289,13 @@
       this.firedCues.clear();
       this.audioBuffers.clear();
       this.audioRawCache.clear();
+      this.vars = { ...(project.variables || {}) };
+      this.slotOverrides.clear();
+      this.visOverrides.clear();
+      this._hitRegions = [];
+      this._hoveredLayerId = null;
+      this._pressedLayerId = null;
+      this._lastShotId = null;
       this._preloadAudioTracks(project.audio || []);
       this._preloadImages(project);
       const w = project.canvas?.width || 1280;
@@ -1788,6 +1962,10 @@
           activeSlots[k] = this._sample(track, localT, activeSlots[k]);
         }
       }
+      // Runtime interactive slot overrides (`set_slot` / Flash Button `up|over|down` states!)
+      if (this._activeLayerId && this.slotOverrides.has(this._activeLayerId)) {
+        Object.assign(activeSlots, this.slotOverrides.get(this._activeLayerId));
+      }
 
       // Resolve Active 2.5D & Face Rig Parameters (+ Automatic Natural Blink & Voice Envelope Lip-Sync!)
       const rigVals = {
@@ -2148,6 +2326,14 @@
         }
       }
       const localT = Math.max(0, Math.min(shot.duration, t - shot.start));
+      // Fire Flash/SWF Shot Enter/Exit Actions (`shot.on_enter` / `shot.on_exit`)
+      if (shot.id !== this._lastShotId) {
+        const prevShot = this._lastShotId ? shots.find((s) => s.id === this._lastShotId) : null;
+        this._lastShotId = shot.id;
+        if (prevShot?.on_exit) this.executeActions(prevShot.on_exit);
+        if (shot.on_enter) this.executeActions(shot.on_enter);
+      }
+      this._hitRegions = [];
       this._curLight = shot.scene_light || null;
       const bg = shot.background || this.project.canvas.background || [10, 14, 28, 255];
       const camRaw = shot.camera || {};
@@ -2201,6 +2387,7 @@
       for (let idx = 0; idx < shot.layers.length; idx++) {
         const l = shot.layers[idx];
         if (l.is_mask) continue;
+        if (this.visOverrides.has(l.id) && !this.visOverrides.get(l.id)) continue;
         if (l.visibility && (localT < l.visibility.from || localT > l.visibility.to)) continue;
         const tf = this._resolveTf(l, localT, byId, tfCache, null);
         // Framework Grounding Contract: lock grounded actors/props strictly to stage.ground_y (zero floating!)
@@ -2278,14 +2465,27 @@
           this._drawImagePart(ctx, l.image);
         } else if (l.vector_shape) {
           this._drawShape(ctx, l.vector_shape, localT, null, l.cel_shade);
+          if (l.interactive) {
+            const dStr = this._resolveShapeD(l.vector_shape, localT);
+            if (dStr) this._hitRegions.push({ layer: l, path2d: this._path2d(dStr), matrix: ctx.getTransform() });
+          }
         } else if (l.symbol_instance) {
           this._drawSymbol(ctx, l.symbol_instance, localT, 0);
+          if (l.interactive) {
+            const m = ctx.getTransform();
+            const pad = l.interactive.hit_padding ?? 60;
+            const p0 = m.transformPoint(new DOMPoint(-pad, -pad * 2.2));
+            const p1 = m.transformPoint(new DOMPoint(pad, pad * 0.4));
+            this._hitRegions.push({ layer: l, bounds: [Math.min(p0.x, p1.x), Math.min(p0.y, p1.y), Math.max(p0.x, p1.x), Math.max(p0.y, p1.y)] });
+          }
         } else if (l.text) {
           const tx = l.text;
           ctx.font = `${tx.font_size}px ${tx.font_family || '"Microsoft YaHei", system-ui, sans-serif'}`;
           ctx.textAlign = tx.align === "center" ? "center" : tx.align === "right" ? "right" : "left";
           ctx.textBaseline = l.anchor === "center" ? "middle" : "top";
-          const lines = this._wrapLines(ctx, tx.content || "", tx.max_width || 0);
+          // Live Flash-style variable interpolation in text (`{{varName}}`)
+          const rawContent = String(tx.content || "").replace(/\{\{(\w+)\}\}/g, (_, k) => (this.vars[k] !== undefined ? String(this.vars[k]) : ""));
+          const lines = this._wrapLines(ctx, rawContent, tx.max_width || 0);
           const lh = tx.font_size * (tx.line_height || 1.3);
           const startY = l.anchor === "center" ? -((lines.length - 1) * lh) * 0.5 : 0;
           lines.forEach((line, li) => {
