@@ -756,27 +756,33 @@ const VIEWER_HTML: &str = r#"<!doctype html>
       let voiceActive = false;
       for (const item of audioPlayers) {
         if (item.kind !== 'voice') continue;
+        const effRate = Math.max(0.5, Math.min(2.0, item.rate || 1));
         const local = timeNow - item.start;
-        const maxDur = item.duration || (isFinite(item.el.duration) ? item.el.duration : 999);
-        if (local >= -0.05 && local <= maxDur + 0.12) { voiceActive = true; break; }
+        const naturalDur = isFinite(item.el.duration) && item.el.duration > 0 ? (item.el.duration / effRate) : (item.duration || 999);
+        const maxDur = Math.max(item.duration || 0, naturalDur);
+        if (local >= -0.05 && local <= maxDur + 0.15) { voiceActive = true; break; }
       }
       for (const item of audioPlayers) {
         item.el.muted = muted;
+        const effRate = Math.max(0.5, Math.min(2.0, item.rate || 1));
         const local = timeNow - item.start;
-        const maxDur = item.duration || (item.loop ? meta.duration : (isFinite(item.el.duration) ? item.el.duration : 999));
+        const naturalDur = isFinite(item.el.duration) && item.el.duration > 0 ? (item.el.duration / effRate) : (item.duration || 999);
+        const maxDur = item.loop ? meta.duration : Math.max(item.duration || 0, naturalDur);
         if (isPlaying && local >= 0 && local < maxDur && !muted) {
           let vol = item.baseVolume;
           if (item.fadeIn > 0 && local < item.fadeIn) vol *= Math.max(0, local / item.fadeIn);
           if (item.fadeOut > 0 && maxDur - local < item.fadeOut) vol *= Math.max(0, (maxDur - local) / item.fadeOut);
           if (item.kind === 'bgm' && voiceActive) vol *= 0.28;
           item.el.volume = Math.max(0, Math.min(1, vol));
+          const mediaPos = local * effRate;
           const targetT = (item.loop && isFinite(item.el.duration) && item.el.duration > 0.2)
-            ? (local % item.el.duration) : local;
-          if (Math.abs(item.el.currentTime - targetT) > 0.28) {
+            ? (mediaPos % item.el.duration) : mediaPos;
+          const driftTol = item.el.paused ? 0.08 : 0.45;
+          if (Math.abs(item.el.currentTime - targetT) > driftTol) {
             try { item.el.currentTime = targetT; } catch (_) {}
           }
-          item.el.playbackRate = Math.max(0.5, Math.min(2.0, speed * (item.rate || 1)));
-          if (item.el.paused) item.el.play().catch(() => {});
+          item.el.playbackRate = Math.max(0.5, Math.min(2.0, speed * effRate));
+          if (item.el.paused && !item.el.ended) item.el.play().catch(() => {});
         } else if (!item.el.paused) {
           item.el.pause();
         }

@@ -311,31 +311,85 @@ function synthesizeChimeSfx(mp3OutPath) {
   return probeDurationSec(mp3OutPath);
 }
 
-// ── 3. Run Pipeline ──────────────────────────────────────────────────────────
+// ── 3. Run Pipeline (Audio-First: synthesize natural 1.0x voiceover first, calibrate shots, then score BGM) ──
 const relFromProject = (absPath) => path.relative(projectDir, absPath).replace(/\\/g, "/");
 const audioTracks = [];
-const totalDuration = Number(project.duration || 30);
+const lines = extractShotLines(project);
+const voiceByShotId = new Map();
 
-console.log(`[vf-audio] Project: ${project.project} (${totalDuration}s) -> ${outDir}`);
+console.log(`[vf-audio] Project: ${project.project} -> ${outDir}`);
 
-// A) Generate BGM score
+// A) Generate natural 1.0x multi-character TTS voiceover first (Audio-First!)
+if (!skipTts) {
+  console.log(`[vf-audio] Synthesizing ${lines.length} natural-pace voiceover tracks via Edge-TTS...`);
+  for (let idx = 0; idx < lines.length; idx++) {
+    const line = lines[idx];
+    const cast = VOICE_CAST[line.speaker] || VOICE_CAST.narrator;
+    const fname = `vo_${String(idx + 1).padStart(2, "0")}_${line.shotId}.mp3`;
+    const fpath = path.join(outDir, fname);
+    try {
+      const actualDur = synthesizeEdgeTts(line.text, cast, fpath);
+      voiceByShotId.set(line.shotId, { idx, line, cast, fpath, actualDur });
+      console.log(`  [${idx + 1}/${lines.length}] ${line.speaker} (${actualDur.toFixed(2)}s, natural 1.0x): ${line.text}`);
+    } catch (err) {
+      console.warn(`  [warn] TTS failed for ${line.shotId}: ${err.message}`);
+    }
+  }
+}
+
+// B) Audio-First Timeline Calibration: give every spoken shot enough duration (+0.55s breath) so voice NEVER cuts off or rushes!
+let cursor = 0;
+const shotStartById = new Map();
+for (const shot of project.shots || []) {
+  shot.start = Number(cursor.toFixed(2));
+  const v = voiceByShotId.get(shot.id);
+  if (v && v.actualDur > 0) {
+    const needed = Number((v.actualDur + 0.55).toFixed(2));
+    if (needed > Number(shot.duration || 0)) {
+      shot.duration = needed;
+    }
+  }
+  shotStartById.set(shot.id, shot.start);
+  cursor += Number(shot.duration || 2.5);
+}
+const totalDuration = Number(cursor.toFixed(2));
+project.duration = totalDuration;
+console.log(`[vf-audio] Audio-First calibrated timeline: ${totalDuration}s across ${(project.shots || []).length} shots.`);
+
+// C) Place voiceover tracks at calibrated shot starts (natural 1.0x pace, zero cut-offs)
+for (const [shotId, v] of voiceByShotId.entries()) {
+  const shotStart = shotStartById.get(shotId) ?? v.line.start;
+  audioTracks.push({
+    id: `vo_${String(v.idx + 1).padStart(2, "0")}`,
+    label: `${v.line.speaker === "narrator" ? "旁白" : v.line.speaker === "queen" ? "王后" : v.line.speaker === "mirror" ? "魔镜" : "角色"}·${v.line.text.slice(0, 8)}`,
+    kind: "voice",
+    speaker: v.line.speaker,
+    source: relFromProject(v.fpath),
+    start: Number((shotStart + 0.18).toFixed(2)),
+    duration: Number((v.actualDur + 0.08).toFixed(2)),
+    volume: v.cast.volume,
+    ...(v.cast.fx || {}),
+  });
+}
+
+// D) Generate full-length BGM score matched to the calibrated duration
 const bgmPath = path.join(outDir, "bgm_score.mp3");
 const bgmDur = synthesizeCinematicBgm(totalDuration, bgmPath);
-audioTracks.push({
+audioTracks.unshift({
   id: "bgm_score",
   label: "交响配乐",
   kind: "bgm",
   source: relFromProject(bgmPath),
   start: 0,
   duration: Number(bgmDur.toFixed(2)) || totalDuration,
-  volume: 0.44,
+  volume: 0.42,
   fade_in: 1.0,
-  fade_out: 2.0,
+  fade_out: 2.2,
   loop: false,
 });
 console.log(`[vf-audio] BGM generated: ${path.basename(bgmPath)} (${bgmDur.toFixed(2)}s)`);
 
-// B) Generate magical chime SFX for key transition/magic moments
+// E) Place magical chime SFX at calibrated magic/dawn shot starts
 const chimePath = path.join(outDir, "sfx_magic_chime.mp3");
 const chimeDur = synthesizeChimeSfx(chimePath);
 for (const shot of project.shots || []) {
@@ -348,45 +402,11 @@ for (const shot of project.shots || []) {
       source: relFromProject(chimePath),
       start: Number((shot.start || 0).toFixed(2)),
       duration: Number(chimeDur.toFixed(2)) || 1.5,
-      volume: 0.36,
+      volume: 0.34,
     });
-  }
-}
-
-// C) Generate multi-character TTS voiceover for each captioned shot
-const lines = extractShotLines(project);
-if (!skipTts) {
-  console.log(`[vf-audio] Synthesizing ${lines.length} voiceover tracks via Edge-TTS...`);
-  for (let idx = 0; idx < lines.length; idx++) {
-    const line = lines[idx];
-    const cast = VOICE_CAST[line.speaker] || VOICE_CAST.narrator;
-    const fname = `vo_${String(idx + 1).padStart(2, "0")}_${line.shotId}.mp3`;
-    const fpath = path.join(outDir, fname);
-    try {
-      const actualDur = synthesizeEdgeTts(line.text, cast, fpath);
-      // If speech is slightly longer than shot window, gently speed up playback rate (max 1.25x) to avoid overlap
-      const maxWindow = Math.max(1.2, line.duration - 0.12);
-      const fitRate = actualDur > maxWindow ? Math.min(1.28, Number((actualDur / maxWindow).toFixed(2))) : 1.0;
-      const effDur = Number((actualDur / fitRate).toFixed(2));
-      audioTracks.push({
-        id: `vo_${String(idx + 1).padStart(2, "0")}`,
-        label: `${line.speaker === "narrator" ? "旁白" : line.speaker === "queen" ? "王后" : line.speaker === "mirror" ? "魔镜" : "角色"}·${line.text.slice(0, 8)}`,
-        kind: "voice",
-        speaker: line.speaker,
-        source: relFromProject(fpath),
-        start: Number((line.start + 0.08).toFixed(2)),
-        duration: effDur,
-        volume: cast.volume,
-        ...(fitRate > 1.01 ? { rate: fitRate } : {}),
-        ...(cast.fx || {}),
-      });
-      console.log(`  [${idx + 1}/${lines.length}] ${line.speaker} (${actualDur.toFixed(2)}s, rate=${fitRate}x): ${line.text}`);
-    } catch (err) {
-      console.warn(`  [warn] TTS failed for ${line.shotId}: ${err.message}`);
-    }
   }
 }
 
 project.audio = audioTracks;
 fs.writeFileSync(projectPath, JSON.stringify(project, null, 2), "utf8");
-console.log(`[vf-audio] Done! Wrote ${audioTracks.length} audio tracks into ${path.basename(projectPath)}.`);
+console.log(`[vf-audio] Done! Wrote ${audioTracks.length} calibrated audio tracks into ${path.basename(projectPath)}.`);
