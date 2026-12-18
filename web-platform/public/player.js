@@ -58,8 +58,55 @@
       this._tick = this._tick.bind(this);
     }
 
+    _compileStages(project) {
+      const stagesRaw = project.stages;
+      const stageMap = new Map();
+      if (Array.isArray(stagesRaw)) {
+        for (const st of stagesRaw) if (st && st.id) stageMap.set(st.id, st);
+      } else if (stagesRaw && typeof stagesRaw === "object") {
+        for (const [k, st] of Object.entries(stagesRaw)) if (st) stageMap.set(k, st);
+      }
+      return (project.shots || []).map((shot) => {
+        const st = shot.stage ? stageMap.get(shot.stage) : null;
+        if (!st) return shot;
+        const ovs = shot.overrides || {};
+        const mergedLayers = [];
+        for (const baseL of st.layers || []) {
+          const ov = ovs[baseL.id];
+          if (ov && ov.hidden) continue;
+          if (!ov) {
+            mergedLayers.push(baseL);
+            continue;
+          }
+          const copy = {
+            ...baseL,
+            ...ov,
+            transform: { ...(baseL.transform || {}), ...(ov.transform || {}) },
+          };
+          if (baseL.symbol_instance || ov.symbol_instance) {
+            copy.symbol_instance = {
+              ...(baseL.symbol_instance || {}),
+              ...(ov.symbol_instance || {}),
+              slots: { ...(baseL.symbol_instance?.slots || {}), ...(ov.symbol_instance?.slots || {}) },
+              rig_params: { ...(baseL.symbol_instance?.rig_params || {}), ...(ov.symbol_instance?.rig_params || {}) },
+            };
+          }
+          mergedLayers.push(copy);
+        }
+        const extras = [...(shot.layers || []), ...(shot.extra_layers || [])];
+        return {
+          ...shot,
+          background: shot.background || st.background,
+          scene_light: shot.scene_light || st.scene_light,
+          post_process: { ...(st.post_process || {}), ...(shot.post_process || {}) },
+          layers: [...mergedLayers, ...extras],
+        };
+      });
+    }
+
     load(project, initialTime = 0) {
       this.project = project;
+      this._compiledShots = this._compileStages(project);
       this.symMap = new Map((project.symbols || []).map((s) => [s.id, s]));
       this.pathCache.clear();
       this.taperCache.clear();
@@ -1178,10 +1225,11 @@
     }
 
     drawAt(t) {
-      if (!this.project || !this.project.shots?.length) return;
+      const shots = this._compiledShots || this.project?.shots;
+      if (!this.project || !shots?.length) return;
       const W = this.project.canvas.width, H = this.project.canvas.height;
-      let shot = this.project.shots[this.project.shots.length - 1];
-      for (const s of this.project.shots) {
+      let shot = shots[shots.length - 1];
+      for (const s of shots) {
         if (t >= s.start && t <= s.start + s.duration) {
           shot = s;
           break;

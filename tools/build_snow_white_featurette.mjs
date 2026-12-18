@@ -1,0 +1,624 @@
+// 5-Stage × 20-Shot Commercial Cinema Featurette: 《白雪公主 · 片场多机位完整电影版》 (56.6s)
+// Demonstrates VectorFilm Stage + Multi-Camera architecture:
+//   - 5 shared physical Stages (zero redundant scene duplication!)
+//   - 20 continuous cinema shots (WIDE / MCU / CU / ECU / INSERT / POV / OTS)
+//   - Show-Don't-Tell visual storytelling, Match Cuts (blood -> ribbon -> poison apple), & J-Cut audio bridges!
+
+import fs from "node:fs";
+import path from "node:path";
+
+const W = 1280;
+const H = 720;
+
+const solid = (c) => ({ kind: "solid", color: c });
+const linGrad = (start, end, stops) => ({
+  kind: "linear_gradient",
+  start,
+  end,
+  stops: stops.map(([offset, color]) => ({ offset, color })),
+});
+const radGrad = (center, radius, stops) => ({
+  kind: "radial_gradient",
+  center,
+  radius,
+  stops: stops.map(([offset, color]) => ({ offset, color })),
+});
+const stroke = (color, width, ink = false) => ({ color, width, ink });
+const kf = (list) => ({ keyframes: list });
+
+function shapeLayer(id, d, fill, opts = {}) {
+  return {
+    id,
+    parent: opts.parent || null,
+    screen_space: !!opts.screen_space,
+    blend_mode: opts.blend_mode || "normal",
+    is_mask: !!opts.is_mask,
+    masked_by: opts.masked_by || null,
+    cel_shade: opts.cel_shade ?? false,
+    slot: opts.slot,
+    slot_variant: opts.slot_variant,
+    rig_bind: opts.rig_bind,
+    follow_spring: opts.follow_spring,
+    visibility: opts.visibility || null,
+    vector_shape: {
+      d,
+      fill: fill || null,
+      stroke: opts.stroke || null,
+      deforms: opts.deforms || [],
+      path_keyframes: opts.path_keyframes || [],
+    },
+    transform: {
+      position: opts.pos || [0, 0],
+      scale: opts.scale || [1, 1],
+      rotation: opts.rot || 0,
+      opacity: opts.opacity ?? 1,
+      z: opts.z ?? 0,
+    },
+  };
+}
+
+function symLayer(id, symbol, opts = {}) {
+  return {
+    id,
+    parent: opts.parent || null,
+    screen_space: !!opts.screen_space,
+    blend_mode: opts.blend_mode || "normal",
+    visibility: opts.visibility || null,
+    symbol_instance: {
+      symbol,
+      speed: opts.speed ?? 1,
+      time_offset: opts.time_offset ?? 0,
+      play_mode: opts.play_mode || "loop",
+      slots: opts.slots || {},
+      rig_params: opts.rig_params || {},
+      color_overrides: opts.color_overrides || {},
+    },
+    transform: {
+      position: opts.pos || [0, 0],
+      scale: opts.scale || [1, 1],
+      rotation: opts.rot || 0,
+      opacity: opts.opacity ?? 1,
+      z: opts.z ?? 0,
+    },
+  };
+}
+
+function subtitle(id, text, dur) {
+  if (!text) return [];
+  return [
+    {
+      id,
+      screen_space: true,
+      anchor: "center",
+      text: {
+        content: text,
+        font_size: 24,
+        font_family: '"Songti SC", "Noto Serif SC", "Microsoft YaHei", Georgia, serif',
+        color: [246, 241, 230, 245],
+        stroke_color: [10, 10, 16, 235],
+        stroke_width: 3.0,
+        align: "center",
+        max_width: 1020,
+        line_height: 1.4,
+      },
+      transform: {
+        position: [W / 2, H - 36],
+        scale: [1, 1],
+        rotation: 0,
+        opacity: kf([[0.15, 0], [0.45, 1], [Math.max(0.6, dur - 0.35), 1], [dur, 0]]),
+        z: 950,
+      },
+    },
+  ];
+}
+
+function letterbox() {
+  return [
+    shapeLayer("lb_t", `M 0,0 L ${W},0 L ${W},62 L 0,62 Z`, solid([8, 9, 13, 255]), { screen_space: true, z: 900 }),
+    shapeLayer("lb_b", `M 0,${H - 72} L ${W},${H - 72} L ${W},${H} L 0,${H} Z`, solid([8, 9, 13, 255]), { screen_space: true, z: 900 }),
+    shapeLayer("lb_lt", `M 42,62 L ${W - 42},62`, null, { screen_space: true, stroke: stroke([218, 188, 128, 60], 1), z: 905 }),
+    shapeLayer("lb_lb", `M 42,${H - 72} L ${W - 42},${H - 72}`, null, { screen_space: true, stroke: stroke([218, 188, 128, 60], 1), z: 905 }),
+  ];
+}
+
+// Load our verified commercial symbols from packs/vfpack_fairy_royalty.vfpack.json
+const fairyPack = JSON.parse(fs.readFileSync("c:/Users/imjzq/Projects/vectorfilm/packs/vfpack_fairy_royalty.vfpack.json", "utf8"));
+const symbols = structuredClone(fairyPack.symbols);
+
+// Upgrade snow_white_hero with eyes slot ("open" / "closed") so Stage 5 can animate sleeping -> waking!
+const swSym = symbols.find((s) => s.id === "snow_white_hero");
+if (swSym) {
+  swSym.default_slots = { eyes: "open" };
+  for (const l of swSym.layers) {
+    if (l.id.startsWith("eye_l_") || l.id.startsWith("eye_r_")) {
+      l.slot = "eyes";
+      l.slot_variant = "open";
+    }
+  }
+  // Add serene closed eyelashes variant for deep sleep in the glass coffin
+  swSym.layers.push(
+    shapeLayer("eyes_closed_lashes", "M -54,-4 C -44,6 -24,6 -14,-4 M 14,-4 C 24,6 44,6 54,-4", null, {
+      parent: "head_group",
+      slot: "eyes",
+      slot_variant: "closed",
+      stroke: { color: [24, 18, 28, 250], width: 3.4, taper: { start: 0.2, peak: 1.3, end: 0.2 } },
+      z: 19,
+    })
+  );
+}
+
+// Add new hero prop symbols: Half-Red/Half-Ivory Poison Apple & Faceted Crystal Glass Coffin
+symbols.push({
+  id: "poison_apple",
+  duration: 2.0,
+  parts: [],
+  layers: [
+    shapeLayer("apple_glow", "M -130,0 A 130,130 0 1,0 130,0 A 130,130 0 1,0 -130,0 Z", radGrad([0, 0], 130, [[0, [224, 34, 58, 110]], [1, [224, 34, 58, 0]]]), { blend_mode: "screen", z: 0 }),
+    // Left ivory half + Right deadly crimson half
+    shapeLayer("apple_ivory", "M 0,-66 C -52,-76 -84,-34 -78,18 C -72,66 -32,90 0,80 Z", radGrad([-24, -18], 96, [[0, [252, 246, 224, 255]], [0.7, [224, 212, 178, 255]], [1, [168, 154, 122, 255]]]), { stroke: stroke([78, 54, 42, 220], 2, true), z: 2 }),
+    shapeLayer("apple_crimson", "M 0,-66 C 52,-76 84,-34 78,18 C 72,66 32,90 0,80 Z", radGrad([28, -22], 98, [[0, [246, 64, 78, 255]], [0.55, [186, 18, 36, 255]], [1, [98, 8, 22, 255]]]), { stroke: stroke([64, 12, 22, 230], 2, true), z: 3 }),
+    shapeLayer("apple_sheen", "M 22,-44 C 42,-42 54,-22 50,-2 C 42,-16 32,-28 22,-44 Z", solid([255, 228, 232, 185]), { z: 4 }),
+    shapeLayer("apple_stem", "M -3,-66 C -4,-88 6,-102 14,-108", null, { stroke: stroke([74, 46, 28, 255], 5, true), z: 5 }),
+    shapeLayer("apple_leaf", "M 4,-88 C 24,-108 54,-102 58,-84 C 36,-76 16,-78 4,-88 Z", linGrad([4, -92], [58, -84], [[0, [86, 152, 74, 255]], [1, [38, 84, 44, 255]]]), { stroke: stroke([24, 52, 28, 220], 1.6), z: 5 }),
+  ],
+});
+
+// ============================================================================
+// 5 SHARED PHYSICAL STAGES (Zero scene duplication across 20 shots!)
+// ============================================================================
+const stages = {
+  // STAGE 1: Winter Gothic Window
+  stage_winter_window: {
+    id: "stage_winter_window",
+    name: "第一场 · 冬夜雪窗",
+    background: [14, 16, 26, 255],
+    post_process: { vignette: 0.36, grain: 0.08, bloom: 0.15 },
+    layers: [
+      shapeLayer("w_sky", `M 0,0 L ${W},0 L ${W},${H} L 0,${H} Z`, linGrad([0, 0], [0, H], [[0, [24, 34, 62, 255]], [0.5, [68, 92, 134, 255]], [0.85, [164, 184, 212, 255]], [1, [202, 214, 228, 255]]]), { z: 0 }),
+      shapeLayer("w_moon_g", "M 680,205 A 150,150 0 1,0 980,205 A 150,150 0 1,0 680,205 Z", radGrad([830, 205], 150, [[0, [244, 248, 255, 165]], [0.38, [186, 212, 244, 65]], [1, [156, 186, 226, 0]]]), { blend_mode: "screen", z: 1 }),
+      shapeLayer("w_moon", "M 798,205 A 32,32 0 1,0 862,205 A 32,32 0 1,0 798,205 Z", solid([248, 250, 255, 245]), { z: 2 }),
+      shapeLayer("w_mnt", "M 120,540 L 320,320 L 520,425 L 740,275 L 960,400 L 1160,305 L 1280,540 Z", linGrad([0, 275], [0, 540], [[0, [94, 118, 158, 235]], [1, [148, 170, 202, 255]]]), { z: 3 }),
+      shapeLayer("w_pines", "M 260,536 L 296,445 L 274,445 L 310,378 L 292,378 L 324,326 L 356,378 L 338,378 L 374,445 L 352,445 L 388,536 Z M 850,536 L 882,452 L 864,452 L 898,388 L 882,388 L 912,336 L 942,388 L 926,388 L 960,452 L 942,452 L 974,536 Z", linGrad([0, 326], [0, 536], [[0, [42, 58, 90, 255]], [1, [22, 32, 54, 255]]]), { z: 4 }),
+      { id: "w_snow", weather: { kind: "snow", intensity: 0.72, wind: -28, color: [242, 248, 255, 210] }, transform: { position: [0, 0], scale: [1, 1], rotation: 0, opacity: 1, z: 5 } },
+      shapeLayer("w_mullions", "M 340,120 L 940,560 M 460,100 L 980,476 M 580,100 L 980,380 M 280,180 L 820,580 M 940,120 L 340,560 M 820,100 L 300,476 M 700,100 L 300,380 M 1000,180 L 460,580", null, { stroke: stroke([36, 42, 62, 130], 2.2), z: 6 }),
+      shapeLayer("w_wall", `M 0,0 L ${W},0 L ${W},${H} L 0,${H} Z M 316,544 L 316,314 C 316,214 456,144 640,132 C 824,144 964,214 964,314 L 964,544 Z`, linGrad([0, 0], [W, 0], [[0, [14, 14, 22, 255]], [0.25, [28, 26, 38, 255]], [0.5, [22, 22, 34, 255]], [0.75, [28, 26, 38, 255]], [1, [14, 14, 22, 255]]]), { z: 10 }),
+      shapeLayer("w_arch_rim", "M 316,544 L 316,314 C 316,214 456,144 640,132 C 824,144 964,214 964,314 L 964,544", null, { stroke: stroke([156, 182, 218, 120], 3.5), z: 11 }),
+      shapeLayer("w_sill", "M 288,544 C 360,502 486,492 640,504 C 794,490 914,502 992,544 C 910,564 370,564 288,544 Z", linGrad([0, 492], [0, 564], [[0, [252, 254, 255, 255]], [0.6, [226, 236, 248, 255]], [1, [166, 186, 214, 255]]]), { z: 13 }),
+    ],
+  },
+
+  // STAGE 2: Gothic Mirror Hall (reused across ALL 5 palace shots!)
+  stage_mirror_hall: {
+    id: "stage_mirror_hall",
+    name: "第二场 · 魔镜大殿",
+    background: [14, 13, 24, 255],
+    scene_light: { angle_deg: -15, rim_color: [110, 245, 206, 130], shadow_color: [28, 12, 34, 95], rim_width: 4.0, shadow_offset: 8 },
+    post_process: { vignette: 0.42, grain: 0.08, bloom: 0.18 },
+    layers: [
+      shapeLayer("h_bg", `M 0,0 L ${W},0 L ${W},${H} L 0,${H} Z`, linGrad([0, 0], [0, H], [[0, [14, 13, 24, 255]], [0.52, [28, 25, 44, 255]], [0.74, [20, 22, 36, 255]], [1, [10, 12, 20, 255]]]), { z: 0 }),
+      shapeLayer("h_arches", "M 170,550 L 170,220 C 170,130 240,86 300,72 C 360,86 430,130 430,220 L 430,550 Z M 850,550 L 850,220 C 850,130 920,86 980,72 C 1040,86 1110,130 1110,220 L 1110,550 Z", linGrad([0, 72], [0, 550], [[0, [16, 18, 32, 255]], [1, [10, 12, 22, 255]]]), { stroke: stroke([56, 52, 78, 120], 2), z: 1 }),
+      shapeLayer("h_floor", `M 0,536 L ${W},536 L ${W},${H} L 0,${H} Z`, linGrad([0, 536], [0, H], [[0, [26, 28, 42, 255]], [1, [10, 12, 20, 255]]]), { z: 2 }),
+      shapeLayer("h_ref", "M 600,536 L 940,536 L 1060,690 L 480,690 Z", linGrad([770, 536], [770, 690], [[0, [68, 220, 182, 76]], [1, [34, 118, 108, 0]]]), { blend_mode: "screen", z: 3 }),
+      symLayer("h_candle_l", "gothic_candle", { pos: [216, 330], scale: [0.95, 0.95], z: 5 }),
+      symLayer("h_candle_r", "gothic_candle", { pos: [1082, 330], scale: [0.95, 0.95], time_offset: 0.9, z: 5 }),
+      symLayer("h_mirror", "magic_mirror", { pos: [776, 326], scale: [0.84, 0.84], z: 8 }),
+      symLayer("h_queen_full", "evil_queen_royal", { pos: [444, 396], scale: [0.96, 0.96], z: 12 }),
+      symLayer("h_queen_cu", "evil_queen_closeup", { pos: [560, 420], opacity: 0, z: 15 }),
+      shapeLayer("h_fg_l", "M -20,0 L 96,0 L 76,720 L -20,720 Z", solid([9, 9, 15, 255]), { z: 20 }),
+      shapeLayer("h_fg_r", `M ${W + 20},0 L ${W - 88},0 L ${W - 68},720 L ${W + 20},720 Z`, solid([9, 9, 15, 255]), { z: 20 }),
+    ],
+  },
+
+  // STAGE 3: Moonlit Dark Forest (reused across ALL 4 forest escape shots!)
+  stage_dark_forest: {
+    id: "stage_dark_forest",
+    name: "第三场 · 暗夜森林",
+    background: [12, 18, 32, 255],
+    scene_light: { angle_deg: 235, rim_color: [164, 206, 255, 130], shadow_color: [10, 14, 28, 110], rim_width: 3.5, shadow_offset: 8 },
+    post_process: { vignette: 0.48, grain: 0.09, bloom: 0.16 },
+    layers: [
+      shapeLayer("df_sky", `M 0,0 L ${W},0 L ${W},${H} L 0,${H} Z`, linGrad([0, 0], [0, H], [[0, [10, 16, 32, 255]], [0.55, [22, 36, 58, 255]], [1, [14, 22, 36, 255]]]), { z: 0 }),
+      shapeLayer("df_moon", "M 220,165 A 42,42 0 1,0 304,165 A 42,42 0 1,0 220,165 Z", solid([236, 244, 255, 235]), { z: 1 }),
+      shapeLayer("df_moon_g", "M 100,165 A 160,160 0 1,0 420,165 A 160,160 0 1,0 100,165 Z", radGrad([260, 165], 160, [[0, [186, 216, 255, 95]], [1, [142, 178, 235, 0]]]), { blend_mode: "screen", z: 1 }),
+      shapeLayer("df_trunks_far", "M 140,720 L 165,0 L 210,0 L 200,720 Z M 460,720 L 485,0 L 520,0 L 512,720 Z M 780,720 L 800,0 L 845,0 L 838,720 Z M 1040,720 L 1065,0 L 1110,0 L 1100,720 Z", solid([14, 22, 38, 225]), { z: 3 }),
+      shapeLayer("df_ground", "M 0,530 C 320,492 960,502 1280,536 L 1280,720 L 0,720 Z", linGrad([0, 492], [0, 720], [[0, [24, 38, 52, 255]], [1, [10, 14, 24, 255]]]), { z: 5 }),
+      // Distant warm cottage lantern glow on far right (discovered in Shot 11!)
+      shapeLayer("df_cottage_sil", "M 1010,492 L 1075,436 L 1140,492 L 1134,548 L 1016,548 Z", solid([26, 22, 32, 255]), { z: 6 }),
+      shapeLayer("df_cottage_win", "M 1058,498 L 1092,498 L 1092,526 L 1058,526 Z", solid([255, 214, 124, 255]), { z: 7 }),
+      shapeLayer("df_cottage_halo", "M 935,512 A 140,140 0 1,0 1215,512 A 140,140 0 1,0 935,512 Z", radGrad([1075, 512], 140, [[0, [255, 198, 96, 125]], [1, [255, 168, 62, 0]]]), { blend_mode: "screen", z: 7 }),
+      symLayer("df_sw", "snow_white_hero", { pos: [420, 455], scale: [0.56, 0.56], z: 10 }),
+      { id: "df_mist", particles: { rate: 8, lifetime: 4.0, seed: 42, spread: [1200, 260], velocity: [-45, -8], velocity_jitter: [18, 8], scale_range: [0.8, 1.8] }, vector_shape: { d: "M -36,0 A 36,14 0 1,0 36,0 A 36,14 0 1,0 -36,0 Z", fill: solid([164, 196, 238, 34]) }, blend_mode: "screen", transform: { position: [640, 560], scale: [1, 1], rotation: 0, opacity: 1, z: 12 } },
+      // Foreground dark branches (auto-blurred by DoF!)
+      shapeLayer("df_fg_l", "M -20,0 L 145,0 L 105,720 L -20,720 Z", solid([8, 11, 20, 245]), { z: 20 }),
+      shapeLayer("df_fg_r", `M ${W + 20},0 L ${W - 110},0 L ${W - 75},720 L ${W + 20},720 Z`, solid([8, 11, 20, 245]), { z: 20 }),
+    ],
+  },
+
+  // STAGE 4: Warm Forest Cottage & Poison Apple
+  stage_cottage_apple: {
+    id: "stage_cottage_apple",
+    name: "第四场 · 木屋与毒苹果",
+    background: [32, 22, 18, 255],
+    scene_light: { angle_deg: 20, rim_color: [255, 206, 134, 130], shadow_color: [28, 14, 18, 100], rim_width: 3.5, shadow_offset: 7 },
+    post_process: { vignette: 0.4, grain: 0.08, bloom: 0.18 },
+    layers: [
+      shapeLayer("c_wall", `M 0,0 L ${W},0 L ${W},${H} L 0,${H} Z`, linGrad([0, 0], [0, H], [[0, [52, 34, 24, 255]], [0.65, [34, 22, 16, 255]], [1, [20, 12, 10, 255]]]), { z: 0 }),
+      // Warm sunlit cottage window
+      shapeLayer("c_win", "M 180,140 L 420,140 L 420,390 L 180,390 Z", linGrad([180, 140], [420, 390], [[0, [252, 232, 178, 240]], [1, [168, 186, 134, 235]]]), { stroke: stroke([72, 46, 28, 255], 12), z: 2 }),
+      shapeLayer("c_win_bars", "M 300,140 L 300,390 M 180,265 L 420,265", null, { stroke: stroke([72, 46, 28, 255], 8), z: 3 }),
+      // Wooden table foreground
+      shapeLayer("c_table", `M 0,500 L ${W},500 L ${W},${H} L 0,${H} Z`, linGrad([0, 500], [0, H], [[0, [96, 62, 38, 255]], [1, [48, 30, 18, 255]]]), { stroke: stroke([142, 96, 62, 140], 2), z: 6 }),
+      symLayer("c_sw", "snow_white_hero", { pos: [520, 390], scale: [0.85, 0.85], z: 8 }),
+      symLayer("c_apple", "poison_apple", { pos: [760, 442], scale: [0.68, 0.68], z: 12 }),
+    ],
+  },
+
+  // STAGE 5: Mountain Dawn Glass Coffin & Awakening Finale
+  stage_glass_coffin: {
+    id: "stage_glass_coffin",
+    name: "第五场 · 玻璃棺与破晓",
+    background: [34, 52, 66, 255],
+    scene_light: { angle_deg: 45, rim_color: [255, 238, 186, 150], shadow_color: [24, 38, 52, 85], rim_width: 4.0, shadow_offset: 7 },
+    post_process: { vignette: 0.28, grain: 0.07, bloom: 0.2 },
+    layers: [
+      shapeLayer("g_sky", `M 0,0 L ${W},0 L ${W},${H} L 0,${H} Z`, linGrad([0, 0], [W, H], [[0, [36, 56, 74, 255]], [0.42, [82, 118, 108, 255]], [0.78, [202, 184, 128, 255]], [1, [242, 214, 156, 255]]]), { z: 0 }),
+      shapeLayer("g_sun_halo", "M 340,260 A 320,320 0 1,0 980,260 A 320,320 0 1,0 340,260 Z", radGrad([660, 260], 320, [[0, [255, 248, 218, 215]], [0.45, [244, 214, 142, 92]], [1, [244, 214, 142, 0]]]), { blend_mode: "screen", z: 1 }),
+      { id: "g_rays", god_rays: { origin: [820, -40], ray_count: 6, length: 940, spread_deg: 56, angle_deg: 108, color: [255, 242, 192, 76] }, transform: { position: [0, 0], scale: [1, 1], rotation: 0, opacity: 1, z: 3 } },
+      shapeLayer("g_trunks", "M 100,720 L 140,0 L 204,0 L 188,720 Z M 1080,720 L 1110,0 L 1182,0 L 1170,720 Z", linGrad([0, 0], [0, H], [[0, [34, 56, 56, 155]], [1, [20, 36, 40, 210]]]), { z: 4 }),
+      // Stone bier & crystalline glass coffin
+      shapeLayer("g_bier", "M 320,515 L 960,515 L 1010,640 L 270,640 Z", linGrad([0, 515], [0, 640], [[0, [132, 142, 148, 255]], [1, [62, 70, 78, 255]]]), { stroke: stroke([198, 210, 216, 120], 2), z: 6 }),
+      symLayer("g_sw", "snow_white_hero", { pos: [640, 388], scale: [1.02, 1.02], slots: { eyes: "closed" }, z: 10 }),
+      shapeLayer("g_coffin_glass", "M 356,336 L 924,336 L 968,514 L 312,514 Z", linGrad([356, 336], [924, 514], [[0, [218, 246, 255, 68]], [0.5, [255, 255, 255, 28]], [1, [176, 224, 242, 72]]]), { blend_mode: "screen", stroke: stroke([232, 250, 255, 190], 3), z: 12 }),
+      { id: "g_petals", particles: { rate: 11, lifetime: 4.0, seed: 2026, spread: [1100, 520], velocity: [-26, 22], velocity_jitter: [16, 14], scale_range: [0.45, 1.15] }, vector_shape: { d: "M -6,0 C -2,-5 4,-4 6,0 C 2,5 -4,4 -6,0 Z", fill: solid([255, 244, 212, 190]) }, blend_mode: "screen", transform: { position: [640, 280], scale: [1, 1], rotation: 0, opacity: 0.9, z: 15 } },
+      shapeLayer("g_fg_l", "M 0,460 C 86,470 154,530 194,650 L 0,650 Z", solid([18, 34, 34, 215]), { z: 18 }),
+      shapeLayer("g_fg_r", `M ${W},440 C ${W - 92},465 ${W - 156},538 ${W - 188},650 L ${W},650 Z`, solid([18, 34, 34, 215]), { z: 18 }),
+    ],
+  },
+};
+
+// ============================================================================
+// 20 CONTINUOUS CINEMA SHOTS ACROSS THE 5 SHARED STAGES
+// ============================================================================
+let t = 0;
+function addShot(spec) {
+  const s = { ...spec, start: Number(t.toFixed(2)) };
+  t += spec.duration;
+  return s;
+}
+
+const shots = [
+  // --- STAGE 1: WINTER WINDOW (3 shots) ---
+  addShot({
+    id: "s01_window_wide",
+    label: "1-1 暴雪窗景 [WIDE]",
+    stage: "stage_winter_window",
+    duration: 3.0,
+    camera: { position: kf([[0, [0, -8]], [3.0, [0, 10], "ease_in_out"]]), zoom: kf([[0, 0.96], [3.0, 1.06, "ease_in_out"]]), roll: 0, z: 0, perspective: 0 },
+    transition_in: { kind: "fade", duration: 0.6 },
+    extra_layers: [...letterbox(), ...subtitle("s01_sub", "深冬，雪落乌木窗。", 3.0)],
+  }),
+  addShot({
+    id: "s02_blood_insert",
+    label: "1-2 三滴红血 [INSERT]",
+    stage: "stage_winter_window",
+    duration: 3.0,
+    camera: { position: kf([[0, [0, 145]], [3.0, [0, 162], "ease_in_out"]]), zoom: kf([[0, 2.05], [3.0, 2.28, "ease_in_out"]]), roll: 0, z: 0, perspective: 0 },
+    extra_layers: [
+      shapeLayer("s02_b1", "M -14,0 A 14,6.5 0 1,0 14,0 A 14,6.5 0 1,0 -14,0 Z", radGrad([-3, -2], 14, [[0, [238, 42, 60, 255]], [1, [118, 8, 22, 230]]]), { pos: [586, 524], scale: kf([[0.35, [0.05, 0.05]], [0.6, [1.12, 1.05], "back_out"], [0.9, [1, 1]]]), opacity: kf([[0.35, 0], [0.4, 1]]), z: 16 }),
+      shapeLayer("s02_b2", "M -18,0 A 18,8 0 1,0 18,0 A 18,8 0 1,0 -18,0 Z", radGrad([-4, -2], 18, [[0, [242, 46, 62, 255]], [1, [120, 8, 24, 235]]]), { pos: [642, 518], scale: kf([[1.05, [0.05, 0.05]], [1.3, [1.14, 1.06], "back_out"], [1.6, [1, 1]]]), opacity: kf([[1.05, 0], [1.1, 1]]), z: 16 }),
+      shapeLayer("s02_b3", "M -12,0 A 12,5.5 0 1,0 12,0 A 12,5.5 0 1,0 -12,0 Z", radGrad([-2, -1], 12, [[0, [236, 40, 58, 255]], [1, [112, 8, 20, 230]]]), { pos: [692, 526], scale: kf([[1.75, [0.05, 0.05]], [2.0, [1.12, 1.05], "back_out"], [2.3, [1, 1]]]), opacity: kf([[1.75, 0], [1.8, 1]]), z: 16 }),
+      ...letterbox(),
+      ...subtitle("s02_sub", "「愿我的女儿肤如白雪，唇如鲜血，发如乌木。」", 3.0),
+    ],
+  }),
+  addShot({
+    id: "s03_match_cut_sw",
+    label: "1-3 红血匹配切公主 [CU]",
+    stage: "stage_glass_coffin",
+    duration: 2.8,
+    camera: { position: kf([[0, [0, -34]], [2.8, [0, -18], "ease_in_out"]]), zoom: kf([[0, 1.24], [2.8, 1.12, "ease_in_out"]]), roll: 0, z: 0, perspective: 0, focus_z: 10, aperture: 0.35 },
+    transition_in: { kind: "flash_cut", duration: 0.3 },
+    transition_out: { kind: "fade", duration: 0.4 },
+    overrides: {
+      g_bier: { hidden: true },
+      g_coffin_glass: { hidden: true },
+      g_sw: { symbol_instance: { slots: { eyes: "open" } } },
+    },
+    extra_layers: [...letterbox(), ...subtitle("s03_sub", "白雪公主一天天长大，比晨光还要明艳。", 2.8)],
+  }),
+
+  // --- STAGE 2: MIRROR HALL (5 shots sharing ONE physical hall!) ---
+  addShot({
+    id: "s04_hall_master",
+    label: "2-1 魔镜大殿全景 [WIDE]",
+    stage: "stage_mirror_hall",
+    duration: 3.0,
+    camera: { position: kf([[0, [-18, 0]], [3.0, [14, -6], "ease_in_out"]]), zoom: kf([[0, 0.98], [3.0, 1.07, "ease_in_out"]]), roll: 0, z: 0, perspective: 0, focus_z: 10, aperture: 0.25 },
+    transition_in: { kind: "fade", duration: 0.4 },
+    overrides: {
+      h_queen_full: { transform: { position: kf([[0, [368, 396]], [3.0, [444, 396], "ease_out"]]) } },
+    },
+    extra_layers: [...letterbox()],
+  }),
+  addShot({
+    id: "s05_queen_asks",
+    label: "2-2 王后傲慢问镜 [MCU]",
+    stage: "stage_mirror_hall",
+    duration: 3.2,
+    camera: { position: kf([[0, [0, 0]], [3.2, [14, -6], "cubic_bezier(0.22,1,0.36,1)"]]), zoom: kf([[0, 1.02], [3.2, 1.09, "ease_in_out"]]), roll: 0, z: 0, perspective: 0, focus_z: 15, aperture: 0.32 },
+    overrides: {
+      h_queen_full: { hidden: true },
+      h_mirror: { hidden: true },
+      h_queen_cu: {
+        transform: { opacity: 1, position: [560, 420] },
+        symbol_instance: {
+          slots: { eyes: "proud", brows: "proud", mouth: "speak" },
+          rig_params: { head_turn: kf([[0, 0.15], [1.6, 0.55, "cubic_bezier(0.22,1,0.36,1)"], [3.2, 0.35]]) },
+        },
+      },
+    },
+    extra_layers: [...letterbox(), ...subtitle("s05_sub", "「魔镜啊魔镜，谁是世上最美的女人？」", 3.2)],
+  }),
+  addShot({
+    id: "s06_mirror_reverse",
+    label: "2-3 魔镜反打宣判 [CU]",
+    stage: "stage_mirror_hall",
+    duration: 3.2,
+    camera: { position: kf([[0, [136, -34]], [3.2, [136, -42], "ease_in_out"]]), zoom: kf([[0, 1.48], [3.2, 1.66, "ease_in_out"]]), roll: 0, z: 0, perspective: 0, focus_z: 8, aperture: 0.25 },
+    overrides: { h_queen_full: { hidden: true } },
+    extra_layers: [...letterbox(), ...subtitle("s06_sub", "「王后，您很美——可白雪公主比您美上一千倍。」", 3.2)],
+  }),
+  addShot({
+    id: "s07_queen_shock",
+    label: "2-4 嫉妒震惊快切 [ECU]",
+    stage: "stage_mirror_hall",
+    duration: 2.2,
+    scene_light: { angle_deg: 210, rim_color: [255, 78, 96, 175], shadow_color: [22, 6, 18, 120], rim_width: 4.5, shadow_offset: 9 },
+    post_process: { vignette: 0.56, grain: 0.11, bloom: 0.24 },
+    camera: {
+      position: kf([[0, [0, 0]], [2.2, [0, -14], "ease_in_out"]]),
+      zoom: kf([[0, 1.08], [0.4, 1.22, "back_out"], [2.2, 1.26]]),
+      roll: kf([[0, 0], [0.4, -2.0, "back_out"], [2.2, -2.6]]),
+      shake: { intensity: kf([[0, 16], [0.55, 3.0, "ease_out"], [2.2, 0.8]]), freq: 24, roll_deg: 1.0 },
+      z: 0, perspective: 0,
+    },
+    overrides: {
+      h_queen_full: { hidden: true },
+      h_mirror: { hidden: true },
+      h_queen_cu: {
+        transform: { opacity: 1, position: [640, 420] },
+        symbol_instance: {
+          slots: { eyes: "shock", brows: "rage", mouth: "gasp" },
+          rig_params: { head_turn: kf([[0, 0.3], [0.4, -0.08, "back_out"], [2.2, -0.18]]) },
+        },
+      },
+    },
+    extra_layers: [
+      shapeLayer("s07_red", `M 0,0 L ${W},0 L ${W},${H} L 0,${H} Z`, solid([198, 22, 44, 130]), { blend_mode: "screen", opacity: kf([[0, 0.9], [0.5, 0.25]]), z: 14 }),
+      ...letterbox(),
+    ],
+  }),
+  addShot({
+    id: "s08_order_wide",
+    label: "2-5 暗殿下令 [WIDE]",
+    stage: "stage_mirror_hall",
+    duration: 2.4,
+    scene_light: { angle_deg: 210, rim_color: [242, 72, 92, 135], shadow_color: [18, 6, 16, 110], rim_width: 3.5, shadow_offset: 8 },
+    camera: { position: kf([[0, [0, 0]], [2.4, [-12, 4], "ease_in_out"]]), zoom: kf([[0, 1.08], [2.4, 0.96, "ease_in_out"]]), roll: 0, z: 0, perspective: 0 },
+    transition_out: { kind: "fade", duration: 0.4 },
+    extra_layers: [...letterbox(), ...subtitle("s08_sub", "「带她进森林——永远不要再回来。」", 2.4)],
+  }),
+
+  // --- STAGE 3: DARK FOREST (4 shots sharing ONE moonlit forest!) ---
+  addShot({
+    id: "s09_forest_run",
+    label: "3-1 月夜逃亡 [WIDE]",
+    stage: "stage_dark_forest",
+    duration: 2.8,
+    camera: { position: kf([[0, [-60, 0]], [2.8, [60, 0], "ease_in_out"]]), zoom: 1.04, roll: 0, z: 0, perspective: 0, focus_z: 10, aperture: 0.3 },
+    transition_in: { kind: "fade", duration: 0.4 },
+    overrides: {
+      df_sw: {
+        transform: {
+          position: kf([[0, [260, 458]], [0.7, [380, 442]], [1.4, [500, 458]], [2.1, [620, 442]], [2.8, [740, 456]]]),
+        },
+      },
+    },
+    extra_layers: [...letterbox(), ...subtitle("s09_sub", "猎人不忍下手，放她独自逃入黑暗深林。", 2.8)],
+  }),
+  addShot({
+    id: "s10_forest_fear_cu",
+    label: "3-2 惊恐回眸 [CU]",
+    stage: "stage_dark_forest",
+    duration: 2.4,
+    camera: {
+      position: kf([[0, [-60, 42]], [2.4, [-40, 36], "ease_in_out"]]),
+      zoom: kf([[0, 1.9], [2.4, 2.08, "ease_in_out"]]),
+      shake: { intensity: 3.2, freq: 14, roll_deg: 0.5 },
+      roll: 0, z: 0, perspective: 0, focus_z: 10, aperture: 0.35,
+    },
+    overrides: { df_sw: { transform: { position: [580, 442] } } },
+    extra_layers: [...letterbox()],
+  }),
+  addShot({
+    id: "s11_cottage_discover",
+    label: "3-3 发现暖灯木屋 [POV]",
+    stage: "stage_dark_forest",
+    duration: 2.6,
+    camera: { position: kf([[0, [220, 80]], [2.6, [380, 118], "cubic_bezier(0.22,1,0.36,1)"]]), zoom: kf([[0, 1.3], [2.6, 1.95, "ease_in_out"]]), roll: 0, z: 0, perspective: 0, focus_z: 7, aperture: 0.32 },
+    overrides: { df_sw: { hidden: true } },
+    extra_layers: [...letterbox(), ...subtitle("s11_sub", "深林尽头，一扇点着暖灯的小木屋出现在眼前。", 2.6)],
+  }),
+  addShot({
+    id: "s12_run_to_cottage",
+    label: "3-4 奔向暖光 [WIDE]",
+    stage: "stage_dark_forest",
+    duration: 2.6,
+    camera: { position: kf([[0, [80, 16]], [2.6, [180, 24], "ease_in_out"]]), zoom: kf([[0, 1.05], [2.6, 1.2, "ease_in_out"]]), roll: 0, z: 0, perspective: 0, focus_z: 10, aperture: 0.25 },
+    transition_out: { kind: "fade", duration: 0.45 },
+    overrides: {
+      df_sw: { transform: { position: kf([[0, [680, 462]], [2.6, [950, 488], "ease_out"]]), scale: kf([[0, [0.54, 0.54]], [2.6, [0.36, 0.36]]]) } },
+    },
+    extra_layers: [...letterbox()],
+  }),
+
+  // --- STAGE 4: COTTAGE & POISON APPLE (4 shots sharing ONE cottage!) ---
+  addShot({
+    id: "s13_cottage_warm",
+    label: "4-1 暖灯木屋 [WIDE]",
+    stage: "stage_cottage_apple",
+    duration: 2.8,
+    camera: { position: kf([[0, [-14, 0]], [2.8, [14, 0], "ease_in_out"]]), zoom: kf([[0, 0.98], [2.8, 1.06, "ease_in_out"]]), roll: 0, z: 0, perspective: 0, focus_z: 8, aperture: 0.22 },
+    transition_in: { kind: "fade", duration: 0.45 },
+    overrides: { c_apple: { hidden: true } },
+    extra_layers: [...letterbox(), ...subtitle("s13_sub", "七个小矮人收留了她，叮嘱她绝不可给陌生人开门。", 2.8)],
+  }),
+  addShot({
+    id: "s14_apple_insert",
+    label: "4-2 毒苹果极特写 [INSERT]",
+    stage: "stage_cottage_apple",
+    duration: 2.8,
+    camera: { position: kf([[0, [118, 82]], [2.8, [120, 82], "ease_in_out"]]), zoom: kf([[0, 1.75], [2.8, 2.25, "cubic_bezier(0.22,1,0.36,1)"]]), roll: 0, z: 0, perspective: 0, focus_z: 12, aperture: 0.4 },
+    overrides: { c_sw: { hidden: true } },
+    extra_layers: [...letterbox(), ...subtitle("s14_sub", "直到伪装成农妇的王后，递出一枚半红半白的毒苹果。", 2.8)],
+  }),
+  addShot({
+    id: "s15_apple_fall",
+    label: "4-3 毒发落果 [ECU]",
+    stage: "stage_cottage_apple",
+    duration: 2.4,
+    post_process: { vignette: 0.62, grain: 0.11, bloom: 0.14 },
+    camera: {
+      position: [120, 118],
+      zoom: kf([[0, 1.9], [2.4, 2.15, "ease_out"]]),
+      shake: { intensity: kf([[0, 12], [0.45, 2.0, "ease_out"], [2.4, 0]]), freq: 20, roll_deg: 0.7 },
+      roll: 0, z: 0, perspective: 0, focus_z: 12, aperture: 0.35,
+    },
+    overrides: {
+      c_sw: { hidden: true },
+      c_apple: {
+        transform: {
+          position: kf([[0, [760, 390]], [0.55, [760, 505], "bounce_out"], [2.4, [820, 512], "ease_out"]]),
+          rotation: kf([[0, 0], [0.55, 42, "bounce_out"], [2.4, 118, "ease_out"]]),
+        },
+      },
+    },
+    extra_layers: [...letterbox(), ...subtitle("s15_sub", "红苹果刚一入口，公主便失去了呼吸。", 2.4)],
+  }),
+  addShot({
+    id: "s16_sleep_pullout",
+    label: "4-4 沉睡拉远 [WIDE]",
+    stage: "stage_cottage_apple",
+    duration: 3.0,
+    post_process: { vignette: 0.58, grain: 0.09, bloom: 0.12 },
+    camera: { position: kf([[0, [0, 0]], [3.0, [0, -10], "ease_in_out"]]), zoom: kf([[0, 1.1], [3.0, 0.94, "ease_in_out"]]), roll: 0, z: 0, perspective: 0 },
+    transition_out: { kind: "fade", duration: 0.55 },
+    overrides: {
+      c_sw: { transform: { position: [520, 445], rotation: -12 }, symbol_instance: { slots: { eyes: "closed" } } },
+    },
+    extra_layers: [...letterbox()],
+  }),
+
+  // --- STAGE 5: MOUNTAIN GLASS COFFIN & DAWN AWAKENING (4 shots sharing ONE stage!) ---
+  addShot({
+    id: "s17_coffin_wide",
+    label: "5-1 山巅玻璃棺 [WIDE]",
+    stage: "stage_glass_coffin",
+    duration: 3.2,
+    camera: { position: kf([[0, [0, 10]], [3.2, [0, -8], "ease_in_out"]]), zoom: kf([[0, 0.95], [3.2, 1.06, "ease_in_out"]]), roll: 0, z: 0, perspective: 0, focus_z: 10, aperture: 0.25 },
+    transition_in: { kind: "fade", duration: 0.6 },
+    overrides: {
+      g_sw: { transform: { position: [640, 412], scale: [0.74, 0.74] }, symbol_instance: { slots: { eyes: "closed" } } },
+    },
+    extra_layers: [...letterbox(), ...subtitle("s17_sub", "小矮人舍不得将她埋入泥土，造了一口透明玻璃棺守在山巅。", 3.2)],
+  }),
+  addShot({
+    id: "s18_coffin_cu",
+    label: "5-2 棺中沉睡 [CU]",
+    stage: "stage_glass_coffin",
+    duration: 2.8,
+    camera: { position: kf([[0, [0, -42]], [2.8, [0, -52], "ease_in_out"]]), zoom: kf([[0, 1.48], [2.8, 1.66, "ease_in_out"]]), roll: 0, z: 0, perspective: 0, focus_z: 10, aperture: 0.36 },
+    overrides: {
+      g_sw: { symbol_instance: { slots: { eyes: "closed" } } },
+    },
+    extra_layers: [...letterbox()],
+  }),
+  addShot({
+    id: "s19_awakening_ecu",
+    label: "5-3 震动落果·睁眼苏醒 [ECU]",
+    stage: "stage_glass_coffin",
+    duration: 3.0,
+    camera: {
+      position: [0, -56],
+      zoom: kf([[0, 1.68], [3.0, 1.52, "ease_in_out"]]),
+      shake: { intensity: kf([[0, 7], [0.45, 0, "ease_out"], [3.0, 0]]), freq: 18, roll_deg: 0.4 },
+      roll: 0, z: 0, perspective: 0, focus_z: 10, aperture: 0.38,
+    },
+    overrides: {
+      g_coffin_glass: { transform: { opacity: kf([[0, 0.9], [1.2, 0.15, "ease_out"]]) } },
+      g_sw: {
+        symbol_instance: {
+          slots: { eyes: kf([[0, "closed"], [0.95, "open"]]) },
+        },
+      },
+    },
+    extra_layers: [...letterbox(), ...subtitle("s19_sub", "抬棺时的轻轻一震，卡在喉间的毒苹果落出——她慢慢睁开了双眼。", 3.0)],
+  }),
+  addShot({
+    id: "s20_dawn_finale",
+    label: "5-4 破晓重逢大结局 [WIDE]",
+    stage: "stage_glass_coffin",
+    duration: 3.8,
+    camera: { position: kf([[0, [0, 10]], [3.8, [0, -10], "ease_in_out"]]), zoom: kf([[0, 1.0], [3.8, 1.09, "ease_in_out"]]), roll: 0, z: 0, perspective: 0, focus_z: 10, aperture: 0.36 },
+    transition_in: { kind: "iris_circle", duration: 0.7 },
+    transition_out: { kind: "fade", duration: 0.8 },
+    overrides: {
+      g_bier: { hidden: true },
+      g_coffin_glass: { hidden: true },
+      g_sw: { transform: { position: [640, 388], scale: [1.06, 1.06] }, symbol_instance: { slots: { eyes: "open" } } },
+    },
+    extra_layers: [...letterbox(), ...subtitle("s20_sub", "寒冬散去，白雪公主在晨光与祝福中迎来新生。", 3.8)],
+  }),
+];
+
+// Full Synchronized Cinema Soundtrack & Foley Cues (with J-Cut cross-stage audio bridges!)
+const soundCues = [
+  { time: 0.1, duration: 5.5, kind: "wind", gain: 0.12 },
+  { time: 0.2, duration: 4.5, kind: "music_chord", notes: [220, 261.63, 329.63, 392], arp: true, gain: 0.15 },
+  { time: 3.35, duration: 0.28, kind: "blood_drop", freq: 760, gain: 0.22 },
+  { time: 4.05, duration: 0.28, kind: "blood_drop", freq: 680, gain: 0.24 },
+  { time: 4.75, duration: 0.28, kind: "blood_drop", freq: 620, gain: 0.22 },
+  { time: 6.0, duration: 2.8, kind: "music_chord", notes: [293.66, 369.99, 440, 587.33], arp: true, gain: 0.15 },
+  { time: 9.0, duration: 5.0, kind: "music_chord", notes: [146.83, 220, 261.63, 329.63], arp: false, gain: 0.16 },
+  { time: 15.1, duration: 3.2, kind: "magic_hum", notes: [185, 277.18, 369.99, 440], gain: 0.18 },
+  { time: 18.25, duration: 2.4, kind: "dramatic_sting", notes: [73.42, 110, 155.56, 233.08], gain: 0.25 },
+  // J-Cut: Forest wind starts 0.5s BEFORE cutting to Stage 3 (at 22.8s)!
+  { time: 22.3, duration: 6.5, kind: "wind", gain: 0.16 },
+  { time: 23.0, duration: 5.0, kind: "music_chord", notes: [130.81, 155.56, 196, 233.08], arp: false, gain: 0.15 },
+  { time: 28.2, duration: 4.2, kind: "music_chord", notes: [261.63, 329.63, 392, 523.25], arp: true, gain: 0.14 },
+  { time: 33.4, duration: 4.0, kind: "music_chord", notes: [293.66, 349.23, 440, 523.25], arp: true, gain: 0.14 },
+  { time: 38.8, duration: 2.2, kind: "dramatic_sting", notes: [82.41, 123.47, 164.81], gain: 0.22 },
+  { time: 44.5, duration: 5.5, kind: "music_chord", notes: [220, 277.18, 329.63, 440], arp: true, gain: 0.16 },
+  { time: 50.8, duration: 1.0, kind: "iris_whoosh", gain: 0.16 },
+  { time: 51.4, duration: 5.0, kind: "music_chord", notes: [293.66, 369.99, 440, 587.33, 739.99], arp: true, gain: 0.18 },
+  { time: 53.6, duration: 0.6, kind: "bird_chirp", notes: [1880, 2360, 2120], gain: 0.14 },
+];
+
+const project = {
+  schema: "vectorfilm.scene/v1",
+  project: "snow-white-featurette",
+  title: "白雪公主 · 五大片场 20 镜头电影版",
+  duration: Number(t.toFixed(2)),
+  canvas: { width: W, height: H, background: [14, 16, 26, 255] },
+  assets: [],
+  audio: [],
+  sound_cues: soundCues,
+  symbols,
+  stages,
+  shots,
+};
+
+const outPath = path.resolve("c:/Users/imjzq/Projects/vectorfilm/examples/snow-white-featurette.json");
+fs.writeFileSync(outPath, JSON.stringify(project, null, 2), "utf8");
+const kb = (fs.statSync(outPath).size / 1024).toFixed(1);
+console.log(`Generated ${outPath} (${kb} KB, ${Object.keys(stages).length} stages, ${shots.length} shots, ${soundCues.length} cues, ${project.duration}s)`);
