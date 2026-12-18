@@ -14,6 +14,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { auditVectorFilmAsset } from "./vf-qa.mjs";
+import { getAllUnifiedSymbols, STORYBOOK_MG_ANIMATIONS, unifiedActorLayer } from "../packs/motion-graphics-kit/storybook-mg.mjs";
 
 const outPath = path.resolve("batches/snow-white-batch3.json");
 const solid = (c) => ({ kind: "solid", color: c });
@@ -72,16 +73,15 @@ const s9Layers = [
     linGrad(0, 470, 0, 760, [68, 98, 82, 255], [28, 46, 44, 255]), -10, { parallax: 0.92 }),
   // Expanding Golden Awakening Ripple!
   { id: "s9_wake_ripple", fx: { kind: "ripple", x: 640, y: 370, rings: 3, max_radius: 260, delay: 0.6, period: 2.0, width: 4.0, aspect: 1.0, color: [255, 240, 172, 215] }, transform: { position: [0, 0], scale: [1, 1], rotation: 0, opacity: 1, z: -2 } },
-  // Rim-lit Prince (left) & Awakened Snow White (right) facing each other in dawn glow!
-  layer("s9_prince_cape", "M 480,354 C 414,398 378,484 366,544 C 418,548 468,530 502,510 Z",
-    linGrad(366, 354, 502, 544, [196, 42, 62, 255], [122, 22, 38, 255]), 6,
-    { parallax: 1.0, entrance: { kind: "slide_right", delay: 0.15, duration: 0.65, dist: 110 }, ambient: { kind: "sway", amp: 3.5, freq: 2.2 } }),
-  layer("s9_prince", "M 510,308 A 28,28 0 1 0 566,308 A 28,28 0 1 0 510,308 Z M 498,342 L 566,342 L 578,546 L 542,546 L 534,458 L 518,546 L 484,546 Z",
-    linGrad(484, 280, 578, 546, [48, 76, 134, 255], [24, 38, 76, 255]), 8,
-    { parallax: 1.0, entrance: { kind: "slide_right", delay: 0.15, duration: 0.65, dist: 110 }, stroke: { color: [255, 238, 186, 195], width: 2.4, ink: false } }),
-  layer("s9_sw", "M 694,316 A 27,27 0 1 0 748,316 A 27,27 0 1 0 694,316 Z M 694,350 L 748,350 L 798,546 L 644,546 Z",
-    linGrad(644, 290, 798, 546, [52, 86, 168, 255], [248, 206, 94, 255]), 8,
-    { parallax: 1.0, entrance: { kind: "pop_up", delay: 0.45, duration: 0.75, dist: 56 }, stroke: { color: [255, 242, 196, 200], width: 2.4, ink: false } }),
+  // Unified Prince & Awakened Snow White symbols facing each other in dawn glow!
+  unifiedActorLayer("s9_prince", "prince", {
+    pos: [480, 578], scale: 1.08, z: 8, expr: "happy", clip: "offer", dur: s9Dur, speaker: "prince",
+    parallax: 1.0, entrance: { kind: "slide_right", delay: 0.12, duration: 0.65, dist: 110 },
+  }),
+  unifiedActorLayer("s9_snow_white", "snow_white", {
+    pos: [740, 578], scale: 1.06, flip: true, z: 8, expr: "happy", clip: "wake", loop: false, dur: s9Dur,
+    parallax: 1.0,
+  }),
   { id: "s9_sparks", particles: { seed: 911, rate: 24, lifetime: 3.6, spread: [760, 420], velocity: [0, -34], velocity_jitter: [24, 18], gravity: [0, 0], color: [255, 242, 178, 235], size: 3.6, scale_range: [0.5, 1.5] }, transform: { position: [640, 360], scale: [1, 1], rotation: 0, opacity: 1, z: 16 } },
   ...subLayers("s9", "晨曦破晓，王子深情唤醒玻璃棺里的公主——毒苹果抖落，白雪公主苏醒过来！"),
 ];
@@ -98,16 +98,11 @@ const s10Layers = [
   // Concentric Red-Hot Iron-Shoes Floor Ripples!
   { id: "s10_heat_ripple", fx: { kind: "ripple", x: 640, y: 546, rings: 4, max_radius: 260, delay: 0.1, period: 1.4, width: 4.2, aspect: 0.34, color: [255, 136, 48, 230] }, transform: { position: [0, 0], scale: [1, 1], rotation: 0, opacity: 1, z: -6 } },
   layer("s10_floor", "M -200,540 L 1480,540 L 1480,760 L -200,760 Z", linGrad(0, 540, 0, 760, [52, 14, 20, 255], [16, 6, 10, 255]), -10),
-  // Dramatic Crowned Evil Queen Silhouette Dancing Frantically!
-  layer("s10_queen_sil",
-    "M -24,-266 L -28,-298 L -10,-278 L 0,-306 L 10,-278 L 28,-298 L 24,-266 C 34,-250 32,-226 18,-216 L 78,-146 L 62,-132 L 24,-166 L 66,-16 L 22,-14 L 4,-86 L -18,-14 L -66,-16 L -24,-166 L -62,-132 L -78,-146 L -18,-216 C -32,-226 -34,-250 -24,-266 Z",
-    solid([18, 6, 22, 255]), 10, {
-      pos: { keyframes: [[0, [560, 548]], [1.4, [720, 548], "ease_in_out"], [2.8, [540, 548], "ease_in_out"], [4.2, [700, 548], "ease_in_out"], [s10Dur, [640, 578], "ease_in"]] },
-      pivot: [0, -140],
-      rot: { keyframes: [[0, -12], [1.4, 14, "ease_in_out"], [2.8, -16, "ease_in_out"], [4.2, 16, "ease_in_out"], [s10Dur, 82, "ease_in"]] },
-      stroke: { color: [255, 132, 54, 215], width: 2.8, ink: false },
-      ambient: { kind: "float", amp: 14, freq: 10.5 },
-    }),
+  // Unified Evil Queen symbol dancing frantically in red-hot iron shoes!
+  unifiedActorLayer("s10_evil_queen", "evil_queen", {
+    pos: { keyframes: [[0, [560, 576]], [1.4, [720, 576], "ease_in_out"], [2.8, [540, 576], "ease_in_out"], [4.2, [700, 576], "ease_in_out"], [s10Dur, [640, 576], "ease_out"]] },
+    scale: 1.12, z: 10, expr: "fear", clip: "dance_panic", dur: s10Dur,
+  }),
   { id: "s10_embers", particles: { seed: 1022, rate: 28, lifetime: 2.8, spread: [680, 140], velocity: [0, -110], velocity_jitter: [48, 36], gravity: [0, 0], color: [255, 168, 56, 235], size: 4.0, scale_range: [0.5, 1.5] }, transform: { position: [640, 530], scale: [1, 1], rotation: 0, opacity: 1, z: 18 } },
   { id: "s10_vignette", screen_space: true, fx: { kind: "spotlight", x: 640, y: 380, radius: 500, color: [10, 2, 8, 190] }, transform: { position: [0, 0], scale: [1, 1], rotation: 0, opacity: 1, z: 40 } },
   ...subLayers("s10", "狠毒的王后被迫穿上烧红的铁鞋，在烈焰与惊恐中一直跳舞直到倒下。"),
@@ -127,21 +122,24 @@ const s11Layers = [
     linGrad(640, 40, 640, 560, [252, 242, 222, 255], [220, 192, 148, 255]), -18, { parallax: 0.58 }),
   layer("s11_marble_floor", "M -200,536 L 1480,536 L 1480,760 L -200,760 Z", linGrad(640, 536, 640, 760, [250, 244, 234, 255], [216, 200, 178, 255]), -12, { parallax: 1.0 }),
   layer("s11_red_carpet", "M 476,536 L 804,536 L 940,740 L 340,740 Z", linGrad(640, 536, 640, 740, [212, 46, 68, 255], [142, 22, 42, 255]), -10, { parallax: 1.0 }),
-  // Royal Couple & Cheering Dwarfs in Crisp Staggered Pop-Up Entrance!
-  layer("s11_prince", "M 516,320 A 26,26 0 1 0 568,320 A 26,26 0 1 0 516,320 Z M 504,352 L 572,352 L 584,548 L 548,548 L 538,464 L 524,548 L 492,548 Z",
-    linGrad(492, 294, 584, 548, [46, 78, 142, 255], [24, 42, 86, 255]), 8,
-    { parallax: 1.0, entrance: { kind: "pop_up", delay: 0.12, duration: 0.6, dist: 40 }, ambient: { kind: "float", amp: 4, freq: 3.2 } }),
-  layer("s11_sw", "M 702,326 A 26,26 0 1 0 754,326 A 26,26 0 1 0 702,326 Z M 700,358 L 756,358 L 812,548 L 644,548 Z",
-    linGrad(644, 300, 812, 548, [255, 252, 246, 255], [248, 212, 114, 255]), 8,
-    { parallax: 1.0, entrance: { kind: "pop_up", delay: 0.22, duration: 0.6, dist: 40 }, ambient: { kind: "float", amp: 4, freq: 3.2, phase: 0.6 }, stroke: { color: [212, 168, 72, 175], width: 2.2, ink: false } }),
-  layer("s11_heart", "M 640,268 C 640,248 612,244 612,266 C 612,286 640,302 640,308 C 640,302 668,286 668,266 C 668,244 640,248 640,268 Z",
+  // Unified Royal Couple & Cheering Dwarfs symbols (100% consistent faces, outfits & hats!)
+  unifiedActorLayer("s11_prince", "prince", {
+    pos: [510, 576], scale: 1.08, z: 8, expr: "happy", clip: "celebrate", dur: s11Dur,
+    parallax: 1.0, entrance: { kind: "pop_up", delay: 0.12, duration: 0.55, dist: 38 },
+  }),
+  unifiedActorLayer("s11_snow_white", "snow_white", {
+    pos: [760, 576], scale: 1.06, flip: true, z: 8, expr: "happy", prop: "bouquet", clip: "celebrate", dur: s11Dur,
+    parallax: 1.0, entrance: { kind: "pop_up", delay: 0.22, duration: 0.55, dist: 38 },
+  }),
+  layer("s11_heart", "M 640,248 C 640,228 612,224 612,246 C 612,266 640,282 640,288 C 640,282 668,266 668,246 C 668,224 640,228 640,248 Z",
     solid([236, 72, 98, 235]), 12,
     { parallax: 1.0, entrance: { kind: "scale_in", delay: 0.55, duration: 0.55 }, ambient: { kind: "pulse", amp: 10, freq: 2.6 } }),
-  // Cheering Dwarfs flanking left & right
-  ...[270, 355, 925, 1010].map((dx, i) => layer(`s11_dwarf_${i}`,
-    `M ${dx - 18},412 C ${dx - 12},382 ${dx + 14},382 ${dx + 22},412 L ${dx + 26},548 L ${dx - 24},548 Z`,
-    solid(i % 2 === 0 ? [58, 108, 78, 255] : [188, 112, 46, 255]), 6,
-    { parallax: 1.0, entrance: { kind: "pop_up", delay: 0.3 + i * 0.08, duration: 0.5, dist: 34 }, ambient: { kind: "float", amp: 7, freq: 5.5, phase: i * 0.9 } })),
+  ...[
+    [250, false, 0.3], [360, false, 0.38], [920, true, 0.46], [1030, true, 0.54],
+  ].map(([dx, flip, del], i) => unifiedActorLayer(`s11_dwarf_${i}`, "dwarf", {
+    pos: [dx, 576], scale: 0.84, flip, z: 6, expr: "happy", clip: "celebrate", dur: s11Dur, phase: i * 0.25,
+    parallax: 1.0, entrance: { kind: "pop_up", delay: del, duration: 0.5, dist: 34 },
+  })),
   // Fluttering Rose Petals Weather (`snow` particle mode tinted rose-pink for Rust+JS schema parity!)
   { id: "s11_petals", weather: { kind: "snow", intensity: 0.78, wind: 42, color: [255, 168, 192, 225] }, transform: { position: [0, 0], scale: [1, 1], rotation: 0, opacity: 1, z: 24 } },
   ...subLayers("s11", "从此，白雪公主和王子在众人的祝福中幸福地生活在一起。"),
@@ -181,7 +179,8 @@ const scene = {
   assets: [],
   audio: [],
   style_profile: { stroke_scale: 1, force_ink: false, default_cel_shade: false, grain: 0.04, bloom: 0.16 },
-  symbols: [],
+  animations: STORYBOOK_MG_ANIMATIONS,
+  symbols: getAllUnifiedSymbols(),
   shots,
 };
 

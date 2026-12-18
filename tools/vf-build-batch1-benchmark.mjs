@@ -18,6 +18,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { auditVectorFilmAsset } from "./vf-qa.mjs";
+import { getAllUnifiedSymbols, STORYBOOK_MG_ANIMATIONS, unifiedActorLayer } from "../packs/motion-graphics-kit/storybook-mg.mjs";
 
 const outPath = path.resolve("batches/snow-white-batch1.json");
 const solid = (c) => ({ kind: "solid", color: c });
@@ -144,6 +145,11 @@ const s1Layers = [
   layer("s1_window_trim", "M 230,540 L 230,240 C 230,68 1050,68 1050,240 L 1050,540 Z", null, 14,
     { parallax: 1.25, stroke: { color: [198, 156, 72, 190], width: 5, ink: false } }),
   layer("s1_sill_snow", "M 220,536 Q 430,508 640,530 T 1060,528 L 1060,554 L 220,554 Z", solid([244, 248, 255, 255]), 16, { parallax: 1.25 }),
+  // Unified Mother Queen sitting by the ebony winter window!
+  unifiedActorLayer("s1_mother_queen", "mother_queen", {
+    pos: [370, 585], scale: 1.02, z: 18, expr: "neutral", clip: "talk", dur: s1Dur,
+    parallax: 1.15, entrance: { kind: "slide_right", delay: 0.15, duration: 0.65, dist: 90 },
+  }),
   // Live layered snowfall weather + soft spotlight vignette
   { id: "s1_snow", weather: { kind: "snow", intensity: 0.72, wind: -54, color: [248, 252, 255, 215] }, transform: { position: [0, 0], scale: [1, 1], rotation: 0, opacity: 1, z: 22 } },
   { id: "s1_vignette", screen_space: true, fx: { kind: "spotlight", x: 640, y: 310, radius: 520, color: [8, 10, 22, 165] }, transform: { position: [0, 0], scale: [1, 1], rotation: 0, opacity: 1, z: 40 } },
@@ -234,10 +240,11 @@ const s3Layers = [
   layer("s3_spirit_eyes", "M 734,254 Q 748,244 760,254 Q 748,262 734,254 Z M 780,254 Q 792,244 806,254 Q 792,262 780,254 Z",
     solid([255, 255, 255, 235]), -1, { parallax: 0.96, ambient: { kind: "pulse", amp: 6, freq: 2.5 } }),
   { id: "s3_sparks", particles: { seed: 333, rate: 22, lifetime: 3.4, spread: [240, 360], velocity: [0, -34], velocity_jitter: [22, 16], gravity: [0, 0], color: [152, 255, 230, 235], size: 3.4, scale_range: [0.5, 1.4] }, transform: { position: [770, 300], scale: [1, 1], rotation: 0, opacity: 1, z: 2 } },
-  // Dramatic Rim-Lit Silhouette of Evil Queen in Left Foreground (parallax 1.24!)
-  layer("s3_queen_sil", "M 210,630 L 252,374 L 222,350 C 206,304 268,266 302,298 L 328,256 L 340,282 L 358,248 L 368,284 L 386,258 L 384,306 C 402,326 394,362 372,380 L 448,630 Z",
-    linGrad(210, 250, 430, 620, [26, 12, 42, 255], [14, 6, 24, 255]), 18,
-    { parallax: 1.24, entrance: { kind: "slide_right", delay: 0.2, duration: 0.7, dist: 120 }, stroke: { color: [118, 248, 218, 175], width: 2.8, ink: false }, ambient: { kind: "float", amp: 3, freq: 1.4 } }),
+  // Unified Evil Queen symbol facing the glowing Magic Mirror!
+  unifiedActorLayer("s3_evil_queen", "evil_queen", {
+    pos: [350, 585], scale: 1.16, z: 18, expr: "angry", clip: "command", dur: s3Dur, speaker: "queen",
+    parallax: 1.12, entrance: { kind: "slide_right", delay: 0.18, duration: 0.65, dist: 110 },
+  }),
   { id: "s3_vignette", screen_space: true, fx: { kind: "spotlight", x: 740, y: 310, radius: 540, color: [8, 4, 18, 180] }, transform: { position: [0, 0], scale: [1, 1], rotation: 0, opacity: 1, z: 40 } },
   ...subLayers("s3", "新王后凝视翡翠魔镜：「魔镜啊魔镜，谁是世上最美的女人？」"),
 ];
@@ -262,21 +269,10 @@ const s4Layers = [
   layer("s4_floor", "M -240,548 L 1560,548 L 1560,760 L -240,760 Z", linGrad(0, 548, 0, 760, [20, 42, 44, 255], [8, 14, 22, 255]), -8, { parallax: 1.0 }),
   // High-Energy Anime Speed Lines FX!
   { id: "s4_speed_lines", screen_space: true, fx: { kind: "speed_lines", count: 26, color: [196, 232, 255, 195] }, transform: { position: [0, 0], scale: [1, 1], rotation: 0, opacity: 1, z: 4 } },
-  // Iconic Stylized Silhouette of Snow White Sprinting (clean motion-graphics silhouette + streaming crimson cape!)
-  layer("s4_sw_cape", "M -18,-192 C -78,-182 -128,-146 -156,-110 C -106,-106 -62,-124 -16,-142 Z",
-    linGrad(-156, -150, -16, -150, [164, 24, 42, 255], [224, 48, 68, 255]), 10, {
-      pos: { keyframes: [[0, [340, 565]], [s4Dur, [900, 565], "ease_in_out"]] },
-      ambient: { kind: "sway", amp: 6, freq: 9.5 },
-    }),
-  layer("s4_sw_body", "M -6,-236 A 26,26 0 1 0 46,-236 A 26,26 0 1 0 -6,-236 Z M 8,-206 C 36,-198 48,-156 38,-112 L 82,-22 L 18,-14 L -38,-46 L -14,-118 C -24,-158 -16,-196 8,-206 Z",
-    linGrad(0, -260, 40, -10, [48, 86, 168, 255], [244, 198, 84, 255]), 12, {
-      pos: { keyframes: [[0, [340, 565]], [s4Dur, [900, 565], "ease_in_out"]] },
-      stroke: { color: [212, 238, 255, 165], width: 2.2, ink: false },
-      ambient: { kind: "float", amp: 9, freq: 11.5 },
-    }),
-  layer("s4_sw_ribbon", "M -2,-256 C -22,-272 -42,-260 -52,-248 C -30,-244 -14,-248 -2,-256 Z", solid([224, 48, 68, 255]), 13, {
-    pos: { keyframes: [[0, [340, 565]], [s4Dur, [900, 565], "ease_in_out"]] },
-    ambient: { kind: "float", amp: 9, freq: 11.5 },
+  // Unified Snow White symbol sprinting through the dark parallax forest!
+  unifiedActorLayer("s4_snow_white", "snow_white", {
+    pos: { keyframes: [[0, [290, 585]], [s4Dur, [920, 585], "ease_in_out"]] },
+    scale: 1.06, z: 12, expr: "fear", clip: "run", dur: s4Dur,
   }),
   // Foreground Dark Tree Trunks Whipping Past with Optical Depth-of-Field Bokeh (z=36, parallax 1.65!)
   layer("s4_fg_trunks", "M 180,-80 L 246,-80 L 270,780 L 154,780 Z M 860,-80 L 940,-80 L 968,780 L 832,780 Z M 1520,-80 L 1600,-80 L 1628,780 L 1492,780 Z",
@@ -327,7 +323,8 @@ const scene = {
   assets: [],
   audio: [],
   style_profile: { stroke_scale: 1, force_ink: false, default_cel_shade: false, grain: 0.04, bloom: 0.16 },
-  symbols: [],
+  animations: STORYBOOK_MG_ANIMATIONS,
+  symbols: getAllUnifiedSymbols(),
   shots,
 };
 

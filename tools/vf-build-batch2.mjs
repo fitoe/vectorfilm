@@ -15,6 +15,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { auditVectorFilmAsset } from "./vf-qa.mjs";
+import { getAllUnifiedSymbols, STORYBOOK_MG_ANIMATIONS, unifiedActorLayer } from "../packs/motion-graphics-kit/storybook-mg.mjs";
 
 const outPath = path.resolve("batches/snow-white-batch2.json");
 const solid = (c) => ({ kind: "solid", color: c });
@@ -106,26 +107,19 @@ const s6Layers = [
     radGrad(875, 210, 135, [255, 224, 156, 195], [255, 164, 92, 0]), -36, { parallax: 0.2 }),
   layer("s6_far_ridge", "M -200,450 Q 220,310 620,400 T 1480,350 L 1480,740 L -200,740 Z", linGrad(0, 310, 0, 620, [48, 42, 78, 255], [26, 24, 48, 255]), -24, { parallax: 0.42 }),
   layer("s6_mid_ridge", "M -200,520 Q 340,460 680,500 T 1480,480 L 1480,740 L -200,740 Z", solid([22, 26, 44, 255]), -12, { parallax: 0.9 }),
-  // 7 Silhouetted Dwarfs with Pointed Hats, Pickaxes & Glowing Golden Lanterns marching right!
+  // 7 Unified Dwarf Symbols marching in staggered rhythm with glowing golden mining lanterns!
   ...dwarfPositions.flatMap((dx, idx) => {
-    const bobPhase = idx * 0.85;
     const xStart = dx - 90;
     const xEnd = dx + 130;
-    const yBase = 524 + (idx % 2) * 8;
+    const yBase = 556 + (idx % 2) * 8;
     const posKfs = { keyframes: [[0, [xStart, yBase]], [s6Dur, [xEnd, yBase], "linear"]] };
     return [
-      // Lantern glow halo
-      layer(`s6_d_glow_${idx}`, "M 34,-74 A 46,46 0 1 0 126,-74 A 46,46 0 1 0 34,-74 Z",
-        radGrad(80, -74, 46, [255, 218, 108, 175], [255, 162, 48, 0]), 8,
-        { pos: posKfs, ambient: { kind: "float", amp: 6, freq: 7.5, phase: bobPhase }, blend_mode: "screen" }),
-      // Dwarf silhouette (pointed hat + beard + coat + pickaxe over shoulder)
-      layer(`s6_d_body_${idx}`,
-        "M -28,-132 C -20,-168 18,-178 44,-154 C 24,-146 32,-132 28,-120 C 36,-106 32,-88 18,-82 L 32,-16 L 12,-14 L 4,-42 L -8,-14 L -28,-16 L -22,-82 C -34,-94 -34,-116 -28,-132 Z M -54,-144 L 8,-102 L 4,-94 L -58,-136 Z",
-        solid([18, 20, 34, 255]), 10,
-        { pos: posKfs, ambient: { kind: "float", amp: 6, freq: 7.5, phase: bobPhase }, stroke: { color: [255, 214, 128, 130], width: 1.8, ink: false } }),
-      // Golden lantern bulb held forward
-      layer(`s6_d_lamp_${idx}`, "M 72,-82 L 88,-82 L 86,-64 L 74,-64 Z", solid([255, 242, 168, 255]), 12,
-        { pos: posKfs, ambient: { kind: "float", amp: 6, freq: 7.5, phase: bobPhase } }),
+      layer(`s6_d_glow_${idx}`, "M 22,-112 A 48,48 0 1 0 118,-112 A 48,48 0 1 0 22,-112 Z",
+        radGrad(70, -112, 48, [255, 218, 108, 165], [255, 162, 48, 0]), 8,
+        { pos: posKfs, blend_mode: "screen" }),
+      unifiedActorLayer(`s6_dwarf_${idx}`, "dwarf", {
+        pos: posKfs, scale: 0.72, z: 10 + (idx % 2), expr: "happy", clip: "march", dur: s6Dur, phase: idx * 0.14,
+      }),
     ];
   }),
   layer("s6_fg_grass", "M -200,564 Q 320,536 640,568 T 1480,552 L 1480,760 L -200,760 Z", solid([10, 12, 22, 255]), 22, { parallax: 1.38 }),
@@ -178,10 +172,13 @@ const s8Layers = [
     linGrad(0, 300, 0, 640, [48, 66, 108, 255], [24, 34, 62, 255]), -18, { parallax: 0.48 }),
   layer("s8_summit", "M -200,530 Q 320,448 640,478 T 1480,530 L 1480,740 L -200,740 Z",
     linGrad(0, 450, 0, 740, [64, 96, 86, 255], [24, 42, 42, 255]), -12, { parallax: 0.92 }),
-  // Stone pedestal + resting silhouette + Crystal Glass Coffin with luminous highlights!
+  // Stone pedestal + Unified Snow White Symbol resting peacefully inside the Crystal Glass Coffin!
   layer("s8_pedestal", "M 426,488 L 854,488 L 878,554 L 402,554 Z", linGrad(640, 488, 640, 554, [226, 232, 242, 255], [142, 152, 174, 255]), -4, { parallax: 1.0 }),
-  layer("s8_sw_rest", "M 518,458 A 22,22 0 1 0 562,458 A 22,22 0 1 0 518,458 Z M 560,468 C 608,452 678,454 756,472 L 756,488 L 542,488 Z",
-    linGrad(520, 444, 756, 488, [252, 234, 224, 255], [244, 202, 92, 255]), 2, { parallax: 1.0 }),
+  unifiedActorLayer("s8_snow_white", "snow_white", {
+    pos: [640, 504], scale: 0.88, z: 2, expr: "sleep", clip: "sleep", dur: s8Dur, parallax: 1.0,
+  }),
+  unifiedActorLayer("s8_dwarf_l", "dwarf", { pos: [310, 560], scale: 0.82, z: 4, expr: "fear", clip: "idle", dur: s8Dur, parallax: 1.0 }),
+  unifiedActorLayer("s8_dwarf_r", "dwarf", { pos: [970, 560], scale: 0.82, flip: true, z: 4, expr: "fear", clip: "idle", dur: s8Dur, parallax: 1.0 }),
   layer("s8_coffin", "M 454,398 L 826,398 L 852,488 L 428,488 Z",
     linGrad(454, 398, 826, 488, [222, 246, 255, 130], [156, 214, 250, 78]), 8,
     { parallax: 1.0, stroke: { color: [240, 252, 255, 235], width: 2.6, ink: false } }),
@@ -227,7 +224,8 @@ const scene = {
   assets: [],
   audio: [],
   style_profile: { stroke_scale: 1, force_ink: false, default_cel_shade: false, grain: 0.04, bloom: 0.16 },
-  symbols: [],
+  animations: STORYBOOK_MG_ANIMATIONS,
+  symbols: getAllUnifiedSymbols(),
   shots,
 };
 

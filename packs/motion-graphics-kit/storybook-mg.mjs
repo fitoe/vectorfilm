@@ -434,3 +434,46 @@ export const STORYBOOK_MG_CAST = [
   { id: "peddler",      speaker: "queen", archetype: "queen", cloak: true, defaultExpr: "angry", skin: [222, 198, 178, 255], hair: [120, 120, 132, 255], primary: [58, 54, 68, 255], secondary: [44, 40, 52, 255], accent: [146, 58, 48, 255], cloakColor: [36, 32, 42, 255] },
   { id: "prince",       speaker: "prince", archetype: "tunic", cloak: true, skin: [246, 214, 194, 255], hair: [88, 58, 38, 255], primary: [42, 72, 126, 255], secondary: [78, 92, 118, 255], accent: [204, 56, 68, 255], cloakColor: [186, 42, 58, 255] },
 ];
+
+export const STORYBOOK_MG_ANIMATIONS = {
+  idle: { duration: 2.8, loop: true, bones: { torso: { rot: [[0, 0], [1.4, 2.2], [2.8, 0]] }, head: { rot: [[0, -1], [1.4, 2.5], [2.8, -1]] }, arm_r: { rot: [[0, -4], [1.4, -12], [2.8, -4]] } } },
+  talk: { duration: 2.2, loop: true, bones: { torso: { rot: [[0, 1], [0.8, 4.5], [1.6, 0.5], [2.2, 1]] }, head: { rot: [[0, -2], [0.6, 4], [1.3, -3], [2.2, -2]] }, arm_r: { rot: [[0, -14], [0.5, -54, "back_out"], [1.3, -32], [1.8, -48], [2.2, -14]] } } },
+  offer: { duration: 2.0, loop: true, bones: { torso: { rot: [[0, 4], [0.8, 9], [2.0, 4]] }, arm_r: { rot: [[0, -48], [0.7, -86, "back_out"], [1.5, -80], [2.0, -48]] } } },
+  command: { duration: 1.8, loop: true, bones: { torso: { rot: [[0, -3], [0.4, 11, "back_out"], [1.3, 8], [1.8, -3]] }, head: { rot: [[0, 2], [0.4, -6], [1.8, 2]] }, arm_r: { rot: [[0, -18], [0.4, -98, "back_out"], [1.3, -90], [1.8, -18]] } } },
+  run: { duration: 0.52, loop: true, bones: { hip: { y: [[0, 0], [0.13, -12], [0.26, 2], [0.39, -12], [0.52, 0]] }, torso: { rot: [[0, 14], [0.26, 18], [0.52, 14]] }, head: { rot: [[0, -10], [0.26, -13], [0.52, -10]] }, arm_r: { rot: [[0, -56], [0.26, 36], [0.52, -56]] } } },
+  march: { duration: 0.68, loop: true, bones: { hip: { y: [[0, 0], [0.17, -9], [0.34, 1], [0.51, -9], [0.68, 0]] }, torso: { rot: [[0, 6], [0.34, 10], [0.68, 6]] }, arm_r: { rot: [[0, -42], [0.34, -24], [0.68, -42]] } } },
+  celebrate: { duration: 1.1, loop: true, bones: { hip: { y: [[0, 2], [0.35, -16, "ease_out"], [0.75, 4, "ease_in"], [1.1, 2]] }, torso: { rot: [[0, -3], [0.55, 4], [1.1, -3]] }, arm_r: { rot: [[0, -118], [0.45, -148, "back_out"], [1.1, -118]] } } },
+  sleep: { duration: 3.0, loop: true, bones: { hip: { y: [[0, 64], [1.5, 62], [3.0, 64]], rot: [[0, -86], [3.0, -86]] }, head: { rot: [[0, 6], [3.0, 6]] } } },
+  wake: { duration: 2.4, loop: false, bones: { hip: { y: [[0, 64], [1.2, 22], [2.4, 0, "back_out"]], rot: [[0, -86], [1.2, -22], [2.4, 0, "back_out"]] }, arm_r: { rot: [[0, -16], [1.2, -74], [2.4, -26]] } } },
+  dance_panic: { duration: 0.62, loop: true, bones: { hip: { y: [[0, 4], [0.16, -18], [0.31, 4], [0.47, -18], [0.62, 4]], rot: [[0, -10], [0.31, 10], [0.62, -10]] }, arm_r: { rot: [[0, -120], [0.31, 20], [0.62, -120]] } } },
+};
+
+export function getAllUnifiedSymbols() {
+  return STORYBOOK_MG_CAST.map((c) => buildStylizedCharacterSymbol(c));
+}
+
+export function unifiedActorLayer(id, symbolId, {
+  pos = [640, 585], scale = 1.0, flip = false, z = 12,
+  expr = "neutral", prop = "none", clip = "idle", dur = 5.0, loop = undefined,
+  phase = 0, parallax = undefined, entrance = undefined, speaker = undefined,
+  ground = false, ground_offset = 0,
+} = {}) {
+  const sx = Number((scale * (flip ? -1 : 1)).toFixed(3));
+  const sy = Number(scale.toFixed(3));
+  return {
+    id,
+    ...(ground ? { ground: true, ground_offset } : {}),
+    ...(parallax !== undefined ? { parallax } : {}),
+    ...(entrance ? { entrance } : {}),
+    symbol_instance: {
+      symbol: symbolId,
+      auto_lip_sync: expr !== "sleep",
+      ...(speaker ? { lip_sync_speaker: speaker } : {}),
+      slots: { expression: expr, prop },
+      motion_tracks: [
+        { clip, from: 0, to: dur, speed: 1.0, phase, ...(loop !== undefined ? { loop } : {}), blend_in: 0.14, blend_out: 0.12 },
+      ],
+    },
+    transform: { position: pos, scale: [sx, sy], rotation: 0, opacity: 1, z },
+  };
+}
