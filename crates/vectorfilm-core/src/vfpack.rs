@@ -377,6 +377,47 @@ fn build_title_plate_symbol() -> VectorSymbol {
     }
 }
 
+/// Built-in reusable cel-shaded 12-bone articulated Fairy-Tale Cast `.vfpack`
+/// (Snow White, Evil Queen, Prince, Huntsman, and 7 Dwarfs across motions & expressions).
+pub fn build_builtin_fairy_cast_pack() -> VfPack {
+    use crate::humanoid::{
+        compile_humanoid_to_symbol, skin_dwarf, skin_evil_queen, skin_huntsman, skin_prince,
+        skin_snow_white, FacialExpression, HumanoidMotion,
+    };
+    let sw = skin_snow_white();
+    let eq = skin_evil_queen();
+    let pr = skin_prince();
+    let hu = skin_huntsman();
+    let dw_default = skin_dwarf([220, 62, 58, 255], [168, 92, 54, 255]);
+
+    let symbols = vec![
+        compile_humanoid_to_symbol("rig_sw_idle", &sw, HumanoidMotion::IdleBreathe, FacialExpression::Happy, 1.8),
+        compile_humanoid_to_symbol("rig_sw_run", &sw, HumanoidMotion::RunFlee, FacialExpression::Surprised, 0.85),
+        compile_humanoid_to_symbol("rig_sw_wave", &sw, HumanoidMotion::WaveGreet, FacialExpression::Happy, 1.4),
+        compile_humanoid_to_symbol("rig_sw_faint", &sw, HumanoidMotion::CollapseFaint, FacialExpression::Sleeping, 2.2),
+        compile_humanoid_to_symbol("rig_queen_regal", &eq, HumanoidMotion::IdleBreathe, FacialExpression::Angry, 2.0),
+        compile_humanoid_to_symbol("rig_queen_offer", &eq, HumanoidMotion::OfferProp, FacialExpression::Neutral, 1.8),
+        compile_humanoid_to_symbol("rig_queen_dance", &eq, HumanoidMotion::DanceSpin, FacialExpression::Surprised, 0.9),
+        compile_humanoid_to_symbol("rig_prince_regal", &pr, HumanoidMotion::IdleBreathe, FacialExpression::Happy, 1.8),
+        compile_humanoid_to_symbol("rig_prince_wave", &pr, HumanoidMotion::WaveGreet, FacialExpression::Happy, 1.4),
+        compile_humanoid_to_symbol("rig_huntsman_stand", &hu, HumanoidMotion::IdleBreathe, FacialExpression::Neutral, 1.8),
+        compile_humanoid_to_symbol("rig_dwarf_walk", &dw_default, HumanoidMotion::WalkCycle, FacialExpression::Happy, 0.9),
+        compile_humanoid_to_symbol("rig_dwarf_mourn", &dw_default, HumanoidMotion::MournKneel, FacialExpression::Sleeping, 1.8),
+        compile_humanoid_to_symbol("rig_dwarf_wave", &dw_default, HumanoidMotion::WaveGreet, FacialExpression::Happy, 1.3),
+    ];
+
+    VfPack {
+        schema: "vectorfilm.pack/v0".to_string(),
+        id: "builtin_fairy_cast_rig".to_string(),
+        name: "VectorFilm Cel-Shaded 12-Bone Fairy Cast Pack".to_string(),
+        version: "0.4.0".to_string(),
+        author: "VectorFilm".to_string(),
+        tags: vec!["humanoid".to_string(), "cel_shaded".to_string(), "fairy_tale".to_string()],
+        color_palettes: HashMap::new(),
+        symbols,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

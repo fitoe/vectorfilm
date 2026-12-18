@@ -1,5 +1,6 @@
 pub mod audio_gen;
 pub mod cinema_montage;
+pub mod cinema_polish;
 pub mod create_pipeline;
 pub mod critic;
 pub mod director;

@@ -661,18 +661,25 @@ pub fn build_snow_white_complete_screenplay() -> Screenplay {
     let make_dwarf = |idx: usize, sx: f32, sy: f32, ex: f32, ey: f32, z: f32, acting: ActingPreset| {
         let (hat, tunic) = dwarf_palettes[idx % 7];
         let mut ov = HashMap::new();
-        ov.insert("hat".to_string(), hat);
-        ov.insert("tunic".to_string(), tunic);
+        ov.insert("head_hat".to_string(), hat);
+        ov.insert("torso".to_string(), tunic);
+        ov.insert("arm_l".to_string(), tunic);
+        ov.insert("arm_r".to_string(), tunic);
+        let role = match acting {
+            ActingPreset::MournKneel => "rig_dwarf_mourn",
+            ActingPreset::CelebrateWave => "rig_dwarf_wave",
+            _ => "rig_dwarf_walk",
+        };
         ActorBeat {
             id: format!("dwarf_{}", idx + 1),
-            role: "dwarf".to_string(),
+            role: role.to_string(),
             start_pos: [sx, sy],
             end_pos: [ex, ey],
             z,
-            scale: 0.84 + (idx % 3) as f32 * 0.04,
+            scale: 0.92 + (idx % 3) as f32 * 0.04,
             acting: Some(acting),
             color_overrides: ov,
-            time_offset: idx as f32 * 0.12,
+            time_offset: idx as f32 * 0.14,
         }
     };
 
@@ -690,13 +697,10 @@ pub fn build_snow_white_complete_screenplay() -> Screenplay {
         }
     };
 
-    let mut custom_symbols = vec![
-        build_prince_symbol(),
-        build_huntsman_symbol(),
-        build_snow_white_sleeping_symbol(),
-        build_glass_coffin_symbol(),
-        build_blood_snow_drop_symbol(),
-    ];
+    let mut custom_symbols = vectorfilm_core::vfpack::build_builtin_fairy_cast_pack().symbols;
+    custom_symbols.push(build_snow_white_sleeping_symbol());
+    custom_symbols.push(build_glass_coffin_symbol());
+    custom_symbols.push(build_blood_snow_drop_symbol());
     custom_symbols.extend(build_fairy_props_symbols());
 
     let mut custom_sets = HashMap::new();
@@ -704,7 +708,7 @@ pub fn build_snow_white_complete_screenplay() -> Screenplay {
     custom_sets.insert("mountain_peak".to_string(), build_mountain_peak_set());
 
     // Shot 7: 7 dwarfs marching home & greeting Snow White
-    let mut s7_actors = vec![actor("snow_white", "snow_white", 370.0, 575.0, 400.0, 575.0, 5.0, 0.96, Some(ActingPreset::CelebrateWave))];
+    let mut s7_actors = vec![actor("snow_white", "rig_sw_wave", 370.0, 575.0, 400.0, 575.0, 5.0, 0.96, None)];
     for i in 0..7 {
         let sx = 600.0 + i as f32 * 82.0;
         let ex = 530.0 + i as f32 * 82.0;
@@ -724,8 +728,8 @@ pub fn build_snow_white_complete_screenplay() -> Screenplay {
 
     // Shot 15: Grand Finale with Snow White, Prince & all 7 dwarfs
     let mut s15_actors = vec![
-        actor("snow_white", "snow_white", 575.0, 575.0, 575.0, 575.0, 6.0, 1.0, Some(ActingPreset::CelebrateWave)),
-        actor("prince", "prince", 715.0, 575.0, 715.0, 575.0, 7.0, 1.0, Some(ActingPreset::CelebrateWave)),
+        actor("snow_white", "rig_sw_wave", 575.0, 575.0, 575.0, 575.0, 6.0, 1.0, None),
+        actor("prince", "rig_prince_wave", 715.0, 575.0, 715.0, 575.0, 7.0, 1.0, None),
     ];
     for (i, &x) in [145.0, 240.0, 335.0, 430.0, 860.0, 955.0, 1050.0].iter().enumerate() {
         s15_actors.push(make_dwarf(i, x, 576.0, x, 576.0, 12.0 + i as f32, ActingPreset::CelebrateWave));
@@ -747,7 +751,7 @@ pub fn build_snow_white_complete_screenplay() -> Screenplay {
                 shot_type: ShotType::WideEstablishing,
                 duration: 4.4,
                 actors: vec![
-                    actor("mother_queen", "queen", 480.0, 575.0, 500.0, 575.0, 4.0, 0.96, Some(ActingPreset::StandRegal)),
+                    actor("mother_queen", "rig_queen_regal", 480.0, 575.0, 500.0, 575.0, 4.0, 0.96, None),
                     actor("blood_snow", "blood_snow_drop", 770.0, 575.0, 770.0, 575.0, 8.0, 1.0, None),
                 ],
                 dialogue: vec![DialogueCue {
@@ -768,7 +772,7 @@ pub fn build_snow_white_complete_screenplay() -> Screenplay {
                 duration: 4.6,
                 actors: vec![
                     actor("magic_mirror", "magic_mirror", 460.0, 545.0, 460.0, 545.0, 2.0, 0.96, None),
-                    actor("queen", "queen", 780.0, 575.0, 740.0, 575.0, 6.0, 0.98, Some(ActingPreset::StandRegal)),
+                    actor("queen", "rig_queen_regal", 780.0, 575.0, 740.0, 575.0, 6.0, 0.98, None),
                 ],
                 dialogue: vec![
                     DialogueCue {
@@ -795,9 +799,9 @@ pub fn build_snow_white_complete_screenplay() -> Screenplay {
                 shot_type: ShotType::CloseUp,
                 duration: 4.6,
                 actors: vec![
-                    actor("snow_white", "snow_white", 380.0, 548.0, 410.0, 548.0, 4.0, 0.9, Some(ActingPreset::AwakenSmile)),
+                    actor("snow_white", "rig_sw_wave", 380.0, 548.0, 410.0, 548.0, 4.0, 0.92, None),
                     actor("magic_mirror", "magic_mirror", 640.0, 535.0, 640.0, 535.0, 2.0, 0.92, None),
-                    actor("queen", "queen", 880.0, 548.0, 845.0, 548.0, 8.0, 0.96, Some(ActingPreset::StandRegal)),
+                    actor("queen", "rig_queen_regal", 880.0, 548.0, 845.0, 548.0, 8.0, 0.96, None),
                 ],
                 dialogue: vec![DialogueCue {
                     speaker: "魔镜".to_string(),
@@ -816,8 +820,8 @@ pub fn build_snow_white_complete_screenplay() -> Screenplay {
                 shot_type: ShotType::MediumTwoShot,
                 duration: 4.4,
                 actors: vec![
-                    actor("huntsman", "huntsman", 450.0, 575.0, 470.0, 575.0, 6.0, 0.98, Some(ActingPreset::StandRegal)),
-                    actor("snow_white", "snow_white", 715.0, 575.0, 845.0, 575.0, 8.0, 0.96, Some(ActingPreset::FleeRight)),
+                    actor("huntsman", "rig_huntsman_stand", 450.0, 575.0, 470.0, 575.0, 6.0, 0.98, None),
+                    actor("snow_white", "rig_sw_run", 715.0, 575.0, 865.0, 575.0, 8.0, 0.96, None),
                 ],
                 dialogue: vec![DialogueCue {
                     speaker: "旁白".to_string(),
@@ -835,7 +839,7 @@ pub fn build_snow_white_complete_screenplay() -> Screenplay {
                 mood: Mood::StormPanic,
                 shot_type: ShotType::DollyThrough25D,
                 duration: 4.0,
-                actors: vec![actor("snow_white", "snow_white", 310.0, 575.0, 920.0, 575.0, 8.0, 0.96, Some(ActingPreset::FleeRight))],
+                actors: vec![actor("snow_white", "rig_sw_run", 310.0, 575.0, 920.0, 575.0, 8.0, 0.96, None)],
                 dialogue: vec![DialogueCue {
                     speaker: "白雪公主".to_string(),
                     text: "森林好黑……又害怕又孤单，前面好像有灯光！".to_string(),
@@ -852,7 +856,7 @@ pub fn build_snow_white_complete_screenplay() -> Screenplay {
                 mood: Mood::WarmHearth,
                 shot_type: ShotType::WideEstablishing,
                 duration: 4.2,
-                actors: vec![actor("snow_white", "snow_white", 500.0, 565.0, 635.0, 565.0, 6.0, 0.94, Some(ActingPreset::CollapseSleep))],
+                actors: vec![actor("snow_white", "rig_sw_faint", 500.0, 565.0, 635.0, 565.0, 6.0, 0.94, None)],
                 dialogue: vec![DialogueCue {
                     speaker: "旁白".to_string(),
                     text: "屋里摆着七张小床、七把小椅子和七个小碗，公主吃了一点饭菜便睡着了。".to_string(),
@@ -888,7 +892,7 @@ pub fn build_snow_white_complete_screenplay() -> Screenplay {
                 duration: 4.0,
                 actors: vec![
                     actor("magic_mirror", "magic_mirror", 470.0, 535.0, 470.0, 535.0, 2.0, 0.94, None),
-                    actor("queen", "queen", 770.0, 548.0, 730.0, 548.0, 6.0, 0.98, Some(ActingPreset::StandRegal)),
+                    actor("queen", "rig_queen_regal", 770.0, 548.0, 730.0, 548.0, 6.0, 0.98, None),
                 ],
                 dialogue: vec![DialogueCue {
                     speaker: "王后".to_string(),
@@ -907,9 +911,9 @@ pub fn build_snow_white_complete_screenplay() -> Screenplay {
                 shot_type: ShotType::MediumTwoShot,
                 duration: 4.4,
                 actors: vec![
-                    actor("queen_peddler", "queen", 440.0, 575.0, 505.0, 575.0, 5.0, 0.96, Some(ActingPreset::OfferApple)),
+                    actor("queen_peddler", "rig_queen_offer", 440.0, 575.0, 505.0, 575.0, 5.0, 0.96, None),
                     actor("silk_ribbon", "silk_ribbon", 620.0, 520.0, 670.0, 510.0, 12.0, 0.9, None),
-                    actor("snow_white", "snow_white", 760.0, 575.0, 760.0, 575.0, 7.0, 0.96, Some(ActingPreset::CollapseSleep)),
+                    actor("snow_white", "rig_sw_faint", 760.0, 575.0, 760.0, 575.0, 7.0, 0.96, None),
                     make_dwarf(0, 230.0, 575.0, 320.0, 575.0, 10.0, ActingPreset::WalkParade),
                 ],
                 dialogue: vec![DialogueCue {
@@ -929,9 +933,9 @@ pub fn build_snow_white_complete_screenplay() -> Screenplay {
                 shot_type: ShotType::MediumTwoShot,
                 duration: 4.4,
                 actors: vec![
-                    actor("queen_comb", "queen", 450.0, 575.0, 515.0, 575.0, 5.0, 0.96, Some(ActingPreset::OfferApple)),
+                    actor("queen_comb", "rig_queen_offer", 450.0, 575.0, 515.0, 575.0, 5.0, 0.96, None),
                     actor("poison_comb", "poison_comb", 625.0, 500.0, 680.0, 475.0, 12.0, 0.85, None),
-                    actor("snow_white", "snow_white", 770.0, 575.0, 770.0, 575.0, 7.0, 0.96, Some(ActingPreset::CollapseSleep)),
+                    actor("snow_white", "rig_sw_faint", 770.0, 575.0, 770.0, 575.0, 7.0, 0.96, None),
                     make_dwarf(1, 980.0, 575.0, 890.0, 575.0, 10.0, ActingPreset::WalkParade),
                 ],
                 dialogue: vec![DialogueCue {
@@ -951,9 +955,9 @@ pub fn build_snow_white_complete_screenplay() -> Screenplay {
                 shot_type: ShotType::ExtremeCloseUp,
                 duration: 4.8,
                 actors: vec![
-                    actor("queen_farmer", "queen", 460.0, 548.0, 510.0, 548.0, 4.0, 0.96, Some(ActingPreset::OfferApple)),
+                    actor("queen_farmer", "rig_queen_offer", 460.0, 548.0, 510.0, 548.0, 4.0, 0.96, None),
                     actor("poison_apple", "apple", 635.0, 495.0, 705.0, 510.0, 16.0, 0.68, None),
-                    actor("snow_white", "snow_white", 785.0, 548.0, 785.0, 548.0, 8.0, 0.94, Some(ActingPreset::CollapseSleep)),
+                    actor("snow_white", "rig_sw_faint", 785.0, 548.0, 785.0, 548.0, 8.0, 0.94, None),
                 ],
                 dialogue: vec![DialogueCue {
                     speaker: "旁白".to_string(),
@@ -989,9 +993,9 @@ pub fn build_snow_white_complete_screenplay() -> Screenplay {
                 shot_type: ShotType::MediumTwoShot,
                 duration: 5.0,
                 actors: vec![
-                    actor("prince", "prince", 390.0, 575.0, 460.0, 575.0, 8.0, 0.98, Some(ActingPreset::StandRegal)),
+                    actor("prince", "rig_prince_regal", 390.0, 575.0, 460.0, 575.0, 8.0, 0.98, None),
                     actor("glass_coffin", "glass_coffin", 630.0, 576.0, 610.0, 576.0, 5.0, 0.96, None),
-                    actor("snow_white", "snow_white", 790.0, 575.0, 760.0, 575.0, 9.0, 0.96, Some(ActingPreset::AwakenSmile)),
+                    actor("snow_white", "rig_sw_wave", 790.0, 575.0, 760.0, 575.0, 9.0, 0.96, None),
                     actor("dislodged_apple", "apple", 795.0, 465.0, 935.0, 565.0, 15.0, 0.42, None),
                 ],
                 dialogue: vec![DialogueCue {
@@ -1012,7 +1016,7 @@ pub fn build_snow_white_complete_screenplay() -> Screenplay {
                 duration: 4.8,
                 actors: vec![
                     actor("magic_mirror", "magic_mirror", 310.0, 540.0, 310.0, 540.0, 2.0, 0.88, None),
-                    actor("queen", "queen", 640.0, 558.0, 675.0, 558.0, 8.0, 0.96, Some(ActingPreset::CollapseSleep)),
+                    actor("queen", "rig_queen_dance", 640.0, 558.0, 675.0, 558.0, 8.0, 0.96, None),
                     actor("iron_shoes", "iron_shoes", 650.0, 568.0, 678.0, 568.0, 12.0, 0.96, None),
                 ],
                 dialogue: vec![DialogueCue {

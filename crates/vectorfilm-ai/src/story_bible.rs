@@ -326,6 +326,9 @@ pub fn adapt_written_story(
         }
     }
 
+    // Cinema Look-Dev Pass: contact shadows, volumetric god rays, foreground bokeh & ambient particles!
+    let _ = crate::cinema_polish::apply_cinema_lookdev(&mut project);
+
     // Automated Shot-by-Shot Visual QA & Auto-Repair Loop
     let qa_report = run_visual_qa_and_repair(&mut project, 2);
 

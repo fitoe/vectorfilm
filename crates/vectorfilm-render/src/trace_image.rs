@@ -631,6 +631,80 @@ fn polygon_to_smooth_cubics(pts: &[[f32; 2]], smoothness: f32) -> Vec<CubicSegme
     segs
 }
 
+/// Traces an illustrated character PNG into a living, breathing pure-vector Flash MovieClip
+/// (`VectorSymbol`) with squash-and-stretch breathing & subtle sway keyframes so traced art
+/// immediately animates naturally on the 2.5D stage.
+pub fn trace_png_to_breathing_rig_symbol(
+    path: &Path,
+    symbol_id: &str,
+    options: &TraceOptions,
+    cycle_secs: f32,
+) -> Result<VectorSymbol, crate::RenderError> {
+    let base = trace_png_file_as_symbol(path, symbol_id, options)?;
+    let dur = cycle_secs.max(0.8);
+    let mid = dur * 0.5;
+    let mut layers = Vec::with_capacity(base.parts.len());
+    for (idx, part) in base.parts.into_iter().enumerate() {
+        layers.push(vectorfilm_core::Layer {
+            id: format!("{}_{}", symbol_id, idx),
+            parent: None,
+            bone: None,
+            rigid_body: None,
+            spring: None,
+            look_at: None,
+            face_rig: None,
+            skinned_ribbon: None,
+            water: None,
+            sph_fluid: None,
+            god_rays: None,
+            trail: None,
+            light: None,
+            weather: None,
+            vector_shape: Some(part.shape),
+            symbol_instance: None,
+            follow_path: None,
+            clip_mask_d: None,
+            is_mask: false,
+            masked_by: None,
+            filters: Vec::new(),
+            screen_space: false,
+            asset: String::new(),
+            transform: vectorfilm_core::Transform {
+                position: vectorfilm_core::Animated::Keyframes(vectorfilm_core::Keyframes {
+                    keyframes: vec![
+                        vectorfilm_core::Keyframe { time: 0.0, value: part.offset, easing: vectorfilm_core::Easing::EaseInOut },
+                        vectorfilm_core::Keyframe { time: mid, value: [part.offset[0], part.offset[1] - 3.5], easing: vectorfilm_core::Easing::EaseInOut },
+                        vectorfilm_core::Keyframe { time: dur, value: part.offset, easing: vectorfilm_core::Easing::EaseInOut },
+                    ],
+                }),
+                scale: vectorfilm_core::Animated::Keyframes(vectorfilm_core::Keyframes {
+                    keyframes: vec![
+                        vectorfilm_core::Keyframe { time: 0.0, value: [1.0, 1.0], easing: vectorfilm_core::Easing::EaseInOut },
+                        vectorfilm_core::Keyframe { time: mid, value: [0.985, 1.018], easing: vectorfilm_core::Easing::EaseInOut },
+                        vectorfilm_core::Keyframe { time: dur, value: [1.0, 1.0], easing: vectorfilm_core::Easing::EaseInOut },
+                    ],
+                }),
+                z: vectorfilm_core::Animated::Static(idx as f32 * 0.01),
+                ..vectorfilm_core::Transform::default()
+            },
+            visibility: vectorfilm_core::Visibility { from: 0.0, to: dur },
+            text: None,
+            particles: None,
+            clip_rect: None,
+            anchor: vectorfilm_core::Anchor::Center,
+            behaviors: Vec::new(),
+            blend_mode: vectorfilm_core::BlendMode::Normal,
+            lip_sync: None,
+        });
+    }
+    Ok(VectorSymbol {
+        id: symbol_id.to_string(),
+        duration: dur,
+        parts: Vec::new(),
+        layers,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

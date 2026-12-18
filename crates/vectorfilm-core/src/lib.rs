@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use thiserror::Error;
 
 pub mod acting;
+pub mod humanoid;
 pub mod physics;
 pub mod rig;
 pub mod stream;
