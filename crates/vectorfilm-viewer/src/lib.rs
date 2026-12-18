@@ -439,6 +439,7 @@ const VIEWER_HTML: &str = r#"<!doctype html>
           <label for="expFormat">导出格式</label>
           <select id="expFormat">
             <option value="html">HTML5 矢量包（独立网页 · 60fps 超轻量）</option>
+            <option value="vf">VF 原生矢量包 (.vf · 类 SWF 超小二进制)</option>
             <option value="mp4">MP4 视频</option>
             <option value="webm">WebM 视频</option>
             <option value="gif">GIF 动图</option>
@@ -1202,6 +1203,7 @@ const VIEWER_HTML: &str = r#"<!doctype html>
       expVideoOpts.style.display = isVideo ? 'grid' : 'none';
       if (fmt === 'gif') { expFps.value = '12'; expHint.textContent = '适合动图分享，建议 12 fps'; }
       else if (fmt === 'html') expHint.textContent = '单文件 60fps 矢量网页，体积小、打开即播';
+      else if (fmt === 'vf') expHint.textContent = 'VF01 类 SWF 超小二进制包，配合 <vf-player src="demo.vf"> 一行嵌入网页';
       else if (fmt === 'mp4') expHint.textContent = '通用高清视频格式，支持音画同步导出';
       else if (fmt === 'webm') expHint.textContent = '轻量化网页视频格式';
       else if (fmt === 'lottie') expHint.textContent = '标准 Lottie 矢量动效文件';
@@ -2009,6 +2011,7 @@ fn handle_client<R: VectorRenderer + ?Sized>(
             "gif" => ("gif", "image/gif"),
             "lottie" => ("lottie.json", "application/json"),
             "swf" => ("swf", "application/x-shockwave-flash"),
+            "vf" => ("vf", "application/octet-stream"),
             "html" => ("html", "text/html; charset=utf-8"),
             _ => ("mp4", "video/mp4"),
         };
@@ -2021,6 +2024,12 @@ fn handle_client<R: VectorRenderer + ?Sized>(
             "swf" => vectorfilm_export::export_swf(project, fps, &tmp_path)
                 .map(|s| s.frames)
                 .map_err(|e| e.to_string()),
+            "vf" => {
+                let raw_val = load_lossless_project_json(active_file.as_deref(), project);
+                vectorfilm_export::export_vf(&raw_val, base_dir, fps, &tmp_path)
+                    .map(|s| s.frames)
+                    .map_err(|e| e.to_string())
+            }
             "html" => {
                 let raw_val = load_lossless_project_json(active_file.as_deref(), project);
                 vectorfilm_export::export_web_bundle_json(&raw_val, base_dir, fps, &tmp_path)
@@ -2449,6 +2458,7 @@ fn start_async_export_job(
         "gif" => ("gif", "image/gif"),
         "lottie" => ("lottie.json", "application/json"),
         "swf" => ("swf", "application/x-shockwave-flash"),
+        "vf" => ("vf", "application/octet-stream"),
         "html" => ("html", "text/html; charset=utf-8"),
         _ => ("mp4", "video/mp4"),
     };
@@ -2488,6 +2498,12 @@ fn start_async_export_job(
             "swf" => {
                 set_export_state("running", 35, "正在编码 CWS 压缩 SWF 矢量动画...");
                 vectorfilm_export::export_swf(&proj_clone, fps, &tmp_path)
+                    .map(|s| s.frames)
+                    .map_err(|e| e.to_string())
+            }
+            "vf" => {
+                set_export_state("running", 35, "正在打包 VF01 原生二进制矢量包...");
+                vectorfilm_export::export_vf(&raw_clone, &base_clone, fps, &tmp_path)
                     .map(|s| s.frames)
                     .map_err(|e| e.to_string())
             }

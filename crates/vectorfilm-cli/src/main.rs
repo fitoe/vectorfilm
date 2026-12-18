@@ -16,7 +16,7 @@ use vectorfilm_ai::{
 };
 use vectorfilm_core::Project;
 use vectorfilm_export::{
-    export_gif, export_lottie, export_swf, export_video_ffmpeg, export_web_bundle_json,
+    export_gif, export_lottie, export_swf, export_vf, export_video_ffmpeg, export_web_bundle_json,
 };
 use vectorfilm_render::gpu::WgpuRenderer;
 use vectorfilm_render::{render_frames_parallel, ResvgRenderer, VectorRenderer};
@@ -443,8 +443,33 @@ fn run(args: Args) -> Result<(), String> {
             ffmpeg,
             backend,
         } => {
-            let project = read_project(&file)?;
-            validate_project(&project)?;
+            // Support direct 1-step `.swf` -> `.vf` / `.html` / `.mp4` / `.gif` / `.json` export!
+            let is_swf_input = file
+                .extension()
+                .and_then(|s| s.to_str())
+                .map(|s| s.eq_ignore_ascii_case("swf"))
+                .unwrap_or(false);
+            let (project, raw_val_opt) = if is_swf_input {
+                let (proj, summary) = vectorfilm_core::swf_import::import_swf_file(&file)
+                    .map_err(|e| e.to_string())?;
+                validate_project(&proj)?;
+                let val = serde_json::to_value(&proj).map_err(|e| e.to_string())?;
+                println!(
+                    "decoded SWF v{} ({}) in-memory: {}x{} @ {:.1}fps, {} frames, {} shapes",
+                    summary.version,
+                    if summary.compressed { "CWS" } else { "FWS" },
+                    summary.width,
+                    summary.height,
+                    summary.fps,
+                    summary.frame_count,
+                    summary.shape_count
+                );
+                (proj, Some(val))
+            } else {
+                let proj = read_project(&file)?;
+                validate_project(&proj)?;
+                (proj, None)
+            };
             let override_size = match (width, height) {
                 (Some(w), Some(h)) => Some((w, h)),
                 (Some(w), None) => Some((w, project.canvas.height)),
@@ -459,6 +484,17 @@ fn run(args: Args) -> Result<(), String> {
                 .unwrap_or("")
                 .to_ascii_lowercase();
 
+            let load_raw = || -> serde_json::Value {
+                if let Some(ref v) = raw_val_opt {
+                    v.clone()
+                } else {
+                    fs::read_to_string(&file)
+                        .ok()
+                        .and_then(|s| serde_json::from_str(&s).ok())
+                        .unwrap_or_else(|| serde_json::to_value(&project).unwrap_or_default())
+                }
+            };
+
             let frame_count = if ext == "gif" {
                 export_gif(&project, renderer.as_mut(), fps, &out, override_size)
                     .map_err(|e| e.to_string())?
@@ -469,13 +505,21 @@ fn run(args: Args) -> Result<(), String> {
                     stats.shapes, stats.texts, stats.bytes
                 );
                 stats.frames
+            } else if ext == "vf" {
+                let raw_val = load_raw();
+                let stats = export_vf(&raw_val, project_base_dir(&file), fps, &out)
+                    .map_err(|e| e.to_string())?;
+                println!(
+                    "encoded VF01 binary container: {} bytes raw -> {} bytes compressed ({:.1}% smaller)",
+                    stats.raw_bytes,
+                    stats.total_bytes,
+                    (1.0 - (stats.total_bytes as f64 / stats.raw_bytes.max(1) as f64)) * 100.0
+                );
+                stats.frames
             } else if ext == "json" {
                 export_lottie(&project, fps, &out).map_err(|e| e.to_string())?
             } else if ext == "html" {
-                let raw_val: serde_json::Value = fs::read_to_string(&file)
-                    .ok()
-                    .and_then(|s| serde_json::from_str(&s).ok())
-                    .unwrap_or_else(|| serde_json::to_value(&project).unwrap_or_default());
+                let raw_val = load_raw();
                 export_web_bundle_json(&raw_val, project_base_dir(&file), fps, &out)
                     .map_err(|e| e.to_string())?
             } else {
