@@ -528,7 +528,7 @@ const shots = [
     camera: { position: kf([[0, [0, 10]], [3.2, [0, -8], "ease_in_out"]]), zoom: kf([[0, 0.95], [3.2, 1.06, "ease_in_out"]]), roll: 0, z: 0, perspective: 0, focus_z: 10, aperture: 0.25 },
     transition_in: { kind: "fade", duration: 0.6 },
     overrides: {
-      g_sw: { transform: { position: [640, 412], scale: [0.74, 0.74] }, symbol_instance: { slots: { eyes: "closed" } } },
+      g_sw: { transform: { position: [640, 448], scale: [0.54, 0.54], rotation: -84 }, symbol_instance: { slots: { eyes: "closed" } } },
     },
     extra_layers: [...letterbox(), ...subtitle("s17_sub", "小矮人舍不得将她埋入泥土，造了一口透明玻璃棺守在山巅。", 3.2)],
   }),
@@ -539,7 +539,7 @@ const shots = [
     duration: 2.8,
     camera: { position: kf([[0, [0, -42]], [2.8, [0, -52], "ease_in_out"]]), zoom: kf([[0, 1.48], [2.8, 1.66, "ease_in_out"]]), roll: 0, z: 0, perspective: 0, focus_z: 10, aperture: 0.36 },
     overrides: {
-      g_sw: { symbol_instance: { slots: { eyes: "closed" } } },
+      g_sw: { transform: { position: [640, 435], scale: [0.72, 0.72], rotation: -80 }, symbol_instance: { slots: { eyes: "closed" } } },
     },
     extra_layers: [...letterbox()],
   }),
