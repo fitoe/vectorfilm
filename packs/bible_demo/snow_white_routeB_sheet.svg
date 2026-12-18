@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 440" width="1200" height="440">
+  <!-- VectorFilm Route B: Single-Sheet 3-View Pure Vector Turnaround (Front | 3/4 | Side) -->
+  <!-- Semantic layer IDs map 1:1 to Standard Rig v1 (full-body skeleton + 8-param Face Rig) -->
+
+  <!-- ═══ VIEW 1: FRONT (center x=200, feet y=410) ═══ -->
+  <g id="view_front" transform="translate(200, 410)">
+    <path id="hair_back" d="M -44,-330 C -58,-308 -58,-268 -44,-248 C -28,-238 28,-238 44,-248 C 58,-268 58,-308 44,-330 C 26,-352 -26,-352 -44,-330 Z" fill="#181c28" stroke="#0c0e16" stroke-width="2.2"/>
+    <path id="skirt" d="M -26,-190 C -54,-135 -74,-52 -82,-8 C -40,4 40,4 82,-8 C 74,-52 54,-135 26,-190 Z" fill="#f3c552" stroke="#5a3e16" stroke-width="2.2"/>
+    <path id="skirt_fold_l" d="M -12,-184 C -28,-128 -44,-54 -50,-6 L -34,-4 C -28,-54 -16,-126 -4,-184 Z" fill="#dfa835"/>
+    <path id="skirt_fold_r" d="M 12,-184 C 28,-128 44,-54 50,-6 L 34,-4 C 28,-54 16,-126 4,-184 Z" fill="#dfa835"/>
+    <path id="shoes" d="M -28,-8 C -34,4 -16,6 -12,-4 Z M 12,-4 C 16,6 34,4 28,-8 Z" fill="#b82834" stroke="#4a1016" stroke-width="1.6"/>
+    <path id="arm_l" d="M -38,-228 C -52,-196 -54,-158 -46,-132 C -42,-124 -32,-128 -34,-138 C -38,-160 -36,-192 -26,-218 Z" fill="#fce4d6" stroke="#8a5a4e" stroke-width="1.6"/>
+    <path id="arm_r" d="M 38,-228 C 52,-196 54,-158 46,-132 C 42,-124 32,-128 34,-138 C 38,-160 36,-192 26,-218 Z" fill="#fce4d6" stroke="#8a5a4e" stroke-width="1.6"/>
+    <path id="sleeve_l" d="M -28,-248 C -50,-254 -62,-234 -54,-214 C -46,-202 -30,-206 -24,-222 Z" fill="#2d4c94" stroke="#142246" stroke-width="2"/>
+    <path id="sleeve_l_slash" d="M -44,-238 C -48,-228 -44,-216 -38,-218 C -34,-224 -38,-234 -44,-238 Z" fill="#c82e3b"/>
+    <path id="sleeve_r" d="M 28,-248 C 50,-254 62,-234 54,-214 C 46,-202 30,-206 24,-222 Z" fill="#2d4c94" stroke="#142246" stroke-width="2"/>
+    <path id="sleeve_r_slash" d="M 44,-238 C 48,-228 44,-216 38,-218 C 34,-224 38,-234 44,-238 Z" fill="#c82e3b"/>
+    <path id="bodice" d="M -28,-248 C -16,-236 16,-236 28,-248 L 26,-190 C 12,-182 -12,-182 -26,-190 Z" fill="#253f7c" stroke="#121e3e" stroke-width="2.1"/>
+    <path id="collar" d="M -28,-248 C -40,-270 -30,-292 -12,-282 L -10,-252 Z M 28,-248 C 40,-270 30,-292 12,-282 L 10,-252 Z" fill="#faf7f2" stroke="#9aa3b2" stroke-width="1.8"/>
+    <path id="neck" d="M -10,-266 L 10,-266 L 12,-242 C 4,-236 -4,-236 -12,-242 Z" fill="#f7d5c2" stroke="#8a5a4e" stroke-width="1.5"/>
+    <path id="face" d="M -30,-318 C -32,-286 -20,-262 0,-260 C 20,-262 32,-286 30,-318 C 28,-338 -28,-338 -30,-318 Z" fill="#fdebe0" stroke="#7c5248" stroke-width="1.9"/>
+    <path id="blush_l" d="M -22,-286 C -22,-280 -12,-280 -12,-286 C -12,-292 -22,-292 -22,-286 Z" fill="#f29a9a" fill-opacity="0.45"/>
+    <path id="blush_r" d="M 12,-286 C 12,-280 22,-280 22,-286 C 22,-292 12,-292 12,-286 Z" fill="#f29a9a" fill-opacity="0.45"/>
+    <path id="eye_l" d="M -20,-298 C -16,-304 -8,-304 -6,-298 C -8,-292 -16,-292 -20,-298 Z" fill="#ffffff" stroke="#1c1822" stroke-width="1.8"/>
+    <path id="pupil_l" d="M -16,-298 C -16,-302 -10,-302 -10,-298 C -10,-294 -16,-294 -16,-298 Z" fill="#2c1e1c"/>
+    <path id="eye_r" d="M 6,-298 C 8,-304 16,-304 20,-298 C 16,-292 8,-292 6,-298 Z" fill="#ffffff" stroke="#1c1822" stroke-width="1.8"/>
+    <path id="pupil_r" d="M 10,-298 C 10,-302 16,-302 16,-298 C 16,-294 10,-294 10,-298 Z" fill="#2c1e1c"/>
+    <path id="brow_l" d="M -21,-309 C -16,-313 -10,-313 -6,-309" fill="none" stroke="#181822" stroke-width="2"/>
+    <path id="brow_r" d="M 6,-309 C 10,-313 16,-313 21,-309" fill="none" stroke="#181822" stroke-width="2"/>
+    <path id="nose" d="M 0,-290 L 2,-284 L -1,-283" fill="none" stroke="#b68576" stroke-width="1.4"/>
+    <path id="mouth" d="M -8,-274 C -4,-269 4,-269 8,-274 C 4,-271 -4,-271 -8,-274 Z" fill="#c93642" stroke="#8c1e2a" stroke-width="1.6"/>
+    <path id="hair_front" d="M -38,-312 C -32,-344 32,-344 38,-312 C 26,-328 12,-330 0,-322 C -12,-330 -26,-328 -38,-312 Z" fill="#181c28" stroke="#0c0e16" stroke-width="2"/>
+    <path id="headband" d="M -34,-328 C -16,-344 16,-344 34,-328 C 16,-338 -16,-338 -34,-328 Z" fill="#cf2c3a" stroke="#6c121c" stroke-width="1.5"/>
+    <path id="ribbon_bow" d="M -2,-342 C -14,-356 -24,-346 -12,-336 L 0,-338 L 12,-336 C 24,-346 14,-356 2,-342 Z" fill="#d93240" stroke="#6c121c" stroke-width="1.6"/>
+  </g>
+
+  <!-- ═══ VIEW 2: 3/4 VIEW (center x=600, feet y=410) ═══ -->
+  <g id="view_34" transform="translate(600, 410)">
+    <path id="hair_back" d="M -46,-328 C -60,-304 -56,-264 -38,-246 C -18,-238 22,-240 36,-254 C 48,-274 44,-312 28,-332 C 10,-350 -30,-348 -46,-328 Z" fill="#181c28" stroke="#0c0e16" stroke-width="2.2"/>
+    <path id="arm_r" d="M 22,-226 C 36,-196 42,-160 36,-134 C 32,-126 24,-130 26,-140 C 28,-160 24,-190 14,-216 Z" fill="#fce4d6" stroke="#8a5a4e" stroke-width="1.6"/>
+    <path id="sleeve_r" d="M 16,-246 C 34,-250 44,-232 38,-214 C 30,-204 18,-208 14,-222 Z" fill="#2d4c94" stroke="#142246" stroke-width="2"/>
+    <path id="skirt" d="M -26,-190 C -58,-135 -76,-52 -80,-8 C -36,4 38,4 76,-8 C 66,-52 46,-135 22,-190 Z" fill="#f3c552" stroke="#5a3e16" stroke-width="2.2"/>
+    <path id="skirt_fold_l" d="M -14,-184 C -34,-126 -48,-52 -52,-6 L -34,-4 C -28,-52 -16,-124 -4,-184 Z" fill="#dfa835"/>
+    <path id="skirt_fold_r" d="M 8,-184 C 22,-126 36,-52 42,-6 L 26,-4 C 20,-52 10,-124 0,-184 Z" fill="#dfa835"/>
+    <path id="shoes" d="M -22,-8 C -26,4 -6,6 -2,-4 Z M 10,-4 C 14,6 34,4 28,-8 Z" fill="#b82834" stroke="#4a1016" stroke-width="1.6"/>
+    <path id="bodice" d="M -26,-248 C -12,-236 14,-236 24,-248 L 22,-190 C 8,-182 -14,-182 -26,-190 Z" fill="#253f7c" stroke="#121e3e" stroke-width="2.1"/>
+    <path id="collar" d="M -28,-248 C -42,-272 -30,-294 -12,-282 L -10,-252 Z M 22,-248 C 32,-268 24,-288 10,-280 L 8,-252 Z" fill="#faf7f2" stroke="#9aa3b2" stroke-width="1.8"/>
+    <path id="arm_l" d="M -30,-224 C -42,-192 -38,-156 -28,-132 C -24,-124 -14,-128 -18,-138 C -24,-160 -26,-190 -18,-216 Z" fill="#fce4d6" stroke="#8a5a4e" stroke-width="1.6"/>
+    <path id="sleeve_l" d="M -24,-248 C -46,-254 -58,-234 -50,-212 C -40,-200 -24,-206 -18,-222 Z" fill="#2d4c94" stroke="#142246" stroke-width="2"/>
+    <path id="sleeve_l_slash" d="M -38,-238 C -42,-228 -38,-216 -32,-218 C -28,-224 -32,-234 -38,-238 Z" fill="#c82e3b"/>
+    <path id="neck" d="M -8,-266 L 10,-266 L 12,-242 C 4,-236 -4,-236 -10,-242 Z" fill="#f7d5c2" stroke="#8a5a4e" stroke-width="1.5"/>
+    <path id="face" d="M -26,-318 C -28,-286 -16,-262 6,-260 C 24,-262 32,-286 28,-318 C 24,-338 -24,-338 -26,-318 Z" fill="#fdebe0" stroke="#7c5248" stroke-width="1.9"/>
+    <path id="blush_l" d="M -14,-286 C -14,-280 -4,-280 -4,-286 C -4,-292 -14,-292 -14,-286 Z" fill="#f29a9a" fill-opacity="0.45"/>
+    <path id="eye_l" d="M -12,-298 C -8,-304 0,-304 2,-298 C 0,-292 -8,-292 -12,-298 Z" fill="#ffffff" stroke="#1c1822" stroke-width="1.8"/>
+    <path id="pupil_l" d="M -7,-298 C -7,-302 -1,-302 -1,-298 C -1,-294 -7,-294 -7,-298 Z" fill="#2c1e1c"/>
+    <path id="eye_r" d="M 12,-298 C 14,-304 22,-304 24,-298 C 22,-292 14,-292 12,-298 Z" fill="#ffffff" stroke="#1c1822" stroke-width="1.8"/>
+    <path id="pupil_r" d="M 16,-298 C 16,-302 22,-302 22,-298 C 22,-294 16,-294 16,-298 Z" fill="#2c1e1c"/>
+    <path id="brow_l" d="M -13,-309 C -8,-313 -2,-313 2,-309" fill="none" stroke="#181822" stroke-width="2"/>
+    <path id="brow_r" d="M 12,-309 C 16,-313 21,-313 24,-309" fill="none" stroke="#181822" stroke-width="2"/>
+    <path id="nose" d="M 10,-292 L 15,-284 L 9,-283" fill="none" stroke="#b68576" stroke-width="1.5"/>
+    <path id="mouth" d="M 0,-274 C 4,-269 12,-269 16,-274 C 12,-271 4,-271 0,-274 Z" fill="#c93642" stroke="#8c1e2a" stroke-width="1.6"/>
+    <path id="hair_front" d="M -38,-312 C -32,-346 26,-344 32,-316 C 18,-330 4,-330 -6,-320 C -18,-312 -24,-288 -26,-266 C -38,-278 -42,-298 -38,-312 Z" fill="#181c28" stroke="#0c0e16" stroke-width="2"/>
+    <path id="headband" d="M -32,-328 C -14,-344 16,-344 30,-328 C 14,-338 -14,-338 -32,-328 Z" fill="#cf2c3a" stroke="#6c121c" stroke-width="1.5"/>
+    <path id="ribbon_bow" d="M 0,-342 C -12,-356 -20,-346 -10,-336 L 2,-338 L 14,-336 C 24,-346 14,-356 4,-342 Z" fill="#d93240" stroke="#6c121c" stroke-width="1.6"/>
+  </g>
+
+  <!-- ═══ VIEW 3: SIDE PROFILE (center x=1000, feet y=410) ═══ -->
+  <g id="view_side" transform="translate(1000, 410)">
+    <path id="hair_back" d="M -42,-326 C -54,-300 -50,-260 -32,-246 C -16,-238 4,-242 12,-256 C 16,-278 14,-314 -4,-334 C -18,-348 -34,-344 -42,-326 Z" fill="#181c28" stroke="#0c0e16" stroke-width="2.2"/>
+    <path id="skirt" d="M -22,-190 C -50,-134 -68,-52 -72,-8 C -28,4 28,4 66,-8 C 56,-52 38,-134 18,-190 Z" fill="#f3c552" stroke="#5a3e16" stroke-width="2.2"/>
+    <path id="skirt_fold_l" d="M -12,-184 C -30,-126 -42,-52 -46,-6 L -28,-4 C -22,-52 -12,-124 -2,-184 Z" fill="#dfa835"/>
+    <path id="shoes" d="M -10,-8 C -12,4 16,6 22,-4 C 14,-8 0,-8 -10,-8 Z" fill="#b82834" stroke="#4a1016" stroke-width="1.6"/>
+    <path id="bodice" d="M -20,-248 C -6,-238 10,-238 18,-248 L 18,-190 C 6,-182 -12,-182 -22,-190 Z" fill="#253f7c" stroke="#121e3e" stroke-width="2.1"/>
+    <path id="collar" d="M -22,-248 C -36,-270 -26,-294 -8,-282 L -6,-250 Z" fill="#faf7f2" stroke="#9aa3b2" stroke-width="1.8"/>
+    <path id="arm_l" d="M -8,-222 C -14,-188 -6,-154 6,-132 C 12,-124 20,-130 14,-140 C 6,-160 2,-188 4,-216 Z" fill="#fce4d6" stroke="#8a5a4e" stroke-width="1.6"/>
+    <path id="sleeve_l" d="M -10,-248 C -28,-250 -36,-230 -26,-212 C -16,-202 0,-206 4,-222 Z" fill="#2d4c94" stroke="#142246" stroke-width="2"/>
+    <path id="sleeve_l_slash" d="M -18,-236 C -22,-226 -18,-216 -12,-218 C -8,-224 -12,-232 -18,-236 Z" fill="#c82e3b"/>
+    <path id="neck" d="M -8,-266 L 8,-266 L 10,-242 C 2,-236 -4,-236 -10,-242 Z" fill="#f7d5c2" stroke="#8a5a4e" stroke-width="1.5"/>
+    <path id="face" d="M -16,-320 C -18,-286 -12,-264 6,-260 C 20,-260 24,-274 22,-282 L 28,-286 L 22,-294 C 24,-312 16,-334 -2,-334 C -10,-334 -14,-328 -16,-320 Z" fill="#fdebe0" stroke="#7c5248" stroke-width="1.9"/>
+    <path id="eye_l" d="M 8,-298 C 12,-304 18,-304 20,-298 C 18,-292 12,-292 8,-298 Z" fill="#ffffff" stroke="#1c1822" stroke-width="1.8"/>
+    <path id="pupil_l" d="M 13,-298 C 13,-302 18,-302 18,-298 C 18,-294 13,-294 13,-298 Z" fill="#2c1e1c"/>
+    <path id="brow_l" d="M 8,-309 C 12,-313 18,-312 20,-308" fill="none" stroke="#181822" stroke-width="2"/>
+    <path id="mouth" d="M 14,-274 C 18,-270 22,-271 23,-274" fill="none" stroke="#c93642" stroke-width="2.2"/>
+    <path id="hair_front" d="M -26,-322 C -18,-346 16,-344 22,-318 C 10,-328 -2,-324 -8,-304 C -14,-284 -12,-266 -22,-256 C -36,-272 -36,-304 -26,-322 Z" fill="#181c28" stroke="#0c0e16" stroke-width="2"/>
+    <path id="headband" d="M -22,-332 C -6,-344 12,-342 20,-326 C 8,-336 -8,-336 -22,-332 Z" fill="#cf2c3a" stroke="#6c121c" stroke-width="1.5"/>
+    <path id="ribbon_bow" d="M -2,-342 C -12,-356 -18,-344 -8,-336 L 4,-338 Z" fill="#d93240" stroke="#6c121c" stroke-width="1.6"/>
+  </g>
+</svg>
