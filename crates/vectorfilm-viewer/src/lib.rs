@@ -1385,6 +1385,7 @@ const VIEWER_HTML: &str = r#"<!doctype html>
         vecPlayer.setMuted(true);
         vecPlayer.load(meta, 0);
         vecPlayer.pause();
+        if (typeof vecPlayer.waitForImages === 'function') await vecPlayer.waitForImages();
       }
       const zeroCopyVec = !!(vecPlayer && vecCanvas.width === width && vecCanvas.height === height);
 
@@ -1772,8 +1773,9 @@ fn handle_client<R: VectorRenderer + ?Sized>(
             }
         }
     }
-    let mut body_bytes = vec![0u8; content_len];
-    if content_len > 0 {
+    let safe_len = content_len.min(64 * 1024 * 1024);
+    let mut body_bytes = vec![0u8; safe_len];
+    if safe_len > 0 {
         reader.read_exact(&mut body_bytes)?;
     }
 
@@ -1786,6 +1788,30 @@ fn handle_client<R: VectorRenderer + ?Sized>(
         )?;
     } else if path == "/runtime/vectorfilm-player.js" {
         write_response(&mut stream, "200 OK", "application/javascript; charset=utf-8", UNIFIED_PLAYER_RUNTIME_JS.as_bytes())?;
+    } else if path.starts_with("/api/file?") {
+        let query = path.split_once('?').map(|(_, q)| q).unwrap_or("");
+        let rel_raw = parse_query_param(query, "path").unwrap_or_default();
+        let rel = percent_decode(&rel_raw);
+        if rel.is_empty() || rel.contains("..") || rel.starts_with('/') || rel.starts_with('\\') || rel.contains(':') {
+            write_response(&mut stream, "400 Bad Request", "text/plain", b"invalid path")?;
+        } else {
+            let candidate = base_dir.join(&rel);
+            let target = if candidate.exists() { candidate } else { PathBuf::from(&rel) };
+            match fs::read(&target) {
+                Ok(bytes) => {
+                    let mime = match target.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase().as_str() {
+                        "png" => "image/png",
+                        "webp" => "image/webp",
+                        "jpg" | "jpeg" => "image/jpeg",
+                        "svg" => "image/svg+xml",
+                        "gif" => "image/gif",
+                        _ => "application/octet-stream",
+                    };
+                    write_response(&mut stream, "200 OK", mime, &bytes)?;
+                }
+                Err(_) => write_response(&mut stream, "404 Not Found", "text/plain", b"file not found")?,
+            }
+        }
     } else if path == "/api/capabilities" {
         let ff = detect_ffmpeg_binary();
         let payload = serde_json::json!({

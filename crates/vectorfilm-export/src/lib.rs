@@ -663,6 +663,54 @@ pub fn export_web_bundle_json(
         .unwrap_or("vectorfilm");
 
     let mut bundled_project = raw_project.clone();
+    // Embed local Spine/Live2D image parts as base64 data URIs (deduplicated) for offline standalone H5
+    {
+        let mut img_cache: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+        let mut embed_layers = |layers: &mut Vec<serde_json::Value>| {
+            for l in layers.iter_mut() {
+                if let Some(src) = l.get("image").and_then(|im| im.get("source")).and_then(|v| v.as_str()).map(|s| s.to_string()) {
+                    if src.starts_with("data:") || src.starts_with("http://") || src.starts_with("https://") {
+                        continue;
+                    }
+                    let data_uri = if let Some(cached) = img_cache.get(&src) {
+                        Some(cached.clone())
+                    } else {
+                        let candidate = base_dir.join(&src);
+                        let p = if candidate.exists() { candidate } else { PathBuf::from(&src) };
+                        fs::read(&p).ok().map(|bytes| {
+                            let mime = match p.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase().as_str() {
+                                "png" => "image/png",
+                                "webp" => "image/webp",
+                                "jpg" | "jpeg" => "image/jpeg",
+                                "svg" => "image/svg+xml",
+                                _ => "image/png",
+                            };
+                            let b64 = base64::Engine::encode(&base64::engine::general_purpose::STANDARD, &bytes);
+                            let uri = format!("data:{mime};base64,{b64}");
+                            img_cache.insert(src.clone(), uri.clone());
+                            uri
+                        })
+                    };
+                    if let Some(uri) = data_uri {
+                        if let Some(im_obj) = l.get_mut("image").and_then(|v| v.as_object_mut()) {
+                            im_obj.insert("source".to_string(), serde_json::Value::String(uri));
+                        }
+                    }
+                }
+            }
+        };
+        if let Some(syms) = bundled_project.get_mut("symbols").and_then(|v| v.as_array_mut()) {
+            for s in syms.iter_mut() {
+                if let Some(ls) = s.get_mut("layers").and_then(|v| v.as_array_mut()) { embed_layers(ls); }
+            }
+        }
+        if let Some(shots) = bundled_project.get_mut("shots").and_then(|v| v.as_array_mut()) {
+            for sh in shots.iter_mut() {
+                if let Some(ls) = sh.get_mut("layers").and_then(|v| v.as_array_mut()) { embed_layers(ls); }
+                if let Some(ls) = sh.get_mut("extra_layers").and_then(|v| v.as_array_mut()) { embed_layers(ls); }
+            }
+        }
+    }
     if let Some(audio_arr) = bundled_project.get_mut("audio").and_then(|v| v.as_array_mut()) {
         for tr in audio_arr.iter_mut() {
             if let Some(src) = tr.get("source").and_then(|v| v.as_str()).map(|s| s.to_string()) {

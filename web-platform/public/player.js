@@ -48,6 +48,8 @@
       this.activeNodes = [];
       this.audioBuffers = new Map();
       this.audioRawCache = new Map();
+      this.imageCache = new Map();
+      this._pendingImages = [];
       this.audioTrackNodes = [];
       this.voiceAnalyser = null;
       this.voiceData = null;
@@ -120,6 +122,7 @@
       this.audioBuffers.clear();
       this.audioRawCache.clear();
       this._preloadAudioTracks(project.audio || []);
+      this._preloadImages(project);
       const w = project.canvas?.width || 1280;
       const h = project.canvas?.height || 720;
       if (this.canvas.width !== w || this.canvas.height !== h) {
@@ -1005,6 +1008,78 @@
       return vs.d || "";
     }
 
+    _resolveImageUrl(src) {
+      if (!src || typeof src !== "string") return "";
+      if (src.startsWith("data:") || src.startsWith("http://") || src.startsWith("https://") || src.startsWith("/") || src.startsWith("blob:")) {
+        return src;
+      }
+      if (typeof window !== "undefined" && window.location && window.location.protocol.startsWith("http")) {
+        return `/api/file?path=${encodeURIComponent(src)}`;
+      }
+      return src;
+    }
+
+    _getOrLoadImage(src) {
+      if (!src || typeof Image === "undefined") return null;
+      const existing = this.imageCache.get(src);
+      if (existing) return existing;
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      const rec = { img, loaded: false, failed: false };
+      this.imageCache.set(src, rec);
+      const p = new Promise((resolve) => {
+        img.onload = () => {
+          rec.loaded = true;
+          if (this.project && !this.playing) this.drawAt(this.curTime);
+          resolve(rec);
+        };
+        img.onerror = () => { rec.failed = true; resolve(rec); };
+      });
+      this._pendingImages.push(p);
+      img.src = this._resolveImageUrl(src);
+      return rec;
+    }
+
+    _preloadImages(project) {
+      this._pendingImages = [];
+      const visitLayers = (layers) => {
+        if (!Array.isArray(layers)) return;
+        for (const l of layers) {
+          if (l?.image?.source) this._getOrLoadImage(l.image.source);
+        }
+      };
+      for (const sym of project.symbols || []) visitLayers(sym.layers);
+      for (const st of Array.isArray(project.stages) ? project.stages : Object.values(project.stages || {})) visitLayers(st?.layers);
+      for (const sh of project.shots || []) { visitLayers(sh.layers); visitLayers(sh.extra_layers); }
+    }
+
+    async waitForImages() {
+      if (this._pendingImages && this._pendingImages.length) {
+        await Promise.all(this._pendingImages);
+      }
+    }
+
+    _drawImagePart(ctx, im) {
+      if (!im || !im.source) return;
+      const rec = this._getOrLoadImage(im.source);
+      if (!rec || !rec.loaded || rec.failed) return;
+      const img = rec.img;
+      const crop = Array.isArray(im.crop) && im.crop.length === 4 ? im.crop : null;
+      const sw = crop ? crop[2] : (img.naturalWidth || img.width || 1);
+      const sh = crop ? crop[3] : (img.naturalHeight || img.height || 1);
+      const dw = im.width || sw;
+      const dh = im.height || sh;
+      const ax = Array.isArray(im.anchor) ? im.anchor[0] : 0.5;
+      const ay = Array.isArray(im.anchor) ? im.anchor[1] : 0.5;
+      const dx = (im.x || 0) - dw * ax;
+      const dy = (im.y || 0) - dh * ay;
+      if (crop) {
+        ctx.drawImage(img, crop[0], crop[1], crop[2], crop[3], dx, dy, dw, dh);
+      } else {
+        ctx.drawImage(img, dx, dy, dw, dh);
+      }
+    }
+
     _drawShape(ctx, vs, t, ovColor, celShade) {
       const d = this._resolveShapeD(vs, t);
       if (!d) return;
@@ -1573,6 +1648,7 @@
           if (px || py) ctx.translate(-px, -py);
           this._filters(ctx, l.filters, st);
           if (l.procedural_mouth) this._drawProceduralMouth(ctx, l.procedural_mouth, rigVals);
+          else if (l.image) this._drawImagePart(ctx, l.image);
           else if (l.vector_shape) this._drawShape(ctx, l.vector_shape, st, ov[l.id], l.cel_shade);
           if (l.symbol_instance) this._drawSymbol(ctx, l.symbol_instance, st, depth + 1);
           ctx.restore();
@@ -1785,6 +1861,8 @@
           this._drawWeather(ctx, l.weather, localT, W, H);
         } else if (l.god_rays) {
           this._drawGodRays(ctx, l.god_rays, localT);
+        } else if (l.image) {
+          this._drawImagePart(ctx, l.image);
         } else if (l.vector_shape) {
           this._drawShape(ctx, l.vector_shape, localT, null, l.cel_shade);
         } else if (l.symbol_instance) {
