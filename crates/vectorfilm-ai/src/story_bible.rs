@@ -212,6 +212,7 @@ pub fn adapt_written_story(
                     time_offset: 0.0,
                     speed: 1.0,
                     frame_time: None,
+                    slots: std::collections::HashMap::new(),
                     color_overrides: HashMap::new(),
                 }),
                 follow_path: None,
@@ -235,6 +236,11 @@ pub fn adapt_written_story(
                 behaviors: Vec::new(),
                 blend_mode: BlendMode::Add,
                 lip_sync: None,
+                ground: false,
+                ground_offset: 0.0,
+                parallax: None,
+                slot: None,
+                slot_variant: None,
             });
         }
     }
@@ -372,6 +378,7 @@ fn build_title_card_shot(
             speed: 1.0,
             play_mode: SymbolPlayMode::PlayOnce,
             frame_time: None,
+            slots: std::collections::HashMap::new(),
         }),
         follow_path: None,
         clip_mask_d: None,
@@ -392,6 +399,11 @@ fn build_title_card_shot(
         behaviors: Vec::new(),
         blend_mode: BlendMode::Add,
         lip_sync: None,
+        ground: false,
+        ground_offset: 0.0,
+        parallax: None,
+        slot: None,
+        slot_variant: None,
     };
 
     let title_layer = Layer {
@@ -448,6 +460,11 @@ fn build_title_card_shot(
         behaviors: Vec::new(),
         blend_mode: BlendMode::Normal,
         lip_sync: None,
+        ground: false,
+        ground_offset: 0.0,
+        parallax: None,
+        slot: None,
+        slot_variant: None,
     };
 
     let sub_layer = Layer {
@@ -496,6 +513,11 @@ fn build_title_card_shot(
         behaviors: Vec::new(),
         blend_mode: BlendMode::Normal,
         lip_sync: None,
+        ground: false,
+        ground_offset: 0.0,
+        parallax: None,
+        slot: None,
+        slot_variant: None,
     };
 
     Shot {
@@ -503,6 +525,7 @@ fn build_title_card_shot(
         start,
         duration,
         background: Some([7, 10, 20, 255]),
+        ground_y: None,
         transition_in: Some(Transition { kind: t_in, duration: 0.55 }),
         transition_out: Some(Transition { kind: t_out, duration: 0.45 }),
         camera: Camera::default(),

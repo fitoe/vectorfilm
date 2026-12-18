@@ -228,6 +228,11 @@ impl ScenePlanner for RuleBasedPlanner {
                     behaviors: Vec::new(),
                     blend_mode: BlendMode::Normal,
                     lip_sync: None,
+                    ground: false,
+                    ground_offset: 0.0,
+                    parallax: None,
+                    slot: None,
+                    slot_variant: None,
                 });
             }
             day_layers.push(Layer {
@@ -276,6 +281,11 @@ impl ScenePlanner for RuleBasedPlanner {
                 behaviors: Vec::new(),
                 blend_mode: BlendMode::Normal,
                 lip_sync: None,
+                ground: false,
+                ground_offset: 0.0,
+                parallax: None,
+                slot: None,
+                slot_variant: None,
             });
 
             shots.push(Shot {
@@ -287,6 +297,7 @@ impl ScenePlanner for RuleBasedPlanner {
                 physics_world: None,
                 post_process: None,
                 camera_shake: None,
+                ground_y: None,
                 transition_in: Some(Transition {
                     kind: TransitionKind::Fade,
                     duration: (half * 0.15).min(0.6),
@@ -352,6 +363,11 @@ impl ScenePlanner for RuleBasedPlanner {
                     behaviors: Vec::new(),
                     blend_mode: BlendMode::Normal,
                     lip_sync: None,
+                    ground: false,
+                    ground_offset: 0.0,
+                    parallax: None,
+                    slot: None,
+                    slot_variant: None,
                 });
             }
             night_layers.push(Layer {
@@ -400,6 +416,11 @@ impl ScenePlanner for RuleBasedPlanner {
                 behaviors: Vec::new(),
                 blend_mode: BlendMode::Normal,
                 lip_sync: None,
+                ground: false,
+                ground_offset: 0.0,
+                parallax: None,
+                slot: None,
+                slot_variant: None,
             });
 
             shots.push(Shot {
@@ -411,6 +432,7 @@ impl ScenePlanner for RuleBasedPlanner {
                 physics_world: None,
                 post_process: None,
                 camera_shake: None,
+                ground_y: None,
                 transition_in: None,
                 transition_out: Some(Transition {
                     kind: TransitionKind::Fade,
@@ -462,6 +484,11 @@ impl ScenePlanner for RuleBasedPlanner {
                         behaviors: Vec::new(),
                         blend_mode: BlendMode::Normal,
                         lip_sync: None,
+                        ground: false,
+                        ground_offset: 0.0,
+                        parallax: None,
+                        slot: None,
+                        slot_variant: None,
                     });
                 }
             }
@@ -503,6 +530,11 @@ impl ScenePlanner for RuleBasedPlanner {
                         behaviors: Vec::new(),
                         blend_mode: BlendMode::Normal,
                         lip_sync: None,
+                        ground: false,
+                        ground_offset: 0.0,
+                        parallax: None,
+                        slot: None,
+                        slot_variant: None,
                     });
                 }
             }
@@ -552,6 +584,11 @@ impl ScenePlanner for RuleBasedPlanner {
                 behaviors: Vec::new(),
                 blend_mode: BlendMode::Normal,
                 lip_sync: None,
+                ground: false,
+                ground_offset: 0.0,
+                parallax: None,
+                slot: None,
+                slot_variant: None,
             });
 
             let bg_color = if has_night {
@@ -569,6 +606,7 @@ impl ScenePlanner for RuleBasedPlanner {
                 physics_world: None,
                 post_process: None,
                 camera_shake: None,
+                ground_y: None,
                 transition_in: Some(Transition {
                     kind: TransitionKind::Fade,
                     duration: 0.5_f32.min(duration * 0.2),

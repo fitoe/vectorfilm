@@ -159,6 +159,14 @@ export function auditVectorFilmAsset(doc, opts = {}) {
         message: "Scene project contains no shots.",
         hint: "Add at least one shot to project.shots.",
       });
+    } else if (doc.shots.length >= 3 && symbols.length === 0) {
+      issues.push({
+        severity: "error",
+        code: "missing_shared_symbols",
+        target: "project.symbols",
+        message: `Multi-shot story (${doc.shots.length} shots) defines 0 shared symbols — high risk of inconsistent characters across shots.`,
+        hint: "Define reusable character/prop symbols in project.symbols and instantiate them via symbol_instance.",
+      });
     } else {
       for (const shot of doc.shots) {
         if (shot.stage && !stageMap.has(shot.stage)) {

@@ -41,6 +41,11 @@ fn blank_fx_layer(id: String, dur: f32) -> Layer {
         behaviors: Vec::new(),
         blend_mode: BlendMode::Normal,
         lip_sync: None,
+        ground: false,
+        ground_offset: 0.0,
+        parallax: None,
+        slot: None,
+        slot_variant: None,
     }
 }
 

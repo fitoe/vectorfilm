@@ -117,13 +117,19 @@ pub fn build_prince_symbol() -> VectorSymbol {
         behaviors: Vec::new(),
         blend_mode: vectorfilm_core::BlendMode::Normal,
         lip_sync: None,
+        ground: false,
+        ground_offset: 0.0,
+        parallax: None,
+        slot: None,
+        slot_variant: None,
     };
     cape_layer.transform.z = Animated::Static(-1.0);
     VectorSymbol {
         id: "prince".to_string(),
         duration: 1.6,
         layers: vec![cape_layer],
-        parts: vec![
+        default_slots: std::collections::HashMap::new(),
+parts: vec![
             static_part(
                 "prince_legs",
                 "M -22 -74 L -6 -74 L -8 0 L -24 0 Z M 6 -74 L 22 -74 L 24 0 L 8 0 Z",
@@ -211,7 +217,8 @@ pub fn build_huntsman_symbol() -> VectorSymbol {
         id: "huntsman".to_string(),
         duration: 1.5,
         layers: Vec::new(),
-        parts: vec![
+        default_slots: std::collections::HashMap::new(),
+parts: vec![
             static_part(
                 "huntsman_cloak",
                 "M -36 -180 L 36 -180 L 54 -30 L -54 -30 Z",
@@ -306,7 +313,8 @@ pub fn build_snow_white_sleeping_symbol() -> VectorSymbol {
         id: "snow_white_sleeping".to_string(),
         duration: 2.0,
         layers: Vec::new(),
-        parts: vec![
+        default_slots: std::collections::HashMap::new(),
+parts: vec![
             // Velvet pillow inside left end of coffin
             static_part(
                 "pillow",
@@ -372,7 +380,8 @@ pub fn build_glass_coffin_symbol() -> VectorSymbol {
         id: "glass_coffin".to_string(),
         duration: 2.0,
         layers: Vec::new(),
-        parts: vec![
+        default_slots: std::collections::HashMap::new(),
+parts: vec![
             static_part(
                 "coffin_base",
                 "M -154 -14 L 154 -14 L 140 16 L -140 16 Z",
@@ -408,7 +417,8 @@ pub fn build_blood_snow_drop_symbol() -> VectorSymbol {
         id: "blood_snow_drop".to_string(),
         duration: 2.0,
         layers: Vec::new(),
-        parts: vec![
+        default_slots: std::collections::HashMap::new(),
+parts: vec![
             static_part(
                 "snow_mound",
                 "M -130 16 C -90 -24 90 -24 130 16 Z",
@@ -447,7 +457,8 @@ pub fn build_fairy_props_symbols() -> Vec<VectorSymbol> {
         id: "silk_ribbon".to_string(),
         duration: 1.5,
         layers: Vec::new(),
-        parts: vec![
+        default_slots: std::collections::HashMap::new(),
+parts: vec![
             static_part(
                 "ribbon_wave",
                 "M -48 -8 C -24 -32 0 16 24 -12 C 38 -28 52 -16 56 0 C 42 18 22 4 0 20 C -22 32 -42 12 -48 -8 Z",
@@ -466,7 +477,8 @@ pub fn build_fairy_props_symbols() -> Vec<VectorSymbol> {
         id: "poison_comb".to_string(),
         duration: 1.5,
         layers: Vec::new(),
-        parts: vec![
+        default_slots: std::collections::HashMap::new(),
+parts: vec![
             static_part(
                 "comb_spine",
                 "M -36 -26 C -14 -40 14 -40 36 -26 L 34 -12 L -34 -12 Z",
@@ -488,7 +500,8 @@ pub fn build_fairy_props_symbols() -> Vec<VectorSymbol> {
         id: "iron_shoes".to_string(),
         duration: 1.0,
         layers: Vec::new(),
-        parts: vec![
+        default_slots: std::collections::HashMap::new(),
+parts: vec![
             static_part(
                 "shoe_left",
                 "M -46 -18 L -26 -18 L -22 -4 L -6 4 L -6 14 L -48 14 Z",

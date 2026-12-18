@@ -209,6 +209,11 @@ pub fn generate_rigged_character(
             visibility: Visibility { from: 0.0, to: duration },
             blend_mode: BlendMode::Normal,
             lip_sync: None,
+            ground: false,
+            ground_offset: 0.0,
+            parallax: None,
+            slot: None,
+            slot_variant: None,
         },
         Layer {
             id: format!("{char_id}-head-layer"),
@@ -254,6 +259,11 @@ pub fn generate_rigged_character(
             visibility: Visibility { from: 0.0, to: duration },
             blend_mode: BlendMode::Normal,
             lip_sync: None,
+            ground: false,
+            ground_offset: 0.0,
+            parallax: None,
+            slot: None,
+            slot_variant: None,
         },
         Layer {
             id: format!("{char_id}-arm-layer"),
@@ -299,6 +309,11 @@ pub fn generate_rigged_character(
             visibility: Visibility { from: 0.0, to: duration },
             blend_mode: BlendMode::Normal,
             lip_sync: None,
+            ground: false,
+            ground_offset: 0.0,
+            parallax: None,
+            slot: None,
+            slot_variant: None,
         },
     ];
 

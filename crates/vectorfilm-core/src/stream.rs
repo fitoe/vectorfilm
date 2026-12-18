@@ -309,6 +309,7 @@ mod tests {
                 start: i as f32 * 5.0,
                 duration: 5.0,
                 background: Some([10 + i as u8 * 8, 20, 40, 255]),
+                ground_y: None,
                 transition_in: None,
                 transition_out: None,
                 camera: Camera::default(),
@@ -352,6 +353,11 @@ mod tests {
                     behaviors: Vec::new(),
                     blend_mode: Default::default(),
                     lip_sync: None,
+                    ground: false,
+                    ground_offset: 0.0,
+                    parallax: None,
+                    slot: None,
+                    slot_variant: None,
                 }],
             });
         }

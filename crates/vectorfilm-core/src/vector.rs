@@ -1017,6 +1017,9 @@ pub struct VectorSymbol {
     /// Full Flash MovieClip internal layers (keyframes, hierarchy, masks, filters, nested symbols!).
     #[serde(default)]
     pub layers: Vec<crate::Layer>,
+    /// Default active slot variants (e.g. `expression -> "neutral"`, `prop -> "none"`).
+    #[serde(default)]
+    pub default_slots: HashMap<String, String>,
 }
 
 /// Instantiates a reusable `VectorSymbol` (MovieClip / Graphic) on a layer!
@@ -1033,6 +1036,33 @@ pub struct SymbolInstance {
     pub speed: f32,
     #[serde(default)]
     pub frame_time: Option<Animated<f32>>,
+    /// Per-instance active slot overrides (static string or `{ keyframes: [[t, "variant"], ...] }`).
+    #[serde(default)]
+    pub slots: HashMap<String, serde_json::Value>,
+}
+
+/// Resolves a static or keyframed slot variant value at `local_time`.
+pub fn resolve_slot_value(v: &serde_json::Value, local_time: f32) -> Option<String> {
+    if let Some(s) = v.as_str() {
+        return Some(s.to_string());
+    }
+    if let Some(kfs) = v.get("keyframes").and_then(|k| k.as_array()) {
+        let mut active: Option<String> = None;
+        for kf in kfs {
+            if let Some(arr) = kf.as_array() {
+                if arr.len() >= 2 {
+                    let kt = arr[0].as_f64().unwrap_or(0.0) as f32;
+                    if let Some(val) = arr[1].as_str() {
+                        if active.is_none() || local_time >= kt {
+                            active = Some(val.to_string());
+                        }
+                    }
+                }
+            }
+        }
+        return active;
+    }
+    None
 }
 
 fn default_symbol_speed() -> f32 {
@@ -1511,6 +1541,7 @@ mod tests {
             time_offset: 0.25,
             speed: 2.0,
             frame_time: None,
+            slots: HashMap::new(),
         };
         assert!((inst_loop.resolve_internal_time(1.0, 1.0) - 0.25).abs() < 1e-4);
 
@@ -1521,6 +1552,7 @@ mod tests {
             time_offset: 0.0,
             speed: 1.0,
             frame_time: Some(Animated::Static(0.6)),
+            slots: HashMap::new(),
         };
         assert!((inst_single.resolve_internal_time(3.5, 1.0) - 0.6).abs() < 1e-4);
     }

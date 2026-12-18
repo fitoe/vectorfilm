@@ -12,6 +12,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { execFileSync } from "node:child_process";
 import { auditVectorFilmAsset } from "./vf-qa.mjs";
 
 const args = process.argv.slice(2);
@@ -48,6 +49,8 @@ for (let bi = 0; bi < inputs.length; bi++) {
     shots.push(copy);
   }
   for (const tr of doc.audio || []) {
+    // Strip per-batch BGM so we generate ONE seamless full-film continuous BGM across all acts!
+    if ((tr.kind || "") === "bgm") continue;
     const copy = structuredClone(tr);
     copy.id = `b${bi + 1}_${tr.id}`;
     copy.start = Number((batchOffset + (tr.start || 0)).toFixed(2));
@@ -56,10 +59,60 @@ for (let bi = 0; bi < inputs.length; bi++) {
   cursor += Number(doc.duration || 0);
 }
 
+// Generate ONE seamless continuous orchestral BGM spanning the entire stitched film!
+const totalDur = Number(cursor.toFixed(2));
+const outDir = path.dirname(outPath);
+const bgmRel = `audio/${path.basename(outPath, ".json")}/bgm_continuous.mp3`;
+const bgmAbs = path.join(outDir, bgmRel);
+fs.mkdirSync(path.dirname(bgmAbs), { recursive: true });
+try {
+  // Concatenate & crossfade per-batch BGM tracks seamlessly via FFmpeg `acrossfade` into ONE continuous score!
+  const batchBgms = [];
+  for (const inp of inputs) {
+    const d = JSON.parse(fs.readFileSync(inp, "utf8"));
+    const bgmTr = (d.audio || []).find((a) => a.kind === "bgm" && a.source);
+    if (bgmTr) {
+      const p = path.resolve(path.dirname(inp), bgmTr.source);
+      if (fs.existsSync(p)) batchBgms.push(p);
+    }
+  }
+  if (batchBgms.length === 1) {
+    fs.copyFileSync(batchBgms[0], bgmAbs);
+  } else if (batchBgms.length > 1) {
+    const ffArgs = ["-y", "-v", "error"];
+    for (const b of batchBgms) ffArgs.push("-i", b);
+    let filter = "";
+    let prev = "[0:a]";
+    for (let i = 1; i < batchBgms.length; i++) {
+      const outTag = i === batchBgms.length - 1 ? "[aout]" : `[a${i}]`;
+      filter += `${prev}[${i}:a]acrossfade=d=1.6:c1=tri:c2=tri${outTag};`;
+      prev = outTag;
+    }
+    ffArgs.push("-filter_complex", filter.replace(/;$/, ""), "-map", "[aout]", "-t", String((totalDur + 0.2).toFixed(2)), "-b:a", "96k", bgmAbs);
+    execFileSync("ffmpeg", ffArgs, { stdio: "pipe" });
+  }
+  if (fs.existsSync(bgmAbs)) {
+    audio.unshift({
+      id: "bgm_continuous",
+      label: "全片连续交响配乐",
+      kind: "bgm",
+      source: bgmRel,
+      start: 0,
+      duration: totalDur,
+      volume: 0.42,
+      fade_in: 1.0,
+      fade_out: 2.2,
+      loop: false,
+    });
+  }
+} catch (err) {
+  console.warn(`[vf-batch-stitch] Continuous BGM crossfade warning: ${err.message}`);
+}
+
 const merged = {
   schema: "vectorfilm.scene/v0",
   project: path.basename(outPath, ".json"),
-  duration: Number(cursor.toFixed(2)),
+  duration: totalDur,
   canvas,
   assets: [],
   audio,

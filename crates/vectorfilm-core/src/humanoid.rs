@@ -140,6 +140,11 @@ fn make_part_layer(
         behaviors: Vec::new(),
         blend_mode: BlendMode::Normal,
         lip_sync: None,
+        ground: false,
+        ground_offset: 0.0,
+        parallax: None,
+        slot: None,
+        slot_variant: None,
     }
 }
 
@@ -282,6 +287,11 @@ pub fn compile_humanoid_to_symbol(
         behaviors: Vec::new(),
         blend_mode: BlendMode::Normal,
         lip_sync: None,
+        ground: false,
+        ground_offset: 0.0,
+        parallax: None,
+        slot: None,
+        slot_variant: None,
     });
 
     // 2. Flowing Cape (z = -3, behind everything!)
@@ -774,6 +784,7 @@ pub fn compile_humanoid_to_symbol(
         duration: dur,
         parts: Vec::new(),
         layers,
+        default_slots: std::collections::HashMap::new(),
     }
 }
 

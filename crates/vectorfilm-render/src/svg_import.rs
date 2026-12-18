@@ -52,6 +52,7 @@ pub fn import_svg_bytes_as_symbol(
         duration: 0.0,
         parts,
         layers: Vec::new(),
+        default_slots: std::collections::HashMap::new(),
     })
 }
 

@@ -157,6 +157,11 @@ fn simple_vfx_layer(
         behaviors: Vec::new(),
         blend_mode,
         lip_sync: None,
+        ground: false,
+        ground_offset: 0.0,
+        parallax: None,
+        slot: None,
+        slot_variant: None,
     }
 }
 
@@ -178,6 +183,7 @@ fn build_vfx_magic_circle() -> VectorSymbol {
         id: "vfx_magic_circle".to_string(),
         duration: dur,
         parts: Vec::new(),
+        default_slots: std::collections::HashMap::new(),
         layers: vec![
             simple_vfx_layer(
                 "outer_ring",
@@ -238,6 +244,7 @@ fn build_vfx_fire_flame() -> VectorSymbol {
         id: "vfx_fire_flame".to_string(),
         duration: dur,
         parts: Vec::new(),
+        default_slots: std::collections::HashMap::new(),
         layers: vec![simple_vfx_layer(
             "flame_body",
             dur,
@@ -274,6 +281,7 @@ fn build_vfx_speed_lines() -> VectorSymbol {
         id: "vfx_speed_lines".to_string(),
         duration: dur,
         parts: Vec::new(),
+        default_slots: std::collections::HashMap::new(),
         layers: vec![simple_vfx_layer(
             "lines",
             dur,
@@ -309,6 +317,7 @@ fn build_vfx_lens_flare() -> VectorSymbol {
         id: "vfx_lens_flare".to_string(),
         duration: dur,
         parts: Vec::new(),
+        default_slots: std::collections::HashMap::new(),
         layers: vec![simple_vfx_layer(
             "anamorphic_streak",
             dur,
@@ -342,6 +351,7 @@ fn build_title_plate_symbol() -> VectorSymbol {
         id: "card_title_plate".to_string(),
         duration: dur,
         parts: Vec::new(),
+        default_slots: std::collections::HashMap::new(),
         layers: vec![
             simple_vfx_layer(
                 "accent_bar",

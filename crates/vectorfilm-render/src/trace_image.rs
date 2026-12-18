@@ -343,6 +343,7 @@ pub fn trace_pixmap_as_symbol(
         duration: 0.0,
         parts,
         layers: Vec::new(),
+        default_slots: std::collections::HashMap::new(),
     }
 }
 
@@ -695,6 +696,11 @@ pub fn trace_png_to_breathing_rig_symbol(
             behaviors: Vec::new(),
             blend_mode: vectorfilm_core::BlendMode::Normal,
             lip_sync: None,
+            ground: false,
+            ground_offset: 0.0,
+            parallax: None,
+            slot: None,
+            slot_variant: None,
         });
     }
     Ok(VectorSymbol {
@@ -702,6 +708,7 @@ pub fn trace_png_to_breathing_rig_symbol(
         duration: dur,
         parts: Vec::new(),
         layers,
+        default_slots: std::collections::HashMap::new(),
     })
 }
 

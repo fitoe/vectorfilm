@@ -132,6 +132,8 @@ pub struct Shot {
     #[serde(default)]
     pub background: Option<[u8; 4]>,
     #[serde(default)]
+    pub ground_y: Option<f32>,
+    #[serde(default)]
     pub transition_in: Option<Transition>,
     #[serde(default)]
     pub transition_out: Option<Transition>,
@@ -435,6 +437,16 @@ pub struct Layer {
     pub blend_mode: BlendMode,
     #[serde(default)]
     pub lip_sync: Option<LipSyncTrack>,
+    #[serde(default)]
+    pub ground: bool,
+    #[serde(default)]
+    pub ground_offset: f32,
+    #[serde(default)]
+    pub parallax: Option<f32>,
+    #[serde(default)]
+    pub slot: Option<String>,
+    #[serde(default)]
+    pub slot_variant: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1267,6 +1279,18 @@ impl Project {
                     }
                 }
 
+                if layer.ground {
+                    if let Some(gy) = shot.ground_y {
+                        world_transform.position[1] = gy + layer.ground_offset;
+                    }
+                }
+                if !layer.screen_space {
+                    if let Some(px) = layer.parallax {
+                        world_transform.position[0] += cam_pos[0] * (1.0 - px);
+                        world_transform.position[1] += cam_pos[1] * (1.0 - px);
+                    }
+                }
+
                 let deformed_mesh = if let Some(ribbon) = &layer.skinned_ribbon {
                     evaluated_skeletons
                         .get(ribbon.skeleton.as_str())
@@ -1577,7 +1601,22 @@ impl Project {
             HashMap::with_capacity(sym.layers.len());
         let mut parent_map: HashMap<&str, Option<&str>> =
             HashMap::with_capacity(sym.layers.len());
+        // Resolve active slots (symbol defaults overridden by instance slots)
+        let mut active_slots: HashMap<String, String> = sym.default_slots.clone();
+        for (k, v) in &inst.slots {
+            if let Some(val) = vector::resolve_slot_value(v, parent_time) {
+                active_slots.insert(k.clone(), val);
+            }
+        }
+
         for child in &sym.layers {
+            if let (Some(sl), Some(sv)) = (&child.slot, &child.slot_variant) {
+                if let Some(active) = active_slots.get(sl) {
+                    if active != sv {
+                        continue;
+                    }
+                }
+            }
             let mut eval = evaluate_transform(&child.transform, internal_time);
             if let Some(fp) = &child.follow_path {
                 if let Some((pt, ang)) = fp.evaluate(internal_time) {
@@ -1593,7 +1632,22 @@ impl Project {
         }
 
         let mut sym_masks: HashMap<&str, vector::EvaluatedClipMask> = HashMap::new();
+        // Resolve active slots (symbol defaults overridden by instance slots)
+        let mut active_slots: HashMap<String, String> = sym.default_slots.clone();
+        for (k, v) in &inst.slots {
+            if let Some(val) = vector::resolve_slot_value(v, parent_time) {
+                active_slots.insert(k.clone(), val);
+            }
+        }
+
         for child in &sym.layers {
+            if let (Some(sl), Some(sv)) = (&child.slot, &child.slot_variant) {
+                if let Some(active) = active_slots.get(sl) {
+                    if active != sv {
+                        continue;
+                    }
+                }
+            }
             if child.is_mask && child.visibility.is_visible_at(internal_time) {
                 if let Some(vs) = &child.vector_shape {
                     if let Some(ev) = vector::evaluate_vector_shape(vs, internal_time) {
@@ -1612,7 +1666,22 @@ impl Project {
             }
         }
 
+        // Resolve active slots (symbol defaults overridden by instance slots)
+        let mut active_slots: HashMap<String, String> = sym.default_slots.clone();
+        for (k, v) in &inst.slots {
+            if let Some(val) = vector::resolve_slot_value(v, parent_time) {
+                active_slots.insert(k.clone(), val);
+            }
+        }
+
         for child in &sym.layers {
+            if let (Some(sl), Some(sv)) = (&child.slot, &child.slot_variant) {
+                if let Some(active) = active_slots.get(sl) {
+                    if active != sv {
+                        continue;
+                    }
+                }
+            }
             if child.is_mask || !child.visibility.is_visible_at(internal_time) {
                 continue;
             }
@@ -1894,6 +1963,7 @@ mod tests {
                 start: 0.0,
                 duration: 8.0,
                 background: None,
+                ground_y: None,
                 transition_in: None,
                 transition_out: None,
                 camera: Camera {
@@ -1948,6 +2018,11 @@ mod tests {
                     clip_rect: None,
                     blend_mode: BlendMode::Normal,
                     lip_sync: None,
+                    ground: false,
+                    ground_offset: 0.0,
+                    parallax: None,
+                    slot: None,
+                    slot_variant: None,
                 }],
             }],
         }
@@ -2094,6 +2169,11 @@ mod tests {
             visibility: Visibility { from: 0.0, to: 8.0 },
             blend_mode: BlendMode::Normal,
             lip_sync: None,
+            ground: false,
+            ground_offset: 0.0,
+            parallax: None,
+            slot: None,
+            slot_variant: None,
         });
 
         assert!(project.validate().is_ok());
@@ -2164,6 +2244,11 @@ mod tests {
             visibility: Visibility { from: 0.0, to: 8.0 },
             blend_mode: BlendMode::Normal,
             lip_sync: None,
+            ground: false,
+            ground_offset: 0.0,
+            parallax: None,
+            slot: None,
+            slot_variant: None,
         });
 
         assert!(project.validate().is_ok());

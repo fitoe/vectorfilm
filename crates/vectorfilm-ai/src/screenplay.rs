@@ -228,6 +228,7 @@ pub fn compile_screenplay_to_project(screenplay: &Screenplay) -> Project {
             start: cursor,
             duration: dur,
             background: Some(mood_bg_color(sb.mood)),
+            ground_y: None,
             transition_in: Some(Transition {
                 kind: TransitionKind::Fade,
                 duration: if idx == 0 { 0.6 } else { 0.35 },
@@ -609,6 +610,11 @@ fn blank_layer(id: impl Into<String>, dur: f32) -> Layer {
         visibility: Visibility { from: 0.0, to: dur },
         blend_mode: BlendMode::Normal,
         lip_sync: None,
+        ground: false,
+        ground_offset: 0.0,
+        parallax: None,
+        slot: None,
+        slot_variant: None,
     }
 }
 
@@ -656,7 +662,8 @@ fn build_story_symbol_library() -> Vec<VectorSymbol> {
     let pine_tree = VectorSymbol {
         id: "pine_tree".to_string(),
         duration: 0.0,
-        parts: vec![
+        default_slots: std::collections::HashMap::new(),
+parts: vec![
             SymbolPart {
                 id: "trunk".to_string(),
                 offset: [0.0, 0.0],
@@ -795,7 +802,8 @@ fn build_story_symbol_library() -> Vec<VectorSymbol> {
     let walking_dwarf = VectorSymbol {
         id: "walking_dwarf".to_string(),
         duration: 0.9,
-        parts: Vec::new(),
+        default_slots: std::collections::HashMap::new(),
+parts: Vec::new(),
         layers: vec![boot_l, boot_r, body_bob, tunic, belt, buckle, face, d_eyes, d_nose, beard, hat],
     };
 
@@ -833,7 +841,8 @@ fn build_story_symbol_library() -> Vec<VectorSymbol> {
     let sw_mouth_frames = VectorSymbol {
         id: "sw_mouth_frames".to_string(),
         duration: 1.0,
-        parts: Vec::new(),
+        default_slots: std::collections::HashMap::new(),
+parts: Vec::new(),
         layers: vec![mouth],
     };
 
@@ -980,6 +989,7 @@ fn append_location_layers(layers: &mut Vec<Layer>, loc: LocationKind, mood: Mood
                     time_offset: i as f32 * 0.2,
                     speed: 1.0,
                     frame_time: None,
+                    slots: std::collections::HashMap::new(),
                 });
                 tr.transform.position = Animated::Static([x, 575.0]);
                 tr.transform.scale = Animated::Static([sc, sc]);
@@ -1044,6 +1054,7 @@ fn append_location_layers(layers: &mut Vec<Layer>, loc: LocationKind, mood: Mood
                     time_offset: 0.0,
                     speed: 1.0,
                     frame_time: None,
+                    slots: std::collections::HashMap::new(),
                 });
                 tr.transform.position = Animated::Static([x, 540.0]);
                 tr.transform.scale = Animated::Static([sc, sc]);
@@ -1255,6 +1266,7 @@ fn append_actor_layers(
             time_offset: actor.time_offset,
             speed: 1.0,
             frame_time: None,
+            slots: std::collections::HashMap::new(),
         });
         l.filters.push(LayerFilter::DropShadow {
             offset: [6.0, 8.0],
@@ -1282,6 +1294,7 @@ fn append_actor_layers(
                 },
                 time_offset: actor.time_offset,
                 speed: 1.0,
+                slots: HashMap::new(),
                 frame_time: if is_walking {
                     None
                 } else {
@@ -1870,6 +1883,7 @@ fn append_actor_layers(
                 play_mode: SymbolPlayMode::SingleFrame,
                 time_offset: 0.0,
                 speed: 1.0,
+                slots: HashMap::new(),
                 frame_time: Some(if has_dialogue && actor.acting == Some(ActingPreset::AwakenSmile) {
                     Animated::Keyframes(Keyframes {
                         keyframes: vec![
@@ -2185,7 +2199,8 @@ mod tests {
         let drone_sym = VectorSymbol {
             id: "cyber_drone".to_string(),
             duration: 1.0,
-            parts: vec![SymbolPart {
+            default_slots: std::collections::HashMap::new(),
+parts: vec![SymbolPart {
                 id: "hull".to_string(),
                 offset: [0.0, 0.0],
                 shape: shape_solid("M -30,0 L 0,-20 L 30,0 L 0,20 Z", [56, 228, 255, 255]),

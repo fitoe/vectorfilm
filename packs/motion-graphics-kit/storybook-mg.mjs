@@ -87,24 +87,24 @@ export function buildStylizedCharacterSymbol(spec) {
     const cc = spec.cloakColor || primaryDark;
     add("cloak_back",
       `M -28,${f(-208)} C -64,${f(-140)} -82,${f(-58)} -88,${f(-8)} C -30,${f(4)} 30,${f(4)} 76,${f(-12)} C 62,${f(-72)} 48,${f(-146)} 26,${f(-208)} Z`,
-      linGrad(0, f(-208), 0, f(-8), cc, shade(cc, 0.65)), 2, { bone: "torso" });
+      linGrad(0, f(-208), 0, f(-8), cc, shade(cc, 0.65)), 2, { bone: "cloak" });
   }
 
-  // Clean stylized lower body / gown silhouette (zero spindly stick limbs!)
+  // Clean stylized lower body with articulated stride legs (`leg_l`, `leg_r`) so running & marching stride naturally!
   if (isGown) {
+    add("shoe_l", `M -24,${f(-20)} L -6,${f(-20)} L -4,${f(-2)} C -12,${f(2)} -24,${f(2)} -26,${f(-4)} Z`, solid(shade(accent, 0.85)), 4, { bone: "leg_l" });
+    add("shoe_r", `M 6,${f(-20)} L 24,${f(-20)} L 28,${f(-4)} C 26,${f(2)} 10,${f(2)} 6,${f(-2)} Z`, solid(accent), 4, { bone: "leg_r" });
     add("skirt_base",
-      `M -26,${f(-148)} C -58,${f(-98)} -76,${f(-36)} -80,${f(-6)} C -36,${f(6)} 36,${f(6)} 80,${f(-6)} C 76,${f(-36)} 58,${f(-98)} 26,${f(-148)} Z`,
-      linGrad(0, f(-148), 0, f(-4), secondary, secondaryDark), 5, { bone: "hip" });
+      `M -26,${f(-148)} C -58,${f(-98)} -76,${f(-36)} -80,${f(-12)} C -36,${f(-2)} 36,${f(-2)} 80,${f(-12)} C 76,${f(-36)} 58,${f(-98)} 26,${f(-148)} Z`,
+      linGrad(0, f(-148), 0, f(-10), secondary, secondaryDark), 5, { bone: "hip" });
     add("skirt_highlight",
-      `M -6,${f(-144)} C -18,${f(-92)} -24,${f(-38)} -22,${f(-4)} L 16,${f(-2)} C 18,${f(-40)} 14,${f(-94)} 8,${f(-144)} Z`,
+      `M -6,${f(-144)} C -18,${f(-92)} -24,${f(-38)} -22,${f(-10)} L 16,${f(-8)} C 18,${f(-40)} 14,${f(-94)} 8,${f(-144)} Z`,
       solid([255, 255, 255, 42]), 6, { bone: "hip" });
   } else {
-    add("legs_pair",
-      `M -22,${f(-112)} L -4,${f(-112)} L -6,${f(-8)} L -26,${f(-8)} Z M 4,${f(-112)} L 22,${f(-112)} L 26,${f(-8)} L 6,${f(-8)} Z`,
-      linGrad(0, f(-112), 0, f(-8), secondary, secondaryDark), 5, { bone: "hip" });
-    add("boots_pair",
-      `M -28,${f(-20)} L -4,${f(-20)} L -2,${f(-2)} C -12,${f(2)} -28,${f(2)} -30,${f(-4)} Z M 4,${f(-20)} L 28,${f(-20)} L 34,${f(-4)} C 32,${f(2)} 10,${f(2)} 4,${f(-2)} Z`,
-      solid(primaryDark), 6, { bone: "hip" });
+    add("leg_l_shape", `M -22,${f(-112)} L -4,${f(-112)} L -6,${f(-8)} L -26,${f(-8)} Z`, solid(shade(secondary, 0.85)), 4, { bone: "leg_l" });
+    add("boot_l_shape", `M -28,${f(-20)} L -4,${f(-20)} L -2,${f(-2)} C -12,${f(2)} -28,${f(2)} -30,${f(-4)} Z`, solid(shade(primaryDark, 0.85)), 5, { bone: "leg_l" });
+    add("leg_r_shape", `M 4,${f(-112)} L 22,${f(-112)} L 26,${f(-8)} L 6,${f(-8)} Z`, linGrad(4, f(-112), 26, f(-8), secondary, secondaryDark), 6, { bone: "leg_r" });
+    add("boot_r_shape", `M 4,${f(-20)} L 28,${f(-20)} L 34,${f(-4)} C 32,${f(2)} 10,${f(2)} 4,${f(-2)} Z`, solid(primaryDark), 7, { bone: "leg_r" });
   }
 
   // Stylized torso / bodice / tunic with warm rim shading
@@ -232,11 +232,14 @@ export function buildStylizedCharacterSymbol(spec) {
       standard: "vectorfilm.mg-rig/v1",
       auto_breath: true,
       bones: [
-        { id: "root",  parent: null,    x: 0,  y: 0,      rot: 0, len: 16 },
-        { id: "hip",   parent: "root",  x: 0,  y: f(-120), rot: 0, len: 24 },
-        { id: "torso", parent: "hip",   x: 0,  y: f(-20), rot: 0, len: 70 },
-        { id: "head",  parent: "torso", x: 0,  y: f(-80), rot: 0, len: 40 },
-        { id: "arm_r", parent: "torso", x: 24, y: f(-64), rot: 0, len: 74 },
+        { id: "root",  parent: null,    x: 0,   y: 0,      rot: 0, len: 16 },
+        { id: "hip",   parent: "root",  x: 0,   y: f(-116), rot: 0, len: 24 },
+        { id: "leg_l", parent: "hip",   x: -14, y: 0,      rot: 0, len: f(110) },
+        { id: "leg_r", parent: "hip",   x: 14,  y: 0,      rot: 0, len: f(110) },
+        { id: "torso", parent: "hip",   x: 0,   y: f(-20), rot: 0, len: 70 },
+        { id: "cloak", parent: "torso", x: 0,   y: f(-66), rot: 0, len: f(120) },
+        { id: "head",  parent: "torso", x: 0,   y: f(-80), rot: 0, len: 40 },
+        { id: "arm_r", parent: "torso", x: 24,  y: f(-64), rot: 0, len: 74 },
       ],
     },
     default_rig_params: { head_yaw: 0, head_pitch: 0, mouth_open: 0, auto_blink: 0 },
@@ -440,12 +443,12 @@ export const STORYBOOK_MG_ANIMATIONS = {
   talk: { duration: 2.2, loop: true, bones: { torso: { rot: [[0, 1], [0.8, 4.5], [1.6, 0.5], [2.2, 1]] }, head: { rot: [[0, -2], [0.6, 4], [1.3, -3], [2.2, -2]] }, arm_r: { rot: [[0, -14], [0.5, -54, "back_out"], [1.3, -32], [1.8, -48], [2.2, -14]] } } },
   offer: { duration: 2.0, loop: true, bones: { torso: { rot: [[0, 4], [0.8, 9], [2.0, 4]] }, arm_r: { rot: [[0, -48], [0.7, -86, "back_out"], [1.5, -80], [2.0, -48]] } } },
   command: { duration: 1.8, loop: true, bones: { torso: { rot: [[0, -3], [0.4, 11, "back_out"], [1.3, 8], [1.8, -3]] }, head: { rot: [[0, 2], [0.4, -6], [1.8, 2]] }, arm_r: { rot: [[0, -18], [0.4, -98, "back_out"], [1.3, -90], [1.8, -18]] } } },
-  run: { duration: 0.52, loop: true, bones: { hip: { y: [[0, 0], [0.13, -12], [0.26, 2], [0.39, -12], [0.52, 0]] }, torso: { rot: [[0, 14], [0.26, 18], [0.52, 14]] }, head: { rot: [[0, -10], [0.26, -13], [0.52, -10]] }, arm_r: { rot: [[0, -56], [0.26, 36], [0.52, -56]] } } },
-  march: { duration: 0.68, loop: true, bones: { hip: { y: [[0, 0], [0.17, -9], [0.34, 1], [0.51, -9], [0.68, 0]] }, torso: { rot: [[0, 6], [0.34, 10], [0.68, 6]] }, arm_r: { rot: [[0, -42], [0.34, -24], [0.68, -42]] } } },
-  celebrate: { duration: 1.1, loop: true, bones: { hip: { y: [[0, 2], [0.35, -16, "ease_out"], [0.75, 4, "ease_in"], [1.1, 2]] }, torso: { rot: [[0, -3], [0.55, 4], [1.1, -3]] }, arm_r: { rot: [[0, -118], [0.45, -148, "back_out"], [1.1, -118]] } } },
+  run: { duration: 0.52, loop: true, bones: { hip: { y: [[0, 0], [0.13, -12], [0.26, 2], [0.39, -12], [0.52, 0]] }, torso: { rot: [[0, 14], [0.26, 18], [0.52, 14]] }, cloak: { rot: [[0, 18], [0.26, 28], [0.52, 18]] }, head: { rot: [[0, -10], [0.26, -13], [0.52, -10]] }, arm_r: { rot: [[0, -56], [0.26, 36], [0.52, -56]] }, leg_r: { rot: [[0, -34], [0.26, 34], [0.52, -34]] }, leg_l: { rot: [[0, 34], [0.26, -34], [0.52, 34]] } } },
+  march: { duration: 0.68, loop: true, bones: { hip: { y: [[0, 0], [0.17, -9], [0.34, 1], [0.51, -9], [0.68, 0]] }, torso: { rot: [[0, 6], [0.34, 10], [0.68, 6]] }, cloak: { rot: [[0, 8], [0.34, 15], [0.68, 8]] }, arm_r: { rot: [[0, -42], [0.34, -20], [0.68, -42]] }, leg_r: { rot: [[0, -24], [0.34, 24], [0.68, -24]] }, leg_l: { rot: [[0, 24], [0.34, -24], [0.68, 24]] } } },
+  celebrate: { duration: 1.1, loop: true, bones: { hip: { y: [[0, 2], [0.35, -16, "ease_out"], [0.75, 4, "ease_in"], [1.1, 2]] }, torso: { rot: [[0, -3], [0.55, 4], [1.1, -3]] }, cloak: { rot: [[0, 6], [0.55, 16], [1.1, 6]] }, arm_r: { rot: [[0, -118], [0.45, -148, "back_out"], [1.1, -118]] }, leg_r: { rot: [[0, -8], [0.35, -16], [1.1, -8]] }, leg_l: { rot: [[0, 8], [0.35, 16], [1.1, 8]] } } },
   sleep: { duration: 3.0, loop: true, bones: { hip: { y: [[0, 64], [1.5, 62], [3.0, 64]], rot: [[0, -86], [3.0, -86]] }, head: { rot: [[0, 6], [3.0, 6]] } } },
   wake: { duration: 2.4, loop: false, bones: { hip: { y: [[0, 64], [1.2, 22], [2.4, 0, "back_out"]], rot: [[0, -86], [1.2, -22], [2.4, 0, "back_out"]] }, arm_r: { rot: [[0, -16], [1.2, -74], [2.4, -26]] } } },
-  dance_panic: { duration: 0.62, loop: true, bones: { hip: { y: [[0, 4], [0.16, -18], [0.31, 4], [0.47, -18], [0.62, 4]], rot: [[0, -10], [0.31, 10], [0.62, -10]] }, arm_r: { rot: [[0, -120], [0.31, 20], [0.62, -120]] } } },
+  dance_panic: { duration: 0.62, loop: true, bones: { hip: { y: [[0, 4], [0.16, -18], [0.31, 4], [0.47, -18], [0.62, 4]], rot: [[0, -10], [0.31, 10], [0.62, -10]] }, cloak: { rot: [[0, -18], [0.31, 22], [0.62, -18]] }, arm_r: { rot: [[0, -120], [0.31, 20], [0.62, -120]] }, leg_r: { rot: [[0, -38], [0.31, 28], [0.62, -38]] }, leg_l: { rot: [[0, 28], [0.31, -38], [0.62, 28]] } } },
 };
 
 export function getAllUnifiedSymbols() {

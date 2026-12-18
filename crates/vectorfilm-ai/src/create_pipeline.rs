@@ -175,6 +175,7 @@ pub fn create_film_from_prompt(opts: &CreateFilmOptions) -> Result<CreateFilmRes
                     speed: 1.0,
                     play_mode: vectorfilm_core::vector::SymbolPlayMode::Loop,
                     frame_time: None,
+                    slots: std::collections::HashMap::new(),
                 }),
                 follow_path: None,
                 clip_mask_d: None,
@@ -203,6 +204,11 @@ pub fn create_film_from_prompt(opts: &CreateFilmOptions) -> Result<CreateFilmRes
                 behaviors: Vec::new(),
                 blend_mode: vectorfilm_core::BlendMode::Normal,
                 lip_sync: None,
+                ground: false,
+                ground_offset: 0.0,
+                parallax: None,
+                slot: None,
+                slot_variant: None,
             };
             shot.layers.insert(0, bg_layer);
         }
@@ -1264,7 +1270,8 @@ fn build_cyber_samurai_symbol() -> VectorSymbol {
     VectorSymbol {
         id: "cyber_samurai".to_string(),
         duration: 0.0,
-        parts: vec![
+        default_slots: std::collections::HashMap::new(),
+parts: vec![
             // Billowing crimson-magenta scarf with live wind Wave deformation
             cel_part(
                 "scarf_back",
@@ -1387,7 +1394,8 @@ fn build_shadow_ronin_symbol() -> VectorSymbol {
     VectorSymbol {
         id: "shadow_ronin".to_string(),
         duration: 0.0,
-        parts: vec![
+        default_slots: std::collections::HashMap::new(),
+parts: vec![
             // Tattered dark-crimson cape billowing behind
             cel_part(
                 "ronin_cape",
@@ -1523,7 +1531,8 @@ fn build_celestial_sage_symbol() -> VectorSymbol {
     VectorSymbol {
         id: "celestial_sage".to_string(),
         duration: 0.0,
-        parts: vec![
+        default_slots: std::collections::HashMap::new(),
+parts: vec![
             cel_part(
                 "celestial_ribbon",
                 "M -88 -168 Q 0 -238 88 -158 Q 124 -84 62 -28 Q 10 -68 -60 -22 Q -120 -88 -88 -168 Z",
@@ -1639,7 +1648,8 @@ fn build_astro_explorer_symbol() -> VectorSymbol {
     VectorSymbol {
         id: "astro_explorer".to_string(),
         duration: 0.0,
-        parts: vec![
+        default_slots: std::collections::HashMap::new(),
+parts: vec![
             cel_part(
                 "backpack",
                 "M -46 -152 L 46 -152 L 46 -64 L -46 -64 Z",
@@ -1692,7 +1702,8 @@ fn build_keepsake_lantern_symbol() -> VectorSymbol {
     VectorSymbol {
         id: "memory_lantern".to_string(),
         duration: 0.0,
-        parts: vec![
+        default_slots: std::collections::HashMap::new(),
+parts: vec![
             // Soft outer warm halo aura
             solid_part(
                 "lantern_aura",

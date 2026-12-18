@@ -469,6 +469,11 @@ fn make_vfx_layer(
         behaviors: Vec::new(),
         blend_mode,
         lip_sync: None,
+        ground: false,
+        ground_offset: 0.0,
+        parallax: None,
+        slot: None,
+        slot_variant: None,
     };
     configure(&mut layer);
     layer
@@ -486,6 +491,7 @@ mod tests {
             start: 0.0,
             duration: 4.0,
             background: None,
+            ground_y: None,
             transition_in: None,
             transition_out: None,
             camera: Camera::default(),

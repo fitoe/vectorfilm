@@ -131,6 +131,11 @@ fn mk_part_layer(
         behaviors: Vec::new(),
         blend_mode,
         lip_sync: None,
+        ground: false,
+        ground_offset: 0.0,
+        parallax: None,
+        slot: None,
+        slot_variant: None,
     }
 }
 
@@ -582,7 +587,8 @@ pub fn build_articulated_samurai_clip(
     VectorSymbol {
         id: id.to_string(),
         duration: dur,
-        parts: Vec::new(),
+        default_slots: std::collections::HashMap::new(),
+parts: Vec::new(),
         layers,
     }
 }
@@ -604,7 +610,8 @@ pub fn build_macro_lantern_clip() -> VectorSymbol {
     VectorSymbol {
         id: "macro_lantern".to_string(),
         duration: dur,
-        parts: Vec::new(),
+        default_slots: std::collections::HashMap::new(),
+parts: Vec::new(),
         layers: vec![
             mk_part_layer(
                 "lantern_pivot",
@@ -701,7 +708,8 @@ pub fn build_macro_boot_splash_clip() -> VectorSymbol {
     VectorSymbol {
         id: "macro_boot_splash".to_string(),
         duration: dur,
-        parts: Vec::new(),
+        default_slots: std::collections::HashMap::new(),
+parts: Vec::new(),
         layers: vec![
             mk_part_layer(
                 "puddle_ripple",
@@ -773,7 +781,8 @@ pub fn build_macro_eyes_visor_clip() -> VectorSymbol {
     VectorSymbol {
         id: "macro_eyes_visor".to_string(),
         duration: dur,
-        parts: Vec::new(),
+        default_slots: std::collections::HashMap::new(),
+parts: Vec::new(),
         layers: vec![
             mk_part_layer(
                 "face_band",
@@ -850,7 +859,8 @@ pub fn build_macro_blade_clash_clip() -> VectorSymbol {
     VectorSymbol {
         id: "macro_blade_clash".to_string(),
         duration: dur,
-        parts: Vec::new(),
+        default_slots: std::collections::HashMap::new(),
+parts: Vec::new(),
         layers: vec![
             mk_part_layer(
                 "blade_magenta",

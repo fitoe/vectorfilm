@@ -773,6 +773,7 @@ pub fn direct_film(
                 ..Default::default()
             }),
             camera_shake,
+            ground_y: None,
             transition_in: if idx == 0 {
                 Some(Transition { kind: TransitionKind::Fade, duration: 0.45 })
             } else {
@@ -1233,6 +1234,11 @@ fn base_layer(id: String, asset: String, transform: Transform, dur: f32) -> Laye
         visibility: Visibility { from: 0.0, to: dur },
         blend_mode: BlendMode::Normal,
         lip_sync: None,
+        ground: false,
+        ground_offset: 0.0,
+        parallax: None,
+        slot: None,
+        slot_variant: None,
     }
 }
 
