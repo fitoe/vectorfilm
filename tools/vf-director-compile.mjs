@@ -93,15 +93,16 @@ for (let i = 0; i < (script.beats || []).length; i++) {
   const dur = Number(beat.duration || Math.max(2.6, ((beat.text || "").length * 0.24) + 0.9));
   const shotId = beat.id || `s${String(i + 1).padStart(2, "0")}_${beat.stage || "scene"}`;
 
-  const layers = [...(st ? st.layers : [])];
-  for (const act of beat.actors || []) {
+  const layers = (st ? st.layers : []).map((l) => ({ ...structuredClone(l), id: `${shotId}__${l.id}` }));
+  for (let aIdx = 0; aIdx < (beat.actors || []).length; aIdx++) {
+    const act = beat.actors[aIdx];
     const flipX = act.flip ? -1 : 1;
     const sc = act.scale ?? 1.15;
     const slots = {};
     if (act.pose) slots.pose = act.pose;
     if (act.expression) slots.expression = act.expression;
     layers.push({
-      id: `${shotId}_${act.id}`,
+      id: `${shotId}_${act.id}_${aIdx}`,
       ground: true,
       ground_offset: act.ground_offset || 0,
       symbol_instance: {
