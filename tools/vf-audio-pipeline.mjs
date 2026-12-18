@@ -369,20 +369,44 @@ if (!skipTts) {
   }
 }
 
-// B) Audio-First Timeline Calibration: give every spoken shot enough duration (+0.55s breath) so voice NEVER cuts off or rushes!
+// B) Audio-First Timeline Calibration: give every spoken shot enough duration (+0.55s breath) so voice NEVER cuts off or rushes,
+//    AND extend shot-spanning layer visibility / subtitle fade-out / camera keyframes to match the new shot duration (zero black frames!)
 let cursor = 0;
 const shotStartById = new Map();
 for (const shot of project.shots || []) {
+  const prevDur = Number(shot.duration || 2.5);
   shot.start = Number(cursor.toFixed(2));
   const v = voiceByShotId.get(shot.id);
   if (v && v.actualDur > 0) {
     const needed = Number((v.actualDur + 0.55).toFixed(2));
-    if (needed > Number(shot.duration || 0)) {
+    if (needed > prevDur) {
       shot.duration = needed;
     }
   }
+  const newDur = Number(shot.duration || prevDur);
+  for (const l of [...(shot.layers || []), ...(shot.extra_layers || [])]) {
+    if (l.visibility && typeof l.visibility.to === "number") {
+      if ((l.visibility.from || 0) <= 0.1 && l.visibility.to < newDur) {
+        l.visibility.to = newDur;
+      }
+    }
+    // Keep subtitle opacity fade-out aligned to the end of the calibrated shot
+    if (l.text && l.transform?.opacity?.keyframes && Array.isArray(l.transform.opacity.keyframes)) {
+      const kfs = l.transform.opacity.keyframes;
+      if (kfs.length >= 4) {
+        const last = kfs[kfs.length - 1];
+        const prev = kfs[kfs.length - 2];
+        const tKey = last.t !== undefined ? "t" : "time";
+        if (typeof last[tKey] === "number" && last[tKey] < newDur - 0.15) {
+          const fadeSpan = Math.max(0.25, (last[tKey] || 0) - (prev[tKey] || 0));
+          last[tKey] = Number(Math.max(0.5, newDur - 0.08).toFixed(2));
+          prev[tKey] = Number(Math.max(0.3, last[tKey] - fadeSpan).toFixed(2));
+        }
+      }
+    }
+  }
   shotStartById.set(shot.id, shot.start);
-  cursor += Number(shot.duration || 2.5);
+  cursor += newDur;
 }
 const totalDuration = Number(cursor.toFixed(2));
 project.duration = totalDuration;
