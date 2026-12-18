@@ -317,6 +317,8 @@ mod tests {
                 physics_world: None,
                 post_process: None,
                 camera_shake: None,
+                on_enter: Vec::new(),
+                on_exit: Vec::new(),
                 layers: vec![Layer {
                     id: format!("l{i:02}"),
                     parent: None,
@@ -358,6 +360,7 @@ mod tests {
                     parallax: None,
                     slot: None,
                     slot_variant: None,
+                    interaction: None,
                 }],
             });
         }

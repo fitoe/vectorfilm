@@ -701,6 +701,7 @@ pub fn trace_png_to_breathing_rig_symbol(
             parallax: None,
             slot: None,
             slot_variant: None,
+            interaction: None,
         });
     }
     Ok(VectorSymbol {

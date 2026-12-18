@@ -773,6 +773,8 @@ pub fn direct_film(
                 ..Default::default()
             }),
             camera_shake,
+            on_enter: Vec::new(),
+            on_exit: Vec::new(),
             ground_y: None,
             transition_in: if idx == 0 {
                 Some(Transition { kind: TransitionKind::Fade, duration: 0.45 })
@@ -1239,6 +1241,7 @@ fn base_layer(id: String, asset: String, transform: Transform, dur: f32) -> Laye
         parallax: None,
         slot: None,
         slot_variant: None,
+        interaction: None,
     }
 }
 

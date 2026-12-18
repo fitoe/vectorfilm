@@ -1,3 +1,6 @@
+pub mod swf_export;
+pub use swf_export::{export_swf, export_swf_bytes, SwfExportStats};
+
 use gif::{Encoder, Frame, Repeat};
 use std::fs::{self, File};
 use std::io::Write;
@@ -1327,6 +1330,7 @@ mod tests {
                 start: 0.0,
                 duration: 2.0,
                 background: None,
+                ground_y: None,
                 transition_in: None,
                 transition_out: None,
                 camera: Camera {
@@ -1338,6 +1342,8 @@ mod tests {
                 physics_world: None,
                 post_process: None,
                 camera_shake: None,
+                on_enter: Vec::new(),
+                on_exit: Vec::new(),
                 layers: vec![Layer {
                     id: "l1".to_string(),
                     parent: None,
@@ -1401,6 +1407,12 @@ mod tests {
                     visibility: Visibility { from: 0.0, to: 2.0 },
                     blend_mode: Default::default(),
                     lip_sync: None,
+                    ground: false,
+                    ground_offset: 0.0,
+                    parallax: None,
+                    slot: None,
+                    slot_variant: None,
+                    interaction: None,
                 }],
             }],
         };
@@ -1453,12 +1465,14 @@ mod tests {
                     },
                 }],
                 layers: Vec::new(),
+                default_slots: Default::default(),
             }],
             shots: vec![Shot {
                 id: "s1".to_string(),
                 start: 0.0,
                 duration: 1.0,
                 background: None,
+                ground_y: None,
                 transition_in: None,
                 transition_out: None,
                 camera: Camera {
@@ -1469,6 +1483,8 @@ mod tests {
                 physics_world: None,
                 post_process: None,
                 camera_shake: None,
+                on_enter: Vec::new(),
+                on_exit: Vec::new(),
                 layers: vec![Layer {
                     id: "hero_inst".to_string(),
                     parent: None,
@@ -1492,6 +1508,7 @@ mod tests {
                         speed: 1.0,
                         play_mode: Default::default(),
                         frame_time: None,
+                        slots: Default::default(),
                     }),
                     follow_path: None,
                     clip_mask_d: None,
@@ -1509,6 +1526,12 @@ mod tests {
                     visibility: Visibility { from: 0.0, to: 1.0 },
                     blend_mode: Default::default(),
                     lip_sync: None,
+                    ground: false,
+                    ground_offset: 0.0,
+                    parallax: None,
+                    slot: None,
+                    slot_variant: None,
+                    interaction: None,
                 }],
             }],
         };

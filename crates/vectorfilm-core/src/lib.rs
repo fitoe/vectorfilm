@@ -148,6 +148,10 @@ pub struct Shot {
     pub post_process: Option<physics::PostProcess>,
     #[serde(default)]
     pub camera_shake: Option<physics::CameraShake>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub on_enter: Vec<interactive::InteractiveAction>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub on_exit: Vec<interactive::InteractiveAction>,
     pub layers: Vec<Layer>,
 }
 
@@ -449,6 +453,8 @@ pub struct Layer {
     pub slot: Option<String>,
     #[serde(default)]
     pub slot_variant: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub interaction: Option<interactive::LayerInteraction>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1976,6 +1982,8 @@ mod tests {
                 physics_world: None,
                 post_process: None,
                 camera_shake: None,
+                on_enter: Vec::new(),
+                on_exit: Vec::new(),
                 layers: vec![Layer {
                     id: "fox-main".to_string(),
                     parent: None,
@@ -2025,6 +2033,7 @@ mod tests {
                     parallax: None,
                     slot: None,
                     slot_variant: None,
+                    interaction: None,
                 }],
             }],
         }
@@ -2176,6 +2185,7 @@ mod tests {
             parallax: None,
             slot: None,
             slot_variant: None,
+            interaction: None,
         });
 
         assert!(project.validate().is_ok());
@@ -2251,6 +2261,7 @@ mod tests {
             parallax: None,
             slot: None,
             slot_variant: None,
+            interaction: None,
         });
 
         assert!(project.validate().is_ok());

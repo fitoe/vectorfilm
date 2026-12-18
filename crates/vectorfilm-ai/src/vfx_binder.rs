@@ -474,6 +474,7 @@ fn make_vfx_layer(
         parallax: None,
         slot: None,
         slot_variant: None,
+        interaction: None,
     };
     configure(&mut layer);
     layer
@@ -499,6 +500,8 @@ mod tests {
             physics_world: None,
             post_process: None,
             camera_shake: None,
+            on_enter: Vec::new(),
+            on_exit: Vec::new(),
             layers: Vec::new(),
         };
         let rep = bind_semantic_vfx(&mut shot, "赛博朋克猫武士在雨夜屋顶挥剑决斗，月光洒下", "dramatic");

@@ -209,6 +209,7 @@ pub fn create_film_from_prompt(opts: &CreateFilmOptions) -> Result<CreateFilmRes
                 parallax: None,
                 slot: None,
                 slot_variant: None,
+                interaction: None,
             };
             shot.layers.insert(0, bg_layer);
         }

@@ -233,6 +233,7 @@ impl ScenePlanner for RuleBasedPlanner {
                     parallax: None,
                     slot: None,
                     slot_variant: None,
+                    interaction: None,
                 });
             }
             day_layers.push(Layer {
@@ -286,6 +287,7 @@ impl ScenePlanner for RuleBasedPlanner {
                 parallax: None,
                 slot: None,
                 slot_variant: None,
+                interaction: None,
             });
 
             shots.push(Shot {
@@ -297,6 +299,8 @@ impl ScenePlanner for RuleBasedPlanner {
                 physics_world: None,
                 post_process: None,
                 camera_shake: None,
+            on_enter: Vec::new(),
+            on_exit: Vec::new(),
                 ground_y: None,
                 transition_in: Some(Transition {
                     kind: TransitionKind::Fade,
@@ -368,6 +372,7 @@ impl ScenePlanner for RuleBasedPlanner {
                     parallax: None,
                     slot: None,
                     slot_variant: None,
+                    interaction: None,
                 });
             }
             night_layers.push(Layer {
@@ -421,6 +426,7 @@ impl ScenePlanner for RuleBasedPlanner {
                 parallax: None,
                 slot: None,
                 slot_variant: None,
+                interaction: None,
             });
 
             shots.push(Shot {
@@ -432,6 +438,8 @@ impl ScenePlanner for RuleBasedPlanner {
                 physics_world: None,
                 post_process: None,
                 camera_shake: None,
+            on_enter: Vec::new(),
+            on_exit: Vec::new(),
                 ground_y: None,
                 transition_in: None,
                 transition_out: Some(Transition {
@@ -489,6 +497,7 @@ impl ScenePlanner for RuleBasedPlanner {
                         parallax: None,
                         slot: None,
                         slot_variant: None,
+                        interaction: None,
                     });
                 }
             }
@@ -535,6 +544,7 @@ impl ScenePlanner for RuleBasedPlanner {
                         parallax: None,
                         slot: None,
                         slot_variant: None,
+                        interaction: None,
                     });
                 }
             }
@@ -589,6 +599,7 @@ impl ScenePlanner for RuleBasedPlanner {
                 parallax: None,
                 slot: None,
                 slot_variant: None,
+                interaction: None,
             });
 
             let bg_color = if has_night {
@@ -606,6 +617,8 @@ impl ScenePlanner for RuleBasedPlanner {
                 physics_world: None,
                 post_process: None,
                 camera_shake: None,
+            on_enter: Vec::new(),
+            on_exit: Vec::new(),
                 ground_y: None,
                 transition_in: Some(Transition {
                     kind: TransitionKind::Fade,

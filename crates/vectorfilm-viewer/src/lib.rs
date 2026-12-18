@@ -443,6 +443,7 @@ const VIEWER_HTML: &str = r#"<!doctype html>
             <option value="webm">WebM 视频</option>
             <option value="gif">GIF 动图</option>
             <option value="lottie">Lottie 矢量动效</option>
+            <option value="swf">SWF 矢量动画 (.swf · CWS 压缩)</option>
           </select>
         </div>
         <div class="form-grid">
@@ -1204,6 +1205,7 @@ const VIEWER_HTML: &str = r#"<!doctype html>
       else if (fmt === 'mp4') expHint.textContent = '通用高清视频格式，支持音画同步导出';
       else if (fmt === 'webm') expHint.textContent = '轻量化网页视频格式';
       else if (fmt === 'lottie') expHint.textContent = '标准 Lottie 矢量动效文件';
+      else if (fmt === 'swf') expHint.textContent = '标准 CWS 压缩 SWF v10 纯矢量动画文件';
     }
     expFormat.onchange = updateExportModalFields;
 
@@ -2006,6 +2008,7 @@ fn handle_client<R: VectorRenderer + ?Sized>(
         let (ext, mime) = match fmt.as_str() {
             "gif" => ("gif", "image/gif"),
             "lottie" => ("lottie.json", "application/json"),
+            "swf" => ("swf", "application/x-shockwave-flash"),
             "html" => ("html", "text/html; charset=utf-8"),
             _ => ("mp4", "video/mp4"),
         };
@@ -2014,6 +2017,9 @@ fn handle_client<R: VectorRenderer + ?Sized>(
             "gif" => vectorfilm_export::export_gif(project, renderer, fps, &tmp_path, req_size)
                 .map_err(|e| e.to_string()),
             "lottie" => vectorfilm_export::export_lottie(project, fps, &tmp_path)
+                .map_err(|e| e.to_string()),
+            "swf" => vectorfilm_export::export_swf(project, fps, &tmp_path)
+                .map(|s| s.frames)
                 .map_err(|e| e.to_string()),
             "html" => {
                 let raw_val = load_lossless_project_json(active_file.as_deref(), project);
@@ -2442,6 +2448,7 @@ fn start_async_export_job(
     let (ext, mime) = match fmt.as_str() {
         "gif" => ("gif", "image/gif"),
         "lottie" => ("lottie.json", "application/json"),
+        "swf" => ("swf", "application/x-shockwave-flash"),
         "html" => ("html", "text/html; charset=utf-8"),
         _ => ("mp4", "video/mp4"),
     };
@@ -2476,6 +2483,12 @@ fn start_async_export_job(
             "lottie" => {
                 set_export_state("running", 35, "正在导出 Lottie 矢量 JSON...");
                 vectorfilm_export::export_lottie(&proj_clone, fps, &tmp_path)
+                    .map_err(|e| e.to_string())
+            }
+            "swf" => {
+                set_export_state("running", 35, "正在编码 CWS 压缩 SWF 矢量动画...");
+                vectorfilm_export::export_swf(&proj_clone, fps, &tmp_path)
+                    .map(|s| s.frames)
                     .map_err(|e| e.to_string())
             }
             "html" => {

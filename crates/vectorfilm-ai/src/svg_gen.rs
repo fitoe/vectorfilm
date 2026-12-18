@@ -214,6 +214,7 @@ pub fn generate_rigged_character(
             parallax: None,
             slot: None,
             slot_variant: None,
+            interaction: None,
         },
         Layer {
             id: format!("{char_id}-head-layer"),
@@ -264,6 +265,7 @@ pub fn generate_rigged_character(
             parallax: None,
             slot: None,
             slot_variant: None,
+            interaction: None,
         },
         Layer {
             id: format!("{char_id}-arm-layer"),
@@ -314,6 +316,7 @@ pub fn generate_rigged_character(
             parallax: None,
             slot: None,
             slot_variant: None,
+            interaction: None,
         },
     ];
 

@@ -241,6 +241,7 @@ pub fn adapt_written_story(
                 parallax: None,
                 slot: None,
                 slot_variant: None,
+                interaction: None,
             });
         }
     }
@@ -404,6 +405,7 @@ fn build_title_card_shot(
         parallax: None,
         slot: None,
         slot_variant: None,
+        interaction: None,
     };
 
     let title_layer = Layer {
@@ -465,6 +467,7 @@ fn build_title_card_shot(
         parallax: None,
         slot: None,
         slot_variant: None,
+        interaction: None,
     };
 
     let sub_layer = Layer {
@@ -518,6 +521,7 @@ fn build_title_card_shot(
         parallax: None,
         slot: None,
         slot_variant: None,
+        interaction: None,
     };
 
     Shot {
@@ -533,6 +537,8 @@ fn build_title_card_shot(
         physics_world: None,
         post_process: None,
         camera_shake: None,
+        on_enter: Vec::new(),
+        on_exit: Vec::new(),
         layers: vec![plate_layer, title_layer, sub_layer],
     }
 }

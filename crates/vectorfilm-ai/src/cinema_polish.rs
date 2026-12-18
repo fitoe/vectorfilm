@@ -46,6 +46,7 @@ fn blank_fx_layer(id: String, dur: f32) -> Layer {
         parallax: None,
         slot: None,
         slot_variant: None,
+        interaction: None,
     }
 }
 

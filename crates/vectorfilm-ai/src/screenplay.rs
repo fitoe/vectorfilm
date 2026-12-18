@@ -242,6 +242,8 @@ pub fn compile_screenplay_to_project(screenplay: &Screenplay) -> Project {
                 },
             }),
             camera,
+            on_enter: Vec::new(),
+            on_exit: Vec::new(),
             skeletons: Vec::new(),
             physics_world: None,
             post_process: Some(post_process),
@@ -615,6 +617,7 @@ fn blank_layer(id: impl Into<String>, dur: f32) -> Layer {
         parallax: None,
         slot: None,
         slot_variant: None,
+        interaction: None,
     }
 }
 

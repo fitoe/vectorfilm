@@ -136,6 +136,7 @@ fn mk_part_layer(
         parallax: None,
         slot: None,
         slot_variant: None,
+        interaction: None,
     }
 }
 

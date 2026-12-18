@@ -15,7 +15,9 @@ use vectorfilm_ai::{
     IntentRequest, OpenAiCompatiblePlanner, RuleBasedPlanner,
 };
 use vectorfilm_core::Project;
-use vectorfilm_export::{export_gif, export_lottie, export_video_ffmpeg, export_web_bundle_json};
+use vectorfilm_export::{
+    export_gif, export_lottie, export_swf, export_video_ffmpeg, export_web_bundle_json,
+};
 use vectorfilm_render::gpu::WgpuRenderer;
 use vectorfilm_render::{render_frames_parallel, ResvgRenderer, VectorRenderer};
 use vectorfilm_viewer::serve_preview;
@@ -460,6 +462,13 @@ fn run(args: Args) -> Result<(), String> {
             let frame_count = if ext == "gif" {
                 export_gif(&project, renderer.as_mut(), fps, &out, override_size)
                     .map_err(|e| e.to_string())?
+            } else if ext == "swf" {
+                let stats = export_swf(&project, fps, &out).map_err(|e| e.to_string())?;
+                println!(
+                    "encoded CWS SWF v10: {} shapes, {} texts, {} bytes",
+                    stats.shapes, stats.texts, stats.bytes
+                );
+                stats.frames
             } else if ext == "json" {
                 export_lottie(&project, fps, &out).map_err(|e| e.to_string())?
             } else if ext == "html" {
@@ -644,10 +653,18 @@ fn run(args: Args) -> Result<(), String> {
                     .map_err(|e| e.to_string())?;
                 validate_project(&proj)?;
                 let out_json = file.with_extension("vectorfilm.json");
+                if !summary.extracted_audio.is_empty() {
+                    let audio_dir = out_json.parent().unwrap_or(Path::new(".")).join("swf_audio");
+                    fs::create_dir_all(&audio_dir).map_err(|e| e.to_string())?;
+                    for a in &summary.extracted_audio {
+                        fs::write(audio_dir.join(&a.filename), &a.bytes)
+                            .map_err(|e| e.to_string())?;
+                    }
+                }
                 let json = serde_json::to_string_pretty(&proj).map_err(|e| e.to_string())?;
                 fs::write(&out_json, json).map_err(|e| e.to_string())?;
                 println!(
-                    "auto-imported SWF v{} ({}) '{}': {}x{} @ {:.1}fps, {} frames, {} shapes, {} sprites -> {}",
+                    "auto-imported SWF v{} ({}) '{}': {}x{} @ {:.1}fps, {} frames, {} shapes, {} morphs, {} buttons, {} texts, {} sprites, {} sounds, {} actions -> {}",
                     summary.version,
                     if summary.compressed { "CWS" } else { "FWS" },
                     file.display(),
@@ -656,7 +673,12 @@ fn run(args: Args) -> Result<(), String> {
                     summary.fps,
                     summary.frame_count,
                     summary.shape_count,
+                    summary.morph_count,
+                    summary.button_count,
+                    summary.text_count,
                     summary.sprite_count,
+                    summary.sound_count,
+                    summary.action_count,
                     out_json.display()
                 );
                 (proj, out_json)
@@ -888,10 +910,17 @@ fn run(args: Args) -> Result<(), String> {
                     fs::create_dir_all(parent).map_err(|e| e.to_string())?;
                 }
             }
+            if !summary.extracted_audio.is_empty() {
+                let audio_dir = out.parent().unwrap_or(Path::new(".")).join("swf_audio");
+                fs::create_dir_all(&audio_dir).map_err(|e| e.to_string())?;
+                for a in &summary.extracted_audio {
+                    fs::write(audio_dir.join(&a.filename), &a.bytes).map_err(|e| e.to_string())?;
+                }
+            }
             let json = serde_json::to_string_pretty(&project).map_err(|e| e.to_string())?;
             fs::write(&out, json).map_err(|e| e.to_string())?;
             println!(
-                "imported SWF v{} ({}) '{}' -> {}x{} @ {:.1}fps, {} frames, {} shapes, {} sprites, {} layers -> {}",
+                "imported SWF v{} ({}) '{}' -> {}x{} @ {:.1}fps, {} frames, {} shapes, {} morphs, {} buttons, {} texts, {} sprites, {} sounds, {} actions, {} layers -> {}",
                 summary.version,
                 if summary.compressed { "CWS" } else { "FWS" },
                 input.display(),
@@ -900,7 +929,12 @@ fn run(args: Args) -> Result<(), String> {
                 summary.fps,
                 summary.frame_count,
                 summary.shape_count,
+                summary.morph_count,
+                summary.button_count,
+                summary.text_count,
                 summary.sprite_count,
+                summary.sound_count,
+                summary.action_count,
                 summary.main_layer_count,
                 out.display()
             );

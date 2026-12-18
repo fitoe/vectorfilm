@@ -162,6 +162,7 @@ fn simple_vfx_layer(
         parallax: None,
         slot: None,
         slot_variant: None,
+        interaction: None,
     }
 }
 
