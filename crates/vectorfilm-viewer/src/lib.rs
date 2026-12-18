@@ -668,18 +668,19 @@ const VIEWER_HTML: &str = r#"<!doctype html>
       inFlight = true;
       try {
         const dbg = debugBones ? '&debug=1' : '';
+        const pv = playing ? '&preview=1' : '';
         const reqs = [
-          fetch(`/api/frame?t=${t.toFixed(3)}${dbg}`),
-          fetch(`/api/evaluate?t=${t.toFixed(3)}`)
+          fetch(`/api/frame?t=${t.toFixed(3)}${dbg}${pv}`),
+          playing ? Promise.resolve(null) : fetch(`/api/evaluate?t=${t.toFixed(3)}`)
         ];
-        if (compareMode) reqs.push(fetch(`/api/frame?t=${t.toFixed(3)}&ver=prev`));
+        if (compareMode) reqs.push(fetch(`/api/frame?t=${t.toFixed(3)}&ver=prev${pv}`));
         const resps = await Promise.all(reqs);
         const blob = await resps[0].blob();
         const url = URL.createObjectURL(blob);
         if (stage.dataset.url) URL.revokeObjectURL(stage.dataset.url);
         stage.dataset.url = url;
         stage.src = url;
-        updateInspector(await resps[1].json());
+        if (resps[1]) updateInspector(await resps[1].json());
         if (compareMode && resps[2] && resps[2].ok) {
           const pblob = await resps[2].blob();
           const purl = URL.createObjectURL(pblob);
@@ -1581,14 +1582,23 @@ fn handle_client<R: VectorRenderer + ?Sized>(
             project
         };
         let debug_bones = parse_query_param(query, "debug").as_deref() == Some("1");
+        let is_preview_play = parse_query_param(query, "preview").as_deref() == Some("1");
+        let frame_size = if is_preview_play {
+            Some((
+                (target_proj.canvas.width / 2).max(320),
+                (target_proj.canvas.height / 2).max(180),
+            ))
+        } else {
+            override_size
+        };
         let png = if debug_bones {
             let scene = target_proj.evaluate_at(t);
-            let mut pm = renderer.render_scene(&scene, override_size)?;
+            let mut pm = renderer.render_scene(&scene, frame_size)?;
             vectorfilm_render::draw_debug_bones_overlay(&mut pm, &scene);
             pm.encode_png()
                 .map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e.to_string()))?
         } else {
-            renderer.render_frame_to_png_bytes(target_proj, t, override_size)?
+            renderer.render_frame_to_png_bytes(target_proj, t, frame_size)?
         };
         write_response(&mut stream, "200 OK", "image/png", &png)?;
     } else {

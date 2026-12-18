@@ -1,6 +1,6 @@
 use vectorfilm_core::physics::PostProcess;
 use vectorfilm_core::vector::{
-    GradientStop, LayerFilter, LoopMode, VectorFill, VectorPathKeyframe, VectorShape,
+    GradientStop, LoopMode, VectorFill, VectorPathKeyframe, VectorShape,
 };
 use vectorfilm_core::{
     Anchor, Animated, BlendMode, Keyframe, Keyframes, Layer, ParticleEmitter, Project, Transform,
@@ -108,13 +108,20 @@ pub fn apply_cinema_lookdev(project: &mut Project) -> usize {
                     )),
                     path_keyframes: Vec::<VectorPathKeyframe>::new(),
                     loop_mode: LoopMode::None,
-                    fill: Some(VectorFill::Solid {
-                        color: Animated::Static([6, 8, 16, 118]),
+                    fill: Some(VectorFill::RadialGradient {
+                        center: [0.0, 0.0],
+                        radius: rx,
+                        color_inner: Animated::Static([6, 8, 16, 135]),
+                        color_outer: Animated::Static([6, 8, 16, 0]),
+                        stops: vec![
+                            GradientStop { offset: 0.0, color: Animated::Static([6, 8, 16, 135]) },
+                            GradientStop { offset: 0.65, color: Animated::Static([6, 8, 16, 75]) },
+                            GradientStop { offset: 1.0, color: Animated::Static([6, 8, 16, 0]) },
+                        ],
                     }),
                     stroke: None,
                     deforms: Vec::new(),
                 });
-                shadow.filters = vec![LayerFilter::Blur { radius: 5.5 }];
                 shadow.transform.position = shift_pos_y(&l.transform.position, 4.0);
                 let base_z = l.transform.z.sample(0.0).unwrap_or(4.0);
                 shadow.transform.z = Animated::Static(base_z - 0.6);
@@ -158,12 +165,11 @@ pub fn apply_cinema_lookdev(project: &mut Project) -> usize {
             stroke: None,
             deforms: Vec::new(),
         });
-        rays.filters = vec![LayerFilter::Blur { radius: 14.0 }];
         rays.transform.z = Animated::Static(24.0);
         extra_layers.push(rays);
         additions += 1;
 
-        // 3. Foreground 2.5D Depth-of-Field Bokeh Framing Silhouettes
+        // 3. Foreground 2.5D Depth-of-Field Framing Silhouettes (zero-cost feathered gradient)
         let is_castle = sid.contains("mirror") || sid.contains("winter") || sid.contains("age_seven") || sid.contains("iron_shoes");
         let fg_d = if is_castle {
             "M -40,-40 L 145,-40 C 85,120 70,320 110,740 L -40,740 Z M 1320,-40 L 1135,-40 C 1195,120 1210,320 1170,740 L 1320,740 Z"
@@ -175,13 +181,19 @@ pub fn apply_cinema_lookdev(project: &mut Project) -> usize {
             d: Some(fg_d.to_string()),
             path_keyframes: Vec::new(),
             loop_mode: LoopMode::None,
-            fill: Some(VectorFill::Solid {
-                color: Animated::Static([8, 10, 18, 165]),
+            fill: Some(VectorFill::LinearGradient {
+                start: [0.0, 0.0],
+                end: [0.0, 220.0],
+                color_start: Animated::Static([8, 10, 18, 155]),
+                color_end: Animated::Static([8, 10, 18, 45]),
+                stops: vec![
+                    GradientStop { offset: 0.0, color: Animated::Static([8, 10, 18, 155]) },
+                    GradientStop { offset: 1.0, color: Animated::Static([8, 10, 18, 45]) },
+                ],
             }),
             stroke: None,
             deforms: Vec::new(),
         });
-        fg.filters = vec![LayerFilter::Blur { radius: 7.5 }];
         fg.transform.z = Animated::Static(42.0);
         extra_layers.push(fg);
         additions += 1;
