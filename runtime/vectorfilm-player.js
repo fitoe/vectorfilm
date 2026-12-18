@@ -1580,6 +1580,42 @@
       if (cache.has(layer.id)) return cache.get(layer.id);
       const tf = this._tf(layer.transform, localT);
 
+      // Commercial MG Primitive 1: Staggered Entrance (`pop_up`, `slide_left`, `slide_right`, `fade_up`, `scale_in`)
+      if (layer.entrance) {
+        const en = layer.entrance;
+        const delay = en.delay || 0;
+        const dur = Math.max(0.08, en.duration || 0.45);
+        if (localT < delay) {
+          tf.opacity = 0;
+        } else if (localT < delay + dur) {
+          const u = (localT - delay) / dur;
+          const c1 = 1.70158, c3 = c1 + 1;
+          const backOut = 1 + c3 * Math.pow(u - 1, 3) + c1 * Math.pow(u - 1, 2);
+          const easeOut = 1 - Math.pow(1 - u, 3);
+          const k = en.kind || "pop_up";
+          tf.opacity *= Math.min(1, u * 2.2);
+          if (k === "pop_up") { tf.position[1] += (1 - backOut) * (en.dist ?? 38); tf.scale[0] *= Math.max(0.05, 0.72 + 0.28 * backOut); tf.scale[1] *= Math.max(0.05, 0.72 + 0.28 * backOut); }
+          else if (k === "scale_in") { const s = Math.max(0.05, backOut); tf.scale[0] *= s; tf.scale[1] *= s; }
+          else if (k === "slide_left") { tf.position[0] += (1 - easeOut) * (en.dist ?? 90); }
+          else if (k === "slide_right") { tf.position[0] -= (1 - easeOut) * (en.dist ?? 90); }
+          else if (k === "fade_up") { tf.position[1] += (1 - easeOut) * (en.dist ?? 28); }
+        }
+      }
+
+      // Commercial MG Primitive 2: Living Ambient Motion (`sway`, `float`, `pulse`, `drift`, `flicker`)
+      if (layer.ambient) {
+        const am = layer.ambient;
+        const f = am.freq ?? 1.2;
+        const ph = am.phase ?? 0;
+        const amp = am.amp ?? 8;
+        const k = am.kind || "float";
+        if (k === "float") tf.position[1] += Math.sin(localT * f + ph) * amp;
+        else if (k === "sway") tf.rotation += Math.sin(localT * f + ph) * amp;
+        else if (k === "drift") tf.position[0] += localT * amp;
+        else if (k === "pulse") { const s = 1 + Math.sin(localT * f + ph) * (amp * 0.01); tf.scale[0] *= s; tf.scale[1] *= s; }
+        else if (k === "flicker") tf.opacity *= Math.max(0.35, Math.min(1, 0.85 + Math.sin(localT * f * 7.3 + ph) * 0.1 + Math.cos(localT * f * 13.1) * 0.06));
+      }
+
       // Procedural Locomotion Torso Bounce & Forward Run Lean
       if (layer.locomotion_bounce) {
         const lb = layer.locomotion_bounce;
@@ -1835,9 +1871,92 @@
         ctx.globalAlpha *= fade;
         ctx.translate(px, py);
         ctx.scale(sc, sc);
-        if (l.vector_shape) this._drawShape(ctx, l.vector_shape, localT, null, false);
+        if (l.vector_shape) {
+          this._drawShape(ctx, l.vector_shape, localT, null, false);
+        } else {
+          const r = em.size || 3.4;
+          ctx.fillStyle = this._rgba(em.color || [255, 252, 232, 220], 1);
+          ctx.beginPath();
+          ctx.arc(0, 0, r, 0, Math.PI * 2);
+          ctx.fill();
+        }
         ctx.restore();
       }
+    }
+
+    _drawFx(ctx, fx, localT, W, H) {
+      const k = fx.kind;
+      const col = fx.color || [255, 255, 255, 200];
+      ctx.save();
+      if (k === "ripple") {
+        // Expanding concentric ripples (e.g. blood drops on snow, water, magic pulse)
+        const rings = fx.rings || 3;
+        const maxR = fx.max_radius || 140;
+        const delay = fx.delay || 0;
+        const period = fx.period || 1.6;
+        const cx = fx.x ?? 0, cy = fx.y ?? 0;
+        if (localT >= delay) {
+          const rt = localT - delay;
+          for (let i = 0; i < rings; i++) {
+            const u = ((rt - i * (period / rings)) % period + period) % period / period;
+            if (rt < i * (period / rings)) continue;
+            const r = 8 + u * maxR;
+            const alpha = (1 - u) * (1 - u);
+            ctx.strokeStyle = this._rgba(col, alpha * 0.9);
+            ctx.lineWidth = Math.max(1.2, (fx.width || 4.0) * (1 - u * 0.7));
+            ctx.beginPath();
+            ctx.ellipse(cx, cy, r, r * (fx.aspect ?? 0.55), 0, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        }
+      } else if (k === "magic_rings") {
+        // Rotating concentric arcane/editorial motion-graphics rings + orbiting ticks
+        const cx = fx.x ?? 0, cy = fx.y ?? 0;
+        const r0 = fx.radius || 180;
+        ctx.globalCompositeOperation = "screen";
+        for (let i = 0; i < 3; i++) {
+          const r = r0 * (0.68 + i * 0.2);
+          const dir = i % 2 === 0 ? 1 : -1;
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(localT * (0.45 + i * 0.22) * dir);
+          ctx.strokeStyle = this._rgba(col, 0.45 - i * 0.1);
+          ctx.lineWidth = 2.4 - i * 0.4;
+          ctx.setLineDash(i === 1 ? [14, 10] : i === 2 ? [4, 12] : []);
+          ctx.beginPath();
+          ctx.arc(0, 0, r, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+      } else if (k === "speed_lines") {
+        // High-energy cinema chase speed lines along screen edges
+        const count = fx.count || 28;
+        ctx.strokeStyle = this._rgba(col, 0.42);
+        ctx.lineCap = "round";
+        for (let i = 0; i < count; i++) {
+          const s = Math.sin(i * 41.3 + 7.1) * 43758.5453;
+          const r = s - Math.floor(s);
+          const y = r * H;
+          const spd = 950 + (i % 5) * 260;
+          const len = 110 + (i % 4) * 55;
+          const x = W - (((localT * spd + i * 173) % (W + len * 2)) - len);
+          ctx.lineWidth = 1.5 + (i % 3) * 0.9;
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.lineTo(x + len, y);
+          ctx.stroke();
+        }
+      } else if (k === "spotlight") {
+        // Dramatic cinema radial spotlight vignette
+        const cx = fx.x ?? W * 0.5, cy = fx.y ?? H * 0.45;
+        const r = fx.radius || 460;
+        const g = ctx.createRadialGradient(cx, cy, r * 0.28, cx, cy, r * 1.45);
+        g.addColorStop(0, "rgba(0,0,0,0)");
+        g.addColorStop(1, this._rgba(fx.color || [6, 8, 16, 210], 1));
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, W, H);
+      }
+      ctx.restore();
     }
 
     _drawWeather(ctx, w, localT, W, H) {
@@ -2002,8 +2121,19 @@
             ctx.setTransform(1, 0, 0, 1, 0, 0);
           }
         }
+        // True 2.5D Layer Parallax: layers with `parallax` (<1 far, 1 mid, >1 foreground) shift dynamically with camera!
+        if (!l.screen_space && l.parallax !== undefined) {
+          const px = Array.isArray(l.parallax) ? l.parallax[0] : l.parallax;
+          const py = Array.isArray(l.parallax) ? l.parallax[1] : l.parallax;
+          tf.position = [tf.position[0] + cam.position[0] * (1 - px), tf.position[1] + cam.position[1] * (1 - py)];
+        }
         this._apply25D(ctx, tf, cam, l.screen_space);
         if (l.clip_mask_d) ctx.clip(this._path2d(l.clip_mask_d), "evenodd");
+        if (Array.isArray(l.clip_rect) && l.clip_rect.length === 4) {
+          ctx.beginPath();
+          ctx.rect(l.clip_rect[0], l.clip_rect[1], l.clip_rect[2], l.clip_rect[3]);
+          ctx.clip();
+        }
         this._filters(ctx, l.filters, localT);
         // Camera Auto Depth-of-Field Blur (foreground/background optical bokeh!)
         if (!l.screen_space && cam.aperture > 0.001 && cam.focus_z !== undefined) {
@@ -2014,7 +2144,9 @@
           }
         }
 
-        if (l.particles) {
+        if (l.fx) {
+          this._drawFx(ctx, l.fx, localT, W, H);
+        } else if (l.particles) {
           this._drawParticles(ctx, l, localT);
         } else if (l.weather) {
           this._drawWeather(ctx, l.weather, localT, W, H);
