@@ -1410,17 +1410,17 @@
         const cavityH = Math.max(2.6, open * 11.2);
         const botY = cornerY + cavityH;
 
-        ctx.beginPath();
-        ctx.moveTo(cx - hw, cornerY);
-        ctx.bezierCurveTo(cx - hw * 0.45, topCtrlY, cx + hw * 0.45, topCtrlY, cx + hw, cornerY);
-        ctx.bezierCurveTo(cx + hw * 0.92, botY, cx - hw * 0.92, botY, cx - hw, cornerY);
-        ctx.closePath();
+        const mouthPath = new Path2D();
+        mouthPath.moveTo(cx - hw, cornerY);
+        mouthPath.bezierCurveTo(cx - hw * 0.45, topCtrlY, cx + hw * 0.45, topCtrlY, cx + hw, cornerY);
+        mouthPath.bezierCurveTo(cx + hw * 0.92, botY, cx - hw * 0.92, botY, cx - hw, cornerY);
+        mouthPath.closePath();
         ctx.fillStyle = innerCol;
-        ctx.fill();
+        ctx.fill(mouthPath);
 
         if (open > 0.22) {
           ctx.save();
-          ctx.clip();
+          ctx.clip(mouthPath);
           // Curved upper teeth strip anchored cleanly to actual upper lip
           if (smile > -0.25 && open > 0.3) {
             const teethH = Math.min(2.6, open * 3.1);
@@ -1441,7 +1441,7 @@
         ctx.lineWidth = pm.stroke_width ?? 2.0;
         ctx.lineCap = "round";
         ctx.lineJoin = "round";
-        ctx.stroke();
+        ctx.stroke(mouthPath);
       } else {
         // Closed expressive curved lip line
         const midY = cy + smile * 2.6;
