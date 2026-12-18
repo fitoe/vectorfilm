@@ -130,29 +130,79 @@ const VIEWER_HTML: &str = r#"<!doctype html>
 
     /* Center: Monitor */
     .monitor {
+      position: relative;
       display: flex; flex-direction: column; align-items: center; justify-content: center;
-      padding: 18px 24px 12px; gap: 12px; min-width: 0; min-height: 0;
+      padding: 16px 24px 12px; gap: 12px; min-width: 0; min-height: 0;
       background: radial-gradient(circle at center, #121622 0%, #090b10 100%);
     }
+    .monitor:fullscreen { padding: 18px 24px 20px; background: #05070b; }
     .stage-frame {
-      flex: 1; min-height: 0; max-width: 100%;
+      position: relative;
+      flex: 1; min-height: 0; width: 100%; max-width: 100%;
       display: flex; align-items: center; justify-content: center; gap: 10px;
-      border-radius: 10px; overflow: hidden;
-      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+      border-radius: 12px; overflow: hidden; cursor: pointer;
+      background: #04060a;
+      box-shadow: 0 22px 54px rgba(0, 0, 0, 0.58);
       border: 1px solid var(--border);
     }
+    .stage-shot-pill {
+      position: absolute; top: 12px; left: 12px; z-index: 6;
+      padding: 4px 10px; border-radius: 999px;
+      background: rgba(11, 13, 18, 0.72); border: 1px solid rgba(255, 255, 255, 0.12);
+      backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+      font-size: 11px; font-weight: 500; color: rgba(241, 245, 249, 0.9);
+      pointer-events: none; transition: opacity 0.2s ease;
+    }
+    .stage-center-play {
+      position: absolute; inset: 0; margin: auto; z-index: 7;
+      width: 64px; height: 64px; border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: rgba(15, 19, 28, 0.68); color: #fff;
+      backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+      display: flex; align-items: center; justify-content: center;
+      cursor: pointer; opacity: 0; transform: scale(0.92); pointer-events: none;
+      transition: opacity 0.18s ease, transform 0.18s ease, background 0.15s ease;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.48);
+    }
+    .stage-frame.paused .stage-center-play { opacity: 1; transform: scale(1); pointer-events: auto; }
+    .stage-center-play:hover { background: rgba(59, 130, 246, 0.88); transform: scale(1.06); }
+    .stage-center-play svg { width: 26px; height: 26px; margin-left: 3px; fill: currentColor; }
     #stage, #stagePrev { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
     .compare-mode #stage, .compare-mode #stagePrev { max-width: 49%; }
     #stagePrev.hidden { display: none; }
     .transport {
-      display: flex; align-items: center; gap: 8px;
-      background: var(--surface); border: 1px solid var(--border);
-      padding: 6px 12px; border-radius: 12px;
+      display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: center;
+      background: rgba(18, 21, 29, 0.92); border: 1px solid rgba(255, 255, 255, 0.1);
+      backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+      padding: 6px 12px; border-radius: 14px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+    }
+    .transport-sep { width: 1px; height: 18px; background: rgba(255, 255, 255, 0.1); margin: 0 3px; }
+    .btn.icon svg { width: 15px; height: 15px; display: block; }
+    .btn.play-main {
+      width: 38px; height: 34px; padding: 0; border-radius: 10px;
+      justify-content: center;
+    }
+    .btn.play-main svg { width: 16px; height: 16px; display: block; }
+    .btn.pill-sm {
+      height: 32px; padding: 0 10px; border-radius: 8px;
+      font-size: 11.5px; font-variant-numeric: tabular-nums;
     }
     .timecode {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       font-variant-numeric: tabular-nums; font-size: 12px; color: var(--muted);
-      padding: 0 8px; min-width: 102px; text-align: center;
+      padding: 0 8px; min-width: 122px; text-align: center;
     }
+    .timecode strong { color: var(--text); font-weight: 600; }
+    .ruler-tip {
+      position: absolute; bottom: calc(100% + 6px); transform: translateX(-50%);
+      padding: 3px 8px; border-radius: 6px;
+      background: rgba(11, 13, 18, 0.94); border: 1px solid rgba(255, 255, 255, 0.14);
+      color: var(--text); font-size: 11px; white-space: nowrap;
+      pointer-events: none; opacity: 0; transition: opacity 0.12s ease; z-index: 20;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    .ruler-tip.show { opacity: 1; }
 
     /* Right: Scene & AI Director */
     .inspector-panel {
@@ -305,21 +355,51 @@ const VIEWER_HTML: &str = r#"<!doctype html>
     <div id="assetGrid" class="asset-grid"></div>
   </aside>
 
-  <main class="monitor">
-    <div id="stageFrame" class="stage-frame">
+  <main id="monitorEl" class="monitor">
+    <div id="stageFrame" class="stage-frame paused">
+      <div id="stageShotPill" class="stage-shot-pill">准备就绪</div>
       <canvas id="stageCanvas" width="1280" height="720" style="width:100%;height:100%;object-fit:contain;display:none;"></canvas>
       <img id="stagePrev" class="hidden" alt="上一版" />
       <img id="stage" alt="作品预览" />
+      <button id="stageCenterPlay" class="stage-center-play" aria-label="播放">
+        <svg viewBox="0 0 24 24"><path d="M8 5.14v13.72a1 1 0 0 0 1.53.85l11-6.86a1 1 0 0 0 0-1.7l-11-6.86A1 1 0 0 0 8 5.14z"/></svg>
+      </button>
     </div>
     <div class="transport">
-      <button id="startBtn" class="btn icon" title="回到开头">⏮</button>
-      <button id="prevBtn" class="btn icon" title="后退 0.1s">◀</button>
-      <button id="playBtn" class="btn primary" style="min-width:68px;justify-content:center;">播放</button>
-      <button id="nextBtn" class="btn icon" title="前进 0.1s">▶</button>
-      <button id="endBtn" class="btn icon" title="跳到结尾">⏭</button>
-      <div id="timeLabel" class="timecode">0.00s / 0.00s</div>
-      <button id="loopBtn" class="btn active">循环</button>
-      <button id="speedBtn" class="btn">1.0x</button>
+      <button id="startBtn" class="btn icon" title="回到开头 (Home)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 5v14"/><path d="M18 6l-8 6 8 6V6z" fill="currentColor" stroke="none"/></svg>
+      </button>
+      <button id="prevShotBtn" class="btn icon" title="上一镜头 ([)">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
+      </button>
+      <button id="prevBtn" class="btn icon" title="后退 1s (← / Shift+← 单帧)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+      </button>
+      <button id="playBtn" class="btn primary play-main" title="播放 / 暂停 (Space)">
+        <svg id="playIcon" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.14v13.72a1 1 0 0 0 1.53.85l11-6.86a1 1 0 0 0 0-1.7l-11-6.86A1 1 0 0 0 8 5.14z"/></svg>
+      </button>
+      <button id="nextBtn" class="btn icon" title="前进 1s (→ / Shift+→ 单帧)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+      </button>
+      <button id="nextShotBtn" class="btn icon" title="下一镜头 (])">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg>
+      </button>
+      <button id="endBtn" class="btn icon" title="跳到结尾 (End)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 5v14"/><path d="M6 6l8 6-8 6V6z" fill="currentColor" stroke="none"/></svg>
+      </button>
+      <span class="transport-sep"></span>
+      <div id="timeLabel" class="timecode"><strong>00:00.0</strong> / 00:00.0</div>
+      <span class="transport-sep"></span>
+      <button id="muteBtn" class="btn icon" title="静音 / 取消静音 (M)">
+        <svg id="muteIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor" stroke="none"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a9.5 9.5 0 0 1 0 14"/></svg>
+      </button>
+      <button id="speedBtn" class="btn pill-sm" title="播放倍速">1x</button>
+      <button id="loopBtn" class="btn icon active" title="循环播放 (L)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+      </button>
+      <button id="fsBtn" class="btn icon" title="全屏预览 (F)">
+        <svg id="fsIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+      </button>
     </div>
   </main>
 
@@ -333,6 +413,7 @@ const VIEWER_HTML: &str = r#"<!doctype html>
 
   <section class="timeline">
     <div id="timelineWrap" style="position:relative;flex:1;display:flex;flex-direction:column;gap:6px;">
+      <div id="rulerTip" class="ruler-tip">00:00.0</div>
       <div id="ruler" class="ruler"></div>
       <div class="tracks">
         <div id="shotsLane" class="lane"></div>
@@ -436,15 +517,25 @@ const VIEWER_HTML: &str = r#"<!doctype html>
     const stageCanvas = document.getElementById('stageCanvas');
     const sctx = stageCanvas.getContext('2d');
     const stagePrev = document.getElementById('stagePrev');
+    const monitorEl = document.getElementById('monitorEl');
     const stageFrame = document.getElementById('stageFrame');
+    const stageShotPill = document.getElementById('stageShotPill');
+    const stageCenterPlay = document.getElementById('stageCenterPlay');
     const compareBtn = document.getElementById('compareBtn');
     const playBtn = document.getElementById('playBtn');
+    const playIcon = document.getElementById('playIcon');
     const startBtn = document.getElementById('startBtn');
     const endBtn = document.getElementById('endBtn');
+    const prevShotBtn = document.getElementById('prevShotBtn');
+    const nextShotBtn = document.getElementById('nextShotBtn');
     const prevBtn = document.getElementById('prevBtn');
     const nextBtn = document.getElementById('nextBtn');
+    const muteBtn = document.getElementById('muteBtn');
+    const muteIcon = document.getElementById('muteIcon');
     const loopBtn = document.getElementById('loopBtn');
     const speedBtn = document.getElementById('speedBtn');
+    const fsBtn = document.getElementById('fsBtn');
+    const fsIcon = document.getElementById('fsIcon');
     const exportFrameBtn = document.getElementById('exportFrameBtn');
     const timeLabel = document.getElementById('timeLabel');
     const projectSelect = document.getElementById('projectSelect');
@@ -454,6 +545,7 @@ const VIEWER_HTML: &str = r#"<!doctype html>
     const inspectorBody = document.getElementById('inspectorBody');
     const activeShotName = document.getElementById('activeShotName');
     const ruler = document.getElementById('ruler');
+    const rulerTip = document.getElementById('rulerTip');
     const shotsLane = document.getElementById('shotsLane');
     const timelineWrap = document.getElementById('timelineWrap');
     const playhead = document.getElementById('playhead');
@@ -464,25 +556,77 @@ const VIEWER_HTML: &str = r#"<!doctype html>
     const modalPath = document.getElementById('modalPath');
     const modalClose = document.getElementById('modalClose');
 
+    const SVG_PLAY = '<path d="M8 5.14v13.72a1 1 0 0 0 1.53.85l11-6.86a1 1 0 0 0 0-1.7l-11-6.86A1 1 0 0 0 8 5.14z"/>';
+    const SVG_PAUSE = '<rect x="6" y="4.5" width="4.2" height="15" rx="1.2"/><rect x="13.8" y="4.5" width="4.2" height="15" rx="1.2"/>';
+    const SVG_VOL_ON = '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor" stroke="none"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a9.5 9.5 0 0 1 0 14"/>';
+    const SVG_VOL_OFF = '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor" stroke="none"/><line x1="22" y1="9" x2="16" y2="15"/><line x1="16" y1="9" x2="22" y2="15"/>';
+    const SVG_FS_ENTER = '<polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/>';
+    const SVG_FS_EXIT = '<polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/>';
+
+    function fmtTime(sec) {
+      const s = Math.max(0, Number(sec) || 0);
+      const m = Math.floor(s / 60);
+      const r = s - m * 60;
+      return `${String(m).padStart(2, '0')}:${r < 10 ? '0' : ''}${r.toFixed(1)}`;
+    }
+
     let meta = { duration: 8, shots: [], assets: [], audio: [], canvas: { width: 1280, height: 720 } };
     let revision = 0;
     let currentTime = 0;
     let playing = false;
     let looping = true;
+    let muted = false;
     let compareMode = false;
     let debugBones = false;
     const debugBonesBtn = document.getElementById('debugBonesBtn');
     debugBonesBtn.onclick = () => {
       debugBones = !debugBones;
-      debugBonesBtn.style.borderColor = debugBones ? '#38bdf8' : '';
-      debugBonesBtn.style.color = debugBones ? '#38bdf8' : '';
+      debugBonesBtn.classList.toggle('active', debugBones);
+      if (unifiedPlayer && typeof unifiedPlayer.setDebugRig === 'function') {
+        unifiedPlayer.setDebugRig(debugBones);
+      }
       renderAt(currentTime);
     };
     let audioPlayers = [];
+    const SPEEDS = [1, 1.25, 1.5, 2, 0.5];
+    let speedIdx = 0;
     let speed = 1.0;
     let inFlight = false;
     let scrubbing = false;
     let lastTick = performance.now();
+
+    function setPlayingUI(isPlaying) {
+      playing = isPlaying;
+      playIcon.innerHTML = playing ? SVG_PAUSE : SVG_PLAY;
+      stageFrame.classList.toggle('paused', !playing);
+    }
+
+    function updateActiveShotUI(t) {
+      const shots = meta.shots || [];
+      if (!shots.length) { stageShotPill.textContent = '准备就绪'; return; }
+      let activeIdx = 0;
+      for (let i = 0; i < shots.length; i++) {
+        if (t >= (shots[i].start || 0) - 0.001) activeIdx = i;
+      }
+      const s = shots[activeIdx];
+      stageShotPill.textContent = `镜头 ${activeIdx + 1} / ${shots.length} · ${s.id}`;
+      activeShotName.textContent = s.id;
+      const clips = shotsLane.querySelectorAll('.clip');
+      clips.forEach((c, idx) => c.classList.toggle('active-shot', idx === activeIdx));
+    }
+
+    function stepShot(delta) {
+      const shots = meta.shots || [];
+      if (!shots.length) return;
+      let idx = 0;
+      for (let i = 0; i < shots.length; i++) {
+        if (currentTime >= (shots[i].start || 0) - 0.001) idx = i;
+      }
+      let nextIdx = idx + delta;
+      if (delta < 0 && currentTime - (shots[idx].start || 0) > 0.35) nextIdx = idx;
+      nextIdx = Math.max(0, Math.min(shots.length - 1, nextIdx));
+      seekTo(shots[nextIdx].start || 0);
+    }
 
     function openAssetModal(asset) {
       modalTitle.textContent = asset.id;
@@ -584,8 +728,9 @@ const VIEWER_HTML: &str = r#"<!doctype html>
 
     function syncAudio(isPlaying, timeNow) {
       for (const item of audioPlayers) {
+        item.el.muted = muted;
         const local = timeNow - item.start;
-        if (isPlaying && local >= 0) {
+        if (isPlaying && local >= 0 && !muted) {
           if (Math.abs(item.el.currentTime - local) > 0.25) item.el.currentTime = local;
           item.el.playbackRate = speed;
           if (item.el.paused) item.el.play().catch(() => {});
@@ -630,8 +775,7 @@ const VIEWER_HTML: &str = r#"<!doctype html>
     projectSelect.onchange = async () => {
       const file = projectSelect.value;
       if (!file) return;
-      playing = false;
-      playBtn.textContent = '播放';
+      setPlayingUI(false);
       currentTime = 0;
       const res = await fetch('/api/switch_project', {
         method: 'POST',
@@ -661,8 +805,7 @@ const VIEWER_HTML: &str = r#"<!doctype html>
     }, 1000);
 
     function seekTo(t) {
-      playing = false;
-      playBtn.textContent = '播放';
+      setPlayingUI(false);
       currentTime = Math.max(0, Math.min(meta.duration, t));
       syncAudio(false, currentTime);
       renderAt(currentTime);
@@ -670,15 +813,16 @@ const VIEWER_HTML: &str = r#"<!doctype html>
 
     let unifiedPlayer = null;
     function canUseFastVectorCanvas() {
-      return meta && (!meta.assets || meta.assets.length === 0) && !debugBones && !compareMode;
+      return meta && (!meta.assets || meta.assets.length === 0) && !compareMode;
     }
     function drawFastVectorFrame(t) {
       if (!meta || !meta.shots || !meta.shots.length) return;
       if (!unifiedPlayer) {
         unifiedPlayer = new VectorFilmPlayer(stageCanvas, (_t, _dur, shotId) => {
-          activeShotName.textContent = shotId || '';
+          if (shotId) activeShotName.textContent = shotId;
         });
         unifiedPlayer.setMuted(true);
+        if (typeof unifiedPlayer.setDebugRig === 'function') unifiedPlayer.setDebugRig(debugBones);
         unifiedPlayer.load(meta, t);
         unifiedPlayer.pause();
       } else {
@@ -687,8 +831,10 @@ const VIEWER_HTML: &str = r#"<!doctype html>
     }
 
     async function renderAt(t) {
-      playhead.style.left = `${(t / meta.duration) * 100}%`;
-      timeLabel.textContent = `${t.toFixed(2)}s / ${meta.duration.toFixed(2)}s`;
+      const dur = Math.max(0.001, meta.duration || 1);
+      playhead.style.left = `${(t / dur) * 100}%`;
+      timeLabel.innerHTML = `<strong>${fmtTime(t)}</strong> / ${fmtTime(meta.duration)}`;
+      updateActiveShotUI(t);
       if (canUseFastVectorCanvas()) {
         stageCanvas.style.display = 'block';
         stage.style.display = 'none';
@@ -740,9 +886,28 @@ const VIEWER_HTML: &str = r#"<!doctype html>
       seekTo(ratio * meta.duration);
     }
 
+    function updateRulerTip(e) {
+      const rect = timelineWrap.getBoundingClientRect();
+      const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+      const t = ratio * (meta.duration || 0);
+      const shots = meta.shots || [];
+      let label = fmtTime(t);
+      for (const s of shots) {
+        if (t >= (s.start || 0) && t <= (s.start || 0) + (s.duration || 0)) {
+          label = `${fmtTime(t)} · ${s.id}`;
+          break;
+        }
+      }
+      rulerTip.textContent = label;
+      rulerTip.style.left = `${Math.max(40, Math.min(rect.width - 40, e.clientX - rect.left))}px`;
+      rulerTip.classList.add('show');
+    }
+
     ruler.addEventListener('mousedown', (e) => { scrubbing = true; scrubFromMouse(e); });
-    window.addEventListener('mousemove', (e) => { if (scrubbing) scrubFromMouse(e); });
-    window.addEventListener('mouseup', () => { scrubbing = false; });
+    ruler.addEventListener('mousemove', updateRulerTip);
+    ruler.addEventListener('mouseleave', () => { if (!scrubbing) rulerTip.classList.remove('show'); });
+    window.addEventListener('mousemove', (e) => { if (scrubbing) { scrubFromMouse(e); updateRulerTip(e); } });
+    window.addEventListener('mouseup', () => { scrubbing = false; rulerTip.classList.remove('show'); });
 
     function loop(now) {
       if (playing) {
@@ -750,7 +915,7 @@ const VIEWER_HTML: &str = r#"<!doctype html>
         currentTime += dt;
         if (currentTime > meta.duration) {
           if (looping) currentTime = 0;
-          else { currentTime = meta.duration; playing = false; playBtn.textContent = '播放'; }
+          else { currentTime = meta.duration; setPlayingUI(false); syncAudio(false, currentTime); }
         }
         renderAt(currentTime);
       }
@@ -758,19 +923,50 @@ const VIEWER_HTML: &str = r#"<!doctype html>
       requestAnimationFrame(loop);
     }
 
-    assetSearch.oninput = (e) => renderAssets(e.target.value);
-    playBtn.onclick = () => {
-      playing = !playing;
-      playBtn.textContent = playing ? '暂停' : '播放';
+    function togglePlay() {
+      if (!playing && currentTime >= meta.duration - 0.02) currentTime = 0;
+      setPlayingUI(!playing);
       lastTick = performance.now();
       syncAudio(playing, currentTime);
-    };
+    }
+
+    function toggleMute() {
+      muted = !muted;
+      muteIcon.innerHTML = muted ? SVG_VOL_OFF : SVG_VOL_ON;
+      muteBtn.classList.toggle('active', muted);
+      syncAudio(playing, currentTime);
+    }
+
+    function toggleFullscreen() {
+      if (!document.fullscreenElement) monitorEl.requestFullscreen?.().catch(() => {});
+      else document.exitFullscreen?.().catch(() => {});
+    }
+
+    document.addEventListener('fullscreenchange', () => {
+      fsIcon.innerHTML = document.fullscreenElement ? SVG_FS_EXIT : SVG_FS_ENTER;
+      fsBtn.classList.toggle('active', !!document.fullscreenElement);
+    });
+
+    assetSearch.oninput = (e) => renderAssets(e.target.value);
+    playBtn.onclick = togglePlay;
+    stageCenterPlay.onclick = (e) => { e.stopPropagation(); togglePlay(); };
+    stageFrame.onclick = togglePlay;
+    stageFrame.ondblclick = toggleFullscreen;
     startBtn.onclick = () => seekTo(0);
     endBtn.onclick = () => seekTo(meta.duration);
-    prevBtn.onclick = () => seekTo(currentTime - 0.1);
-    nextBtn.onclick = () => seekTo(currentTime + 0.1);
+    prevShotBtn.onclick = () => stepShot(-1);
+    nextShotBtn.onclick = () => stepShot(1);
+    prevBtn.onclick = () => seekTo(currentTime - 1.0);
+    nextBtn.onclick = () => seekTo(currentTime + 1.0);
+    muteBtn.onclick = toggleMute;
+    fsBtn.onclick = toggleFullscreen;
     loopBtn.onclick = () => { looping = !looping; loopBtn.classList.toggle('active', looping); };
-    speedBtn.onclick = () => { speed = speed === 1.0 ? 2.0 : speed === 2.0 ? 0.5 : 1.0; speedBtn.textContent = `${speed.toFixed(1)}x`; };
+    speedBtn.onclick = () => {
+      speedIdx = (speedIdx + 1) % SPEEDS.length;
+      speed = SPEEDS[speedIdx];
+      speedBtn.textContent = `${speed}x`;
+      syncAudio(playing, currentTime);
+    };
     exportFrameBtn.onclick = () => {
       const a = document.createElement('a');
       a.href = `/api/frame?t=${currentTime.toFixed(3)}`;
@@ -1175,8 +1371,7 @@ const VIEWER_HTML: &str = r#"<!doctype html>
         resParams = `&w=${reqW}&h=${reqH}`;
       }
 
-      playing = false;
-      playBtn.textContent = '播放';
+      setPlayingUI(false);
       syncAudio(false, currentTime);
       exportingNow = true;
       exportAbort = false;
@@ -1238,10 +1433,18 @@ const VIEWER_HTML: &str = r#"<!doctype html>
     };
     window.addEventListener('keydown', (e) => {
       if (e.code === 'Escape') { assetModal.classList.remove('open'); if (!exportingNow) exportModal.classList.remove('open'); }
-      if (document.activeElement === assetSearch) return;
-      if (e.code === 'Space') { e.preventDefault(); playBtn.click(); }
-      if (e.code === 'ArrowLeft') { e.preventDefault(); prevBtn.click(); }
-      if (e.code === 'ArrowRight') { e.preventDefault(); nextBtn.click(); }
+      const tag = document.activeElement?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
+      else if (e.code === 'ArrowLeft') { e.preventDefault(); seekTo(currentTime - (e.shiftKey ? (1 / 24) : 1.0)); }
+      else if (e.code === 'ArrowRight') { e.preventDefault(); seekTo(currentTime + (e.shiftKey ? (1 / 24) : 1.0)); }
+      else if (e.key === '[') { e.preventDefault(); stepShot(-1); }
+      else if (e.key === ']') { e.preventDefault(); stepShot(1); }
+      else if (e.key === 'm' || e.key === 'M') { e.preventDefault(); toggleMute(); }
+      else if (e.key === 'l' || e.key === 'L') { e.preventDefault(); loopBtn.click(); }
+      else if (e.key === 'f' || e.key === 'F') { e.preventDefault(); toggleFullscreen(); }
+      else if (e.code === 'Home') { e.preventDefault(); seekTo(0); }
+      else if (e.code === 'End') { e.preventDefault(); seekTo(meta.duration); }
     });
 
     loadMeta();

@@ -54,6 +54,8 @@
       this.liveVoiceLevel = 0;
       this.curTime = 0;
       this.playing = false;
+      this.playbackRate = 1.0;
+      this.loop = true;
       this.lastTs = 0;
       this.rafId = null;
       this._curLight = null;
@@ -166,6 +168,31 @@
       this.muted = !!m;
       if (this.muted) this._stopAudio();
       return this.muted;
+    }
+
+    setPlaybackRate(r) {
+      this.playbackRate = Math.max(0.25, Math.min(4.0, Number(r) || 1.0));
+      return this.playbackRate;
+    }
+
+    setLoop(on) {
+      this.loop = !!on;
+      return this.loop;
+    }
+
+    getShots() {
+      return this._compiledShots || this.project?.shots || [];
+    }
+
+    stepShot(delta) {
+      const shots = this.getShots();
+      if (!shots.length) return;
+      let idx = 0;
+      for (let i = 0; i < shots.length; i++) {
+        if (this.curTime >= shots[i].start - 0.02) idx = i;
+      }
+      const next = Math.max(0, Math.min(shots.length - 1, idx + delta));
+      this.seek(shots[next].start + 0.02);
     }
 
     setDebugRig(on) {
@@ -532,8 +559,20 @@
     _tick(ts) {
       if (this.playing && this.project) {
         const prevT = this.curTime;
+        const dur = Math.max(0.1, this.project.duration || 1);
         if (this.lastTs) {
-          this.curTime = (this.curTime + (ts - this.lastTs) / 1000) % Math.max(0.1, this.project.duration || 1);
+          const dt = ((ts - this.lastTs) / 1000) * this.playbackRate;
+          const next = this.curTime + dt;
+          if (next >= dur) {
+            if (this.loop) {
+              this.curTime = next % dur;
+            } else {
+              this.curTime = dur;
+              this.pause();
+            }
+          } else {
+            this.curTime = next;
+          }
         }
         this.lastTs = ts;
         this._updateLiveVoiceAndDucking();

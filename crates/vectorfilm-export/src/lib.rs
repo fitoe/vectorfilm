@@ -658,51 +658,259 @@ pub fn export_web_bundle_json(
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8"/>
-<title>{title} — VectorFilm 60fps Pure-Vector Player</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>{title} — VectorFilm</title>
 <style>
-  * {{ box-sizing:border-box; }}
-  body {{ margin:0; background:#111113; color:#f2f1ec; font-family:"Microsoft YaHei",system-ui,sans-serif; display:flex; flex-direction:column; align-items:center; justify-content:center; height:100vh; gap:14px; }}
-  canvas {{ max-width:94vw; max-height:80vh; border-radius:10px; border:1px solid #2b2b30; background:#000; box-shadow:0 20px 60px rgba(0,0,0,0.65); }}
-  .bar {{ display:flex; align-items:center; gap:10px; background:#18181b; padding:8px 14px; border-radius:10px; border:1px solid #2b2b30; flex-wrap:wrap; }}
-  button {{ background:#27272a; color:#fafafa; border:1px solid #3f3f46; padding:6px 14px; border-radius:6px; cursor:pointer; font-size:13px; }}
-  button:hover {{ background:#3f3f46; }}
-  button.accent {{ background:#c94a2b; border-color:#c94a2b; }}
-  .meta {{ font-size:12px; color:#a1a1aa; }}
+  :root {{ --accent:#d95334; --ink:#f5f4f0; --muted:#a1a1aa; }}
+  * {{ box-sizing:border-box; margin:0; padding:0; user-select:none; }}
+  html, body {{ width:100%; height:100%; background:#09090b; color:var(--ink); font-family:"PingFang SC","Microsoft YaHei",-apple-system,sans-serif; display:grid; place-items:center; overflow:hidden; }}
+  .vf-shell {{
+    position:relative; width:min(1240px, 96vw); max-height:94vh; aspect-ratio:{w} / {h};
+    background:#000; border-radius:12px; overflow:hidden;
+    box-shadow:0 28px 80px rgba(0,0,0,0.75), 0 0 0 1px rgba(255,255,255,0.08);
+  }}
+  .vf-shell:fullscreen {{ width:100vw; height:100vh; max-height:100vh; border-radius:0; box-shadow:none; }}
+  canvas {{ width:100%; height:100%; display:block; object-fit:contain; cursor:pointer; }}
+
+  /* Top subtle title bar */
+  .vf-top {{
+    position:absolute; top:0; left:0; right:0; padding:16px 20px 28px;
+    background:linear-gradient(180deg, rgba(0,0,0,0.68) 0%, rgba(0,0,0,0) 100%);
+    display:flex; justify-content:space-between; align-items:center; gap:12px;
+    transition:opacity 0.25s ease; pointer-events:none;
+  }}
+  .vf-title {{ font-size:14px; font-weight:600; letter-spacing:0.01em; color:#fafafa; text-shadow:0 1px 4px rgba(0,0,0,0.6); }}
+  .vf-shot-pill {{ font-size:11px; color:#d4d4d8; background:rgba(24,24,27,0.68); backdrop-filter:blur(8px); padding:3px 9px; border-radius:99px; border:1px solid rgba(255,255,255,0.12); }}
+
+  /* Center Play Overlay */
+  .vf-center-play {{
+    position:absolute; inset:0; display:grid; place-items:center; pointer-events:none;
+    transition:opacity 0.22s ease, transform 0.22s ease;
+  }}
+  .vf-center-btn {{
+    width:68px; height:68px; border-radius:50%; background:rgba(16,16,20,0.72);
+    backdrop-filter:blur(10px); border:1px solid rgba(255,255,255,0.22);
+    display:grid; place-items:center; color:#fff; box-shadow:0 12px 32px rgba(0,0,0,0.45);
+  }}
+  .vf-shell.playing .vf-center-play {{ opacity:0; transform:scale(1.08); }}
+
+  /* Bottom Floating Cinema Controls */
+  .vf-hud {{
+    position:absolute; left:0; right:0; bottom:0; padding:28px 18px 14px;
+    background:linear-gradient(0deg, rgba(8,8,10,0.88) 0%, rgba(8,8,10,0.45) 62%, rgba(8,8,10,0) 100%);
+    display:flex; flex-direction:column; gap:10px;
+    transition:opacity 0.25s ease, transform 0.25s ease;
+  }}
+  .vf-shell.idle.playing .vf-hud,
+  .vf-shell.idle.playing .vf-top {{ opacity:0; pointer-events:none; }}
+  .vf-shell.idle.playing canvas {{ cursor:none; }}
+
+  /* Custom Scrubber with Shot Cut Markers & Hover Tooltip */
+  .vf-scrub-wrap {{ position:relative; height:18px; display:flex; align-items:center; cursor:pointer; }}
+  .vf-track {{ position:relative; width:100%; height:4px; background:rgba(255,255,255,0.22); border-radius:99px; transition:height 0.14s ease; }}
+  .vf-scrub-wrap:hover .vf-track, .vf-scrub-wrap.dragging .vf-track {{ height:6px; }}
+  .vf-fill {{ position:absolute; left:0; top:0; bottom:0; width:0%; background:var(--accent); border-radius:99px; pointer-events:none; }}
+  .vf-thumb {{
+    position:absolute; top:50%; left:0%; width:13px; height:13px; border-radius:50%;
+    background:#fff; box-shadow:0 2px 6px rgba(0,0,0,0.5);
+    transform:translate(-50%,-50%) scale(0); transition:transform 0.14s ease; pointer-events:none;
+  }}
+  .vf-scrub-wrap:hover .vf-thumb, .vf-scrub-wrap.dragging .vf-thumb {{ transform:translate(-50%,-50%) scale(1); }}
+  .vf-ticks {{ position:absolute; inset:0; pointer-events:none; }}
+  .vf-tick {{ position:absolute; top:0; bottom:0; width:1.5px; background:rgba(255,255,255,0.48); }}
+  .vf-tip {{
+    position:absolute; bottom:22px; transform:translateX(-50%); pointer-events:none; opacity:0;
+    background:rgba(16,16,20,0.92); color:#fafafa; font-size:11px; padding:4px 8px; border-radius:6px;
+    border:1px solid rgba(255,255,255,0.14); white-space:nowrap; transition:opacity 0.12s;
+    font-variant-numeric:tabular-nums;
+  }}
+  .vf-scrub-wrap:hover .vf-tip, .vf-scrub-wrap.dragging .vf-tip {{ opacity:1; }}
+
+  /* Control Row */
+  .vf-row {{ display:flex; align-items:center; justify-content:space-between; gap:10px; }}
+  .vf-group {{ display:flex; align-items:center; gap:6px; }}
+  .vf-icon-btn {{
+    height:32px; min-width:32px; padding:0 8px; border-radius:7px; border:1px solid transparent;
+    background:transparent; color:#f4f4f5; cursor:pointer; display:inline-flex; align-items:center;
+    justify-content:center; gap:5px; font-size:12px; font-weight:500; transition:background 0.14s, color 0.14s;
+  }}
+  .vf-icon-btn:hover {{ background:rgba(255,255,255,0.14); }}
+  .vf-icon-btn.active {{ color:#fca5a5; background:rgba(217,83,52,0.22); border-color:rgba(217,83,52,0.4); }}
+  .vf-icon-btn:disabled {{ opacity:0.5; cursor:not-allowed; }}
+  .vf-icon-btn svg {{ width:17px; height:17px; fill:currentColor; flex-shrink:0; }}
+  .vf-time {{ font-family:ui-monospace,Consolas,monospace; font-size:12px; color:#d4d4d8; margin-left:4px; font-variant-numeric:tabular-nums; }}
 </style>
 </head>
 <body>
-<canvas id="stage" width="{w}" height="{h}"></canvas>
-<div class="bar">
-  <button id="play" class="accent">播放</button>
-  <button id="mute">声音：开</button>
-  <input id="scrub" type="range" min="0" max="1000" value="0" style="width:320px;accent-color:#c94a2b;"/>
-  <span id="lbl" style="font-variant-numeric:tabular-nums;min-width:108px;font-size:12px;color:#a1a1aa;">0.00s / {dur:.1}s</span>
-  <button id="rec">导出视频(含声)</button>
+<div class="vf-shell" id="shell">
+  <canvas id="stage" width="{w}" height="{h}"></canvas>
+  <div class="vf-top">
+    <div class="vf-title">{title}</div>
+    <div class="vf-shot-pill" id="shotPill">60fps 纯矢量</div>
+  </div>
+  <div class="vf-center-play" id="centerPlay">
+    <div class="vf-center-btn">
+      <svg viewBox="0 0 24 24" style="width:28px;height:28px;margin-left:3px;fill:#fff;"><path d="M8 5v14l11-7z"/></svg>
+    </div>
+  </div>
+  <div class="vf-hud">
+    <div class="vf-scrub-wrap" id="scrubWrap">
+      <div class="vf-tip" id="scrubTip">00:00.0</div>
+      <div class="vf-track">
+        <div class="vf-fill" id="scrubFill"></div>
+        <div class="vf-ticks" id="scrubTicks"></div>
+        <div class="vf-thumb" id="scrubThumb"></div>
+      </div>
+    </div>
+    <div class="vf-row">
+      <div class="vf-group">
+        <button class="vf-icon-btn" id="playBtn" title="播放/暂停 (Space)">
+          <svg id="playIco" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+        </button>
+        <button class="vf-icon-btn" id="prevBtn" title="上一镜头 ([)">
+          <svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
+        </button>
+        <button class="vf-icon-btn" id="nextBtn" title="下一镜头 (])">
+          <svg viewBox="0 0 24 24"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg>
+        </button>
+        <button class="vf-icon-btn" id="muteBtn" title="静音/取消静音 (M)">
+          <svg id="muteIco" viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg>
+        </button>
+        <span class="vf-time" id="lbl">00:00.0 / {dur:.1}s</span>
+      </div>
+      <div class="vf-group">
+        <button class="vf-icon-btn" id="rateBtn" title="倍速切换">1x</button>
+        <button class="vf-icon-btn active" id="loopBtn" title="循环播放">
+          <svg viewBox="0 0 24 24"><path d="M7 7h10v3l4-4-4-4v3H5v6h2V7zm10 10H7v-3l-4 4 4 4v-3h12v-6h-2v4z"/></svg>
+        </button>
+        <button class="vf-icon-btn" id="recBtn" title="录制并下载带声视频">
+          <svg viewBox="0 0 24 24"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
+          <span id="recTxt">导出视频</span>
+        </button>
+        <button class="vf-icon-btn" id="fsBtn" title="全屏 (F)">
+          <svg viewBox="0 0 24 24"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg>
+        </button>
+      </div>
+    </div>
+  </div>
 </div>
 <script>{runtime_js}</script>
 <script>
 const DATA_GZ_B64 = "{b64_data}";
+const shell = document.getElementById('shell');
 const canvas = document.getElementById('stage');
-const scrub = document.getElementById('scrub');
+const shotPill = document.getElementById('shotPill');
+const scrubWrap = document.getElementById('scrubWrap');
+const scrubFill = document.getElementById('scrubFill');
+const scrubThumb = document.getElementById('scrubThumb');
+const scrubTicks = document.getElementById('scrubTicks');
+const scrubTip = document.getElementById('scrubTip');
 const lbl = document.getElementById('lbl');
-const playBtn = document.getElementById('play');
-const muteBtn = document.getElementById('mute');
-const recBtn = document.getElementById('rec');
-const player = new VectorFilmPlayer(canvas, (t, dur) => {{
-  scrub.value = Math.round((t / Math.max(0.1, dur)) * 1000);
-  lbl.textContent = t.toFixed(2) + 's / ' + dur.toFixed(1) + 's';
+const playBtn = document.getElementById('playBtn');
+const playIco = document.getElementById('playIco');
+const prevBtn = document.getElementById('prevBtn');
+const nextBtn = document.getElementById('nextBtn');
+const muteBtn = document.getElementById('muteBtn');
+const muteIco = document.getElementById('muteIco');
+const rateBtn = document.getElementById('rateBtn');
+const loopBtn = document.getElementById('loopBtn');
+const recBtn = document.getElementById('recBtn');
+const recTxt = document.getElementById('recTxt');
+const fsBtn = document.getElementById('fsBtn');
+
+const ICO_PLAY = '<path d="M8 5v14l11-7z"/>';
+const ICO_PAUSE = '<path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>';
+const ICO_VOL = '<path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/>';
+const ICO_MUTE = '<path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z"/>';
+
+function fmtTime(sec) {{
+  const s = Math.max(0, sec || 0);
+  const m = Math.floor(s / 60);
+  const r = (s - m * 60).toFixed(1).padStart(4, '0');
+  return String(m).padStart(2, '0') + ':' + r;
+}}
+
+let idleTimer = null;
+function wakeHud() {{
+  shell.classList.remove('idle');
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(() => shell.classList.add('idle'), 2400);
+}}
+shell.addEventListener('pointermove', wakeHud);
+shell.addEventListener('pointerdown', wakeHud);
+
+const player = new VectorFilmPlayer(canvas, (t, dur, shotId) => {{
+  const pct = Math.max(0, Math.min(100, (t / Math.max(0.1, dur)) * 100));
+  scrubFill.style.width = pct + '%';
+  scrubThumb.style.left = pct + '%';
+  lbl.textContent = fmtTime(t) + ' / ' + fmtTime(dur);
+  if (shotId) shotPill.textContent = shotId;
+  shell.classList.toggle('playing', !!player.playing);
+  playIco.innerHTML = player.playing ? ICO_PAUSE : ICO_PLAY;
 }});
-playBtn.onclick = () => {{ const p = player.toggle(); playBtn.textContent = p ? '暂停' : '播放'; }};
-muteBtn.onclick = () => {{ const m = player.setMuted(!player.muted); muteBtn.textContent = m ? '声音：关' : '声音：开'; }};
-scrub.oninput = (e) => {{
-  if (!player.project) return;
-  player.pause(); playBtn.textContent = '播放';
-  player.seek((parseInt(e.target.value, 10) / 1000) * player.project.duration);
+
+function togglePlay() {{
+  player.toggle();
+  shell.classList.toggle('playing', !!player.playing);
+  playIco.innerHTML = player.playing ? ICO_PAUSE : ICO_PLAY;
+  wakeHud();
+}}
+playBtn.onclick = togglePlay;
+canvas.onclick = togglePlay;
+canvas.ondblclick = () => fsBtn.click();
+prevBtn.onclick = () => player.stepShot(-1);
+nextBtn.onclick = () => player.stepShot(1);
+muteBtn.onclick = () => {{
+  const m = player.setMuted(!player.muted);
+  muteIco.innerHTML = m ? ICO_MUTE : ICO_VOL;
 }};
+const rates = [1, 1.25, 1.5, 2, 0.5];
+let rateIdx = 0;
+rateBtn.onclick = () => {{
+  rateIdx = (rateIdx + 1) % rates.length;
+  const r = player.setPlaybackRate(rates[rateIdx]);
+  rateBtn.textContent = r + 'x';
+}};
+loopBtn.onclick = () => {{
+  const on = player.setLoop(!player.loop);
+  loopBtn.classList.toggle('active', on);
+}};
+fsBtn.onclick = () => {{
+  if (!document.fullscreenElement) shell.requestFullscreen?.().catch(() => {{}});
+  else document.exitFullscreen?.().catch(() => {{}});
+}};
+
+// Custom pointer-capture timeline scrubber with shot hover preview
+let dragging = false;
+function scrubAt(clientX, seekNow) {{
+  if (!player.project) return;
+  const rect = scrubWrap.getBoundingClientRect();
+  const u = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+  const t = u * (player.project.duration || 1);
+  scrubTip.style.left = (u * 100) + '%';
+  const shots = player.getShots();
+  const s = shots.find(x => t >= x.start && t <= x.start + x.duration);
+  scrubTip.textContent = fmtTime(t) + (s ? ' · ' + (s.label || s.id) : '');
+  if (seekNow) player.seek(t);
+}}
+scrubWrap.addEventListener('pointerdown', (e) => {{
+  dragging = true;
+  scrubWrap.classList.add('dragging');
+  scrubWrap.setPointerCapture(e.pointerId);
+  player.pause();
+  scrubAt(e.clientX, true);
+}});
+scrubWrap.addEventListener('pointermove', (e) => scrubAt(e.clientX, dragging));
+scrubWrap.addEventListener('pointerup', (e) => {{
+  dragging = false;
+  scrubWrap.classList.remove('dragging');
+  scrubWrap.releasePointerCapture(e.pointerId);
+}});
+
 recBtn.onclick = async () => {{
   recBtn.disabled = true;
   try {{
-    const {{ blob, ext }} = await player.exportVideo({{ fps: 60, onProgress: (p) => {{ recBtn.textContent = '录制中 ' + Math.round(p * 100) + '%'; }} }});
+    const {{ blob, ext }} = await player.exportVideo({{ fps: 60, onProgress: (p) => {{ recTxt.textContent = Math.round(p * 100) + '%'; }} }});
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = '{title}.' + ext;
@@ -711,10 +919,20 @@ recBtn.onclick = async () => {{
   }} catch (err) {{
     alert('录制失败: ' + err.message);
   }} finally {{
-    recBtn.disabled = false; recBtn.textContent = '导出视频(含声)';
+    recBtn.disabled = false; recTxt.textContent = '导出视频';
   }}
 }};
-window.addEventListener('keydown', (e) => {{ if (e.code === 'Space') {{ e.preventDefault(); playBtn.click(); }} }});
+
+window.addEventListener('keydown', (e) => {{
+  if (e.code === 'Space') {{ e.preventDefault(); togglePlay(); }}
+  else if (e.code === 'ArrowLeft') {{ e.preventDefault(); player.seek(player.curTime - (e.shiftKey ? 1/24 : 1)); }}
+  else if (e.code === 'ArrowRight') {{ e.preventDefault(); player.seek(player.curTime + (e.shiftKey ? 1/24 : 1)); }}
+  else if (e.key === '[') player.stepShot(-1);
+  else if (e.key === ']') player.stepShot(1);
+  else if (e.key === 'm' || e.key === 'M') muteBtn.click();
+  else if (e.key === 'f' || e.key === 'F') fsBtn.click();
+}});
+
 (async function boot() {{
   try {{
     const bin = Uint8Array.from(atob(DATA_GZ_B64), c => c.charCodeAt(0));
@@ -722,9 +940,14 @@ window.addEventListener('keydown', (e) => {{ if (e.code === 'Space') {{ e.preven
     const text = await new Response(new Blob([bin]).stream().pipeThrough(ds)).text();
     const payload = JSON.parse(text);
     player.load(payload.project, 0);
+    // Render shot cut ticks along scrubber track
+    const dur = Math.max(0.1, payload.project.duration || 1);
+    scrubTicks.innerHTML = (player.getShots() || []).slice(1).map(s =>
+      '<span class="vf-tick" style="left:' + ((s.start / dur) * 100).toFixed(2) + '%"></span>'
+    ).join('');
   }} catch (err) {{
     const ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#111113'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#09090b'; ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.fillStyle = '#f87171'; ctx.font = '20px sans-serif';
     ctx.fillText('VectorFilm Runtime Error: ' + (err && err.message ? err.message : String(err)), 32, 60);
     console.error(err);

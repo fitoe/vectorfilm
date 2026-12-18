@@ -1,4 +1,4 @@
-﻿// VectorFilm Unified 60fps Pure-Vector Engine Runtime (Single Source of Truth)
+// VectorFilm Unified 60fps Pure-Vector Engine Runtime (Single Source of Truth)
 // Supports:
 //  1. Nested Symbols, Masking (shot + symbol), 2.5D Camera, Particles, Weather, God Rays
 //  2. Symbol Slot Swapping (slot / slot_variant) & 2.5D Rig Parameter State Machine (rig_params / rig_bind)
@@ -54,6 +54,8 @@
       this.liveVoiceLevel = 0;
       this.curTime = 0;
       this.playing = false;
+      this.playbackRate = 1.0;
+      this.loop = true;
       this.lastTs = 0;
       this.rafId = null;
       this._curLight = null;
@@ -168,6 +170,31 @@
       return this.muted;
     }
 
+    setPlaybackRate(r) {
+      this.playbackRate = Math.max(0.25, Math.min(4.0, Number(r) || 1.0));
+      return this.playbackRate;
+    }
+
+    setLoop(on) {
+      this.loop = !!on;
+      return this.loop;
+    }
+
+    getShots() {
+      return this._compiledShots || this.project?.shots || [];
+    }
+
+    stepShot(delta) {
+      const shots = this.getShots();
+      if (!shots.length) return;
+      let idx = 0;
+      for (let i = 0; i < shots.length; i++) {
+        if (this.curTime >= shots[i].start - 0.02) idx = i;
+      }
+      const next = Math.max(0, Math.min(shots.length - 1, idx + delta));
+      this.seek(shots[next].start + 0.02);
+    }
+
     setDebugRig(on) {
       this.debugRig = !!on;
       if (this.project) this.drawAt(this.curTime);
@@ -246,7 +273,7 @@
       return new Promise((resolve, reject) => {
         if (!this.project) return reject(new Error("No project loaded"));
         if (typeof MediaRecorder === "undefined" || !this.canvas.captureStream) {
-          return reject(new Error("褰撳墠娴忚鍣ㄤ笉鏀寔 MediaRecorder / captureStream 褰曞埗"));
+          return reject(new Error("当前浏览器不支持 MediaRecorder / captureStream 录制"));
         }
         const fps = opts.fps || 60;
         const bitrate = opts.bitrate || 8_000_000;
@@ -532,8 +559,20 @@
     _tick(ts) {
       if (this.playing && this.project) {
         const prevT = this.curTime;
+        const dur = Math.max(0.1, this.project.duration || 1);
         if (this.lastTs) {
-          this.curTime = (this.curTime + (ts - this.lastTs) / 1000) % Math.max(0.1, this.project.duration || 1);
+          const dt = ((ts - this.lastTs) / 1000) * this.playbackRate;
+          const next = this.curTime + dt;
+          if (next >= dur) {
+            if (this.loop) {
+              this.curTime = next % dur;
+            } else {
+              this.curTime = dur;
+              this.pause();
+            }
+          } else {
+            this.curTime = next;
+          }
         }
         this.lastTs = ts;
         this._updateLiveVoiceAndDucking();
@@ -1532,4 +1571,3 @@
 })(typeof globalThis !== "undefined" ? globalThis : window);
 
 export const VectorFilmPlayer = globalThis.VectorFilmPlayer;
-
