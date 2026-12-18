@@ -743,6 +743,43 @@ function wrapLines(ctx, text, maxW) {{
   }}
   return out;
 }}
+function applyFilters(ctx, filters, t) {{
+  if (!filters || !filters.length) return;
+  for (const fl of filters) {{
+    if (fl.kind === 'drop_shadow') {{
+      ctx.shadowOffsetX = fl.offset[0]; ctx.shadowOffsetY = fl.offset[1];
+      ctx.shadowBlur = fl.blur; ctx.shadowColor = rgba(sampleAnim(fl.color, t, [0,0,0,180]), 1);
+    }} else if (fl.kind === 'glow') {{
+      ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0;
+      ctx.shadowBlur = fl.blur * 1.25; ctx.shadowColor = rgba(sampleAnim(fl.color, t, [255,255,255,180]), Math.min(1, fl.strength || 1));
+    }} else if (fl.kind === 'blur' && fl.radius > 0.5) {{
+      ctx.filter = `blur(${{fl.radius.toFixed(1)}}px)`;
+    }}
+  }}
+}}
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const SVG_PATH_CACHE = new Map();
+function evalFollowPath(fp, t) {{
+  if (!fp || !fp.d) return null;
+  let el = SVG_PATH_CACHE.get(fp.d);
+  if (!el) {{
+    el = document.createElementNS(SVG_NS, 'path');
+    el.setAttribute('d', fp.d);
+    SVG_PATH_CACHE.set(fp.d, el);
+  }}
+  const total = el.getTotalLength();
+  if (!total || !isFinite(total)) return null;
+  const prog = Math.max(0, Math.min(1, sampleAnim(fp.progress, t, 0)));
+  const len = prog * total;
+  const pt = el.getPointAtLength(len);
+  let angle = 0;
+  if (fp.orient_to_path) {{
+    const p0 = el.getPointAtLength(Math.max(0, len - 1));
+    const p1 = el.getPointAtLength(Math.min(total, len + 1));
+    angle = Math.atan2(p1.y - p0.y, p1.x - p0.x) * 180 / Math.PI;
+  }}
+  return {{ x: pt.x, y: pt.y, angle }};
+}}
 function drawSymbol(ctx, inst, localT, depth) {{
   if (depth > 4) return;
   const sym = SYM_MAP.get(inst.symbol);
@@ -754,25 +791,40 @@ function drawSymbol(ctx, inst, localT, depth) {{
   else st = ((st % dur) + dur) % dur;
 
   const ov = inst.color_overrides || {{}};
+  const items = [];
+  let seq = 0;
   if (Array.isArray(sym.parts)) {{
     for (const part of sym.parts) {{
-      ctx.save();
-      if (part.offset) ctx.translate(part.offset[0], part.offset[1]);
-      drawVectorShape(ctx, part.shape, st, ov[part.id]);
-      ctx.restore();
+      items.push({{ kind: 'part', part, z: 0, seq: seq++ }});
     }}
   }}
-  if (Array.isArray(sym.layers)) {{
+  if (Array.isArray(sym.layers) && sym.layers.length) {{
+    const symById = new Map(sym.layers.map(l => [l.id, l]));
+    const symTfCache = new Map();
     for (const l of sym.layers) {{
+      if (l.is_mask) continue;
       if (l.visibility && (st < l.visibility.from || st > l.visibility.to)) continue;
-      const tf = sampleTransform(l.transform, st);
+      const tf = resolveWorldTransform(l, st, symById, symTfCache);
       if (tf.opacity <= 0.002) continue;
+      items.push({{ kind: 'layer', l, tf, z: tf.z || 0, seq: seq++ }});
+    }}
+  }}
+  items.sort((a, b) => (a.z - b.z) || (a.seq - b.seq));
+  for (const it of items) {{
+    if (it.kind === 'part') {{
+      ctx.save();
+      if (it.part.offset) ctx.translate(it.part.offset[0], it.part.offset[1]);
+      drawVectorShape(ctx, it.part.shape, st, ov[it.part.id]);
+      ctx.restore();
+    }} else {{
+      const l = it.l, tf = it.tf;
       ctx.save();
       ctx.globalAlpha *= Math.max(0, Math.min(1, tf.opacity));
       if (l.blend_mode && l.blend_mode !== 'normal') ctx.globalCompositeOperation = mapBlend(l.blend_mode);
       ctx.translate(tf.position[0], tf.position[1]);
       if (tf.rotation) ctx.rotate(tf.rotation * Math.PI / 180);
       ctx.scale(tf.scale[0], tf.scale[1]);
+      applyFilters(ctx, l.filters, st);
       if (l.vector_shape) drawVectorShape(ctx, l.vector_shape, st, ov[l.id]);
       if (l.symbol_instance) drawSymbol(ctx, l.symbol_instance, st, depth + 1);
       ctx.restore();
@@ -782,6 +834,13 @@ function drawSymbol(ctx, inst, localT, depth) {{
 function resolveWorldTransform(layer, localT, byId, cache) {{
   if (cache.has(layer.id)) return cache.get(layer.id);
   const tf = sampleTransform(layer.transform, localT);
+  if (layer.follow_path) {{
+    const fp = evalFollowPath(layer.follow_path, localT);
+    if (fp) {{
+      tf.position = [fp.x, fp.y];
+      if (layer.follow_path.orient_to_path) tf.rotation += fp.angle;
+    }}
+  }}
   if (layer.parent && byId.has(layer.parent)) {{
     const p = resolveWorldTransform(byId.get(layer.parent), localT, byId, cache);
     const rad = (p.rotation || 0) * Math.PI / 180;
@@ -868,19 +927,7 @@ function drawAt(t) {{
       ctx.clip(getPath2D(l.clip_mask_d), 'evenodd');
     }}
 
-    if (l.filters && l.filters.length) {{
-      for (const fl of l.filters) {{
-        if (fl.kind === 'drop_shadow') {{
-          ctx.shadowOffsetX = fl.offset[0]; ctx.shadowOffsetY = fl.offset[1];
-          ctx.shadowBlur = fl.blur; ctx.shadowColor = rgba(sampleAnim(fl.color, localT, [0,0,0,180]), 1);
-        }} else if (fl.kind === 'glow') {{
-          ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0;
-          ctx.shadowBlur = fl.blur * 1.25; ctx.shadowColor = rgba(sampleAnim(fl.color, localT, [255,255,255,180]), Math.min(1, fl.strength || 1));
-        }} else if (fl.kind === 'blur' && fl.radius > 0.5) {{
-          ctx.filter = `blur(${{fl.radius.toFixed(1)}}px)`;
-        }}
-      }}
-    }}
+    applyFilters(ctx, l.filters, localT);
 
     if (l.vector_shape) {{
       drawVectorShape(ctx, l.vector_shape, localT, null);
