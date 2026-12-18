@@ -810,6 +810,222 @@ requestAnimationFrame(tick);
     Ok(total_frames)
 }
 
+/// Exports an HLS-style chunked streaming pure-vector HTML5 bundle (`index.html` + `stream_manifest.json` + `frames/chunk_NNN.json`).
+/// Supports instant startup, sliding-window prefetching, automatic old-chunk eviction, and arbitrary timeline seeking for long-form stories!
+pub fn export_streaming_web_bundle(
+    project: &Project,
+    out_dir: &Path,
+    fps: f32,
+    chunk_secs: f32,
+) -> Result<usize, ExportError> {
+    if !fps.is_finite() || fps <= 0.0 {
+        return Err(ExportError::InvalidFps(fps));
+    }
+    let frames_dir = out_dir.join("frames");
+    fs::create_dir_all(&frames_dir)?;
+
+    // Also pack the reusable Rust DSL stream manifest (`manifest.vf.json` + `chunks/` + `symbols/`)
+    let _ = vectorfilm_core::stream::pack_project_to_stream(project, out_dir, chunk_secs);
+
+    let total_frames = ((project.duration * fps).round() as usize).max(1);
+    let frames_per_chunk = ((chunk_secs.max(2.0) * fps).round() as usize).max(12);
+    let mut chunk_entries = Vec::new();
+    let mut c_idx = 0usize;
+    let mut f_start = 0usize;
+
+    while f_start < total_frames {
+        let f_end = (f_start + frames_per_chunk).min(total_frames);
+        let mut chunk_frames = Vec::with_capacity(f_end - f_start);
+        for idx in f_start..f_end {
+            let t = (idx as f32 / fps).min(project.duration);
+            chunk_frames.push(project.evaluate_at(t));
+        }
+        let rel = format!("frames/chunk_{:03}.json", c_idx);
+        let json = serde_json::to_string(&chunk_frames).map_err(std::io::Error::other)?;
+        fs::write(out_dir.join(&rel), json)?;
+        chunk_entries.push(serde_json::json!({
+            "index": c_idx,
+            "frame_start": f_start,
+            "frame_count": f_end - f_start,
+            "start": f_start as f32 / fps,
+            "end": f_end as f32 / fps,
+            "source": rel
+        }));
+        c_idx += 1;
+        f_start = f_end;
+    }
+
+    let web_manifest = serde_json::json!({
+        "schema": "vectorfilm.web-stream/v0",
+        "project": project.project,
+        "canvas": project.canvas,
+        "duration": project.duration,
+        "fps": fps,
+        "total_frames": total_frames,
+        "chunks": chunk_entries
+    });
+    fs::write(
+        out_dir.join("stream_manifest.json"),
+        serde_json::to_string_pretty(&web_manifest).map_err(std::io::Error::other)?,
+    )?;
+
+    let html = format!(
+        r#"<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/>
+<title>{title} — VectorFilm Streaming Player</title>
+<style>
+  * {{ box-sizing:border-box; }}
+  body {{ margin:0; background:#090b10; color:#f1f5f9; font-family:"Microsoft YaHei",system-ui,sans-serif; display:flex; flex-direction:column; align-items:center; justify-content:center; height:100vh; gap:14px; }}
+  canvas {{ max-width:94vw; max-height:80vh; border-radius:10px; border:1px solid rgba(255,255,255,0.12); background:#000; box-shadow:0 20px 60px rgba(0,0,0,0.65); }}
+  .bar {{ display:flex; align-items:center; gap:12px; background:#12151d; padding:8px 16px; border-radius:10px; border:1px solid rgba(255,255,255,0.08); }}
+  button {{ background:#3b82f6; color:#fff; border:none; padding:6px 16px; border-radius:6px; cursor:pointer; font-weight:600; }}
+  .meta {{ font-size:12px; color:#94a3b8; }}
+</style>
+</head>
+<body>
+<canvas id="stage" width="{w}" height="{h}"></canvas>
+<div class="bar">
+  <button id="play">播放</button>
+  <input id="scrub" type="range" min="0" max="{max_idx}" value="0" style="width:360px;"/>
+  <span id="lbl" style="font-variant-numeric:tabular-nums;min-width:54px;">0.00s</span>
+  <span class="meta" id="bufStat">Streaming · Loading...</span>
+</div>
+<script>
+const canvas = document.getElementById('stage'), ctx = canvas.getContext('2d');
+const scrub = document.getElementById('scrub'), lbl = document.getElementById('lbl'), playBtn = document.getElementById('play'), bufStat = document.getElementById('bufStat');
+let MANIFEST = null, curTime = 0, playing = false, lastTs = 0;
+const chunkCache = new Map(), inFlight = new Map();
+
+function rgba(c, m=1) {{ return `rgba(${{c[0]}},${{c[1]}},${{c[2]}},${{(c[3]/255)*m}})`; }}
+function traceBezier(ctx, bp) {{
+  ctx.moveTo(bp.start[0], bp.start[1]);
+  for (const s of bp.segments) ctx.bezierCurveTo(s.ctrl1[0], s.ctrl1[1], s.ctrl2[0], s.ctrl2[1], s.to[0], s.to[1]);
+  if (bp.closed) ctx.closePath();
+  if (bp.subpaths) for (const sub of bp.subpaths) traceBezier(ctx, sub);
+}}
+function mapBlend(m) {{ return m==='add'?'lighter':m==='screen'?'screen':m==='multiply'?'multiply':m==='overlay'?'overlay':'source-over'; }}
+function applyTransform25D(ctx, tf, cam, ss) {{
+  const W = MANIFEST.canvas.width, H = MANIFEST.canvas.height, cx = W*0.5, cy = H*0.5;
+  if (!ss && cam) {{
+    const p = cam.perspective > 10 ? cam.perspective : 0, zr = (tf.z||0) - (cam.z||0);
+    const ps = p > 0 ? Math.max(0.12, p / Math.max(80, p - zr)) : 1.0;
+    ctx.translate(cx, cy); ctx.scale(cam.zoom * ps, cam.zoom * ps);
+    if (cam.roll) ctx.rotate(-cam.roll * Math.PI / 180);
+    ctx.translate(-cx - cam.position[0], -cy - cam.position[1]);
+  }}
+  ctx.translate(tf.position[0], tf.position[1]);
+  if (tf.rotation) ctx.rotate(tf.rotation * Math.PI / 180);
+  ctx.scale(tf.scale[0] * Math.cos((tf.rotation_y||0)*Math.PI/180), tf.scale[1] * Math.cos((tf.rotation_x||0)*Math.PI/180));
+}}
+
+async function loadChunk(idx) {{
+  if (!MANIFEST || idx < 0 || idx >= MANIFEST.chunks.length) return null;
+  if (chunkCache.has(idx)) return chunkCache.get(idx);
+  if (inFlight.has(idx)) return inFlight.get(idx);
+  const p = fetch(MANIFEST.chunks[idx].source).then(r => r.json()).then(frames => {{
+    chunkCache.set(idx, frames); inFlight.delete(idx); return frames;
+  }});
+  inFlight.set(idx, p);
+  return p;
+}}
+
+function findChunkIndex(frameIdx) {{
+  let lo = 0, hi = MANIFEST.chunks.length - 1;
+  while (lo <= hi) {{
+    const mid = (lo + hi) >> 1, c = MANIFEST.chunks[mid];
+    if (frameIdx < c.frame_start) hi = mid - 1;
+    else if (frameIdx >= c.frame_start + c.frame_count) lo = mid + 1;
+    else return mid;
+  }}
+  return 0;
+}}
+
+function maintainSlidingWindow(activeChunk) {{
+  loadChunk(activeChunk);
+  loadChunk(activeChunk + 1);
+  loadChunk(activeChunk + 2);
+  for (const k of Array.from(chunkCache.keys())) {{
+    if (k < activeChunk - 1 || k > activeChunk + 2) chunkCache.delete(k);
+  }}
+  bufStat.textContent = `Chunk ${{activeChunk + 1}}/${{MANIFEST.chunks.length}} · Cached: ${{chunkCache.size}}`;
+}}
+
+function renderEvaluatedFrame(f) {{
+  const W = MANIFEST.canvas.width, H = MANIFEST.canvas.height;
+  ctx.save(); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+  ctx.fillStyle = rgba(f.background || [12,14,24,255], 1); ctx.fillRect(0, 0, W, H);
+  for (const l of f.layers) {{
+    const tf = l.transform, alpha = Math.max(0, Math.min(1, tf.opacity * f.shot_fade));
+    if (alpha <= 0.001) continue;
+    ctx.save(); ctx.globalAlpha = alpha; ctx.globalCompositeOperation = mapBlend(l.blend_mode);
+    applyTransform25D(ctx, tf, f.camera, l.screen_space);
+    if (l.vector_shape) {{
+      const vs = l.vector_shape; ctx.beginPath(); traceBezier(ctx, vs.path);
+      if (vs.fill) {{
+        if (vs.fill.kind === 'solid') ctx.fillStyle = rgba(vs.fill.color, 1);
+        else if (vs.fill.kind === 'linear_gradient') {{
+          const g = ctx.createLinearGradient(vs.fill.start[0], vs.fill.start[1], vs.fill.end[0], vs.fill.end[1]);
+          for (const s of (vs.fill.stops || [])) g.addColorStop(s.offset, rgba(s.color, 1));
+          ctx.fillStyle = g;
+        }}
+        ctx.fill(vs.path.fill_rule === 'even_odd' ? 'evenodd' : 'nonzero');
+      }}
+      if (vs.stroke) {{ ctx.strokeStyle = rgba(vs.stroke.color, 1); ctx.lineWidth = vs.stroke.width; ctx.stroke(); }}
+    }} else if (l.mesh && l.mesh.vertices && l.mesh.indices) {{
+      const vs = l.mesh.vertices, idxs = l.mesh.indices;
+      for (let k = 0; k + 2 < idxs.length; k += 3) {{
+        const a = vs[idxs[k]], b = vs[idxs[k+1]], c = vs[idxs[k+2]]; if (!a||!b||!c) continue;
+        const al = (a.color[3]+b.color[3]+c.color[3])/3; if (al <= 0.004) continue;
+        ctx.fillStyle = `rgba(${{Math.round((a.color[0]+b.color[0]+c.color[0])*85)}},${{Math.round((a.color[1]+b.color[1]+c.color[1])*85)}},${{Math.round((a.color[2]+b.color[2]+c.color[2])*85)}},${{al}})`;
+        ctx.beginPath(); ctx.moveTo(a.position[0], a.position[1]); ctx.lineTo(b.position[0], b.position[1]); ctx.lineTo(c.position[0], c.position[1]); ctx.closePath(); ctx.fill();
+      }}
+    }} else if (l.text) {{
+      const tx = l.text; ctx.font = `${{tx.font_size}}px "Microsoft YaHei",sans-serif`; ctx.textAlign = tx.align || 'left'; ctx.fillStyle = rgba(tx.color, 1); ctx.fillText(tx.content, 0, 0);
+    }}
+    ctx.restore();
+  }}
+  ctx.restore();
+}}
+
+async function drawAtFrame(frameIdx) {{
+  if (!MANIFEST) return;
+  const idx = Math.max(0, Math.min(MANIFEST.total_frames - 1, frameIdx));
+  const ci = findChunkIndex(idx);
+  maintainSlidingWindow(ci);
+  const frames = chunkCache.get(ci) || await loadChunk(ci);
+  if (!frames) return;
+  const local = idx - MANIFEST.chunks[ci].frame_start;
+  const f = frames[Math.max(0, Math.min(frames.length - 1, local))];
+  scrub.value = idx; lbl.textContent = f.time.toFixed(2) + 's';
+  renderEvaluatedFrame(f);
+}}
+
+function tick(ts) {{
+  if (playing && MANIFEST) {{
+    if (lastTs) curTime = (curTime + (ts - lastTs) / 1000) % Math.max(0.1, MANIFEST.duration);
+    lastTs = ts; drawAtFrame(Math.floor(curTime * MANIFEST.fps));
+  }} else lastTs = 0;
+  requestAnimationFrame(tick);
+}}
+
+playBtn.onclick = () => {{ playing = !playing; playBtn.textContent = playing ? '暂停' : '播放'; }};
+scrub.oninput = (e) => {{ playing = false; playBtn.textContent = '播放'; const i = parseInt(e.target.value, 10); curTime = i / MANIFEST.fps; drawAtFrame(i); }};
+fetch('stream_manifest.json').then(r => r.json()).then(m => {{ MANIFEST = m; drawAtFrame(0); requestAnimationFrame(tick); }});
+</script>
+</body>
+</html>"#,
+        title = project.project,
+        w = project.canvas.width,
+        h = project.canvas.height,
+        max_idx = total_frames.saturating_sub(1),
+    );
+
+    fs::write(out_dir.join("index.html"), html)?;
+    Ok(chunk_entries.len())
+}
+
 
 
 fn discover_ffmpeg_binary() -> PathBuf {

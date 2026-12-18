@@ -154,6 +154,16 @@ enum Command {
         #[arg(long)]
         out: PathBuf,
     },
+    /// Pack a long-form project into an HLS-style streaming directory (manifest.vf.json + chunks/ + symbols/ + streaming HTML5 player).
+    PackStream {
+        input: PathBuf,
+        #[arg(long)]
+        out_dir: PathBuf,
+        #[arg(long, default_value_t = 24.0)]
+        fps: f32,
+        #[arg(long, default_value_t = 10.0)]
+        chunk_secs: f32,
+    },
     /// Import an external SVG file (Figma/Illustrator/AI art) into a native deformable VectorSymbol JSON.
     ImportSvg {
         input: PathBuf,
@@ -698,6 +708,31 @@ fn run(args: Args) -> Result<(), String> {
             let asset = generate_svg_from_prompt(&prompt, &id);
             save_generated_svg(&asset, &out).map_err(|e| e.to_string())?;
             println!("generated {} SVG asset '{}' -> {}", asset.kind, asset.id, out.display());
+            Ok(())
+        }
+        Command::PackStream {
+            input,
+            out_dir,
+            fps,
+            chunk_secs,
+        } => {
+            let raw = fs::read_to_string(&input).map_err(|e| e.to_string())?;
+            let project: Project = serde_json::from_str(&raw).map_err(|e| e.to_string())?;
+            let chunks = vectorfilm_export::export_streaming_web_bundle(
+                &project,
+                &out_dir,
+                fps,
+                chunk_secs,
+            )
+            .map_err(|e| e.to_string())?;
+            println!(
+                "packed streaming vector bundle '{}' ({:.1}s -> {} chunks @ {}fps) -> {}",
+                project.project,
+                project.duration,
+                chunks,
+                fps,
+                out_dir.display()
+            );
             Ok(())
         }
         Command::ImportSvg {

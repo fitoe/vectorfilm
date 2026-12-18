@@ -256,6 +256,11 @@ pub struct WgpuRenderer {
     quad_ib: wgpu::Buffer,
     mesh_cache: HashMap<String, GpuMesh>,
     tex_cache: HashMap<String, GpuTexture>,
+    mesh_last_used: HashMap<String, u64>,
+    tex_last_used: HashMap<String, u64>,
+    frame_epoch: u64,
+    max_cached_meshes: usize,
+    max_cached_textures: usize,
     target_cache: Option<(
         u32,
         u32,
@@ -767,10 +772,45 @@ impl WgpuRenderer {
             quad_ib,
             mesh_cache: HashMap::new(),
             tex_cache: HashMap::new(),
+            mesh_last_used: HashMap::new(),
+            tex_last_used: HashMap::new(),
+            frame_epoch: 0,
+            max_cached_meshes: 512,
+            max_cached_textures: 128,
             target_cache: None,
             filter_cache: None,
             instance_buffer: None,
         })
+    }
+
+    /// Evicts least-recently-used GPU meshes and textures when exceeding streaming cache budgets.
+    fn evict_stale_gpu_caches(&mut self) {
+        if self.mesh_cache.len() > self.max_cached_meshes {
+            let mut entries: Vec<(String, u64)> = self
+                .mesh_cache
+                .keys()
+                .map(|k| (k.clone(), *self.mesh_last_used.get(k).unwrap_or(&0)))
+                .collect();
+            entries.sort_by_key(|(_, ep)| *ep);
+            let remove_cnt = self.mesh_cache.len() - (self.max_cached_meshes * 3 / 4);
+            for (k, _) in entries.into_iter().take(remove_cnt) {
+                self.mesh_cache.remove(&k);
+                self.mesh_last_used.remove(&k);
+            }
+        }
+        if self.tex_cache.len() > self.max_cached_textures {
+            let mut entries: Vec<(String, u64)> = self
+                .tex_cache
+                .keys()
+                .map(|k| (k.clone(), *self.tex_last_used.get(k).unwrap_or(&0)))
+                .collect();
+            entries.sort_by_key(|(_, ep)| *ep);
+            let remove_cnt = self.tex_cache.len() - (self.max_cached_textures * 3 / 4);
+            for (k, _) in entries.into_iter().take(remove_cnt) {
+                self.tex_cache.remove(&k);
+                self.tex_last_used.remove(&k);
+            }
+        }
     }
 
     fn ensure_filter_targets(&mut self, width: u32, height: u32) {
@@ -1294,12 +1334,14 @@ impl VectorRenderer for WgpuRenderer {
                     layer_targets.push(Some(BatchTarget::Mesh(self.load_text_mesh(txt)?)));
                 } else if layer.asset_source.to_ascii_lowercase().ends_with(".png") {
                     let _ = self.load_texture(&layer.asset_source)?;
+                    self.tex_last_used.insert(layer.asset_source.clone(), self.frame_epoch);
                     layer_targets.push(Some(BatchTarget::Texture(layer.asset_source.clone())));
                 } else if layer.asset_source.is_empty() {
                     // Empty group/pivot container layer (used for parent-child transform hierarchies).
                     layer_targets.push(None);
                 } else {
                     let _ = self.load_mesh(&layer.asset_source)?;
+                    self.mesh_last_used.insert(layer.asset_source.clone(), self.frame_epoch);
                     layer_targets.push(Some(BatchTarget::Mesh(layer.asset_source.clone())));
                 }
             } else {
@@ -1307,6 +1349,8 @@ impl VectorRenderer for WgpuRenderer {
             }
         }
 
+        self.frame_epoch = self.frame_epoch.wrapping_add(1);
+        self.evict_stale_gpu_caches();
         let scale_x = width as f32 / scene.canvas.width.max(1) as f32;
         let scale_y = height as f32 / scene.canvas.height.max(1) as f32;
         let canvas_scale = SkiaTransform::from_scale(scale_x, scale_y);

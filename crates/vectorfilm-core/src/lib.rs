@@ -10,6 +10,7 @@ use thiserror::Error;
 pub mod acting;
 pub mod physics;
 pub mod rig;
+pub mod stream;
 pub mod vector;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
