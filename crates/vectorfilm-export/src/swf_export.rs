@@ -965,6 +965,7 @@ mod tests {
                         slot: None,
                         slot_variant: None,
                         interaction: None,
+            video: None,
                     },
                     Layer {
                         id: "title".to_string(),
@@ -1018,6 +1019,7 @@ mod tests {
                         slot: None,
                         slot_variant: None,
                         interaction: None,
+            video: None,
                     },
                 ],
             }],

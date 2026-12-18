@@ -19,7 +19,7 @@ use crate::vector::{
 };
 use crate::{
     Anchor, Animated, AudioTrack, BlendMode, Camera, Canvas, Easing, Keyframe, Keyframes, Layer,
-    Project, Shot, TextAlign, TextStyle, Transform, Visibility,
+    Project, Shot, TextAlign, TextStyle, Transform, VideoLayer, Visibility,
 };
 use flate2::read::ZlibDecoder;
 use std::collections::{BTreeMap, HashMap};
@@ -51,6 +51,20 @@ pub struct SwfExtractedAudio {
 }
 
 #[derive(Debug, Clone)]
+pub struct SwfExtractedVideo {
+    pub char_id: u16,
+    /// Target browser-playable filename (e.g. `swf_video_5.mp4` or `swf_video_5.webm` for VP6 Alpha).
+    pub filename: String,
+    pub width: u32,
+    pub height: u32,
+    pub fps: f32,
+    pub codec_id: u8,
+    pub has_alpha: bool,
+    /// Standard FLV container bytes ready for local `ffmpeg` transcoding to MP4/WebM.
+    pub flv_bytes: Vec<u8>,
+}
+
+#[derive(Debug, Clone)]
 pub struct SwfImportSummary {
     pub version: u8,
     pub compressed: bool,
@@ -64,10 +78,12 @@ pub struct SwfImportSummary {
     pub text_count: usize,
     pub sprite_count: usize,
     pub sound_count: usize,
+    pub video_count: usize,
     pub action_count: usize,
     pub main_layer_count: usize,
     pub frame_labels: Vec<(u32, String)>,
     pub extracted_audio: Vec<SwfExtractedAudio>,
+    pub extracted_videos: Vec<SwfExtractedVideo>,
 }
 
 /// Imports a `.swf` file from disk into a native VectorFilm `Project`.
@@ -129,6 +145,8 @@ pub fn import_swf_bytes(
         char_to_symbol: HashMap::new(),
         button_interactions: HashMap::new(),
         sounds: HashMap::new(),
+        stream_audio: None,
+        videos: BTreeMap::new(),
         audio_tracks: Vec::new(),
         shape_count: 0,
         morph_count: 0,
@@ -155,8 +173,22 @@ pub fn import_swf_bytes(
         .unwrap_or_else(|| "swf_stage".to_string());
 
     let main_layer_count = main_timeline.layers.len();
-    let extracted_audio: Vec<SwfExtractedAudio> = ctx.sounds.into_values().collect();
+    let mut extracted_audio: Vec<SwfExtractedAudio> = ctx.sounds.into_values().collect();
+    // Finalize timeline Stream Sound (Tags 18/45 + 19)
+    if let Some(stream) = ctx.stream_audio.take() {
+        if let Some((audio, track)) = stream.finalize(fps) {
+            extracted_audio.push(audio);
+            ctx.audio_tracks.push(track);
+        }
+    }
+    // Finalize embedded Video Streams (Tags 60 + 61) -> standard FLV containers
+    let extracted_videos: Vec<SwfExtractedVideo> = ctx
+        .videos
+        .into_values()
+        .filter_map(|v| v.finalize(fps))
+        .collect();
     let sound_count = extracted_audio.len();
+    let video_count = extracted_videos.len();
     let project = Project {
         schema: "vectorfilm.scene/1.0".to_string(),
         project: project_name.to_string(),
@@ -201,13 +233,88 @@ pub fn import_swf_bytes(
         text_count: ctx.text_count,
         sprite_count: ctx.sprite_count,
         sound_count,
+        video_count,
         action_count: ctx.action_count,
         main_layer_count,
         frame_labels: main_timeline.frame_labels,
         extracted_audio,
+        extracted_videos,
     };
 
     Ok((project, summary))
+}
+
+struct SwfStreamAudioAccum {
+    format: u8,
+    sample_rate: u32,
+    channels: u16,
+    bits_per_sample: u16,
+    start_frame: Option<u32>,
+    data: Vec<u8>,
+}
+
+impl SwfStreamAudioAccum {
+    fn finalize(self, fps: f32) -> Option<(SwfExtractedAudio, AudioTrack)> {
+        if self.data.is_empty() {
+            return None;
+        }
+        let start_sec = self.start_frame.unwrap_or(0) as f32 / fps.max(1.0);
+        let (ext, bytes) = match self.format {
+            2 => ("mp3", self.data),
+            1 => {
+                let pcm = decode_swf_adpcm(&self.data, self.channels as usize);
+                ("wav", wrap_pcm_as_wav(&pcm, self.sample_rate, self.channels, 16))
+            }
+            _ => (
+                "wav",
+                wrap_pcm_as_wav(&self.data, self.sample_rate, self.channels, self.bits_per_sample),
+            ),
+        };
+        let filename = format!("swf_stream_bgm.{ext}");
+        let audio = SwfExtractedAudio {
+            id: "swf_stream_bgm".to_string(),
+            filename: filename.clone(),
+            bytes,
+        };
+        let track = AudioTrack {
+            id: "swf_stream_bgm".to_string(),
+            source: format!("swf_audio/{filename}"),
+            start: start_sec,
+            volume: 0.9,
+            kind: "bgm".to_string(),
+        };
+        Some((audio, track))
+    }
+}
+
+struct SwfVideoStreamAccum {
+    char_id: u16,
+    width: u32,
+    height: u32,
+    codec_id: u8,
+    frames: Vec<(u16, Vec<u8>)>,
+}
+
+impl SwfVideoStreamAccum {
+    fn finalize(mut self, fps: f32) -> Option<SwfExtractedVideo> {
+        if self.frames.is_empty() {
+            return None;
+        }
+        self.frames.sort_by_key(|(n, _)| *n);
+        let has_alpha = self.codec_id == 5; // On2 VP6 with Alpha
+        let ext = if has_alpha { "webm" } else { "mp4" };
+        let flv_bytes = pack_swf_video_as_flv(self.codec_id, fps, &self.frames);
+        Some(SwfExtractedVideo {
+            char_id: self.char_id,
+            filename: format!("swf_video_{}.{ext}", self.char_id),
+            width: self.width,
+            height: self.height,
+            fps,
+            codec_id: self.codec_id,
+            has_alpha,
+            flv_bytes,
+        })
+    }
 }
 
 struct SwfDecodeContext {
@@ -217,6 +324,8 @@ struct SwfDecodeContext {
     char_to_symbol: HashMap<u16, String>,
     button_interactions: HashMap<u16, LayerInteraction>,
     sounds: HashMap<u16, SwfExtractedAudio>,
+    stream_audio: Option<SwfStreamAudioAccum>,
+    videos: BTreeMap<u16, SwfVideoStreamAccum>,
     audio_tracks: Vec<AudioTrack>,
     shape_count: usize,
     morph_count: usize,
@@ -336,6 +445,7 @@ impl ActiveInstance {
             slot: None,
             slot_variant: None,
             interaction: self.interaction,
+            video: None,
         }
     }
 }
@@ -512,6 +622,139 @@ fn parse_timeline_tags(
                             volume: 0.9,
                             kind: "sfx".to_string(),
                         });
+                    }
+                }
+            }
+            18 | 45 if is_root => {
+                // SoundStreamHead (18) / SoundStreamHead2 (45)
+                if tag_bytes.len() >= 4 {
+                    let stream_flags = tag_bytes[1];
+                    let format = (stream_flags >> 4) & 0x0F;
+                    let rate_code = (stream_flags >> 2) & 0x03;
+                    let is_16bit = (stream_flags & 0x02) != 0;
+                    let is_stereo = (stream_flags & 0x01) != 0;
+                    let sample_rate = match rate_code {
+                        0 => 5512,
+                        1 => 11025,
+                        2 => 22050,
+                        _ => 44100,
+                    };
+                    ctx.stream_audio = Some(SwfStreamAudioAccum {
+                        format,
+                        sample_rate,
+                        channels: if is_stereo { 2 } else { 1 },
+                        bits_per_sample: if is_16bit { 16 } else { 8 },
+                        start_frame: None,
+                        data: Vec::new(),
+                    });
+                }
+            }
+            19 if is_root => {
+                // SoundStreamBlock
+                if let Some(ref mut stream) = ctx.stream_audio {
+                    if stream.start_frame.is_none() {
+                        stream.start_frame = Some(frame_idx);
+                    }
+                    if stream.format == 2 {
+                        // MP3 stream block: skip 4-byte SampleCount (u16) + SeekSamples (i16)
+                        if tag_bytes.len() > 4 {
+                            stream.data.extend_from_slice(&tag_bytes[4..]);
+                        }
+                    } else {
+                        stream.data.extend_from_slice(tag_bytes);
+                    }
+                }
+            }
+            60 if is_root => {
+                // DefineVideoStream (Tag 60) -> native VideoLayer VectorSymbol
+                let mut vr = SwfReader::new(tag_bytes);
+                if vr.remaining() >= 10 {
+                    let char_id = vr.read_u16()?;
+                    let _num_frames = vr.read_u16()?;
+                    let width = vr.read_u16()? as u32;
+                    let height = vr.read_u16()? as u32;
+                    let _flags = vr.read_u8()?;
+                    let codec_id = vr.read_u8()?;
+                    let has_alpha = codec_id == 5;
+                    let ext = if has_alpha { "webm" } else { "mp4" };
+                    let sym_id = format!("swf_video_{char_id}");
+                    let vid_layer = Layer {
+                        id: format!("video_{char_id}"),
+                        parent: None,
+                        bone: None,
+                        rigid_body: None,
+                        spring: None,
+                        look_at: None,
+                        face_rig: None,
+                        skinned_ribbon: None,
+                        water: None,
+                        sph_fluid: None,
+                        god_rays: None,
+                        trail: None,
+                        light: None,
+                        weather: None,
+                        vector_shape: None,
+                        symbol_instance: None,
+                        follow_path: None,
+                        clip_mask_d: None,
+                        is_mask: false,
+                        masked_by: None,
+                        filters: Vec::new(),
+                        screen_space: false,
+                        asset: String::new(),
+                        text: None,
+                        particles: None,
+                        clip_rect: None,
+                        anchor: Anchor::TopLeft,
+                        behaviors: Vec::new(),
+                        transform: Transform::default(),
+                        visibility: Visibility::full_shot(),
+                        blend_mode: BlendMode::Normal,
+                        lip_sync: None,
+                        ground: false,
+                        ground_offset: 0.0,
+                        parallax: None,
+                        slot: None,
+                        slot_variant: None,
+                        interaction: None,
+                        video: Some(VideoLayer {
+                            source: format!("swf_video/swf_video_{char_id}.{ext}"),
+                            width: width.max(16),
+                            height: height.max(16),
+                            start: 0.0,
+                            loop_video: false,
+                            muted: true,
+                        }),
+                    };
+                    ctx.char_to_symbol.insert(char_id, sym_id.clone());
+                    ctx.symbols.push(VectorSymbol {
+                        id: sym_id,
+                        duration: 0.0,
+                        parts: Vec::new(),
+                        layers: vec![vid_layer],
+                        default_slots: HashMap::new(),
+                    });
+                    ctx.videos.insert(
+                        char_id,
+                        SwfVideoStreamAccum {
+                            char_id,
+                            width: width.max(16),
+                            height: height.max(16),
+                            codec_id,
+                            frames: Vec::new(),
+                        },
+                    );
+                }
+            }
+            61 if is_root => {
+                // VideoFrame (Tag 61)
+                let mut vr = SwfReader::new(tag_bytes);
+                if vr.remaining() >= 4 {
+                    let stream_id = vr.read_u16()?;
+                    let frame_num = vr.read_u16()?;
+                    let pkt = vr.read_slice(vr.remaining())?.to_vec();
+                    if let Some(acc) = ctx.videos.get_mut(&stream_id) {
+                        acc.frames.push((frame_num, pkt));
                     }
                 }
             }
@@ -1709,6 +1952,7 @@ fn parse_define_button2(
                     slot: Some("button_state".to_string()),
                     slot_variant: Some(variant.to_string()),
                     interaction: None,
+            video: None,
                 });
             }
         }
@@ -1879,6 +2123,7 @@ fn parse_define_edit_text(bytes: &[u8]) -> Result<(u16, VectorSymbol), SwfImport
         slot: None,
         slot_variant: None,
         interaction: None,
+            video: None,
     };
 
     Ok((
@@ -1989,6 +2234,10 @@ fn parse_define_sound(bytes: &[u8]) -> Result<(u16, SwfExtractedAudio), SwfImpor
         // MP3: skip 2-byte SeekSamples prefix
         let mp3 = if raw.len() > 2 { &raw[2..] } else { raw };
         ("mp3", mp3.to_vec())
+    } else if format == 1 {
+        // SWF IMA ADPCM -> decode to 16-bit PCM -> standard playable WAV
+        let pcm = decode_swf_adpcm(raw, channels as usize);
+        ("wav", wrap_pcm_as_wav(&pcm, sample_rate, channels, 16))
     } else {
         // Uncompressed PCM (0 or 3) -> wrap with standard 44-byte RIFF/WAVE header
         ("wav", wrap_pcm_as_wav(raw, sample_rate, channels, bits_per_sample))
@@ -2023,6 +2272,132 @@ fn wrap_pcm_as_wav(pcm: &[u8], sample_rate: u32, channels: u16, bits_per_sample:
     out.extend_from_slice(b"data");
     out.extend_from_slice(&data_len.to_le_bytes());
     out.extend_from_slice(pcm);
+    out
+}
+
+/// Pure-Rust SWF IMA ADPCM decoder (2/3/4/5-bit mono & stereo) -> 16-bit signed LE PCM bytes.
+fn decode_swf_adpcm(data: &[u8], channels: usize) -> Vec<u8> {
+    const STEP_TABLE: [i32; 89] = [
+        7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60,
+        66, 73, 80, 88, 97, 107, 118, 130, 143, 157, 173, 190, 209, 230, 253, 279, 307, 337, 371,
+        408, 449, 494, 544, 598, 658, 724, 796, 876, 963, 1060, 1166, 1282, 1411, 1552, 1707,
+        1878, 2066, 2272, 2499, 2749, 3024, 3327, 3660, 4026, 4428, 4871, 5358, 5894, 6484, 7132,
+        7845, 8630, 9493, 10442, 11487, 12635, 13899, 15289, 16818, 18500, 20350, 22385, 24623,
+        27086, 29794, 32767,
+    ];
+    const IDX_2: [i32; 2] = [-1, 2];
+    const IDX_3: [i32; 4] = [-1, -1, 2, 4];
+    const IDX_4: [i32; 8] = [-1, -1, -1, -1, 2, 4, 6, 8];
+    const IDX_5: [i32; 16] = [-1, -1, -1, -1, -1, -1, -1, -1, 1, 2, 4, 6, 8, 10, 13, 16];
+
+    let ch = channels.clamp(1, 2);
+    let mut r = SwfReader::new(data);
+    let code_size = match r.read_ub(2) {
+        Ok(v) => (v as usize) + 2,
+        Err(_) => return Vec::new(),
+    };
+    let sign_mask = 1u32 << (code_size - 1);
+    let mag_mask = sign_mask - 1;
+    let mut pcm_out: Vec<u8> = Vec::new();
+
+    // SWF ADPCM packets contain up to 4096 samples per channel
+    loop {
+        let mut pred = [0i32; 2];
+        let mut step_idx = [0i32; 2];
+        let mut ok = true;
+        for c in 0..ch {
+            match (r.read_sb(16), r.read_ub(6)) {
+                (Ok(p), Ok(idx)) => {
+                    pred[c] = p.clamp(-32768, 32767);
+                    step_idx[c] = (idx as i32).clamp(0, 88);
+                }
+                _ => {
+                    ok = false;
+                    break;
+                }
+            }
+        }
+        if !ok {
+            break;
+        }
+        for c in 0..ch {
+            pcm_out.extend_from_slice(&(pred[c] as i16).to_le_bytes());
+        }
+
+        for _ in 0..4095 {
+            let mut got_sample = true;
+            for c in 0..ch {
+                let delta = match r.read_ub(code_size) {
+                    Ok(d) => d,
+                    Err(_) => {
+                        got_sample = false;
+                        break;
+                    }
+                };
+                let step = STEP_TABLE[step_idx[c] as usize];
+                let mag = delta & mag_mask;
+                let mut diff = step >> (code_size - 1);
+                for bit in 0..(code_size - 1) {
+                    if (mag & (1u32 << bit)) != 0 {
+                        diff += step >> (code_size - 2 - bit);
+                    }
+                }
+                if (delta & sign_mask) != 0 {
+                    pred[c] = (pred[c] - diff).clamp(-32768, 32767);
+                } else {
+                    pred[c] = (pred[c] + diff).clamp(-32768, 32767);
+                }
+                let adj = match code_size {
+                    2 => IDX_2[mag as usize],
+                    3 => IDX_3[mag as usize],
+                    4 => IDX_4[mag as usize],
+                    _ => IDX_5[mag as usize],
+                };
+                step_idx[c] = (step_idx[c] + adj).clamp(0, 88);
+                pcm_out.extend_from_slice(&(pred[c] as i16).to_le_bytes());
+            }
+            if !got_sample {
+                return pcm_out;
+            }
+        }
+    }
+    pcm_out
+}
+
+/// Packs raw SWF `DefineVideoStream` + `VideoFrame` packets into a standard FLV container
+/// so local `ffmpeg` can transcode Sorenson H.263 / VP6 / VP6 Alpha / ScreenVideo cleanly to MP4/WebM.
+fn pack_swf_video_as_flv(codec_id: u8, fps: f32, frames: &[(u16, Vec<u8>)]) -> Vec<u8> {
+    let mut out = Vec::new();
+    // FLV Header: signature "FLV", version 1, flags 0x01 (video only), header length 9
+    out.extend_from_slice(b"FLV\x01\x01\x00\x00\x00\x09");
+    out.extend_from_slice(&0u32.to_be_bytes()); // PreviousTagSize0 = 0
+
+    let frame_ms = 1000.0 / fps.max(1.0);
+    for (idx, (frame_num, pkt)) in frames.iter().enumerate() {
+        let ts = ((*frame_num as f32) * frame_ms).round() as u32;
+        // Detect keyframe: frame 0 is always keyframe (1), subsequent frames interframe (2)
+        let frame_type: u8 = if idx == 0 { 1 } else { 2 };
+        let flv_video_byte = (frame_type << 4) | (codec_id & 0x0F);
+        let data_size = (1 + pkt.len()) as u32;
+
+        // FLV Tag Header (11 bytes)
+        out.push(9); // TagType = 9 (Video)
+        out.push(((data_size >> 16) & 0xFF) as u8);
+        out.push(((data_size >> 8) & 0xFF) as u8);
+        out.push((data_size & 0xFF) as u8);
+        out.push(((ts >> 16) & 0xFF) as u8);
+        out.push(((ts >> 8) & 0xFF) as u8);
+        out.push((ts & 0xFF) as u8);
+        out.push(((ts >> 24) & 0xFF) as u8); // TimestampExtended
+        out.extend_from_slice(&[0, 0, 0]); // StreamID = 0
+
+        // Tag Data
+        out.push(flv_video_byte);
+        out.extend_from_slice(pkt);
+
+        let prev_tag_size = 11 + data_size;
+        out.extend_from_slice(&prev_tag_size.to_be_bytes());
+    }
     out
 }
 
@@ -2531,5 +2906,93 @@ mod tests {
         project
             .validate()
             .expect("imported SWF project should pass core validation");
+    }
+
+    #[test]
+    fn imports_stream_sound_adpcm_and_video_stream() {
+        let mut body = BitWriter::new();
+        body.push_rect(0, 12800, 0, 7200); // 640x360
+        body.push_u16(24 * 256);
+        body.push_u16(2);
+        let mut tags = body.bytes;
+
+        // Tag 45: SoundStreamHead2 (MP3 format=2, 44.1kHz rate=3, 16-bit, stereo)
+        push_tag(&mut tags, 45, &[0x0F, (2 << 4) | (3 << 2) | 0x03, 0x00, 0x04, 0x00, 0x00]);
+
+        // Tag 14: DefineSound (id=10, ADPCM format=1, 22kHz rate=2, 16-bit, mono)
+        let mut adpcm = BitWriter::new();
+        adpcm.push_u16(10); // sound_id
+        adpcm.push_u8((1 << 4) | (2 << 2) | 0x02); // ADPCM, 22kHz, 16-bit, mono
+        adpcm.push_u16(4); // sample_count low
+        adpcm.push_u16(0); // sample_count high
+        // ADPCM payload: code_size=2 (4-bit), initial sample=100, step_idx=5, 3 deltas
+        adpcm.write_ub(2, 2);
+        adpcm.write_sb(100, 16);
+        adpcm.write_ub(5, 6);
+        adpcm.write_ub(1, 4);
+        adpcm.write_ub(2, 4);
+        adpcm.write_ub(9, 4);
+        adpcm.align();
+        push_tag(&mut tags, 14, &adpcm.bytes);
+
+        // Tag 60: DefineVideoStream (id=20, 2 frames, 320x240, codec_id=2 Sorenson H.263)
+        let mut vid = BitWriter::new();
+        vid.push_u16(20);
+        vid.push_u16(2);
+        vid.push_u16(320);
+        vid.push_u16(240);
+        vid.push_u8(0);
+        vid.push_u8(2); // Sorenson H.263
+        push_tag(&mut tags, 60, &vid.bytes);
+
+        // Frame 0: StartSound(10), SoundStreamBlock(MP3), VideoFrame(20, 0), PlaceObject2(20)
+        push_tag(&mut tags, 15, &[10, 0, 0]);
+        push_tag(&mut tags, 19, &[0x00, 0x04, 0x00, 0x00, 0xFF, 0xFB, 0x90, 0x00]);
+        push_tag(&mut tags, 61, &[20, 0, 0, 0, 0xAA, 0xBB, 0xCC]);
+        let mut pl = BitWriter::new();
+        pl.push_u8(0x04 | 0x02);
+        pl.push_u16(1);
+        pl.push_u16(20);
+        pl.push_matrix_translate(400, 400);
+        push_tag(&mut tags, 26, &pl.bytes);
+        push_tag(&mut tags, 1, &[]); // ShowFrame 0
+
+        // Frame 1: SoundStreamBlock + VideoFrame(20, 1)
+        push_tag(&mut tags, 19, &[0x00, 0x04, 0x00, 0x00, 0x11, 0x22]);
+        push_tag(&mut tags, 61, &[20, 0, 1, 0, 0xDD, 0xEE]);
+        push_tag(&mut tags, 1, &[]); // ShowFrame 1
+        push_tag(&mut tags, 0, &[]); // End
+
+        let total_len = (8 + tags.len()) as u32;
+        let mut swf = Vec::with_capacity(8 + tags.len());
+        swf.extend_from_slice(b"FWS");
+        swf.push(9);
+        swf.extend_from_slice(&total_len.to_le_bytes());
+        swf.extend_from_slice(&tags);
+
+        let (project, summary) = import_swf_bytes(&swf, "media_swf").expect("import media swf");
+        assert_eq!(summary.sound_count, 2, "expected 1 ADPCM event sound + 1 MP3 stream sound");
+        assert_eq!(summary.video_count, 1, "expected 1 extracted FLV video stream");
+        assert_eq!(project.audio.len(), 2);
+
+        // ADPCM decoded to valid RIFF/WAVE header
+        let wav = summary.extracted_audio.iter().find(|a| a.filename.ends_with(".wav")).unwrap();
+        assert_eq!(&wav.bytes[0..4], b"RIFF");
+        assert_eq!(&wav.bytes[8..12], b"WAVE");
+
+        // MP3 stream concatenated cleanly
+        let mp3 = summary.extracted_audio.iter().find(|a| a.filename.ends_with(".mp3")).unwrap();
+        assert_eq!(mp3.bytes, vec![0xFF, 0xFB, 0x90, 0x00, 0x11, 0x22]);
+
+        // Video packed into valid FLV header + native VideoLayer symbol
+        let flv = &summary.extracted_videos[0];
+        assert_eq!(&flv.flv_bytes[0..3], b"FLV");
+        assert_eq!(flv.filename, "swf_video_20.mp4");
+        let vid_sym = project.symbols.iter().find(|s| s.id == "swf_video_20").unwrap();
+        let vid_layer = vid_sym.layers[0].video.as_ref().unwrap();
+        assert_eq!(vid_layer.width, 320);
+        assert_eq!(vid_layer.height, 240);
+
+        project.validate().expect("media swf project must pass validate");
     }
 }

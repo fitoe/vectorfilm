@@ -242,6 +242,7 @@ pub fn adapt_written_story(
                 slot: None,
                 slot_variant: None,
                 interaction: None,
+            video: None,
             });
         }
     }
@@ -406,6 +407,7 @@ fn build_title_card_shot(
         slot: None,
         slot_variant: None,
         interaction: None,
+            video: None,
     };
 
     let title_layer = Layer {
@@ -468,6 +470,7 @@ fn build_title_card_shot(
         slot: None,
         slot_variant: None,
         interaction: None,
+            video: None,
     };
 
     let sub_layer = Layer {
@@ -522,6 +525,7 @@ fn build_title_card_shot(
         slot: None,
         slot_variant: None,
         interaction: None,
+            video: None,
     };
 
     Shot {

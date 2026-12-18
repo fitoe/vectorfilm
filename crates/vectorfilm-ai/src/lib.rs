@@ -234,6 +234,7 @@ impl ScenePlanner for RuleBasedPlanner {
                     slot: None,
                     slot_variant: None,
                     interaction: None,
+            video: None,
                 });
             }
             day_layers.push(Layer {
@@ -288,6 +289,7 @@ impl ScenePlanner for RuleBasedPlanner {
                 slot: None,
                 slot_variant: None,
                 interaction: None,
+            video: None,
             });
 
             shots.push(Shot {
@@ -373,6 +375,7 @@ impl ScenePlanner for RuleBasedPlanner {
                     slot: None,
                     slot_variant: None,
                     interaction: None,
+            video: None,
                 });
             }
             night_layers.push(Layer {
@@ -427,6 +430,7 @@ impl ScenePlanner for RuleBasedPlanner {
                 slot: None,
                 slot_variant: None,
                 interaction: None,
+            video: None,
             });
 
             shots.push(Shot {
@@ -498,6 +502,7 @@ impl ScenePlanner for RuleBasedPlanner {
                         slot: None,
                         slot_variant: None,
                         interaction: None,
+            video: None,
                     });
                 }
             }
@@ -545,6 +550,7 @@ impl ScenePlanner for RuleBasedPlanner {
                         slot: None,
                         slot_variant: None,
                         interaction: None,
+            video: None,
                     });
                 }
             }
@@ -600,6 +606,7 @@ impl ScenePlanner for RuleBasedPlanner {
                 slot: None,
                 slot_variant: None,
                 interaction: None,
+            video: None,
             });
 
             let bg_color = if has_night {

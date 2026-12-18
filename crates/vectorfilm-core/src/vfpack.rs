@@ -163,6 +163,7 @@ fn simple_vfx_layer(
         slot: None,
         slot_variant: None,
         interaction: None,
+            video: None,
     }
 }
 

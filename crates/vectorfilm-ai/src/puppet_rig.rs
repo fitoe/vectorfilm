@@ -137,6 +137,7 @@ fn mk_part_layer(
         slot: None,
         slot_variant: None,
         interaction: None,
+            video: None,
     }
 }
 

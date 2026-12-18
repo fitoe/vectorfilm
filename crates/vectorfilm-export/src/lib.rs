@@ -1,7 +1,9 @@
 pub mod swf_export;
 pub mod vf_container;
 pub use swf_export::{export_swf, export_swf_bytes, SwfExportStats};
-pub use vf_container::{decode_vf_bytes, export_vf, export_vf_bytes, VfExportStats};
+pub use vf_container::{
+    decode_vf_bytes, export_vf, export_vf_bytes, inline_media_into_json, VfExportStats,
+};
 
 use gif::{Encoder, Frame, Repeat};
 use std::fs::{self, File};
@@ -1415,6 +1417,7 @@ mod tests {
                     slot: None,
                     slot_variant: None,
                     interaction: None,
+            video: None,
                 }],
             }],
         };
@@ -1534,6 +1537,7 @@ mod tests {
                     slot: None,
                     slot_variant: None,
                     interaction: None,
+            video: None,
                 }],
             }],
         };

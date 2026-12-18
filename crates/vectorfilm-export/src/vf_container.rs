@@ -17,6 +17,7 @@ use base64::Engine;
 use flate2::read::ZlibDecoder;
 use flate2::write::ZlibEncoder;
 use flate2::Compression;
+use std::collections::HashMap;
 use std::fs;
 use std::io::{Read, Write};
 use std::path::Path;
@@ -33,7 +34,80 @@ pub struct VfExportStats {
     pub total_bytes: usize,
 }
 
-/// Encodes a VectorFilm scene JSON (plus any referenced local audio files) into a single
+/// Inlines in-memory audio & video buffers (keyed by relative source path like `swf_audio/foo.mp3`
+/// or `swf_video/swf_video_1.mp4`) directly as base64 data URIs into a scene JSON value.
+/// Enables 1-step `.swf -> .vf` / `.html` export with zero temporary media folders!
+pub fn inline_media_into_json(
+    raw: &mut serde_json::Value,
+    media_bytes: &HashMap<String, Vec<u8>>,
+) {
+    if media_bytes.is_empty() {
+        return;
+    }
+    let encode_uri = |src: &str, bytes: &[u8]| -> String {
+        let lower = src.to_ascii_lowercase();
+        let mime = if lower.ends_with(".mp3") {
+            "audio/mpeg"
+        } else if lower.ends_with(".ogg") {
+            "audio/ogg"
+        } else if lower.ends_with(".wav") {
+            "audio/wav"
+        } else if lower.ends_with(".webm") {
+            "video/webm"
+        } else {
+            "video/mp4"
+        };
+        let b64 = base64::engine::general_purpose::STANDARD.encode(bytes);
+        format!("data:{mime};base64,{b64}")
+    };
+
+    if let Some(audio_arr) = raw.get_mut("audio").and_then(|v| v.as_array_mut()) {
+        for track in audio_arr.iter_mut() {
+            if let Some(src) = track.get("source").and_then(|s| s.as_str()).map(|s| s.to_string()) {
+                if let Some(bytes) = media_bytes.get(&src) {
+                    track["source"] = serde_json::Value::String(encode_uri(&src, bytes));
+                }
+            }
+        }
+    }
+
+    let mut patch_layers = |layers: &mut Vec<serde_json::Value>| {
+        for l in layers.iter_mut() {
+            if let Some(src) = l
+                .get("video")
+                .and_then(|v| v.get("source"))
+                .and_then(|s| s.as_str())
+                .map(|s| s.to_string())
+            {
+                if let Some(bytes) = media_bytes.get(&src) {
+                    if let Some(vobj) = l.get_mut("video").and_then(|v| v.as_object_mut()) {
+                        vobj.insert(
+                            "source".to_string(),
+                            serde_json::Value::String(encode_uri(&src, bytes)),
+                        );
+                    }
+                }
+            }
+        }
+    };
+
+    if let Some(syms) = raw.get_mut("symbols").and_then(|v| v.as_array_mut()) {
+        for sym in syms.iter_mut() {
+            if let Some(layers) = sym.get_mut("layers").and_then(|v| v.as_array_mut()) {
+                patch_layers(layers);
+            }
+        }
+    }
+    if let Some(shots) = raw.get_mut("shots").and_then(|v| v.as_array_mut()) {
+        for shot in shots.iter_mut() {
+            if let Some(layers) = shot.get_mut("layers").and_then(|v| v.as_array_mut()) {
+                patch_layers(layers);
+            }
+        }
+    }
+}
+
+/// Encodes a VectorFilm scene JSON (plus any referenced local audio/video files) into a single
 /// self-contained `VF01` binary `.vf` file on disk.
 pub fn export_vf(
     raw_project: &serde_json::Value,
@@ -82,6 +156,51 @@ pub fn export_vf_bytes(
                     let b64 = base64::engine::general_purpose::STANDARD.encode(&audio_bytes);
                     track["source"] = serde_json::Value::String(format!("data:{mime};base64,{b64}"));
                 }
+            }
+        }
+    }
+
+    // Inline any local video layers (`swf_video/*.mp4|webm`) as base64 data URIs too!
+    let inline_video_layers = |layers: &mut Vec<serde_json::Value>| {
+        for l in layers.iter_mut() {
+            if let Some(src) = l
+                .get("video")
+                .and_then(|v| v.get("source"))
+                .and_then(|s| s.as_str())
+                .map(|s| s.to_string())
+            {
+                if src.starts_with("data:") || src.starts_with("http://") || src.starts_with("https://") {
+                    continue;
+                }
+                let p = asset_base_dir.join(&src);
+                if let Ok(vbytes) = fs::read(&p) {
+                    let mime = if src.to_ascii_lowercase().ends_with(".webm") {
+                        "video/webm"
+                    } else {
+                        "video/mp4"
+                    };
+                    let b64 = base64::engine::general_purpose::STANDARD.encode(&vbytes);
+                    if let Some(vobj) = l.get_mut("video").and_then(|v| v.as_object_mut()) {
+                        vobj.insert(
+                            "source".to_string(),
+                            serde_json::Value::String(format!("data:{mime};base64,{b64}")),
+                        );
+                    }
+                }
+            }
+        }
+    };
+    if let Some(syms) = bundled.get_mut("symbols").and_then(|v| v.as_array_mut()) {
+        for sym in syms.iter_mut() {
+            if let Some(layers) = sym.get_mut("layers").and_then(|v| v.as_array_mut()) {
+                inline_video_layers(layers);
+            }
+        }
+    }
+    if let Some(shots) = bundled.get_mut("shots").and_then(|v| v.as_array_mut()) {
+        for shot in shots.iter_mut() {
+            if let Some(layers) = shot.get_mut("layers").and_then(|v| v.as_array_mut()) {
+                inline_video_layers(layers);
             }
         }
     }

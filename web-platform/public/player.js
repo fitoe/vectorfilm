@@ -49,6 +49,7 @@
       this.audioBuffers = new Map();
       this.audioRawCache = new Map();
       this.imageCache = new Map();
+      this.videoCache = new Map();
       this._pendingImages = [];
       this.audioTrackNodes = [];
       this.voiceAnalyser = null;
@@ -1272,6 +1273,7 @@
         if (!Array.isArray(layers)) return;
         for (const l of layers) {
           if (l?.image?.source) this._getOrLoadImage(l.image.source);
+          if (l?.video?.source) this._getOrLoadVideo(l.video.source, l.video);
         }
       };
       for (const sym of project.symbols || []) visitLayers(sym.layers);
@@ -1282,6 +1284,52 @@
     async waitForImages() {
       if (this._pendingImages && this._pendingImages.length) {
         await Promise.all(this._pendingImages);
+      }
+    }
+
+    _getOrLoadVideo(src, opts) {
+      if (!src || typeof document === "undefined") return null;
+      const existing = this.videoCache.get(src);
+      if (existing) return existing;
+      const vid = document.createElement("video");
+      vid.crossOrigin = "anonymous";
+      vid.playsInline = true;
+      vid.muted = opts && opts.muted === false ? false : true;
+      vid.loop = !!(opts && opts.loop_video);
+      vid.preload = "auto";
+      const rec = { video: vid, loaded: false, failed: false };
+      this.videoCache.set(src, rec);
+      vid.addEventListener("loadeddata", () => {
+        rec.loaded = true;
+        if (this.project && !this.playing) this.drawAt(this.curTime);
+      });
+      vid.addEventListener("error", () => { rec.failed = true; });
+      vid.src = this._resolveImageUrl(src);
+      return rec;
+    }
+
+    _drawVideoPart(ctx, v, localTime) {
+      if (!v || !v.source) return;
+      const rec = this._getOrLoadVideo(v.source, v);
+      if (!rec || rec.failed || !rec.video) return;
+      const el = rec.video;
+      const start = v.start || 0;
+      let targetTime = Math.max(0, (localTime || 0) - start);
+      if (el.duration && isFinite(el.duration) && el.duration > 0) {
+        targetTime = v.loop_video ? (targetTime % el.duration) : Math.min(targetTime, el.duration - 0.02);
+      }
+      if (el.readyState >= 2) {
+        if (Math.abs((el.currentTime || 0) - targetTime) > (this.playing ? 0.18 : 0.04)) {
+          try { el.currentTime = targetTime; } catch (_) {}
+        }
+        if (this.playing && el.paused) {
+          el.play().catch(() => {});
+        } else if (!this.playing && !el.paused) {
+          el.pause();
+        }
+        const dw = v.width || el.videoWidth || 320;
+        const dh = v.height || el.videoHeight || 240;
+        ctx.drawImage(el, 0, 0, dw, dh);
       }
     }
 
@@ -2120,6 +2168,7 @@
           this._filters(ctx, l.filters, st);
           if (l.procedural_mouth) this._drawProceduralMouth(ctx, l.procedural_mouth, rigVals);
           else if (l.image) this._drawImagePart(ctx, l.image);
+          else if (l.video) this._drawVideoPart(ctx, l.video, t);
           else if (l.vector_shape) this._drawShape(ctx, l.vector_shape, st, ov[l.id], l.cel_shade);
           if (l.symbol_instance) this._drawSymbol(ctx, l.symbol_instance, st, depth + 1);
           ctx.restore();
@@ -2463,6 +2512,8 @@
           this._drawGodRays(ctx, l.god_rays, localT);
         } else if (l.image) {
           this._drawImagePart(ctx, l.image);
+        } else if (l.video) {
+          this._drawVideoPart(ctx, l.video, localT);
         } else if (l.vector_shape) {
           this._drawShape(ctx, l.vector_shape, localT, null, l.cel_shade);
           if (l.interactive) {

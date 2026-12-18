@@ -1242,6 +1242,7 @@ fn base_layer(id: String, asset: String, transform: Transform, dur: f32) -> Laye
         slot: None,
         slot_variant: None,
         interaction: None,
+            video: None,
     }
 }
 

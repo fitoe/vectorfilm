@@ -17,6 +17,7 @@ use vectorfilm_ai::{
 use vectorfilm_core::Project;
 use vectorfilm_export::{
     export_gif, export_lottie, export_swf, export_vf, export_video_ffmpeg, export_web_bundle_json,
+    inline_media_into_json,
 };
 use vectorfilm_render::gpu::WgpuRenderer;
 use vectorfilm_render::{render_frames_parallel, ResvgRenderer, VectorRenderer};
@@ -453,16 +454,30 @@ fn run(args: Args) -> Result<(), String> {
                 let (proj, summary) = vectorfilm_core::swf_import::import_swf_file(&file)
                     .map_err(|e| e.to_string())?;
                 validate_project(&proj)?;
-                let val = serde_json::to_value(&proj).map_err(|e| e.to_string())?;
+                let mut val = serde_json::to_value(&proj).map_err(|e| e.to_string())?;
+                let mut media_map = std::collections::HashMap::new();
+                for a in &summary.extracted_audio {
+                    media_map.insert(format!("swf_audio/{}", a.filename), a.bytes.clone());
+                }
+                for v in &summary.extracted_videos {
+                    if let Some(transcoded) =
+                        transcode_swf_flv_with_ffmpeg(&v.flv_bytes, v.has_alpha, ffmpeg.as_deref())
+                    {
+                        media_map.insert(format!("swf_video/{}", v.filename), transcoded);
+                    }
+                }
+                inline_media_into_json(&mut val, &media_map);
                 println!(
-                    "decoded SWF v{} ({}) in-memory: {}x{} @ {:.1}fps, {} frames, {} shapes",
+                    "decoded SWF v{} ({}) in-memory: {}x{} @ {:.1}fps, {} frames, {} shapes, {} sounds, {} videos",
                     summary.version,
                     if summary.compressed { "CWS" } else { "FWS" },
                     summary.width,
                     summary.height,
                     summary.fps,
                     summary.frame_count,
-                    summary.shape_count
+                    summary.shape_count,
+                    summary.sound_count,
+                    summary.video_count
                 );
                 (proj, Some(val))
             } else {
@@ -703,6 +718,15 @@ fn run(args: Args) -> Result<(), String> {
                     for a in &summary.extracted_audio {
                         fs::write(audio_dir.join(&a.filename), &a.bytes)
                             .map_err(|e| e.to_string())?;
+                    }
+                }
+                if !summary.extracted_videos.is_empty() {
+                    let vid_dir = out_json.parent().unwrap_or(Path::new(".")).join("swf_video");
+                    fs::create_dir_all(&vid_dir).map_err(|e| e.to_string())?;
+                    for v in &summary.extracted_videos {
+                        if let Some(bytes) = transcode_swf_flv_with_ffmpeg(&v.flv_bytes, v.has_alpha, None) {
+                            fs::write(vid_dir.join(&v.filename), bytes).map_err(|e| e.to_string())?;
+                        }
                     }
                 }
                 let json = serde_json::to_string_pretty(&proj).map_err(|e| e.to_string())?;
@@ -959,6 +983,15 @@ fn run(args: Args) -> Result<(), String> {
                 fs::create_dir_all(&audio_dir).map_err(|e| e.to_string())?;
                 for a in &summary.extracted_audio {
                     fs::write(audio_dir.join(&a.filename), &a.bytes).map_err(|e| e.to_string())?;
+                }
+            }
+            if !summary.extracted_videos.is_empty() {
+                let vid_dir = out.parent().unwrap_or(Path::new(".")).join("swf_video");
+                fs::create_dir_all(&vid_dir).map_err(|e| e.to_string())?;
+                for v in &summary.extracted_videos {
+                    if let Some(bytes) = transcode_swf_flv_with_ffmpeg(&v.flv_bytes, v.has_alpha, None) {
+                        fs::write(vid_dir.join(&v.filename), bytes).map_err(|e| e.to_string())?;
+                    }
                 }
             }
             let json = serde_json::to_string_pretty(&project).map_err(|e| e.to_string())?;
@@ -1367,4 +1400,38 @@ fn run(args: Args) -> Result<(), String> {
         }
         Command::Mcp => mcp::serve_stdio(),
     }
+}
+
+fn transcode_swf_flv_with_ffmpeg(
+    flv_bytes: &[u8],
+    has_alpha: bool,
+    custom_ffmpeg: Option<&Path>,
+) -> Option<Vec<u8>> {
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let tmp_dir = std::env::temp_dir();
+    let in_flv = tmp_dir.join(format!("vf_swf_vid_{stamp}.flv"));
+    let out_ext = if has_alpha { "webm" } else { "mp4" };
+    let out_path = tmp_dir.join(format!("vf_swf_vid_{stamp}.{out_ext}"));
+    if fs::write(&in_flv, flv_bytes).is_err() {
+        return None;
+    }
+    let bin = custom_ffmpeg
+        .map(|p| p.to_path_buf())
+        .unwrap_or_else(|| PathBuf::from("ffmpeg"));
+    let mut cmd = std::process::Command::new(bin);
+    cmd.arg("-y").arg("-v").arg("error").arg("-f").arg("flv").arg("-i").arg(&in_flv).arg("-an");
+    if has_alpha {
+        cmd.args(["-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p", "-b:v", "1M"]);
+    } else {
+        cmd.args(["-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-crf", "23"]);
+    }
+    cmd.arg(&out_path);
+    let ok = cmd.status().map(|s| s.success()).unwrap_or(false);
+    let res = if ok { fs::read(&out_path).ok() } else { None };
+    let _ = fs::remove_file(&in_flv);
+    let _ = fs::remove_file(&out_path);
+    res
 }

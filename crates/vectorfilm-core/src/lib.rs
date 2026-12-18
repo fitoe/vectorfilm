@@ -371,6 +371,31 @@ pub struct BoneBinding {
     pub attach_to_end: bool,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct VideoLayer {
+    pub source: String,
+    #[serde(default = "default_video_width")]
+    pub width: u32,
+    #[serde(default = "default_video_height")]
+    pub height: u32,
+    #[serde(default)]
+    pub start: f32,
+    #[serde(default)]
+    pub loop_video: bool,
+    #[serde(default = "default_true")]
+    pub muted: bool,
+}
+
+fn default_video_width() -> u32 {
+    320
+}
+fn default_video_height() -> u32 {
+    240
+}
+fn default_true() -> bool {
+    true
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Layer {
     pub id: String,
@@ -455,6 +480,8 @@ pub struct Layer {
     pub slot_variant: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub interaction: Option<interactive::LayerInteraction>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub video: Option<VideoLayer>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -2034,6 +2061,7 @@ mod tests {
                     slot: None,
                     slot_variant: None,
                     interaction: None,
+            video: None,
                 }],
             }],
         }
@@ -2186,6 +2214,7 @@ mod tests {
             slot: None,
             slot_variant: None,
             interaction: None,
+            video: None,
         });
 
         assert!(project.validate().is_ok());
@@ -2262,6 +2291,7 @@ mod tests {
             slot: None,
             slot_variant: None,
             interaction: None,
+            video: None,
         });
 
         assert!(project.validate().is_ok());

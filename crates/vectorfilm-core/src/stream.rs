@@ -361,6 +361,7 @@ mod tests {
                     slot: None,
                     slot_variant: None,
                     interaction: None,
+            video: None,
                 }],
             });
         }
