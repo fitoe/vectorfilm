@@ -1014,16 +1014,32 @@ const VIEWER_HTML: &str = r#"<!doctype html>
       off.width = width;
       off.height = height;
       const octx = off.getContext('2d');
+      const useUnifiedVec = canUseFastVectorCanvas() && typeof VectorFilmPlayer !== 'undefined';
+      let vecCanvas = null, vecPlayer = null;
+      if (useUnifiedVec) {
+        vecCanvas = document.createElement('canvas');
+        vecCanvas.width = meta.canvas?.width || width;
+        vecCanvas.height = meta.canvas?.height || height;
+        vecPlayer = new VectorFilmPlayer(vecCanvas);
+        vecPlayer.setMuted(true);
+        vecPlayer.load(meta, 0);
+        vecPlayer.pause();
+      }
       const totalFrames = Math.max(1, Math.round(meta.duration * fps));
       for (let i = 0; i < totalFrames; i++) {
-        if (exportAbort) { venc.close(); throw new Error('已取消导出'); }
+        if (exportAbort) { if (vecPlayer) vecPlayer.destroy(); venc.close(); throw new Error('已取消导出'); }
         const t = Math.min(meta.duration, i / fps);
-        const r = await fetch(`/api/frame?t=${t.toFixed(3)}`);
-        if (!r.ok) throw new Error('渲染帧失败');
-        const bmp = await createImageBitmap(await r.blob());
         octx.clearRect(0, 0, width, height);
-        octx.drawImage(bmp, 0, 0, width, height);
-        bmp.close();
+        if (vecPlayer) {
+          vecPlayer.drawAt(t);
+          octx.drawImage(vecCanvas, 0, 0, width, height);
+        } else {
+          const r = await fetch(`/api/frame?t=${t.toFixed(3)}`);
+          if (!r.ok) throw new Error('渲染帧失败');
+          const bmp = await createImageBitmap(await r.blob());
+          octx.drawImage(bmp, 0, 0, width, height);
+          bmp.close();
+        }
         const vf = new VideoFrame(off, { timestamp: i * frameDurUs, duration: frameDurUs });
         venc.encode(vf, { keyFrame: i % Math.max(12, Math.round(fps * 2)) === 0 });
         vf.close();
@@ -1031,6 +1047,7 @@ const VIEWER_HTML: &str = r#"<!doctype html>
         setExpProgress(((i + 1) / totalFrames) * 86, `正在渲染并编码第 ${i + 1} / ${totalFrames} 帧...`);
         await new Promise(res => setTimeout(res, 0));
       }
+      if (vecPlayer) vecPlayer.destroy();
       await venc.flush();
       venc.close();
       if (!avcC || vSamples.length === 0) throw new Error('WebCodecs 未生成有效 H.264 数据');
@@ -1166,7 +1183,7 @@ const VIEWER_HTML: &str = r#"<!doctype html>
       expStartBtn.disabled = true;
       expStartBtn.textContent = '导出中...';
       try {
-        if (fmt === 'mp4' && !serverHasFfmpeg && typeof VideoEncoder !== 'undefined') {
+        if (fmt === 'mp4' && (canUseFastVectorCanvas() || !serverHasFfmpeg) && typeof VideoEncoder !== 'undefined') {
           setExpProgress(2, '正在准备导出 MP4...');
           const ok = await exportMp4WebCodecs(reqW, reqH, fps, bitrate, expAudio.checked);
           if (ok) {
