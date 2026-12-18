@@ -403,12 +403,19 @@ impl ActiveInstance {
     }
 
     fn into_layer(self, total_duration: f32, masked_by: Option<String>, frame_dt: f32) -> Layer {
-        let vis_to = (self.end_time + frame_dt).min(total_duration.max(self.start_time + frame_dt));
+        let vis_from = self.start_time.clamp(0.0, total_duration);
+        let vis_to = (self.end_time + frame_dt).clamp(vis_from, total_duration);
+        let clamp_2d = |v: Vec<(f32, [f32; 2])>| -> Vec<(f32, [f32; 2])> {
+            v.into_iter().map(|(t, p)| (t.clamp(0.0, total_duration), p)).collect()
+        };
+        let clamp_1d = |v: Vec<(f32, f32)>| -> Vec<(f32, f32)> {
+            v.into_iter().map(|(t, p)| (t.clamp(0.0, total_duration), p)).collect()
+        };
         let has_ratio = !self.ratio_samples.is_empty();
         let (play_mode, frame_time) = if has_ratio {
             (
                 SymbolPlayMode::SingleFrame,
-                Some(samples_to_animated_1d(self.ratio_samples, 0.0)),
+                Some(samples_to_animated_1d(clamp_1d(self.ratio_samples), 0.0)),
             )
         } else {
             (SymbolPlayMode::Loop, None)
@@ -451,16 +458,16 @@ impl ActiveInstance {
             anchor: Anchor::TopLeft,
             behaviors: Vec::new(),
             transform: Transform {
-                position: samples_to_animated_2d(self.pos_samples, [0.0, 0.0]),
-                scale: samples_to_animated_2d(self.scale_samples, [1.0, 1.0]),
-                rotation: samples_to_animated_1d(self.rot_samples, 0.0),
-                opacity: samples_to_animated_1d(self.opacity_samples, 1.0),
+                position: samples_to_animated_2d(clamp_2d(self.pos_samples), [0.0, 0.0]),
+                scale: samples_to_animated_2d(clamp_2d(self.scale_samples), [1.0, 1.0]),
+                rotation: samples_to_animated_1d(clamp_1d(self.rot_samples), 0.0),
+                opacity: samples_to_animated_1d(clamp_1d(self.opacity_samples), 1.0),
                 z: Animated::Static(0.0),
                 rotation_x: Animated::Static(0.0),
                 rotation_y: Animated::Static(0.0),
             },
             visibility: Visibility {
-                from: self.start_time,
+                from: vis_from,
                 to: vis_to,
             },
             blend_mode: self.blend_mode,
@@ -961,7 +968,7 @@ fn parse_timeline_tags(
 
     // Flush remaining active instances
     let final_frames = frame_idx.max(expected_frames).max(1);
-    let total_duration = final_frames as f32 * frame_dt;
+    let total_duration = final_frames as f32 / ctx.fps;
     for (_, mut inst) in active_by_depth {
         if inst.pos_samples.is_empty() {
             inst.snapshot(inst.start_time);
