@@ -340,10 +340,11 @@ export class VectorFilmPlayer {
     const ov = inst.color_overrides || {};
     const items = [];
     let seq = 0;
+    const sById = new Map();
+    const sCache = new Map();
     for (const part of sym.parts || []) items.push({ kind: "part", part, z: 0, seq: seq++ });
     if (Array.isArray(sym.layers) && sym.layers.length) {
-      const sById = new Map(sym.layers.map((l) => [l.id, l]));
-      const sCache = new Map();
+      for (const l of sym.layers) sById.set(l.id, l);
       for (const l of sym.layers) {
         if (l.is_mask) continue;
         if (l.visibility && (st < l.visibility.from || st > l.visibility.to)) continue;
@@ -364,6 +365,18 @@ export class VectorFilmPlayer {
         ctx.save();
         ctx.globalAlpha *= Math.max(0, Math.min(1, tf.opacity));
         if (l.blend_mode && l.blend_mode !== "normal") ctx.globalCompositeOperation = this._blend(l.blend_mode);
+        if (l.masked_by && sById.has(l.masked_by)) {
+          const ml = sById.get(l.masked_by);
+          if (ml?.vector_shape?.d) {
+            const mtf = this._resolveTf(ml, st, sById, sCache);
+            const curM = ctx.getTransform();
+            ctx.translate(mtf.position[0], mtf.position[1]);
+            if (mtf.rotation) ctx.rotate((mtf.rotation * Math.PI) / 180);
+            ctx.scale(mtf.scale[0], mtf.scale[1]);
+            ctx.clip(this._path2d(ml.vector_shape.d), "evenodd");
+            ctx.setTransform(curM);
+          }
+        }
         ctx.translate(tf.position[0], tf.position[1]);
         if (tf.rotation) ctx.rotate((tf.rotation * Math.PI) / 180);
         ctx.scale(tf.scale[0], tf.scale[1]);
