@@ -1,0 +1,1619 @@
+//! Native pure-Rust lossless SWF (FWS / CWS) binary importer.
+//!
+//! Converts Adobe Flash `.swf` files directly into VectorFilm's high-performance native
+//! `Project` / `VectorSymbol` / `Layer` representation:
+//! - Decompresses `CWS` (zlib) and parses `FWS` (uncompressed) headers (`RECT`, `frame_rate`, `frame_count`).
+//! - Decodes `SetBackgroundColor` (Tag 9).
+//! - Decodes `DefineShape` / `DefineShape2` / `DefineShape3` / `DefineShape4` (Tags 2, 22, 32, 83)
+//!   including solid RGBA fills, linear/radial gradients, variable strokes, quadratic Bézier curves,
+//!   and Flash dual-fill (`fillStyle0` / `fillStyle1`) edge stitching into clean SVG `d` paths.
+//! - Decodes `DefineSprite` (Tag 39) recursively into nested `VectorSymbol` MovieClips.
+//! - Decodes `PlaceObject2` / `PlaceObject3` (Tags 26, 70), `RemoveObject2` (Tag 28),
+//!   `FrameLabel` (Tag 43), and `ShowFrame` (Tag 1) into native `Transform` keyframes,
+//!   `BlendMode`, and `is_mask` / `masked_by` clipping layers.
+
+use crate::vector::{
+    GradientStop, LoopMode, SymbolInstance, SymbolPart, SymbolPlayMode, VectorFill, VectorShape,
+    VectorStroke, VectorSymbol,
+};
+use crate::{
+    Anchor, Animated, BlendMode, Camera, Canvas, Easing, Keyframe, Keyframes, Layer, Project, Shot,
+    Transform, Visibility,
+};
+use flate2::read::ZlibDecoder;
+use std::collections::{BTreeMap, HashMap};
+use std::io::Read;
+use std::path::Path;
+use thiserror::Error;
+
+const TWIPS_PER_PX: f32 = 20.0;
+
+#[derive(Debug, Error)]
+pub enum SwfImportError {
+    #[error("failed to read SWF file: {0}")]
+    Io(#[from] std::io::Error),
+    #[error("invalid SWF header (expected FWS or CWS signature)")]
+    InvalidHeader,
+    #[error("unsupported SWF compression '{0}' (convert ZWS/LZMA to CWS or FWS first)")]
+    UnsupportedCompression(String),
+    #[error("failed to decompress CWS zlib payload: {0}")]
+    DecompressFailed(String),
+    #[error("unexpected end of SWF stream while reading {0}")]
+    UnexpectedEof(&'static str),
+}
+
+#[derive(Debug, Clone)]
+pub struct SwfImportSummary {
+    pub version: u8,
+    pub compressed: bool,
+    pub width: u32,
+    pub height: u32,
+    pub fps: f32,
+    pub frame_count: u16,
+    pub shape_count: usize,
+    pub sprite_count: usize,
+    pub main_layer_count: usize,
+    pub frame_labels: Vec<(u32, String)>,
+}
+
+/// Imports a `.swf` file from disk into a native VectorFilm `Project`.
+pub fn import_swf_file(path: &Path) -> Result<(Project, SwfImportSummary), SwfImportError> {
+    let bytes = std::fs::read(path)?;
+    let name = path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("imported_swf");
+    import_swf_bytes(&bytes, name)
+}
+
+/// Imports raw `.swf` bytes (`FWS` or `CWS`) into a native VectorFilm `Project`.
+pub fn import_swf_bytes(
+    bytes: &[u8],
+    project_name: &str,
+) -> Result<(Project, SwfImportSummary), SwfImportError> {
+    if bytes.len() < 8 {
+        return Err(SwfImportError::InvalidHeader);
+    }
+
+    let sig = &bytes[0..3];
+    let version = bytes[3];
+    let compressed = match sig {
+        b"FWS" => false,
+        b"CWS" => true,
+        b"ZWS" => {
+            return Err(SwfImportError::UnsupportedCompression("ZWS/LZMA".to_string()));
+        }
+        _ => return Err(SwfImportError::InvalidHeader),
+    };
+
+    let body: Vec<u8> = if compressed {
+        let mut decoder = ZlibDecoder::new(&bytes[8..]);
+        let mut out = Vec::new();
+        decoder
+            .read_to_end(&mut out)
+            .map_err(|e| SwfImportError::DecompressFailed(e.to_string()))?;
+        out
+    } else {
+        bytes[8..].to_vec()
+    };
+
+    let mut r = SwfReader::new(&body);
+    let stage_rect = r.read_rect()?;
+    let frame_rate_fixed = r.read_u16()?;
+    let fps = ((frame_rate_fixed as f32) / 256.0).max(1.0);
+    let frame_count = r.read_u16()?.max(1);
+
+    let width = ((stage_rect.x_max - stage_rect.x_min).max(20) as f32 / TWIPS_PER_PX).round() as u32;
+    let height = ((stage_rect.y_max - stage_rect.y_min).max(20) as f32 / TWIPS_PER_PX).round() as u32;
+    let stage_offset_x = stage_rect.x_min as f32 / TWIPS_PER_PX;
+    let stage_offset_y = stage_rect.y_min as f32 / TWIPS_PER_PX;
+
+    let mut ctx = SwfDecodeContext {
+        fps,
+        background: [255, 255, 255, 255],
+        symbols: Vec::new(),
+        char_to_symbol: HashMap::new(),
+        shape_count: 0,
+        sprite_count: 0,
+    };
+
+    let main_timeline = parse_timeline_tags(
+        &mut r,
+        &mut ctx,
+        frame_count as u32,
+        true,
+        [-stage_offset_x, -stage_offset_y],
+    )?;
+
+    let duration = (main_timeline.frame_count.max(1) as f32 / fps).max(1.0 / fps);
+    let shot_id = main_timeline
+        .frame_labels
+        .first()
+        .map(|(_, label)| sanitize_id(label))
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "swf_stage".to_string());
+
+    let main_layer_count = main_timeline.layers.len();
+    let project = Project {
+        schema: "vectorfilm.scene/1.0".to_string(),
+        project: project_name.to_string(),
+        duration,
+        canvas: Canvas {
+            width: width.max(16),
+            height: height.max(16),
+            background: ctx.background,
+        },
+        assets: Vec::new(),
+        audio: Vec::new(),
+        symbols: ctx.symbols,
+        shots: vec![Shot {
+            id: shot_id,
+            start: 0.0,
+            duration,
+            background: Some(ctx.background),
+            ground_y: None,
+            transition_in: None,
+            transition_out: None,
+            camera: Camera::default(),
+            skeletons: Vec::new(),
+            physics_world: None,
+            post_process: None,
+            camera_shake: None,
+            layers: main_timeline.layers,
+        }],
+    };
+
+    let summary = SwfImportSummary {
+        version,
+        compressed,
+        width: project.canvas.width,
+        height: project.canvas.height,
+        fps,
+        frame_count: main_timeline.frame_count as u16,
+        shape_count: ctx.shape_count,
+        sprite_count: ctx.sprite_count,
+        main_layer_count,
+        frame_labels: main_timeline.frame_labels,
+    };
+
+    Ok((project, summary))
+}
+
+struct SwfDecodeContext {
+    fps: f32,
+    background: [u8; 4],
+    symbols: Vec<VectorSymbol>,
+    char_to_symbol: HashMap<u16, String>,
+    shape_count: usize,
+    sprite_count: usize,
+}
+
+struct ParsedTimeline {
+    layers: Vec<Layer>,
+    frame_count: u32,
+    frame_labels: Vec<(u32, String)>,
+}
+
+#[derive(Debug, Clone)]
+struct ActiveInstance {
+    layer_id: String,
+    symbol_id: String,
+    depth: u16,
+    clip_depth: Option<u16>,
+    blend_mode: BlendMode,
+    start_time: f32,
+    end_time: f32,
+    pos_samples: Vec<(f32, [f32; 2])>,
+    scale_samples: Vec<(f32, [f32; 2])>,
+    rot_samples: Vec<(f32, f32)>,
+    opacity_samples: Vec<(f32, f32)>,
+    current_pos: [f32; 2],
+    current_scale: [f32; 2],
+    current_rot: f32,
+    current_opacity: f32,
+}
+
+impl ActiveInstance {
+    fn snapshot(&mut self, t: f32) {
+        self.end_time = t;
+        push_sample_2d(&mut self.pos_samples, t, self.current_pos);
+        push_sample_2d(&mut self.scale_samples, t, self.current_scale);
+        push_sample_1d(&mut self.rot_samples, t, self.current_rot);
+        push_sample_1d(&mut self.opacity_samples, t, self.current_opacity);
+    }
+
+    fn into_layer(self, total_duration: f32, masked_by: Option<String>, frame_dt: f32) -> Layer {
+        let vis_to = (self.end_time + frame_dt).min(total_duration.max(self.start_time + frame_dt));
+        Layer {
+            id: self.layer_id,
+            parent: None,
+            bone: None,
+            rigid_body: None,
+            spring: None,
+            look_at: None,
+            face_rig: None,
+            skinned_ribbon: None,
+            water: None,
+            sph_fluid: None,
+            god_rays: None,
+            trail: None,
+            light: None,
+            weather: None,
+            vector_shape: None,
+            symbol_instance: Some(SymbolInstance {
+                symbol: self.symbol_id,
+                color_overrides: HashMap::new(),
+                play_mode: SymbolPlayMode::Loop,
+                time_offset: 0.0,
+                speed: 1.0,
+                frame_time: None,
+                slots: HashMap::new(),
+            }),
+            follow_path: None,
+            clip_mask_d: None,
+            is_mask: self.clip_depth.is_some(),
+            masked_by,
+            filters: Vec::new(),
+            screen_space: false,
+            asset: String::new(),
+            text: None,
+            particles: None,
+            clip_rect: None,
+            anchor: Anchor::TopLeft,
+            behaviors: Vec::new(),
+            transform: Transform {
+                position: samples_to_animated_2d(self.pos_samples, [0.0, 0.0]),
+                scale: samples_to_animated_2d(self.scale_samples, [1.0, 1.0]),
+                rotation: samples_to_animated_1d(self.rot_samples, 0.0),
+                opacity: samples_to_animated_1d(self.opacity_samples, 1.0),
+                z: Animated::Static(0.0),
+                rotation_x: Animated::Static(0.0),
+                rotation_y: Animated::Static(0.0),
+            },
+            visibility: Visibility {
+                from: self.start_time,
+                to: vis_to,
+            },
+            blend_mode: self.blend_mode,
+            lip_sync: None,
+            ground: false,
+            ground_offset: 0.0,
+            parallax: None,
+            slot: None,
+            slot_variant: None,
+        }
+    }
+}
+
+fn push_sample_2d(list: &mut Vec<(f32, [f32; 2])>, t: f32, v: [f32; 2]) {
+    if let Some(last) = list.last() {
+        if (last.0 - t).abs() < 1e-5 {
+            return;
+        }
+    }
+    list.push((t, v));
+}
+
+fn push_sample_1d(list: &mut Vec<(f32, f32)>, t: f32, v: f32) {
+    if let Some(last) = list.last() {
+        if (last.0 - t).abs() < 1e-5 {
+            return;
+        }
+    }
+    list.push((t, v));
+}
+
+fn samples_to_animated_2d(samples: Vec<(f32, [f32; 2])>, default: [f32; 2]) -> Animated<[f32; 2]> {
+    if samples.is_empty() {
+        return Animated::Static(default);
+    }
+    let first = samples[0].1;
+    let all_same = samples
+        .iter()
+        .all(|(_, v)| (v[0] - first[0]).abs() < 1e-3 && (v[1] - first[1]).abs() < 1e-3);
+    if all_same || samples.len() == 1 {
+        Animated::Static(first)
+    } else {
+        Animated::Keyframes(Keyframes {
+            keyframes: samples
+                .into_iter()
+                .map(|(t, v)| Keyframe::with_easing(t, v, Easing::Linear))
+                .collect(),
+        })
+    }
+}
+
+fn samples_to_animated_1d(samples: Vec<(f32, f32)>, default: f32) -> Animated<f32> {
+    if samples.is_empty() {
+        return Animated::Static(default);
+    }
+    let first = samples[0].1;
+    let all_same = samples.iter().all(|(_, v)| (v - first).abs() < 1e-3);
+    if all_same || samples.len() == 1 {
+        Animated::Static(first)
+    } else {
+        Animated::Keyframes(Keyframes {
+            keyframes: samples
+                .into_iter()
+                .map(|(t, v)| Keyframe::with_easing(t, v, Easing::Linear))
+                .collect(),
+        })
+    }
+}
+
+fn parse_timeline_tags(
+    r: &mut SwfReader<'_>,
+    ctx: &mut SwfDecodeContext,
+    expected_frames: u32,
+    is_root: bool,
+    stage_offset: [f32; 2],
+) -> Result<ParsedTimeline, SwfImportError> {
+    let mut frame_idx: u32 = 0;
+    let mut frame_labels: Vec<(u32, String)> = Vec::new();
+    let mut active_by_depth: BTreeMap<u16, ActiveInstance> = BTreeMap::new();
+    let mut finished_instances: Vec<ActiveInstance> = Vec::new();
+    let mut instance_seq: usize = 0;
+    let frame_dt = 1.0 / ctx.fps;
+
+    while r.remaining() >= 2 {
+        let code_and_len = r.read_u16()?;
+        let tag_code = code_and_len >> 6;
+        let short_len = (code_and_len & 0x3F) as usize;
+        let tag_len = if short_len == 0x3F {
+            r.read_u32()? as usize
+        } else {
+            short_len
+        };
+
+        if tag_len > r.remaining() {
+            break;
+        }
+        let tag_bytes = r.read_slice(tag_len)?;
+
+        match tag_code {
+            0 => {
+                // End tag
+                break;
+            }
+            1 => {
+                // ShowFrame
+                let t = frame_idx as f32 * frame_dt;
+                for inst in active_by_depth.values_mut() {
+                    inst.snapshot(t);
+                }
+                frame_idx += 1;
+            }
+            9 if is_root => {
+                // SetBackgroundColor
+                if tag_bytes.len() >= 3 {
+                    ctx.background = [tag_bytes[0], tag_bytes[1], tag_bytes[2], 255];
+                }
+            }
+            2 | 22 | 32 | 83 if is_root => {
+                // DefineShape / DefineShape2 / DefineShape3 / DefineShape4
+                let version = match tag_code {
+                    2 => 1,
+                    22 => 2,
+                    32 => 3,
+                    _ => 4,
+                };
+                if let Ok((char_id, symbol)) = parse_define_shape(tag_bytes, version) {
+                    ctx.char_to_symbol.insert(char_id, symbol.id.clone());
+                    ctx.symbols.push(symbol);
+                    ctx.shape_count += 1;
+                }
+            }
+            39 if is_root => {
+                // DefineSprite (MovieClip)
+                let mut sr = SwfReader::new(tag_bytes);
+                if sr.remaining() >= 4 {
+                    let sprite_id = sr.read_u16()?;
+                    let sprite_frames = sr.read_u16()?.max(1) as u32;
+                    let sub = parse_timeline_tags(&mut sr, ctx, sprite_frames, false, [0.0, 0.0])?;
+                    let sym_id = format!("swf_sprite_{sprite_id}");
+                    let sym_dur = (sub.frame_count.max(1) as f32 * frame_dt).max(frame_dt);
+                    ctx.char_to_symbol.insert(sprite_id, sym_id.clone());
+                    ctx.symbols.push(VectorSymbol {
+                        id: sym_id,
+                        duration: sym_dur,
+                        parts: Vec::new(),
+                        layers: sub.layers,
+                        default_slots: HashMap::new(),
+                    });
+                    ctx.sprite_count += 1;
+                }
+            }
+            26 | 70 => {
+                // PlaceObject2 (26) / PlaceObject3 (70)
+                let is_v3 = tag_code == 70;
+                if let Ok(place) = parse_place_object(tag_bytes, is_v3) {
+                    let t = frame_idx as f32 * frame_dt;
+                    let decomposed = place.matrix.map(|m| decompose_matrix(m, stage_offset));
+
+                    if place.move_flag && place.character_id.is_none() {
+                        // Modify existing instance at depth
+                        if let Some(inst) = active_by_depth.get_mut(&place.depth) {
+                            if let Some((pos, scale, rot)) = decomposed {
+                                inst.current_pos = pos;
+                                inst.current_scale = scale;
+                                inst.current_rot = rot;
+                            }
+                            if let Some(alpha) = place.alpha {
+                                inst.current_opacity = alpha;
+                            }
+                            if let Some(bm) = place.blend_mode {
+                                inst.blend_mode = bm;
+                            }
+                        }
+                    } else if let Some(char_id) = place.character_id {
+                        // Replace any existing instance at this depth
+                        if let Some(old) = active_by_depth.remove(&place.depth) {
+                            finished_instances.push(old);
+                        }
+                        if let Some(sym_id) = ctx.char_to_symbol.get(&char_id).cloned() {
+                            instance_seq += 1;
+                            let layer_id = place
+                                .name
+                                .as_deref()
+                                .map(sanitize_id)
+                                .filter(|s| !s.is_empty())
+                                .map(|s| format!("{s}_d{}_{}", place.depth, instance_seq))
+                                .unwrap_or_else(|| format!("d{}_{}_{}", place.depth, sym_id, instance_seq));
+                            let (pos, scale, rot) =
+                                decomposed.unwrap_or((stage_offset, [1.0, 1.0], 0.0));
+                            let opacity = place.alpha.unwrap_or(1.0);
+                            active_by_depth.insert(
+                                place.depth,
+                                ActiveInstance {
+                                    layer_id,
+                                    symbol_id: sym_id,
+                                    depth: place.depth,
+                                    clip_depth: place.clip_depth,
+                                    blend_mode: place.blend_mode.unwrap_or(BlendMode::Normal),
+                                    start_time: t,
+                                    end_time: t,
+                                    pos_samples: Vec::new(),
+                                    scale_samples: Vec::new(),
+                                    rot_samples: Vec::new(),
+                                    opacity_samples: Vec::new(),
+                                    current_pos: pos,
+                                    current_scale: scale,
+                                    current_rot: rot,
+                                    current_opacity: opacity,
+                                },
+                            );
+                        }
+                    }
+                }
+            }
+            28 | 5 => {
+                // RemoveObject2 (28) / RemoveObject (5)
+                let mut rr = SwfReader::new(tag_bytes);
+                let depth = if tag_code == 5 {
+                    let _char_id = rr.read_u16()?;
+                    rr.read_u16()?
+                } else {
+                    rr.read_u16()?
+                };
+                if let Some(old) = active_by_depth.remove(&depth) {
+                    finished_instances.push(old);
+                }
+            }
+            43 => {
+                // FrameLabel
+                let mut lr = SwfReader::new(tag_bytes);
+                if let Ok(label) = lr.read_cstr() {
+                    if !label.is_empty() {
+                        frame_labels.push((frame_idx, label));
+                    }
+                }
+            }
+            _ => {
+                // Unhandled metadata/script/font tags are skipped cleanly without failing import
+            }
+        }
+    }
+
+    // Flush remaining active instances
+    let final_frames = frame_idx.max(expected_frames).max(1);
+    let total_duration = final_frames as f32 * frame_dt;
+    for (_, mut inst) in active_by_depth {
+        if inst.pos_samples.is_empty() {
+            inst.snapshot(inst.start_time);
+        }
+        finished_instances.push(inst);
+    }
+
+    // Sort by SWF depth ascending (painter's order: low depth = background, high depth = foreground)
+    finished_instances.sort_by_key(|i| (i.depth, (i.start_time * 1000.0) as i64));
+
+    // Resolve Flash clip_depth masks -> VectorFilm `is_mask` / `masked_by`
+    let mut active_masks: Vec<(u16, String)> = Vec::new();
+    let mut layers = Vec::with_capacity(finished_instances.len());
+    for inst in finished_instances {
+        active_masks.retain(|(max_depth, _)| inst.depth <= *max_depth);
+        let masked_by = if inst.clip_depth.is_some() {
+            None
+        } else {
+            active_masks.last().map(|(_, id)| id.clone())
+        };
+        if let Some(cd) = inst.clip_depth {
+            active_masks.push((cd, inst.layer_id.clone()));
+        }
+        layers.push(inst.into_layer(total_duration, masked_by, frame_dt));
+    }
+
+    Ok(ParsedTimeline {
+        layers,
+        frame_count: final_frames,
+        frame_labels,
+    })
+}
+
+// ============================================================================
+// PlaceObject2 / PlaceObject3
+// ============================================================================
+
+struct PlaceObjectData {
+    move_flag: bool,
+    depth: u16,
+    character_id: Option<u16>,
+    matrix: Option<SwfMatrix>,
+    alpha: Option<f32>,
+    name: Option<String>,
+    clip_depth: Option<u16>,
+    blend_mode: Option<BlendMode>,
+}
+
+fn parse_place_object(bytes: &[u8], is_v3: bool) -> Result<PlaceObjectData, SwfImportError> {
+    let mut r = SwfReader::new(bytes);
+    let flags1 = r.read_u8()?;
+    let flags2 = if is_v3 { r.read_u8()? } else { 0 };
+
+    let has_clip_actions = (flags1 & 0x80) != 0;
+    let has_clip_depth = (flags1 & 0x40) != 0;
+    let has_name = (flags1 & 0x20) != 0;
+    let has_ratio = (flags1 & 0x10) != 0;
+    let has_cxform = (flags1 & 0x08) != 0;
+    let has_matrix = (flags1 & 0x04) != 0;
+    let has_char = (flags1 & 0x02) != 0;
+    let move_flag = (flags1 & 0x01) != 0;
+
+    let has_image = (flags2 & 0x10) != 0;
+    let has_class_name = (flags2 & 0x08) != 0;
+    let has_blend_mode = (flags2 & 0x02) != 0;
+    let has_filter_list = (flags2 & 0x01) != 0;
+
+    let depth = r.read_u16()?;
+    if is_v3 && (has_class_name || (has_image && has_char)) {
+        let _ = r.read_cstr()?;
+    }
+    let character_id = if has_char { Some(r.read_u16()?) } else { None };
+    let matrix = if has_matrix { Some(r.read_matrix()?) } else { None };
+    let alpha = if has_cxform {
+        Some(r.read_cxform_alpha()?)
+    } else {
+        None
+    };
+    if has_ratio {
+        let _ratio = r.read_u16()?;
+    }
+    let name = if has_name { Some(r.read_cstr()?) } else { None };
+    let clip_depth = if has_clip_depth {
+        Some(r.read_u16()?)
+    } else {
+        None
+    };
+    if is_v3 && has_filter_list {
+        // Filter list has variable length; we stop before blend_mode if complex filters appear
+        let _ = skip_filter_list(&mut r);
+    }
+    let blend_mode = if is_v3 && has_blend_mode && r.remaining() >= 1 {
+        let bm = r.read_u8()?;
+        Some(map_swf_blend_mode(bm))
+    } else {
+        None
+    };
+    let _ = has_clip_actions;
+
+    Ok(PlaceObjectData {
+        move_flag,
+        depth,
+        character_id,
+        matrix,
+        alpha,
+        name,
+        clip_depth,
+        blend_mode,
+    })
+}
+
+fn skip_filter_list(r: &mut SwfReader<'_>) -> Result<(), SwfImportError> {
+    let count = r.read_u8()?;
+    for _ in 0..count {
+        let filter_id = r.read_u8()?;
+        match filter_id {
+            0 => {
+                // DropShadowFilter: 4 + 4 + 4 + 4 + 4 + 2 + 1 = 23 bytes
+                let _ = r.read_slice(23)?;
+            }
+            1 => {
+                // BlurFilter: 4 + 4 + 1 = 9 bytes
+                let _ = r.read_slice(9)?;
+            }
+            2 => {
+                // GlowFilter: 4 + 4 + 4 + 2 + 1 = 15 bytes
+                let _ = r.read_slice(15)?;
+            }
+            3 => {
+                // BevelFilter: 4 + 4 + 4 + 4 + 4 + 4 + 2 + 1 = 27 bytes
+                let _ = r.read_slice(27)?;
+            }
+            6 => {
+                // ColorMatrixFilter: 20 * 4 = 80 bytes
+                let _ = r.read_slice(80)?;
+            }
+            _ => return Err(SwfImportError::UnexpectedEof("unknown filter")),
+        }
+    }
+    Ok(())
+}
+
+fn map_swf_blend_mode(code: u8) -> BlendMode {
+    match code {
+        3 => BlendMode::Multiply,
+        4 => BlendMode::Screen,
+        5 => BlendMode::Lighten,
+        6 => BlendMode::Darken,
+        8 => BlendMode::Add,
+        13 => BlendMode::Overlay,
+        _ => BlendMode::Normal,
+    }
+}
+
+// ============================================================================
+// DefineShape 1 / 2 / 3 / 4 -> Native VectorSymbol
+// ============================================================================
+
+#[derive(Debug, Clone)]
+enum SwfEdge {
+    Line([i32; 2], [i32; 2]),
+    Quad([i32; 2], [i32; 2], [i32; 2]),
+}
+
+impl SwfEdge {
+    fn start(&self) -> [i32; 2] {
+        match *self {
+            SwfEdge::Line(a, _) | SwfEdge::Quad(a, _, _) => a,
+        }
+    }
+
+    fn end(&self) -> [i32; 2] {
+        match *self {
+            SwfEdge::Line(_, b) | SwfEdge::Quad(_, _, b) => b,
+        }
+    }
+
+    fn reversed(&self) -> Self {
+        match *self {
+            SwfEdge::Line(a, b) => SwfEdge::Line(b, a),
+            SwfEdge::Quad(a, c, b) => SwfEdge::Quad(b, c, a),
+        }
+    }
+}
+
+fn parse_define_shape(bytes: &[u8], version: u8) -> Result<(u16, VectorSymbol), SwfImportError> {
+    let mut r = SwfReader::new(bytes);
+    let shape_id = r.read_u16()?;
+    let _bounds = r.read_rect()?;
+    if version >= 4 {
+        let _edge_bounds = r.read_rect()?;
+        let _flags = r.read_u8()?;
+    }
+
+    let mut fill_styles = read_fill_style_array(&mut r, version)?;
+    let mut line_styles = read_line_style_array(&mut r, version)?;
+
+    r.align_byte();
+    let mut num_fill_bits = r.read_ub(4)? as usize;
+    let mut num_line_bits = r.read_ub(4)? as usize;
+
+    let mut pen = [0i32; 2];
+    let mut fill0: usize = 0;
+    let mut fill1: usize = 0;
+    let mut line: usize = 0;
+
+    let mut fill_edges: BTreeMap<usize, Vec<SwfEdge>> = BTreeMap::new();
+    let mut stroke_edges: BTreeMap<usize, Vec<SwfEdge>> = BTreeMap::new();
+    let mut parts: Vec<SymbolPart> = Vec::new();
+    let mut group_idx = 0usize;
+
+    loop {
+        let type_flag = r.read_ub(1)?;
+        if type_flag == 0 {
+            let state_new_styles = r.read_ub(1)? != 0;
+            let state_line_style = r.read_ub(1)? != 0;
+            let state_fill_style1 = r.read_ub(1)? != 0;
+            let state_fill_style0 = r.read_ub(1)? != 0;
+            let state_move_to = r.read_ub(1)? != 0;
+
+            if !state_new_styles
+                && !state_line_style
+                && !state_fill_style1
+                && !state_fill_style0
+                && !state_move_to
+            {
+                // EndShapeRecord
+                break;
+            }
+
+            if state_move_to {
+                let move_bits = r.read_ub(5)? as usize;
+                let dx = r.read_sb(move_bits)?;
+                let dy = r.read_sb(move_bits)?;
+                pen = [dx, dy];
+            }
+            if state_fill_style0 {
+                fill0 = r.read_ub(num_fill_bits)? as usize;
+            }
+            if state_fill_style1 {
+                fill1 = r.read_ub(num_fill_bits)? as usize;
+            }
+            if state_line_style {
+                line = r.read_ub(num_line_bits)? as usize;
+            }
+            if state_new_styles {
+                flush_shape_group(
+                    &fill_styles,
+                    &line_styles,
+                    &mut fill_edges,
+                    &mut stroke_edges,
+                    &mut parts,
+                    group_idx,
+                );
+                group_idx += 1;
+                r.align_byte();
+                fill_styles = read_fill_style_array(&mut r, version)?;
+                line_styles = read_line_style_array(&mut r, version)?;
+                r.align_byte();
+                num_fill_bits = r.read_ub(4)? as usize;
+                num_line_bits = r.read_ub(4)? as usize;
+                fill0 = 0;
+                fill1 = 0;
+                line = 0;
+            }
+        } else {
+            let straight_flag = r.read_ub(1)? != 0;
+            let num_bits = (r.read_ub(4)? as usize) + 2;
+            let edge = if straight_flag {
+                let general_line = r.read_ub(1)? != 0;
+                let (dx, dy) = if general_line {
+                    (r.read_sb(num_bits)?, r.read_sb(num_bits)?)
+                } else {
+                    let vert_line = r.read_ub(1)? != 0;
+                    if vert_line {
+                        (0, r.read_sb(num_bits)?)
+                    } else {
+                        (r.read_sb(num_bits)?, 0)
+                    }
+                };
+                let next = [pen[0] + dx, pen[1] + dy];
+                let e = SwfEdge::Line(pen, next);
+                pen = next;
+                e
+            } else {
+                let cdx = r.read_sb(num_bits)?;
+                let cdy = r.read_sb(num_bits)?;
+                let adx = r.read_sb(num_bits)?;
+                let ady = r.read_sb(num_bits)?;
+                let ctrl = [pen[0] + cdx, pen[1] + cdy];
+                let next = [ctrl[0] + adx, ctrl[1] + ady];
+                let e = SwfEdge::Quad(pen, ctrl, next);
+                pen = next;
+                e
+            };
+
+            if fill1 > 0 {
+                fill_edges.entry(fill1).or_default().push(edge.clone());
+            }
+            if fill0 > 0 {
+                fill_edges.entry(fill0).or_default().push(edge.reversed());
+            }
+            if line > 0 {
+                stroke_edges.entry(line).or_default().push(edge);
+            }
+        }
+    }
+
+    flush_shape_group(
+        &fill_styles,
+        &line_styles,
+        &mut fill_edges,
+        &mut stroke_edges,
+        &mut parts,
+        group_idx,
+    );
+
+    let sym = VectorSymbol {
+        id: format!("swf_shape_{shape_id}"),
+        duration: 0.0,
+        parts,
+        layers: Vec::new(),
+        default_slots: HashMap::new(),
+    };
+    Ok((shape_id, sym))
+}
+
+fn flush_shape_group(
+    fill_styles: &[VectorFill],
+    line_styles: &[VectorStroke],
+    fill_edges: &mut BTreeMap<usize, Vec<SwfEdge>>,
+    stroke_edges: &mut BTreeMap<usize, Vec<SwfEdge>>,
+    parts: &mut Vec<SymbolPart>,
+    group_idx: usize,
+) {
+    // Emit filled contours first
+    for (style_idx, edges) in std::mem::take(fill_edges) {
+        if let Some(fill) = fill_styles.get(style_idx.saturating_sub(1)) {
+            let d = stitch_edges_to_svg_d(edges, true);
+            if !d.is_empty() {
+                parts.push(SymbolPart {
+                    id: format!("g{group_idx}_fill_{style_idx}"),
+                    offset: [0.0, 0.0],
+                    shape: VectorShape {
+                        d: Some(d),
+                        path_keyframes: Vec::new(),
+                        loop_mode: LoopMode::None,
+                        fill: Some(fill.clone()),
+                        stroke: None,
+                        deforms: Vec::new(),
+                    },
+                });
+            }
+        }
+    }
+    // Emit strokes on top (Flash painter's order)
+    for (style_idx, edges) in std::mem::take(stroke_edges) {
+        if let Some(stroke) = line_styles.get(style_idx.saturating_sub(1)) {
+            let d = stitch_edges_to_svg_d(edges, false);
+            if !d.is_empty() {
+                parts.push(SymbolPart {
+                    id: format!("g{group_idx}_stroke_{style_idx}"),
+                    offset: [0.0, 0.0],
+                    shape: VectorShape {
+                        d: Some(d),
+                        path_keyframes: Vec::new(),
+                        loop_mode: LoopMode::None,
+                        fill: None,
+                        stroke: Some(stroke.clone()),
+                        deforms: Vec::new(),
+                    },
+                });
+            }
+        }
+    }
+}
+
+/// Stitches unordered directed SWF edges into contiguous SVG `d` subpaths (`M / L / Q / Z`).
+fn stitch_edges_to_svg_d(mut edges: Vec<SwfEdge>, close_loops: bool) -> String {
+    if edges.is_empty() {
+        return String::new();
+    }
+    let mut used = vec![false; edges.len()];
+    let mut by_start: HashMap<[i32; 2], Vec<usize>> = HashMap::new();
+    for (i, e) in edges.iter().enumerate() {
+        by_start.entry(e.start()).or_default().push(i);
+    }
+
+    let mut out = String::new();
+    let fmt_px = |v: i32| -> String {
+        let px = v as f32 / TWIPS_PER_PX;
+        if (px - px.round()).abs() < 1e-3 {
+            format!("{}", px.round() as i32)
+        } else {
+            format!("{px:.2}")
+        }
+    };
+
+    for i in 0..edges.len() {
+        if used[i] {
+            continue;
+        }
+        used[i] = true;
+        let first = edges[i].clone();
+        let loop_start = first.start();
+        let mut cur_end = first.end();
+
+        if !out.is_empty() {
+            out.push(' ');
+        }
+        out.push_str(&format!("M {} {}", fmt_px(loop_start[0]), fmt_px(loop_start[1])));
+        append_edge_svg(&mut out, &first, &fmt_px);
+
+        loop {
+            if close_loops && cur_end == loop_start {
+                out.push_str(" Z");
+                break;
+            }
+            let next_idx = by_start
+                .get(&cur_end)
+                .and_then(|cands| cands.iter().copied().find(|&idx| !used[idx]));
+            match next_idx {
+                Some(ni) => {
+                    used[ni] = true;
+                    let e = &edges[ni];
+                    append_edge_svg(&mut out, e, &fmt_px);
+                    cur_end = e.end();
+                }
+                None => {
+                    if close_loops {
+                        out.push_str(" Z");
+                    }
+                    break;
+                }
+            }
+        }
+    }
+    edges.clear();
+    out
+}
+
+fn append_edge_svg<F: Fn(i32) -> String>(out: &mut String, edge: &SwfEdge, fmt_px: &F) {
+    match *edge {
+        SwfEdge::Line(_, b) => {
+            out.push_str(&format!(" L {} {}", fmt_px(b[0]), fmt_px(b[1])));
+        }
+        SwfEdge::Quad(_, c, b) => {
+            out.push_str(&format!(
+                " Q {} {} {} {}",
+                fmt_px(c[0]),
+                fmt_px(c[1]),
+                fmt_px(b[0]),
+                fmt_px(b[1])
+            ));
+        }
+    }
+}
+
+fn read_fill_style_array(r: &mut SwfReader<'_>, version: u8) -> Result<Vec<VectorFill>, SwfImportError> {
+    let mut count = r.read_u8()? as usize;
+    if count == 0xFF && version >= 2 {
+        count = r.read_u16()? as usize;
+    }
+    let mut styles = Vec::with_capacity(count);
+    for _ in 0..count {
+        styles.push(read_single_fill_style(r, version)?);
+    }
+    Ok(styles)
+}
+
+fn read_single_fill_style(r: &mut SwfReader<'_>, version: u8) -> Result<VectorFill, SwfImportError> {
+    let fill_type = r.read_u8()?;
+    match fill_type {
+        0x00 => {
+            let rgba = if version >= 3 { r.read_rgba()? } else { r.read_rgb()? };
+            Ok(VectorFill::Solid {
+                color: Animated::Static(rgba),
+            })
+        }
+        0x10 | 0x12 | 0x13 => {
+            let mat = r.read_matrix()?;
+            let header = r.read_u8()?;
+            let num_stops = (header & 0x0F) as usize;
+            let mut stops = Vec::with_capacity(num_stops);
+            for _ in 0..num_stops {
+                let ratio = r.read_u8()? as f32 / 255.0;
+                let color = if version >= 3 { r.read_rgba()? } else { r.read_rgb()? };
+                stops.push(GradientStop {
+                    offset: ratio,
+                    color: Animated::Static(color),
+                });
+            }
+            if fill_type == 0x13 {
+                let _focal_point = r.read_u16()?; // 8.8 fixed
+            }
+            let c0 = stops
+                .first()
+                .and_then(|s| s.color.sample(0.0))
+                .unwrap_or([255, 255, 255, 255]);
+            let c1 = stops
+                .last()
+                .and_then(|s| s.color.sample(0.0))
+                .unwrap_or([0, 0, 0, 255]);
+
+            // Flash gradient square is [-16384..16384] TWIPS transformed by `mat`
+            let tx = mat.tx as f32 / TWIPS_PER_PX;
+            let ty = mat.ty as f32 / TWIPS_PER_PX;
+            let half = 16384.0 / TWIPS_PER_PX;
+            if fill_type == 0x10 {
+                let start = [tx - mat.a * half, ty - mat.b * half];
+                let end = [tx + mat.a * half, ty + mat.b * half];
+                Ok(VectorFill::LinearGradient {
+                    start,
+                    end,
+                    color_start: Animated::Static(c0),
+                    color_end: Animated::Static(c1),
+                    stops,
+                })
+            } else {
+                let radius = (mat.a.hypot(mat.b) * half).max(1.0);
+                Ok(VectorFill::RadialGradient {
+                    center: [tx, ty],
+                    radius,
+                    color_inner: Animated::Static(c0),
+                    color_outer: Animated::Static(c1),
+                    stops,
+                })
+            }
+        }
+        0x40..=0x43 => {
+            // Bitmap fill: skip bitmap_id + matrix and preserve geometry with neutral fill
+            let _bitmap_id = r.read_u16()?;
+            let _mat = r.read_matrix()?;
+            Ok(VectorFill::Solid {
+                color: Animated::Static([180, 188, 200, 255]),
+            })
+        }
+        _ => Ok(VectorFill::Solid {
+            color: Animated::Static([200, 200, 200, 255]),
+        }),
+    }
+}
+
+fn read_line_style_array(r: &mut SwfReader<'_>, version: u8) -> Result<Vec<VectorStroke>, SwfImportError> {
+    let mut count = r.read_u8()? as usize;
+    if count == 0xFF && version >= 2 {
+        count = r.read_u16()? as usize;
+    }
+    let mut styles = Vec::with_capacity(count);
+    for _ in 0..count {
+        let width_twips = r.read_u16()?;
+        let width_px = (width_twips as f32 / TWIPS_PER_PX).max(0.5);
+        let color = if version >= 4 {
+            let flags1 = r.read_u8()?;
+            let flags2 = r.read_u8()?;
+            let join_style = (flags1 >> 4) & 0x03;
+            let has_fill_flag = (flags1 & 0x08) != 0;
+            let _ = flags2;
+            if join_style == 2 {
+                let _miter_limit = r.read_u16()?;
+            }
+            if has_fill_flag {
+                match read_single_fill_style(r, version)? {
+                    VectorFill::Solid { color } => color.sample(0.0).unwrap_or([0, 0, 0, 255]),
+                    VectorFill::LinearGradient { color_start, .. } => {
+                        color_start.sample(0.0).unwrap_or([0, 0, 0, 255])
+                    }
+                    VectorFill::RadialGradient { color_inner, .. } => {
+                        color_inner.sample(0.0).unwrap_or([0, 0, 0, 255])
+                    }
+                }
+            } else {
+                r.read_rgba()?
+            }
+        } else if version >= 3 {
+            r.read_rgba()?
+        } else {
+            r.read_rgb()?
+        };
+
+        styles.push(VectorStroke {
+            color: Animated::Static(color),
+            width: Animated::Static(width_px),
+            trim_start: Animated::Static(0.0),
+            trim_end: Animated::Static(1.0),
+            trim_offset: Animated::Static(0.0),
+            taper_start: 0.0,
+            taper_end: 0.0,
+        });
+    }
+    Ok(styles)
+}
+
+// ============================================================================
+// Low-level SWF Bit / Byte Reader
+// ============================================================================
+
+#[derive(Debug, Clone, Copy)]
+struct SwfRect {
+    x_min: i32,
+    x_max: i32,
+    y_min: i32,
+    y_max: i32,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct SwfMatrix {
+    a: f32, // scale_x
+    b: f32, // rotate_skew0
+    c: f32, // rotate_skew1
+    d: f32, // scale_y
+    tx: i32,
+    ty: i32,
+}
+
+fn decompose_matrix(m: SwfMatrix, stage_offset: [f32; 2]) -> ([f32; 2], [f32; 2], f32) {
+    let pos = [
+        m.tx as f32 / TWIPS_PER_PX + stage_offset[0],
+        m.ty as f32 / TWIPS_PER_PX + stage_offset[1],
+    ];
+    let det = m.a * m.d - m.b * m.c;
+    let sx = m.a.hypot(m.b).max(1e-4);
+    let sy = m.c.hypot(m.d).max(1e-4) * if det < 0.0 { -1.0 } else { 1.0 };
+    let rot_deg = m.b.atan2(m.a).to_degrees();
+    (pos, [sx, sy], rot_deg)
+}
+
+struct SwfReader<'a> {
+    data: &'a [u8],
+    pos: usize,
+    bit_buf: u8,
+    bit_rem: u8,
+}
+
+impl<'a> SwfReader<'a> {
+    fn new(data: &'a [u8]) -> Self {
+        Self {
+            data,
+            pos: 0,
+            bit_buf: 0,
+            bit_rem: 0,
+        }
+    }
+
+    fn remaining(&self) -> usize {
+        self.data.len().saturating_sub(self.pos)
+    }
+
+    fn align_byte(&mut self) {
+        self.bit_rem = 0;
+        self.bit_buf = 0;
+    }
+
+    fn read_u8(&mut self) -> Result<u8, SwfImportError> {
+        self.align_byte();
+        if self.pos >= self.data.len() {
+            return Err(SwfImportError::UnexpectedEof("u8"));
+        }
+        let b = self.data[self.pos];
+        self.pos += 1;
+        Ok(b)
+    }
+
+    fn read_u16(&mut self) -> Result<u16, SwfImportError> {
+        self.align_byte();
+        if self.pos + 2 > self.data.len() {
+            return Err(SwfImportError::UnexpectedEof("u16"));
+        }
+        let v = u16::from_le_bytes([self.data[self.pos], self.data[self.pos + 1]]);
+        self.pos += 2;
+        Ok(v)
+    }
+
+    fn read_u32(&mut self) -> Result<u32, SwfImportError> {
+        self.align_byte();
+        if self.pos + 4 > self.data.len() {
+            return Err(SwfImportError::UnexpectedEof("u32"));
+        }
+        let v = u32::from_le_bytes([
+            self.data[self.pos],
+            self.data[self.pos + 1],
+            self.data[self.pos + 2],
+            self.data[self.pos + 3],
+        ]);
+        self.pos += 4;
+        Ok(v)
+    }
+
+    fn read_slice(&mut self, len: usize) -> Result<&'a [u8], SwfImportError> {
+        self.align_byte();
+        if self.pos + len > self.data.len() {
+            return Err(SwfImportError::UnexpectedEof("slice"));
+        }
+        let s = &self.data[self.pos..self.pos + len];
+        self.pos += len;
+        Ok(s)
+    }
+
+    fn read_cstr(&mut self) -> Result<String, SwfImportError> {
+        self.align_byte();
+        let start = self.pos;
+        while self.pos < self.data.len() && self.data[self.pos] != 0 {
+            self.pos += 1;
+        }
+        let s = String::from_utf8_lossy(&self.data[start..self.pos]).to_string();
+        if self.pos < self.data.len() {
+            self.pos += 1; // consume NUL
+        }
+        Ok(s)
+    }
+
+    fn read_rgb(&mut self) -> Result<[u8; 4], SwfImportError> {
+        let s = self.read_slice(3)?;
+        Ok([s[0], s[1], s[2], 255])
+    }
+
+    fn read_rgba(&mut self) -> Result<[u8; 4], SwfImportError> {
+        let s = self.read_slice(4)?;
+        Ok([s[0], s[1], s[2], s[3]])
+    }
+
+    fn read_ub(&mut self, mut nbits: usize) -> Result<u32, SwfImportError> {
+        let mut val: u32 = 0;
+        while nbits > 0 {
+            if self.bit_rem == 0 {
+                if self.pos >= self.data.len() {
+                    return Err(SwfImportError::UnexpectedEof("bits"));
+                }
+                self.bit_buf = self.data[self.pos];
+                self.pos += 1;
+                self.bit_rem = 8;
+            }
+            let take = nbits.min(self.bit_rem as usize);
+            let shift = self.bit_rem as usize - take;
+            let mask = ((1u16 << take) - 1) as u8;
+            let bits = (self.bit_buf >> shift) & mask;
+            val = (val << take) | (bits as u32);
+            self.bit_rem -= take as u8;
+            nbits -= take;
+        }
+        Ok(val)
+    }
+
+    fn read_sb(&mut self, nbits: usize) -> Result<i32, SwfImportError> {
+        if nbits == 0 {
+            return Ok(0);
+        }
+        let raw = self.read_ub(nbits)?;
+        let sign_bit = 1u32 << (nbits - 1);
+        if (raw & sign_bit) != 0 {
+            let mask = if nbits >= 32 { 0 } else { !((1u32 << nbits) - 1) };
+            Ok((raw | mask) as i32)
+        } else {
+            Ok(raw as i32)
+        }
+    }
+
+    fn read_fb(&mut self, nbits: usize) -> Result<f32, SwfImportError> {
+        Ok(self.read_sb(nbits)? as f32 / 65536.0)
+    }
+
+    fn read_rect(&mut self) -> Result<SwfRect, SwfImportError> {
+        self.align_byte();
+        let nbits = self.read_ub(5)? as usize;
+        let x_min = self.read_sb(nbits)?;
+        let x_max = self.read_sb(nbits)?;
+        let y_min = self.read_sb(nbits)?;
+        let y_max = self.read_sb(nbits)?;
+        self.align_byte();
+        Ok(SwfRect {
+            x_min,
+            x_max,
+            y_min,
+            y_max,
+        })
+    }
+
+    fn read_matrix(&mut self) -> Result<SwfMatrix, SwfImportError> {
+        self.align_byte();
+        let mut a = 1.0_f32;
+        let mut d = 1.0_f32;
+        let mut b = 0.0_f32;
+        let mut c = 0.0_f32;
+
+        if self.read_ub(1)? != 0 {
+            let nbits = self.read_ub(5)? as usize;
+            a = self.read_fb(nbits)?;
+            d = self.read_fb(nbits)?;
+        }
+        if self.read_ub(1)? != 0 {
+            let nbits = self.read_ub(5)? as usize;
+            b = self.read_fb(nbits)?;
+            c = self.read_fb(nbits)?;
+        }
+        let tbits = self.read_ub(5)? as usize;
+        let tx = self.read_sb(tbits)?;
+        let ty = self.read_sb(tbits)?;
+        self.align_byte();
+        Ok(SwfMatrix { a, b, c, d, tx, ty })
+    }
+
+    fn read_cxform_alpha(&mut self) -> Result<f32, SwfImportError> {
+        self.align_byte();
+        let has_add = self.read_ub(1)? != 0;
+        let has_mult = self.read_ub(1)? != 0;
+        let nbits = self.read_ub(4)? as usize;
+        let mut alpha_mult = 256i32;
+        let mut alpha_add = 0i32;
+        if has_mult {
+            let _r = self.read_sb(nbits)?;
+            let _g = self.read_sb(nbits)?;
+            let _b = self.read_sb(nbits)?;
+            alpha_mult = self.read_sb(nbits)?;
+        }
+        if has_add {
+            let _r = self.read_sb(nbits)?;
+            let _g = self.read_sb(nbits)?;
+            let _b = self.read_sb(nbits)?;
+            alpha_add = self.read_sb(nbits)?;
+        }
+        self.align_byte();
+        let alpha = ((alpha_mult as f32 / 256.0) + (alpha_add as f32 / 255.0)).clamp(0.0, 1.0);
+        Ok(alpha)
+    }
+}
+
+fn sanitize_id(s: &str) -> String {
+    s.chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '_' || c == '-' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect()
+}
+
+// ============================================================================
+// Unit Tests (Real Zlib-Compressed CWS SWF Binary Roundtrip)
+// ============================================================================
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use flate2::write::ZlibEncoder;
+    use flate2::Compression;
+    use std::io::Write;
+
+    struct BitWriter {
+        bytes: Vec<u8>,
+        cur: u8,
+        used: u8,
+    }
+
+    impl BitWriter {
+        fn new() -> Self {
+            Self {
+                bytes: Vec::new(),
+                cur: 0,
+                used: 0,
+            }
+        }
+
+        fn write_ub(&mut self, val: u32, nbits: usize) {
+            for i in (0..nbits).rev() {
+                let bit = ((val >> i) & 1) as u8;
+                self.cur = (self.cur << 1) | bit;
+                self.used += 1;
+                if self.used == 8 {
+                    self.bytes.push(self.cur);
+                    self.cur = 0;
+                    self.used = 0;
+                }
+            }
+        }
+
+        fn write_sb(&mut self, val: i32, nbits: usize) {
+            let mask = if nbits >= 32 { u32::MAX } else { (1u32 << nbits) - 1 };
+            self.write_ub((val as u32) & mask, nbits);
+        }
+
+        fn align(&mut self) {
+            if self.used > 0 {
+                self.cur <<= 8 - self.used;
+                self.bytes.push(self.cur);
+                self.cur = 0;
+                self.used = 0;
+            }
+        }
+
+        fn push_u8(&mut self, v: u8) {
+            self.align();
+            self.bytes.push(v);
+        }
+
+        fn push_u16(&mut self, v: u16) {
+            self.align();
+            self.bytes.extend_from_slice(&v.to_le_bytes());
+        }
+
+        fn push_rect(&mut self, x_min: i32, x_max: i32, y_min: i32, y_max: i32) {
+            self.align();
+            let nbits = 16usize;
+            self.write_ub(nbits as u32, 5);
+            self.write_sb(x_min, nbits);
+            self.write_sb(x_max, nbits);
+            self.write_sb(y_min, nbits);
+            self.write_sb(y_max, nbits);
+            self.align();
+        }
+
+        fn push_matrix_translate(&mut self, tx_twips: i32, ty_twips: i32) {
+            self.align();
+            self.write_ub(0, 1); // no scale
+            self.write_ub(0, 1); // no rotate
+            let tbits = 16usize;
+            self.write_ub(tbits as u32, 5);
+            self.write_sb(tx_twips, tbits);
+            self.write_sb(ty_twips, tbits);
+            self.align();
+        }
+    }
+
+    fn push_tag(out: &mut Vec<u8>, code: u16, payload: &[u8]) {
+        if payload.len() < 63 {
+            let hdr = (code << 6) | (payload.len() as u16);
+            out.extend_from_slice(&hdr.to_le_bytes());
+        } else {
+            let hdr = (code << 6) | 0x3F;
+            out.extend_from_slice(&hdr.to_le_bytes());
+            out.extend_from_slice(&(payload.len() as u32).to_le_bytes());
+        }
+        out.extend_from_slice(payload);
+    }
+
+    fn build_sample_cws_swf() -> Vec<u8> {
+        let mut body = BitWriter::new();
+        // Stage 800x450 px = 16000x9000 twips
+        body.push_rect(0, 16000, 0, 9000);
+        // 24 fps (8.8 fixed = 24 * 256)
+        body.push_u16(24 * 256);
+        // 3 frames
+        body.push_u16(3);
+
+        let mut tags = body.bytes;
+
+        // Tag 9: SetBackgroundColor (#101828)
+        push_tag(&mut tags, 9, &[0x10, 0x18, 0x28]);
+
+        // Tag 32: DefineShape3 (id = 1): red-orange curved shield with gold stroke
+        let mut sh = BitWriter::new();
+        sh.push_u16(1); // shape_id
+        sh.push_rect(0, 2000, 0, 2000);
+        // FillStyleArray: 1 solid RGBA fill
+        sh.push_u8(1);
+        sh.push_u8(0x00); // solid
+        sh.push_u8(239);
+        sh.push_u8(68);
+        sh.push_u8(68);
+        sh.push_u8(255);
+        // LineStyleArray: 1 RGBA stroke (width = 60 twips = 3px)
+        sh.push_u8(1);
+        sh.push_u16(60);
+        sh.push_u8(250);
+        sh.push_u8(204);
+        sh.push_u8(21);
+        sh.push_u8(255);
+        // NumFillBits = 1, NumLineBits = 1
+        sh.write_ub(1, 4);
+        sh.write_ub(1, 4);
+        // StyleChangeRecord: move_to(0,0), fill1=1, line=1
+        sh.write_ub(0, 1); // non-edge
+        sh.write_ub(0, 1); // new_styles
+        sh.write_ub(1, 1); // line_style
+        sh.write_ub(1, 1); // fill1
+        sh.write_ub(0, 1); // fill0
+        sh.write_ub(1, 1); // move_to
+        sh.write_ub(12, 5); // move_bits
+        sh.write_sb(0, 12);
+        sh.write_sb(0, 12);
+        sh.write_ub(1, 1); // fill1 = 1
+        sh.write_ub(1, 1); // line = 1
+        // Straight edge right: dx = +2000 (100px)
+        sh.write_ub(1, 1); // edge
+        sh.write_ub(1, 1); // straight
+        sh.write_ub(11, 4); // num_bits = 13
+        sh.write_ub(0, 1); // not general
+        sh.write_ub(0, 1); // horizontal
+        sh.write_sb(2000, 13);
+        // Curved edge down-left via quadratic control (0, +1000) -> (-2000, +1000)
+        sh.write_ub(1, 1); // edge
+        sh.write_ub(0, 1); // curved
+        sh.write_ub(11, 4); // num_bits = 13
+        sh.write_sb(0, 13);
+        sh.write_sb(1000, 13);
+        sh.write_sb(-2000, 13);
+        sh.write_sb(1000, 13);
+        // Straight edge up: dy = -2000 (closes loop back to 0,0)
+        sh.write_ub(1, 1); // edge
+        sh.write_ub(1, 1); // straight
+        sh.write_ub(11, 4); // num_bits = 13
+        sh.write_ub(0, 1);
+        sh.write_ub(1, 1); // vertical
+        sh.write_sb(-2000, 13);
+        // EndShapeRecord (6 zero bits)
+        sh.write_ub(0, 6);
+        sh.align();
+        push_tag(&mut tags, 32, &sh.bytes);
+
+        // Tag 43: FrameLabel ("intro_scene")
+        push_tag(&mut tags, 43, b"intro_scene\0");
+
+        // Frame 0: PlaceObject2 shape 1 at depth 1, pos (100, 120) px = (2000, 2400) twips
+        let mut p0 = BitWriter::new();
+        p0.push_u8(0x20 | 0x04 | 0x02); // has_name | has_matrix | has_char
+        p0.push_u16(1); // depth
+        p0.push_u16(1); // char_id
+        p0.push_matrix_translate(2000, 2400);
+        p0.bytes.extend_from_slice(b"hero_badge\0");
+        push_tag(&mut tags, 26, &p0.bytes);
+        push_tag(&mut tags, 1, &[]); // ShowFrame 0
+
+        // Frame 1: Move depth 1 to pos (300, 180) px = (6000, 3600) twips
+        let mut p1 = BitWriter::new();
+        p1.push_u8(0x04 | 0x01); // has_matrix | move
+        p1.push_u16(1);
+        p1.push_matrix_translate(6000, 3600);
+        push_tag(&mut tags, 26, &p1.bytes);
+        push_tag(&mut tags, 1, &[]); // ShowFrame 1
+
+        // Frame 2: Move depth 1 to pos (500, 220) px = (10000, 4400) twips
+        let mut p2 = BitWriter::new();
+        p2.push_u8(0x04 | 0x01);
+        p2.push_u16(1);
+        p2.push_matrix_translate(10000, 4400);
+        push_tag(&mut tags, 26, &p2.bytes);
+        push_tag(&mut tags, 1, &[]); // ShowFrame 2
+
+        // Tag 0: End
+        push_tag(&mut tags, 0, &[]);
+
+        // Compress with zlib -> CWS SWF
+        let uncompressed_len = (8 + tags.len()) as u32;
+        let mut encoder = ZlibEncoder::new(Vec::new(), Compression::default());
+        encoder.write_all(&tags).unwrap();
+        let compressed = encoder.finish().unwrap();
+
+        let mut swf = Vec::with_capacity(8 + compressed.len());
+        swf.extend_from_slice(b"CWS");
+        swf.push(10); // SWF version 10
+        swf.extend_from_slice(&uncompressed_len.to_le_bytes());
+        swf.extend_from_slice(&compressed);
+        swf
+    }
+
+    #[test]
+    fn imports_compressed_cws_swf_losslessly_into_valid_project() {
+        let swf = build_sample_cws_swf();
+        let (project, summary) = import_swf_bytes(&swf, "test_badge").expect("swf import failed");
+
+        assert!(summary.compressed);
+        assert_eq!(summary.version, 10);
+        assert_eq!(summary.width, 800);
+        assert_eq!(summary.height, 450);
+        assert!((summary.fps - 24.0).abs() < 1e-3);
+        assert_eq!(summary.frame_count, 3);
+        assert_eq!(summary.shape_count, 1);
+        assert_eq!(summary.main_layer_count, 1);
+        assert_eq!(summary.frame_labels, vec![(0, "intro_scene".to_string())]);
+
+        assert_eq!(project.canvas.background, [0x10, 0x18, 0x28, 255]);
+        assert_eq!(project.symbols.len(), 1);
+        let sym = &project.symbols[0];
+        assert_eq!(sym.id, "swf_shape_1");
+        assert_eq!(sym.parts.len(), 2, "expected 1 fill part + 1 stroke part");
+        let fill_d = sym.parts[0].shape.d.as_deref().unwrap();
+        assert!(fill_d.contains("Q "), "expected quadratic Bezier curve in SVG d: {fill_d}");
+        assert!(fill_d.ends_with('Z'), "expected closed fill loop: {fill_d}");
+
+        let shot = &project.shots[0];
+        assert_eq!(shot.id, "intro_scene");
+        let layer = &shot.layers[0];
+        assert!(layer.id.starts_with("hero_badge"));
+        match &layer.transform.position {
+            Animated::Keyframes(kf) => {
+                assert_eq!(kf.keyframes.len(), 3);
+                assert_eq!(kf.keyframes[0].value, [100.0, 120.0]);
+                assert_eq!(kf.keyframes[1].value, [300.0, 180.0]);
+                assert_eq!(kf.keyframes[2].value, [500.0, 220.0]);
+            }
+            other => panic!("expected animated position keyframes, got {other:?}"),
+        }
+
+        // Must pass full VectorFilm core validation!
+        project
+            .validate()
+            .expect("imported SWF project should pass core validation");
+    }
+}

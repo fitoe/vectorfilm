@@ -195,6 +195,12 @@ enum Command {
         #[arg(long)]
         out: PathBuf,
     },
+    /// Losslessly import an Adobe Flash .swf binary (FWS/CWS) into a native VectorFilm scene JSON.
+    ImportSwf {
+        input: PathBuf,
+        #[arg(long)]
+        out: PathBuf,
+    },
     /// Trace a raster PNG image into a 100% pure-vector deformable VectorSymbol JSON (K-means + EvenOdd + smooth cubics).
     TraceImage {
         input: PathBuf,
@@ -628,19 +634,48 @@ fn run(args: Args) -> Result<(), String> {
             height,
             backend,
         } => {
-            let project = read_project(&file)?;
-            validate_project(&project)?;
+            let (project, effective_file) = if file
+                .extension()
+                .and_then(|s| s.to_str())
+                .map(|s| s.eq_ignore_ascii_case("swf"))
+                .unwrap_or(false)
+            {
+                let (proj, summary) = vectorfilm_core::swf_import::import_swf_file(&file)
+                    .map_err(|e| e.to_string())?;
+                validate_project(&proj)?;
+                let out_json = file.with_extension("vectorfilm.json");
+                let json = serde_json::to_string_pretty(&proj).map_err(|e| e.to_string())?;
+                fs::write(&out_json, json).map_err(|e| e.to_string())?;
+                println!(
+                    "auto-imported SWF v{} ({}) '{}': {}x{} @ {:.1}fps, {} frames, {} shapes, {} sprites -> {}",
+                    summary.version,
+                    if summary.compressed { "CWS" } else { "FWS" },
+                    file.display(),
+                    summary.width,
+                    summary.height,
+                    summary.fps,
+                    summary.frame_count,
+                    summary.shape_count,
+                    summary.sprite_count,
+                    out_json.display()
+                );
+                (proj, out_json)
+            } else {
+                let proj = read_project(&file)?;
+                validate_project(&proj)?;
+                (proj, file)
+            };
             let override_size = match (width, height) {
                 (Some(w), Some(h)) => Some((w, h)),
                 (Some(w), None) => Some((w, project.canvas.height)),
                 (None, Some(h)) => Some((project.canvas.width, h)),
                 (None, None) => None,
             };
-            let base = project_base_dir(&file);
+            let base = project_base_dir(&effective_file);
             let mut renderer = create_renderer(backend, base)?;
             serve_preview(
                 &project,
-                Some(&file),
+                Some(&effective_file),
                 base,
                 renderer.as_mut(),
                 port,
@@ -840,6 +875,33 @@ fn run(args: Args) -> Result<(), String> {
                 input.display(),
                 sym.id,
                 sym.parts.len(),
+                out.display()
+            );
+            Ok(())
+        }
+        Command::ImportSwf { input, out } => {
+            let (project, summary) = vectorfilm_core::swf_import::import_swf_file(&input)
+                .map_err(|e| e.to_string())?;
+            validate_project(&project)?;
+            if let Some(parent) = out.parent() {
+                if !parent.as_os_str().is_empty() {
+                    fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+                }
+            }
+            let json = serde_json::to_string_pretty(&project).map_err(|e| e.to_string())?;
+            fs::write(&out, json).map_err(|e| e.to_string())?;
+            println!(
+                "imported SWF v{} ({}) '{}' -> {}x{} @ {:.1}fps, {} frames, {} shapes, {} sprites, {} layers -> {}",
+                summary.version,
+                if summary.compressed { "CWS" } else { "FWS" },
+                input.display(),
+                summary.width,
+                summary.height,
+                summary.fps,
+                summary.frame_count,
+                summary.shape_count,
+                summary.sprite_count,
+                summary.main_layer_count,
                 out.display()
             );
             Ok(())

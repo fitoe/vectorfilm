@@ -13,6 +13,7 @@ pub mod interactive;
 pub mod physics;
 pub mod rig;
 pub mod stream;
+pub mod swf_import;
 pub mod vector;
 pub mod vfpack;
 
