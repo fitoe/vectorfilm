@@ -394,8 +394,13 @@ const VIEWER_HTML: &str = r#"<!doctype html>
         </div>
         <div id="expFfmpegSection" style="display:none;flex-direction:column;gap:8px;">
           <div id="expFfmpegBanner" class="ffmpeg-banner">正在检测本机 FFmpeg...</div>
+          <div id="expFfmpegActions" style="display:none;gap:8px;flex-wrap:wrap;align-items:center;">
+            <button id="expInstallFfmpegBtn" class="btn primary" type="button">一键安装 FFmpeg (推荐 · 提速 5~10x)</button>
+            <button id="expCopyFfmpegCmdBtn" class="btn" type="button">复制安装命令</button>
+            <button id="expRecheckFfmpegBtn" class="btn" type="button">重新检测</button>
+          </div>
           <div id="expFfmpegPathWrap" class="field" style="display:none;">
-            <label for="expFfmpegPath">可选：指定本机 ffmpeg.exe 路径（留空则自动使用浏览器原生无依赖编码）</label>
+            <label for="expFfmpegPath">或直接填入本机已有的 ffmpeg.exe 路径（留空则降级使用浏览器原生编码）</label>
             <input id="expFfmpegPath" type="text" placeholder="例如 C:\ffmpeg\bin\ffmpeg.exe" />
           </div>
         </div>
@@ -754,6 +759,10 @@ const VIEWER_HTML: &str = r#"<!doctype html>
     const expVideoOpts = document.getElementById('expVideoOpts');
     const expFfmpegSection = document.getElementById('expFfmpegSection');
     const expFfmpegBanner = document.getElementById('expFfmpegBanner');
+    const expFfmpegActions = document.getElementById('expFfmpegActions');
+    const expInstallFfmpegBtn = document.getElementById('expInstallFfmpegBtn');
+    const expCopyFfmpegCmdBtn = document.getElementById('expCopyFfmpegCmdBtn');
+    const expRecheckFfmpegBtn = document.getElementById('expRecheckFfmpegBtn');
     const expFfmpegPathWrap = document.getElementById('expFfmpegPathWrap');
     const expFfmpegPath = document.getElementById('expFfmpegPath');
     const expProgress = document.getElementById('expProgress');
@@ -772,15 +781,51 @@ const VIEWER_HTML: &str = r#"<!doctype html>
         serverHasFfmpeg = !!cap.ffmpeg;
         if (serverHasFfmpeg) {
           expFfmpegBanner.className = 'ffmpeg-banner ok';
-          expFfmpegBanner.textContent = `✓ 已检测到 FFmpeg (${cap.ffmpeg_path || 'ffmpeg'})，将使用后端极速封装 MP4`;
+          expFfmpegBanner.textContent = `✓ 已检测到 FFmpeg (${cap.ffmpeg_path || 'ffmpeg'})，将使用后端极速封装 MP4 并混入完整配乐/人声音轨`;
+          expFfmpegActions.style.display = 'none';
           expFfmpegPathWrap.style.display = 'none';
         } else {
           expFfmpegBanner.className = 'ffmpeg-banner';
-          expFfmpegBanner.textContent = '未检测到本机 FFmpeg：已自动启用浏览器原生无依赖视频编码（直接导出 MP4 / WebM）；也可手动填写本机 ffmpeg.exe 路径';
+          expFfmpegBanner.textContent = '未检测到本机 FFmpeg：推荐点击下方一键安装（后端封装比浏览器快 5~10 倍且支持完整音轨）；不安装也可直接点「开始导出」走浏览器零依赖编码。';
+          expFfmpegActions.style.display = 'flex';
           expFfmpegPathWrap.style.display = 'flex';
         }
       } catch (_) {}
     }
+
+    expInstallFfmpegBtn.onclick = async () => {
+      const orig = expInstallFfmpegBtn.textContent;
+      expInstallFfmpegBtn.disabled = true;
+      expInstallFfmpegBtn.textContent = '正在通过 WinGet 安装 FFmpeg（约 15~60 秒）...';
+      setExpProgress(30, '正在调用本机 WinGet 自动安装 Gyan.FFmpeg...');
+      try {
+        const res = await fetch('/api/install_ffmpeg', { method: 'POST' });
+        const data = await res.json();
+        if (data.ok) {
+          setExpProgress(100, `FFmpeg 安装成功！路径: ${data.ffmpeg_path || 'ffmpeg'}`);
+          await refreshCapabilities();
+          updateExportModalFields();
+        } else {
+          setExpProgress(0, '自动安装未完成：' + (data.error || '请手动运行 winget install Gyan.FFmpeg'));
+          alert('自动安装失败：' + (data.error || '未知错误') + '\n可点击「复制安装命令」在终端手动安装，或直接导出使用浏览器编码。');
+        }
+      } catch (e) {
+        setExpProgress(0, '安装请求失败: ' + e.message);
+      } finally {
+        expInstallFfmpegBtn.disabled = false;
+        expInstallFfmpegBtn.textContent = orig;
+      }
+    };
+    expCopyFfmpegCmdBtn.onclick = async () => {
+      const cmd = 'winget install --id Gyan.FFmpeg -e';
+      try { await navigator.clipboard.writeText(cmd); } catch (_) {}
+      expHint.textContent = `已复制命令：${cmd}`;
+    };
+    expRecheckFfmpegBtn.onclick = async () => {
+      expHint.textContent = '正在重新检测 FFmpeg...';
+      await refreshCapabilities();
+      updateExportModalFields();
+    };
 
     function updateExportModalFields() {
       const fmt = expFormat.value;
@@ -1082,6 +1127,10 @@ fn handle_client<R: VectorRenderer + ?Sized>(
             "ffmpeg_path": ff,
         });
         let json = serde_json::to_vec(&payload).unwrap_or_else(|_| b"{}".to_vec());
+        write_response(&mut stream, "200 OK", "application/json", &json)?;
+    } else if method == "POST" && path == "/api/install_ffmpeg" {
+        let resp = install_ffmpeg_auto();
+        let json = serde_json::to_vec(&resp).unwrap_or_else(|_| b"{}".to_vec());
         write_response(&mut stream, "200 OK", "application/json", &json)?;
     } else if path.starts_with("/api/export") {
         let query = path.split_once('?').map(|(_, q)| q).unwrap_or("");
@@ -1406,6 +1455,20 @@ fn detect_ffmpeg_binary() -> Option<String> {
     ];
     if let Ok(local) = std::env::var("LOCALAPPDATA") {
         candidates.push(PathBuf::from(&local).join(r"Microsoft\WinGet\Links\ffmpeg.exe"));
+        let pkgs = PathBuf::from(&local).join(r"Microsoft\WinGet\Packages");
+        if let Ok(entries) = fs::read_dir(&pkgs) {
+            for e in entries.flatten() {
+                let name = e.file_name().to_string_lossy().to_ascii_lowercase();
+                if name.contains("ffmpeg") {
+                    if let Ok(sub) = fs::read_dir(e.path()) {
+                        for s in sub.flatten() {
+                            candidates.push(s.path().join("bin").join("ffmpeg.exe"));
+                        }
+                    }
+                    candidates.push(e.path().join("bin").join("ffmpeg.exe"));
+                }
+            }
+        }
     }
     if let Ok(profile) = std::env::var("USERPROFILE") {
         candidates.push(PathBuf::from(&profile).join(r"scoop\shims\ffmpeg.exe"));
@@ -1416,6 +1479,47 @@ fn detect_ffmpeg_binary() -> Option<String> {
         }
     }
     None
+}
+
+fn install_ffmpeg_auto() -> serde_json::Value {
+    if let Some(existing) = detect_ffmpeg_binary() {
+        return serde_json::json!({ "ok": true, "ffmpeg_path": existing });
+    }
+    let out = std::process::Command::new("winget")
+        .args([
+            "install",
+            "--id",
+            "Gyan.FFmpeg",
+            "-e",
+            "--accept-source-agreements",
+            "--accept-package-agreements",
+            "--silent",
+        ])
+        .output();
+    match out {
+        Ok(o) => {
+            if let Some(found) = detect_ffmpeg_binary() {
+                serde_json::json!({ "ok": true, "ffmpeg_path": found })
+            } else if o.status.success() {
+                serde_json::json!({
+                    "ok": false,
+                    "error": "WinGet 已完成安装，但未找到 ffmpeg.exe，请点击「重新检测」或重启终端。"
+                })
+            } else {
+                let stderr = String::from_utf8_lossy(&o.stderr);
+                let stdout = String::from_utf8_lossy(&o.stdout);
+                let detail = if !stderr.trim().is_empty() { stderr } else { stdout };
+                serde_json::json!({
+                    "ok": false,
+                    "error": format!("WinGet 安装返回失败：{}", detail.chars().take(240).collect::<String>())
+                })
+            }
+        }
+        Err(e) => serde_json::json!({
+            "ok": false,
+            "error": format!("未找到 winget ({e})，请前往 https://www.gyan.dev/ffmpeg/builds/ 下载并填入 ffmpeg.exe 路径。")
+        }),
+    }
 }
 
 fn percent_decode(input: &str) -> String {
