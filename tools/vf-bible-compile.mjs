@@ -92,6 +92,7 @@ function parseSvgPathsToLayers(svgText, { normalizeToBottomCenter = false, targe
     if (strokeCol) vs.stroke = { color: strokeCol, width: parseFloat(a["stroke-width"] || "1.5"), ink: false };
     layers.push({
       id: a.id || `p_${idx}`,
+      visibility: { from: 0, to: 2 },
       vector_shape: vs,
       cel_shade: false,
       transform: {
@@ -243,10 +244,12 @@ const routeB = routeBPath && fs.existsSync(routeBPath) ? compileRouteB(routeBPat
 
 // Build a unified comparison VectorFilm project JSON and auto-rig Route B via vf-auto-rig.mjs
 const compProject = {
-  schema: "vectorfilm.scene/v1",
-  project: "bible-route-ab-comparison",
+  schema: "vectorfilm.scene/v0",
+  project: "bible-route-ab-compare",
   duration: 12,
   canvas: { width: 1280, height: 720, background: [248, 246, 242, 255] },
+  assets: [],
+  audio: [],
   style_profile: { stroke_scale: 1, force_ink: false, default_cel_shade: false, grain: 0, bloom: 0 },
   symbols: [...(routeA ? routeA.symbols : []), ...(routeB ? routeB.symbols : [])],
   shots: [
@@ -257,17 +260,17 @@ const compProject = {
       camera: { position: [0, 0], zoom: 1 },
       layers: [
         // Row labels
-        { id: "hdr_a", text: { content: "路线 A：AI 拼版生图 → 自动切分 → VTracer (Rust) 矢量化", font_size: 20, color: [28, 32, 42, 255], align: "left" }, transform: { position: [-600, -335], z: 20 } },
-        { id: "hdr_b", text: { content: "路线 B：单次 LLM SVG 拼版 → 自动切分 → Standard Rig v1 全身+面部骨骼可动", font_size: 20, color: [185, 58, 36, 255], align: "left" }, transform: { position: [-600, 12], z: 20 } },
+        { id: "hdr_a", visibility: { from: 0, to: 12 }, text: { content: "路线 A：AI 拼版生图 → 自动切分 → VTracer (Rust) 矢量化", font_size: 20, color: [28, 32, 42, 255], align: "left" }, transform: { position: [-600, -335], scale: [1, 1], rotation: 0, opacity: 1, z: 20 } },
+        { id: "hdr_b", visibility: { from: 0, to: 12 }, text: { content: "路线 B：单次 LLM SVG 拼版 → 自动切分 → Standard Rig v1 全身+面部骨骼可动", font_size: 20, color: [185, 58, 36, 255], align: "left" }, transform: { position: [-600, 12], scale: [1, 1], rotation: 0, opacity: 1, z: 20 } },
         ...(routeA ? [
-          { id: "a_front", symbol_instance: { symbol: "routeA_front" }, transform: { position: [-360, -18], scale: [0.82, 0.82], z: 5 } },
-          { id: "a_34",    symbol_instance: { symbol: "routeA_34" },    transform: { position: [0, -18],    scale: [0.82, 0.82], z: 5 } },
-          { id: "a_side",  symbol_instance: { symbol: "routeA_side" },  transform: { position: [360, -18],  scale: [0.82, 0.82], z: 5 } },
+          { id: "a_front", visibility: { from: 0, to: 12 }, symbol_instance: { symbol: "routeA_front" }, transform: { position: [-360, -18], scale: [0.82, 0.82], rotation: 0, opacity: 1, z: 5 } },
+          { id: "a_34",    visibility: { from: 0, to: 12 }, symbol_instance: { symbol: "routeA_34" },    transform: { position: [0, -18],    scale: [0.82, 0.82], rotation: 0, opacity: 1, z: 5 } },
+          { id: "a_side",  visibility: { from: 0, to: 12 }, symbol_instance: { symbol: "routeA_side" },  transform: { position: [360, -18],  scale: [0.82, 0.82], rotation: 0, opacity: 1, z: 5 } },
         ] : []),
         ...(routeB ? [
-          { id: "b_front", symbol_instance: { symbol: "routeB_front", rig_params: { head_yaw: { keyframes: [[0,-0.5],[3,0.5,"ease_in_out"],[6,-0.5,"ease_in_out"],[9,0.5,"ease_in_out"],[12,0]] }, mouth_smile: 0.55 } }, transform: { position: [-360, 345], scale: [0.84, 0.84], z: 6 } },
-          { id: "b_34",    symbol_instance: { symbol: "routeB_34",    rig_params: { head_yaw: { keyframes: [[0,0.4],[4,-0.4,"ease_in_out"],[8,0.4,"ease_in_out"],[12,0]] }, mouth_open: { keyframes: [[0,0],[1,0.5],[2,0],[3,0.4],[4,0]] } } }, transform: { position: [0, 345],    scale: [0.84, 0.84], z: 6 } },
-          { id: "b_side",  symbol_instance: { symbol: "routeB_side",  rig_params: { head_pitch: { keyframes: [[0,-0.3],[3,0.3,"ease_in_out"],[6,-0.3,"ease_in_out"],[12,0]] } } }, transform: { position: [360, 345],  scale: [0.84, 0.84], z: 6 } },
+          { id: "b_front", visibility: { from: 0, to: 12 }, symbol_instance: { symbol: "routeB_front", rig_params: { head_yaw: { keyframes: [[0,-0.5],[3,0.5,"ease_in_out"],[6,-0.5,"ease_in_out"],[9,0.5,"ease_in_out"],[12,0]] }, mouth_smile: 0.55 } }, transform: { position: [-360, 345], scale: [0.84, 0.84], rotation: 0, opacity: 1, z: 6 } },
+          { id: "b_34",    visibility: { from: 0, to: 12 }, symbol_instance: { symbol: "routeB_34",    rig_params: { head_yaw: { keyframes: [[0,0.4],[4,-0.4,"ease_in_out"],[8,0.4,"ease_in_out"],[12,0]] }, mouth_open: { keyframes: [[0,0],[1,0.5],[2,0],[3,0.4],[4,0]] } } }, transform: { position: [0, 345],    scale: [0.84, 0.84], rotation: 0, opacity: 1, z: 6 } },
+          { id: "b_side",  visibility: { from: 0, to: 12 }, symbol_instance: { symbol: "routeB_side",  rig_params: { head_pitch: { keyframes: [[0,-0.3],[3,0.3,"ease_in_out"],[6,-0.3,"ease_in_out"],[12,0]] } } }, transform: { position: [360, 345],  scale: [0.84, 0.84], rotation: 0, opacity: 1, z: 6 } },
         ] : []),
       ],
     },
