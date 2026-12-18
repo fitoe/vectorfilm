@@ -711,7 +711,8 @@ function drawVectorShape(ctx, vs, t, overrideColor) {{
       }}
       ctx.fillStyle = g;
     }}
-    ctx.fill(p2d, 'nonzero');
+    const fillRule = ((d.match(/[Mm]/g) || []).length > 1) ? 'evenodd' : 'nonzero';
+    ctx.fill(p2d, fillRule);
   }}
   if (vs.stroke) {{
     const w = sampleAnim(vs.stroke.width, t, 1);
@@ -841,6 +842,7 @@ function drawAt(t) {{
   const visible = [];
   for (let idx = 0; idx < shot.layers.length; idx++) {{
     const l = shot.layers[idx];
+    if (l.is_mask) continue;
     if (l.visibility && (localT < l.visibility.from || localT > l.visibility.to)) continue;
     const tf = resolveWorldTransform(l, localT, byId, tfCache);
     if (tf.opacity * shotFade <= 0.002) continue;
@@ -852,7 +854,19 @@ function drawAt(t) {{
     ctx.save();
     ctx.globalAlpha = Math.max(0, Math.min(1, tf.opacity * shotFade));
     ctx.globalCompositeOperation = mapBlend(l.blend_mode);
+    if (l.masked_by && byId.has(l.masked_by)) {{
+      const ml = byId.get(l.masked_by);
+      if (ml && ml.vector_shape && ml.vector_shape.d) {{
+        const mtf = resolveWorldTransform(ml, localT, byId, tfCache);
+        applyTransform25D(ctx, mtf, cam, ml.screen_space);
+        ctx.clip(getPath2D(ml.vector_shape.d), 'evenodd');
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+      }}
+    }}
     applyTransform25D(ctx, tf, cam, l.screen_space);
+    if (l.clip_mask_d) {{
+      ctx.clip(getPath2D(l.clip_mask_d), 'evenodd');
+    }}
 
     if (l.filters && l.filters.length) {{
       for (const fl of l.filters) {{
