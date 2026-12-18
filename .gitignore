@@ -27,3 +27,7 @@ examples/assets/gen-*.svg
 # Generated local story audio clips
 examples/assets/story_audio/
 *.wav
+
+# Cloudflare Workers web-platform build/local state
+web-platform/node_modules/
+web-platform/.wrangler/
