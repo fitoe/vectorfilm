@@ -1114,7 +1114,7 @@ fn apply_natural_language_edit(
 }
 
 fn parse_query_param(query: &str, key: &str) -> Option<String> {
-    let q = query.strip_prefix('?')?;
+    let q = query.strip_prefix('?').unwrap_or(query);
     for pair in q.split('&') {
         if let Some((k, v)) = pair.split_once('=') {
             if k == key {
