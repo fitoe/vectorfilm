@@ -1,0 +1,496 @@
+#!/usr/bin/env node
+/**
+ * VectorFilm Professional Pure-Vector Character Importer (DiceBear Adventurer / Lorelei -> Standard Rig v1)
+ *
+ * Imports professionally illustrated, 100% pure-vector Figma SVG characters from
+ * DiceBear (Adventurer by Lisa Wischofsky, CC BY 4.0; Lorelei CC0 1.0), parses
+ * their exact <g> transform & fill tree, binds every facial group (eyes, brows,
+ * mouth, hair) to Standard Rig v1 (auto-blink, brow mood, Lip-Sync, rigid head
+ * pivot), and pairs with matching stylized pure-vector outfits.
+ *
+ * Usage:
+ *   node tools/vf-import-dicebear.mjs --showcase examples/pro-vector-cast-showcase.json
+ */
+
+import fs from "node:fs";
+import path from "node:path";
+
+function hexRgba(hex, a = 255) {
+  if (!hex || hex === "none" || hex === "transparent") return null;
+  const h = hex.trim();
+  const m6 = h.match(/^#([0-9a-f]{6})$/i);
+  if (m6) {
+    const n = parseInt(m6[1], 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255, Math.round(a)];
+  }
+  const m3 = h.match(/^#([0-9a-f]{3})$/i);
+  if (m3) {
+    const [r, g, b] = m3[1].split("").map((c) => parseInt(c + c, 16));
+    return [r, g, b, Math.round(a)];
+  }
+  return null;
+}
+
+function shade(c, f) {
+  return [
+    Math.max(0, Math.min(255, Math.round(c[0] * f))),
+    Math.max(0, Math.min(255, Math.round(c[1] * f))),
+    Math.max(0, Math.min(255, Math.round(c[2] * f))),
+    c[3] ?? 255,
+  ];
+}
+
+function solid(c) { return { kind: "solid", color: c }; }
+function linGrad(x0, y0, x1, y1, c0, c1) {
+  return { kind: "linear_gradient", start: [x0, y0], end: [x1, y1], color_start: c0, color_end: c1 };
+}
+function radGrad(cx, cy, r, c0, c1) {
+  return { kind: "radial_gradient", center: [cx, cy], radius: r, color_inner: c0, color_outer: c1 };
+}
+
+function parseAttrs(s) {
+  const out = {};
+  const re = /([a-zA-Z_:][\w:.-]*)\s*=\s*"([^"]*)"/g;
+  let m;
+  while ((m = re.exec(s))) out[m[1]] = m[2];
+  return out;
+}
+
+function parseTranslate(tf) {
+  if (!tf) return [0, 0];
+  const m = tf.match(/translate\(\s*([-\d.]+)(?:[\s,]+([-\d.]+))?\s*\)/i);
+  return m ? [parseFloat(m[1]) || 0, parseFloat(m[2]) || 0] : [0, 0];
+}
+
+/**
+ * Lightweight stack-based SVG parser that preserves nested <g transform/fill>
+ * inheritance and classifies DiceBear Adventurer facial groups cleanly.
+ */
+function parseDiceBearSvgToRiggedHead(svgText, { targetWidth = 148, headOriginY = -286 } = {}) {
+  const vbM = svgText.match(/viewBox\s*=\s*"([^"]+)"/i);
+  const vb = vbM ? vbM[1].trim().split(/[\s,]+/).map(Number) : [0, 0, 762, 762];
+  const vbW = vb[2] || 762;
+  const vbH = vb[3] || 762;
+  const sc = targetWidth / vbW;
+
+  // Strip <metadata> and <mask>...</mask> blocks
+  const clean = svgText
+    .replace(/<metadata[\s\S]*?<\/metadata>/gi, "")
+    .replace(/<mask[\s\S]*?<\/mask>/gi, "");
+
+  const tokenRe = /<(\/?)(g|path)\b([^>]*?)(\/?)>/gi;
+  const stack = [{ tx: 0, ty: 0, fill: null, groupIdx: 0 }];
+  let topGroupCounter = 0;
+  const rawPaths = [];
+  let m;
+  while ((m = tokenRe.exec(clean))) {
+    const isClose = m[1] === "/";
+    const tag = m[2].toLowerCase();
+    const attrs = parseAttrs(m[3]);
+    const selfClose = m[4] === "/";
+
+    if (tag === "g") {
+      if (isClose) {
+        if (stack.length > 1) stack.pop();
+      } else {
+        const top = stack[stack.length - 1];
+        const [dx, dy] = parseTranslate(attrs.transform);
+        // Track top-level feature groups inside viewboxMask
+        let gIdx = top.groupIdx;
+        if (stack.length === 2) {
+          topGroupCounter++;
+          gIdx = topGroupCounter;
+        }
+        const entry = {
+          tx: top.tx + dx,
+          ty: top.ty + dy,
+          fill: attrs.fill || top.fill,
+          groupIdx: gIdx,
+        };
+        if (!selfClose) stack.push(entry);
+      }
+    } else if (tag === "path" && !isClose && attrs.d) {
+      const top = stack[stack.length - 1];
+      const fillStr = attrs.fill || top.fill;
+      const fillOp = attrs["fill-opacity"] !== undefined ? parseFloat(attrs["fill-opacity"]) : 1;
+      const fillCol = hexRgba(fillStr, fillOp * 255);
+      const strokeCol = hexRgba(attrs.stroke, (attrs["stroke-opacity"] !== undefined ? parseFloat(attrs["stroke-opacity"]) : 1) * 255);
+      if (!fillCol && !strokeCol) continue;
+      rawPaths.push({
+        d: attrs.d,
+        tx: top.tx,
+        ty: top.ty,
+        groupIdx: top.groupIdx,
+        fill: fillCol ? solid(fillCol) : null,
+        stroke: strokeCol ? { color: strokeCol, width: parseFloat(attrs["stroke-width"] || "2"), ink: false } : null,
+      });
+    }
+  }
+
+  // Classify DiceBear Adventurer groups:
+  // groupIdx 0 = base head/ears/neck, 1 = eyes, 2 = eyebrows, 3 = mouth, last = hair
+  const maxGroup = rawPaths.reduce((mx, p) => Math.max(mx, p.groupIdx), 0);
+  const layers = [];
+  rawPaths.forEach((p, idx) => {
+    let faceBind = null;
+    let pivot = null;
+    if (p.groupIdx === 1) {
+      faceBind = "eye_l";
+      pivot = [470, 480]; // eye center in DiceBear 762x762 space
+    } else if (p.groupIdx === 2) {
+      faceBind = "brow_l";
+      pivot = [470, 415];
+    } else if (p.groupIdx === 3) {
+      faceBind = "mouth";
+      pivot = [470, 585];
+    } else if (p.groupIdx >= 4 && p.groupIdx === maxGroup) {
+      faceBind = "hair_front";
+    }
+
+    const posX = (-vbW * 0.5 + p.tx) * sc;
+    const posY = headOriginY + (-vbH * 0.52 + p.ty) * sc;
+    layers.push({
+      id: `pro_head_${p.groupIdx}_${idx}`,
+      visibility: { from: 0, to: 10 },
+      bone_bind: "head",
+      ...(faceBind ? { face_bind: faceBind } : {}),
+      vector_shape: {
+        d: p.d,
+        ...(p.fill ? { fill: p.fill } : {}),
+        ...(p.stroke ? { stroke: p.stroke } : {}),
+      },
+      cel_shade: false,
+      transform: {
+        position: [Number(posX.toFixed(2)), Number(posY.toFixed(2))],
+        scale: [Number(sc.toFixed(4)), Number(sc.toFixed(4))],
+        rotation: 0,
+        opacity: 1,
+        z: 20 + idx,
+        ...(pivot ? { pivot } : {}),
+      },
+    });
+  });
+
+  return layers;
+}
+
+function buildMatchingBodyLayers(spec) {
+  const body = spec.body || "gown";
+  const P = {
+    skin: hexRgba(spec.skinColor ? `#${spec.skinColor}` : "#FDE6D8"),
+    primary: hexRgba(spec.primary || "#2D4F9B"),
+    primaryDark: hexRgba(spec.primaryDark || "#1B3166"),
+    secondary: hexRgba(spec.secondary || "#F6CA59"),
+    secondaryDark: hexRgba(spec.secondaryDark || "#D79E28"),
+    accent: hexRgba(spec.accent || "#D63646"),
+    white: [250, 248, 244, 255],
+    ink: [24, 24, 34, 235],
+  };
+  const ink = (w = 2.0) => ({ color: P.ink, width: w, ink: false });
+  const L = [];
+  let z = 0;
+  const add = (id, bone, d, fill, stroke = null) => {
+    L.push({
+      id,
+      visibility: { from: 0, to: 10 },
+      bone_bind: bone,
+      vector_shape: { d, ...(fill ? { fill } : {}), ...(stroke ? { stroke } : {}) },
+      cel_shade: false,
+      transform: { position: [0, 0], scale: [1, 1], rotation: 0, opacity: 1, z: z++ },
+    });
+  };
+
+  add("ground_shadow", "root", "M -62,-4 C -62,-14 62,-14 62,-4 C 62,8 -62,8 -62,-4 Z", radGrad(0, -4, 62, [16, 18, 28, 70], [16, 18, 28, 0]));
+
+  if (body === "regal_cloak" || body === "tunic") {
+    const capeC = body === "regal_cloak" ? P.primaryDark : P.accent;
+    add("cape", "chest",
+      body === "regal_cloak"
+        ? "M -44,-220 C -76,-146 -94,-58 -100,-8 C -40,8 40,8 100,-8 C 94,-58 76,-146 44,-220 Z"
+        : "M -36,-218 C -60,-148 -70,-82 -64,-34 C -20,-20 20,-20 64,-34 C 70,-82 60,-148 36,-218 Z",
+      linGrad(0, -220, 0, -8, capeC, shade(capeC, 0.72)), ink(2.0));
+  }
+
+  if (body === "gown" || body === "regal_cloak") {
+    add("shoes", "hip", "M -28,-10 C -34,2 -14,4 -10,-6 Z M 10,-6 C 14,4 34,2 28,-10 Z", solid(P.accent), ink(1.8));
+    add("skirt", "hip",
+      body === "gown"
+        ? "M -26,-168 C -56,-116 -76,-46 -84,-10 C -40,4 40,4 84,-10 C 76,-46 56,-116 26,-168 Z"
+        : "M -24,-172 C -46,-114 -62,-44 -68,-8 C -30,4 30,4 68,-8 C 62,-44 46,-114 24,-172 Z",
+      linGrad(0, -170, 0, -6, P.secondary, P.secondaryDark), ink(2.1));
+    add("skirt_folds", "hip",
+      "M -14,-162 C -28,-112 -42,-48 -48,-6 L -32,-4 C -26,-48 -14,-110 -4,-162 Z M 14,-162 C 28,-112 42,-48 48,-6 L 32,-4 C 26,-48 14,-110 4,-162 Z",
+      solid([P.secondaryDark[0], P.secondaryDark[1], P.secondaryDark[2], 125]));
+  } else {
+    add("leg_l", "leg_l", "M -22,-126 L -6,-126 L -8,-18 L -24,-18 Z", linGrad(-14, -126, -14, -18, P.secondary, P.secondaryDark), ink(2.0));
+    add("leg_r", "leg_r", "M 6,-126 L 22,-126 L 24,-18 L 8,-18 Z", linGrad(14, -126, 14, -18, P.secondary, P.secondaryDark), ink(2.0));
+    add("boot_l", "leg_l", "M -26,-24 L -6,-24 L -4,-4 C -10,2 -28,2 -30,-6 Z", solid(P.primaryDark), ink(1.9));
+    add("boot_r", "leg_r", "M 6,-24 L 26,-24 L 30,-6 C 28,2 10,2 4,-4 Z", solid(P.primaryDark), ink(1.9));
+  }
+
+  const armC = (body === "tunic" || body === "modern") ? P.primary : P.skin;
+  add("arm_l", "arm_l", "M -34,-210 C -46,-178 -48,-146 -40,-122 C -36,-114 -26,-118 -28,-128 C -32,-150 -30,-176 -22,-202 Z", solid(armC), ink(1.8));
+  add("hand_l", "arm_l", "M -40,-124 C -44,-114 -32,-110 -28,-120 C -26,-126 -36,-130 -40,-124 Z", solid(P.skin), ink(1.4));
+  add("arm_r", "arm_r", "M 34,-210 C 46,-178 48,-146 40,-122 C 36,-114 26,-118 28,-128 C 32,-150 30,-176 22,-202 Z", solid(armC), ink(1.8));
+  add("hand_r", "arm_r", "M 40,-124 C 44,-114 32,-110 28,-120 C 26,-126 36,-130 40,-124 Z", solid(P.skin), ink(1.4));
+
+  if (body === "gown") {
+    add("sleeve_l", "arm_l", "M -26,-226 C -48,-232 -58,-212 -50,-192 C -42,-182 -26,-186 -22,-202 Z", linGrad(-54, -226, -24, -188, shade(P.primary, 1.18), P.primary), ink(2.0));
+    add("sleeve_l_slash", "arm_l", "M -42,-216 C -46,-206 -42,-196 -36,-198 C -32,-204 -36,-212 -42,-216 Z", solid(P.accent));
+    add("sleeve_r", "arm_r", "M 26,-226 C 48,-232 58,-212 50,-192 C 42,-182 26,-186 22,-202 Z", linGrad(54, -226, 24, -188, shade(P.primary, 1.18), P.primary), ink(2.0));
+    add("sleeve_r_slash", "arm_r", "M 42,-216 C 46,-206 42,-196 36,-198 C 32,-204 36,-212 42,-216 Z", solid(P.accent));
+  }
+
+  const torsoD = (body === "gown" || body === "regal_cloak")
+    ? "M -28,-226 C -14,-216 14,-216 28,-226 L 26,-168 C 12,-160 -12,-160 -26,-168 Z"
+    : "M -32,-224 C -14,-216 14,-216 32,-224 L 28,-122 C 12,-116 -12,-116 -28,-122 Z";
+  add("bodice", "chest", torsoD, linGrad(0, -226, 0, -135, P.primary, P.primaryDark), ink(2.1));
+
+  if (body === "tunic" || body === "regal_cloak") {
+    add("belt", "chest",
+      body === "tunic" ? "M -30,-156 L 30,-156 L 29,-144 L -29,-144 Z" : "M -26,-174 L 26,-174 L 25,-164 L -25,-164 Z",
+      solid(P.accent), ink(1.5));
+  }
+  if (body === "gown" || body === "regal_cloak") {
+    add("collar", "neck",
+      "M -26,-226 C -42,-248 -32,-268 -12,-258 L -10,-230 Z M 26,-226 C 42,-248 32,-268 12,-258 L 10,-230 Z",
+      solid(P.white), ink(1.8));
+  }
+  add("neck", "neck", "M -12,-250 L 12,-250 L 14,-220 C 5,-214 -5,-214 -14,-220 Z", linGrad(0, -250, 0, -218, shade(P.skin, 0.9), P.skin), ink(1.4));
+  return L;
+}
+
+async function buildProCharacter(spec) {
+  const qs = new URLSearchParams({
+    seed: spec.seed || spec.id,
+    skinColor: spec.skinColor || "f2d3b1",
+    hairColor: spec.hairColor || "181c28",
+    hair: spec.hair || "long04",
+    eyes: spec.eyes || "variant01",
+    eyebrows: spec.eyebrows || "variant02",
+    mouth: spec.mouth || "variant01",
+    featuresProbability: spec.features ? "100" : "0",
+    ...(spec.features ? { features: spec.features } : {}),
+  });
+  const url = `https://api.dicebear.com/9.x/adventurer/svg?${qs.toString()}`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`DiceBear fetch failed (${res.status}) for ${spec.id}`);
+  const svgText = await res.text();
+  const bodyLayers = buildMatchingBodyLayers(spec);
+  const headLayers = parseDiceBearSvgToRiggedHead(svgText, { targetWidth: 162, headOriginY: -286 });
+
+  // Optional crown accessory for royalty
+  if (spec.crown) {
+    headLayers.push({
+      id: "royal_crown",
+      visibility: { from: 0, to: 10 },
+      bone_bind: "head",
+      face_bind: "hair_front",
+      vector_shape: {
+        d: "M -24,-336 L -28,-364 L -10,-346 L 0,-372 L 10,-346 L 28,-364 L 24,-336 Z",
+        fill: linGrad(0, -372, 0, -336, [252, 224, 128, 255], [198, 146, 42, 255]),
+        stroke: { color: [24, 24, 34, 235], width: 1.8, ink: false },
+      },
+      cel_shade: false,
+      transform: { position: [0, 0], scale: [1, 1], rotation: 0, opacity: 1, z: 60 },
+    });
+  }
+
+  return {
+    id: spec.id,
+    duration: 10,
+    skeleton: {
+      standard: "vectorfilm.rig/v1",
+      auto_breath: true,
+      bones: [
+        { id: "root", parent: null, x: 0, y: 0, rot: 0, len: 18 },
+        { id: "hip", parent: "root", x: 0, y: -126, rot: 0, len: 24 },
+        { id: "spine", parent: "hip", x: 0, y: -40, rot: 0, len: 24 },
+        { id: "chest", parent: "spine", x: 0, y: -40, rot: 0, len: 24 },
+        { id: "neck", parent: "chest", x: 0, y: -30, rot: 0, len: 16 },
+        { id: "head", parent: "neck", x: 0, y: -22, rot: 0, len: 36 },
+        { id: "arm_l", parent: "chest", x: -30, y: -10, rot: 0, len: 52 },
+        { id: "arm_r", parent: "chest", x: 30, y: -10, rot: 0, len: 52 },
+        { id: "leg_l", parent: "hip", x: -14, y: 0, rot: 0, len: 64 },
+        { id: "leg_r", parent: "hip", x: 14, y: 0, rot: 0, len: 64 },
+      ],
+    },
+    default_rig_params: {
+      head_yaw: 0,
+      head_pitch: 0,
+      eye_open_l: 1,
+      eye_open_r: 1,
+      brow_mood: spec.brow_mood ?? 0,
+      mouth_open: 0,
+      mouth_smile: 0,
+      auto_blink: 1,
+    },
+    layers: [...bodyLayers, ...headLayers],
+  };
+}
+
+if (process.argv.includes("--showcase")) {
+  const outIdx = process.argv.indexOf("--showcase");
+  const outPath = path.resolve(process.argv[outIdx + 1] || "examples/pro-vector-cast-showcase.json");
+
+  const specs = [
+    {
+      id: "pro_snow_white",
+      seed: "SnowWhite",
+      body: "gown",
+      skinColor: "fce4d6",
+      hairColor: "181c28",
+      hair: "long04",
+      eyes: "variant01",
+      eyebrows: "variant02",
+      mouth: "variant01",
+      features: "blush",
+      primary: "#2D4F9B", primaryDark: "#1B3166", secondary: "#F6CA59", secondaryDark: "#D79E28", accent: "#D63646",
+    },
+    {
+      id: "pro_queen",
+      seed: "EvilQueen",
+      body: "regal_cloak",
+      crown: true,
+      skinColor: "f9e2d8",
+      hairColor: "141220",
+      hair: "long12",
+      eyes: "variant12",
+      eyebrows: "variant09",
+      mouth: "variant16",
+      brow_mood: -0.4,
+      primary: "#3E1E5C", primaryDark: "#201032", secondary: "#2C1844", secondaryDark: "#160B24", accent: "#C99A2E",
+    },
+    {
+      id: "pro_prince",
+      seed: "RoyalPrince",
+      body: "tunic",
+      skinColor: "f5d6c3",
+      hairColor: "563826",
+      hair: "short04",
+      eyes: "variant02",
+      eyebrows: "variant05",
+      mouth: "variant02",
+      primary: "#294678", primaryDark: "#182A4D", secondary: "#4E5972", secondaryDark: "#2F374B", accent: "#C83844",
+    },
+    {
+      id: "pro_creator",
+      seed: "ModernHost",
+      body: "modern",
+      skinColor: "fbe0cf",
+      hairColor: "6e3a28",
+      hair: "long16",
+      eyes: "variant05",
+      eyebrows: "variant01",
+      mouth: "variant22",
+      features: "blush",
+      primary: "#D95B3A", primaryDark: "#A63F24", secondary: "#2B3446", secondaryDark: "#1B212E", accent: "#F2C14E",
+    },
+  ];
+
+  const symbols = [];
+  for (const sp of specs) {
+    console.log(`[vf-import-dicebear] Importing pro vector character: ${sp.id}...`);
+    symbols.push(await buildProCharacter(sp));
+  }
+
+  const proj = {
+    schema: "vectorfilm.scene/v0",
+    project: "pro-vector-cast-showcase",
+    duration: 10,
+    canvas: { width: 1280, height: 720, background: [246, 242, 234, 255] },
+    assets: [],
+    audio: [],
+    style_profile: { stroke_scale: 1, force_ink: false, default_cel_shade: false, grain: 0, bloom: 0 },
+    symbols,
+    shots: [
+      {
+        id: "s01_pro_cast",
+        start: 0,
+        duration: 10,
+        camera: { position: [0, 0], zoom: 1.0 },
+        layers: [
+          {
+            id: "bg_grad",
+            visibility: { from: 0, to: 10 },
+            vector_shape: {
+              d: "M 0,0 L 1280,0 L 1280,720 L 0,720 Z",
+              fill: linGrad(640, 0, 640, 720, [250, 246, 238, 255], [234, 226, 212, 255]),
+            },
+            transform: { position: [0, 0], scale: [1, 1], rotation: 0, opacity: 1, z: -20 },
+          },
+          {
+            id: "floor_band",
+            visibility: { from: 0, to: 10 },
+            vector_shape: {
+              d: "M 0,550 L 1280,550 L 1280,720 L 0,720 Z",
+              fill: solid([224, 215, 200, 255]),
+            },
+            transform: { position: [0, 0], scale: [1, 1], rotation: 0, opacity: 1, z: -10 },
+          },
+          {
+            id: "title_lbl",
+            visibility: { from: 0, to: 10 },
+            screen_space: true,
+            text: { content: "专业画师开源纯矢量底模（DiceBear Adventurer）+ VectorFilm Standard Rig v1 骨骼驱动", font_size: 21, color: [38, 36, 44, 255], align: "center" },
+            transform: { position: [640, 44], scale: [1, 1], rotation: 0, opacity: 1, z: 50 },
+          },
+          {
+            id: "actor_sw",
+            visibility: { from: 0, to: 10 },
+            symbol_instance: {
+              symbol: "pro_snow_white",
+              rig_params: {
+                head_yaw: { keyframes: [[0, -0.3], [3, 0.35, "ease_in_out"], [7, -0.25, "ease_in_out"], [10, 0.15]] },
+                mouth_open: { keyframes: [[0.5, 0], [1.1, 0.45], [1.7, 0.05], [2.3, 0.55], [3.0, 0]] },
+                bone_arm_r_rot: { keyframes: [[0, 0], [1.5, -34, "ease_in_out"], [3.0, 0, "ease_in_out"]] },
+              },
+            },
+            transform: { position: [220, 615], scale: [1.22, 1.22], rotation: 0, opacity: 1, z: 10 },
+          },
+          {
+            id: "actor_queen",
+            visibility: { from: 0, to: 10 },
+            symbol_instance: {
+              symbol: "pro_queen",
+              rig_params: {
+                head_yaw: { keyframes: [[0, 0.25], [4, -0.35, "ease_in_out"], [8, 0.25, "ease_in_out"], [10, 0]] },
+                brow_mood: { keyframes: [[0, -0.2], [4, -0.8, "ease_in_out"], [8, -0.3, "ease_in_out"]] },
+                mouth_open: { keyframes: [[3.2, 0], [3.8, 0.5], [4.5, 0.1], [5.1, 0.6], [5.8, 0]] },
+              },
+            },
+            transform: { position: [500, 615], scale: [1.24, 1.24], rotation: 0, opacity: 1, z: 10 },
+          },
+          {
+            id: "actor_prince",
+            visibility: { from: 0, to: 10 },
+            symbol_instance: {
+              symbol: "pro_prince",
+              rig_params: {
+                head_yaw: { keyframes: [[0, -0.2], [3.5, 0.35, "ease_in_out"], [7.5, -0.25, "ease_in_out"], [10, 0.1]] },
+                bone_arm_l_rot: { keyframes: [[4, 0], [5.5, 28, "ease_in_out"], [7, 0, "ease_in_out"]] },
+              },
+            },
+            transform: { position: [780, 615], scale: [1.24, 1.24], rotation: 0, opacity: 1, z: 10 },
+          },
+          {
+            id: "actor_creator",
+            visibility: { from: 0, to: 10 },
+            symbol_instance: {
+              symbol: "pro_creator",
+              rig_params: {
+                head_yaw: { keyframes: [[0, 0.3], [3, -0.3, "ease_in_out"], [6.5, 0.35, "ease_in_out"], [10, 0]] },
+                mouth_open: { keyframes: [[6.2, 0], [6.8, 0.45], [7.4, 0.05], [8.0, 0.55], [8.8, 0]] },
+                bone_arm_r_rot: { keyframes: [[6, 0], [7.2, -32, "ease_in_out"], [8.6, 0, "ease_in_out"]] },
+              },
+            },
+            transform: { position: [1060, 615], scale: [1.22, 1.22], rotation: 0, opacity: 1, z: 10 },
+          },
+        ],
+      },
+    ],
+  };
+
+  fs.writeFileSync(outPath, JSON.stringify(proj, null, 2), "utf8");
+  console.log(`[vf-import-dicebear] Done! Wrote 4 pro pure-vector rigged characters -> ${outPath}`);
+}
