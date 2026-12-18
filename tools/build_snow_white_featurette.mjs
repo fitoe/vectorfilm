@@ -125,17 +125,20 @@ function letterbox() {
 const fairyPack = JSON.parse(fs.readFileSync("c:/Users/imjzq/Projects/vectorfilm/packs/vfpack_fairy_royalty.vfpack.json", "utf8"));
 const symbols = structuredClone(fairyPack.symbols);
 
-// Upgrade snow_white_hero with eyes slot ("open" / "closed") so Stage 5 can animate sleeping -> waking!
+// Upgrade snow_white_hero with eyes slot ("open" / "closed") and bird slot ("shown" / "hidden")
 const swSym = symbols.find((s) => s.id === "snow_white_hero");
 if (swSym) {
-  swSym.default_slots = { eyes: "open" };
+  swSym.default_slots = { eyes: "open", bird: "shown" };
   for (const l of swSym.layers) {
     if (l.id.startsWith("eye_l_") || l.id.startsWith("eye_r_")) {
       l.slot = "eyes";
       l.slot_variant = "open";
     }
+    if (l.id.startsWith("bird_")) {
+      l.slot = "bird";
+      l.slot_variant = "shown";
+    }
   }
-  // Add serene closed eyelashes variant for deep sleep in the glass coffin
   swSym.layers.push(
     shapeLayer("eyes_closed_lashes", "M -54,-4 C -44,6 -24,6 -14,-4 M 14,-4 C 24,6 44,6 54,-4", null, {
       parent: "head_group",
@@ -221,6 +224,10 @@ symbols.push({
     shapeLayer("swr_bodice", "M -22,-44 L 22,-44 L 24,10 L -24,10 Z", linGrad([-22, -44], [22, 10], [[0, [44, 68, 124, 255]], [1, [18, 28, 58, 255]]]), { parent: "swr_torso", cel_shade: { rim: 0.9, shadow: 0.65 }, stroke: stroke([14, 20, 42, 220], 1.8, true), z: 5 }),
     shapeLayer("swr_head_hair", "M -26,-92 C -36,-72 -38,-46 -26,-34 C -4,-28 20,-34 26,-48 C 32,-70 24,-96 2,-98 C -12,-98 -22,-96 -26,-92 Z", solid([16, 18, 30, 255]), { parent: "swr_torso", z: 6 }),
     shapeLayer("swr_face", "M 2,-90 C 20,-88 26,-72 24,-54 C 22,-40 12,-34 2,-36 C -10,-38 -14,-52 -12,-68 C -10,-82 -4,-90 2,-90 Z", solid([248, 232, 222, 255]), { parent: "swr_torso", cel_shade: { rim: 0.9, shadow: 0.55 }, z: 7 }),
+    shapeLayer("swr_eye", "M 10,-68 C 14,-72 19,-72 21,-67 C 18,-64 13,-64 10,-68 Z", solid([42, 26, 28, 255]), { parent: "swr_torso", z: 8 }),
+    shapeLayer("swr_eye_hl", "M 15,-69 A 1.6,1.6 0 1,0 18.2,-69 A 1.6,1.6 0 1,0 15,-69 Z", solid([255, 255, 255, 245]), { parent: "swr_torso", z: 8 }),
+    shapeLayer("swr_mouth", "M 14,-49 C 17,-51 20,-50 22,-48 C 19,-45 15,-45 14,-49 Z", solid([186, 36, 52, 245]), { parent: "swr_torso", z: 8 }),
+    shapeLayer("swr_collar", "M -14,-44 C -24,-58 -22,-72 -10,-76 C -8,-62 -4,-50 0,-42 Z", solid([248, 246, 242, 255]), { parent: "swr_torso", z: 8 }),
     shapeLayer("swr_bow", "M -14,-94 C -4,-104 8,-102 14,-92 C 4,-88 -6,-88 -14,-94 Z", solid([198, 34, 48, 255]), { parent: "swr_torso", z: 8 }),
     // Pumping front arm (2-Bone IK!)
     {
@@ -240,21 +247,29 @@ symbols.push({
   ],
 });
 
-// Cheerful Dwarf Friend Symbol (for Stage 4 cottage ensemble!)
+// Illustration-Grade Dwarf Friend Symbol (>= 10 layers, warm lantern, rosy cheeks, belt buckle)
 symbols.push({
   id: "dwarf_friend",
   duration: 2.0,
   parts: [],
   layers: [
-    shapeLayer("dw_body", "M -28,0 C -34,34 -30,72 -24,92 L 24,92 C 30,72 34,34 28,0 Z", linGrad([-28, 0], [28, 92], [[0, [132, 82, 48, 255]], [1, [74, 44, 26, 255]]]), { cel_shade: { rim: 0.8, shadow: 0.7 }, stroke: stroke([36, 22, 14, 220], 2, true), z: 2 }),
-    shapeLayer("dw_face", "M -22,-22 A 22,20 0 1,0 22,-22 A 22,20 0 1,0 -22,-22 Z", solid([244, 214, 196, 255]), { z: 4 }),
-    shapeLayer("dw_beard", "M -24,-12 C -26,18 -12,44 0,48 C 12,44 26,18 24,-12 C 12,-4 -12,-4 -24,-12 Z", linGrad([0, -12], [0, 48], [[0, [246, 244, 240, 255]], [1, [196, 192, 188, 255]]]), { stroke: stroke([124, 118, 114, 180], 1.5, true), z: 5 }),
+    shapeLayer("dw_shadow", "M -34,94 A 34,8 0 1,0 34,94 A 34,8 0 1,0 -34,94 Z", radGrad([0, 94], 34, [[0, [14, 10, 8, 160]], [1, [14, 10, 8, 0]]]), { z: 0 }),
+    shapeLayer("dw_boots", "M -24,82 L -6,82 L -4,96 L -28,96 Z M 6,82 L 24,82 L 28,96 L 4,96 Z", solid([42, 28, 20, 255]), { z: 1 }),
+    shapeLayer("dw_body", "M -28,0 C -34,34 -30,72 -24,86 L 24,86 C 30,72 34,34 28,0 Z", linGrad([-28, 0], [28, 86], [[0, [142, 88, 52, 255]], [1, [74, 44, 26, 255]]]), { cel_shade: { rim: 0.8, shadow: 0.7 }, stroke: stroke([36, 22, 14, 220], 2, true), z: 2 }),
+    shapeLayer("dw_belt", "M -30,42 L 30,42 L 30,52 L -30,52 Z", solid([46, 30, 20, 255]), { z: 3 }),
+    shapeLayer("dw_buckle", "M -7,40 L 7,40 L 7,54 L -7,54 Z", solid([228, 186, 92, 255]), { stroke: stroke([98, 66, 24, 220], 1.5), z: 3 }),
+    shapeLayer("dw_face", "M -22,-22 A 22,20 0 1,0 22,-22 A 22,20 0 1,0 -22,-22 Z", radGrad([-4, -26], 24, [[0, [252, 226, 208, 255]], [1, [224, 182, 162, 255]]]), { z: 4 }),
+    shapeLayer("dw_blush", "M -18,-16 A 6,4 0 1,0 -6,-16 A 6,4 0 1,0 -18,-16 Z M 6,-16 A 6,4 0 1,0 18,-16 A 6,4 0 1,0 6,-16 Z", solid([236, 126, 122, 105]), { z: 4 }),
+    shapeLayer("dw_beard", "M -24,-12 C -26,18 -12,44 0,48 C 12,44 26,18 24,-12 C 12,-4 -12,-4 -24,-12 Z", linGrad([0, -12], [0, 48], [[0, [248, 246, 242, 255]], [1, [196, 192, 188, 255]]]), { stroke: stroke([124, 118, 114, 180], 1.5, true), z: 5 }),
+    shapeLayer("dw_nose", "M -6,-17 A 6,5 0 1,0 6,-17 A 6,5 0 1,0 -6,-17 Z", solid([232, 168, 148, 255]), { z: 6 }),
+    shapeLayer("dw_brows", "M -16,-31 Q -10,-35 -4,-31 M 4,-31 Q 10,-35 16,-31", null, { stroke: stroke([238, 234, 230, 255], 3.2), z: 6 }),
     shapeLayer("dw_cap", "M -28,-32 C -24,-68 -4,-96 14,-98 C 18,-76 26,-52 28,-32 C 10,-26 -10,-26 -28,-32 Z", linGrad([-24, -96], [24, -30], [[0, [188, 54, 46, 255]], [1, [118, 26, 24, 255]]]), { cel_shade: { rim: 0.85, shadow: 0.6 }, stroke: stroke([54, 16, 18, 220], 1.8, true), z: 6 }),
-    shapeLayer("dw_eyes", "M -11,-24 A 2.6,2.6 0 1,0 -5.8,-24 A 2.6,2.6 0 1,0 -11,-24 Z M 5.8,-24 A 2.6,2.6 0 1,0 11,-24 A 2.6,2.6 0 1,0 5.8,-24 Z", solid([24, 18, 20, 255]), { z: 7 }),
+    shapeLayer("dw_eyes", "M -13,-24 Q -9,-28 -5,-24 M 5,-24 Q 9,-28 13,-24", null, { stroke: stroke([28, 20, 22, 250], 2.4), z: 7 }),
+    shapeLayer("dw_mouth", "M -6,-6 Q 0,-1 6,-6", null, { stroke: stroke([142, 54, 52, 220], 2), z: 7 }),
   ],
 });
 
-// Royal Prince Symbol (with chain_skin royal cobalt cape for Stage 5 mountain dawn!)
+// Illustration-Grade Royal Prince Symbol (>= 12 layers, full sculpted face, eyes, brows, smile, layered brown hair, gold epaulettes & 6-bone wave cape!)
 symbols.push({
   id: "prince_hero",
   duration: 3.0,
@@ -264,16 +279,45 @@ symbols.push({
       id: "pr_cape",
       cel_shade: { rim: 0.9, shadow: 0.7 },
       vector_shape: {
-        chain_skin: { root: [-26, -88], segments: 6, seg_len: 36, base_angle_deg: 108, wave_amp_deg: 14, wave_freq: 2.2, wave_phase_step: 0.72, widths: [16, 26, 34, 38, 36, 28, 10] },
-        fill: linGrad([-110, -88], [-10, 140], [[0, [42, 74, 148, 255]], [1, [20, 36, 82, 255]]]),
-        stroke: stroke([16, 24, 52, 220], 1.8, true),
+        chain_skin: { root: [-26, -86], segments: 6, seg_len: 36, base_angle_deg: 108, wave_amp_deg: 14, wave_freq: 2.2, wave_phase_step: 0.72, widths: [18, 28, 36, 40, 38, 30, 12] },
+        fill: linGrad([-110, -88], [-10, 140], [[0, [44, 78, 156, 255]], [1, [18, 34, 78, 255]]]),
+        stroke: stroke([14, 22, 48, 225], 1.8, true),
       },
       transform: { position: [0, 0], scale: [1, 1], rotation: 0, opacity: 1, z: 1 },
     },
-    shapeLayer("pr_body", "M -34,-90 L 34,-90 L 28,96 L -28,96 Z", linGrad([-34, -90], [34, 96], [[0, [242, 240, 232, 255]], [0.6, [208, 212, 222, 255]], [1, [48, 56, 78, 255]]]), { cel_shade: { rim: 0.9, shadow: 0.65 }, stroke: stroke([28, 32, 46, 220], 2, true), z: 3 }),
-    shapeLayer("pr_sash", "M -34,-86 L 30,22 L 16,32 L -36,-64 Z", solid([218, 174, 78, 255]), { z: 4 }),
-    shapeLayer("pr_head", "M -22,-152 C -24,-126 -14,-104 2,-102 C 18,-104 26,-126 24,-152 C 20,-170 -18,-170 -22,-152 Z", solid([246, 224, 208, 255]), { cel_shade: { rim: 0.9, shadow: 0.55 }, z: 5 }),
-    shapeLayer("pr_hair", "M -28,-146 C -30,-176 -6,-186 12,-180 C 28,-174 30,-152 24,-138 C 18,-154 -8,-158 -28,-146 Z", solid([46, 34, 28, 255]), { z: 6 }),
+    shapeLayer("pr_body", "M -36,-88 C -18,-96 18,-96 36,-88 L 30,96 C 12,102 -12,102 -30,96 Z", linGrad([-36, -90], [36, 96], [[0, [246, 244, 236, 255]], [0.55, [212, 218, 228, 255]], [1, [54, 62, 84, 255]]]), { cel_shade: { rim: 0.9, shadow: 0.65 }, stroke: stroke([28, 32, 46, 225], 2, true), z: 3 }),
+    shapeLayer("pr_collar", "M -18,-96 L 18,-96 L 22,-76 C 8,-70 -8,-70 -22,-76 Z", solid([32, 54, 112, 255]), { stroke: stroke([226, 186, 92, 240], 2), z: 4 }),
+    shapeLayer("pr_epaulettes", "M -44,-90 C -34,-98 -20,-96 -16,-84 C -28,-80 -38,-82 -44,-90 Z M 44,-90 C 34,-98 20,-96 16,-84 C 28,-80 38,-82 44,-90 Z", solid([232, 192, 96, 255]), { stroke: stroke([112, 78, 26, 220], 1.5), z: 4 }),
+    shapeLayer("pr_sash", "M -34,-84 L 30,22 L 16,32 L -36,-64 Z", linGrad([-34, -84], [30, 26], [[0, [244, 206, 114, 255]], [1, [168, 122, 42, 255]]]), { z: 4 }),
+    shapeLayer("pr_neck", "M -10,-112 L 10,-112 L 12,-88 L -12,-88 Z", solid([224, 194, 178, 255]), { z: 4 }),
+    shapeLayer("pr_head", "M 2,-166 C 24,-164 32,-146 30,-126 C 28,-108 16,-98 2,-96 C -14,-98 -24,-112 -24,-132 C -24,-152 -14,-166 2,-166 Z", radGrad([6, -138], 38, [[0, [252, 234, 220, 255]], [0.7, [242, 216, 200, 255]], [1, [208, 176, 162, 255]]]), { cel_shade: { rim: 0.9, shadow: 0.55 }, stroke: stroke([112, 82, 72, 185], 1.6, true), z: 5 }),
+    shapeLayer("pr_brows", "M -6,-142 C 0,-146 8,-146 12,-142 M 18,-142 C 22,-145 26,-144 29,-141", null, { stroke: stroke([44, 30, 24, 240], 2.2), z: 6 }),
+    shapeLayer("pr_eyes", "M -3,-133 C 1,-137 8,-137 11,-133 C 8,-129 1,-129 -3,-133 Z M 18,-133 C 21,-137 26,-137 28,-133 C 26,-129 21,-129 18,-133 Z", solid([252, 250, 248, 255]), { z: 6 }),
+    shapeLayer("pr_pupils", "M 2,-133 A 3.4,3.6 0 1,0 8.8,-133 A 3.4,3.6 0 1,0 2,-133 Z M 20,-133 A 3.0,3.4 0 1,0 26,-133 A 3.0,3.4 0 1,0 20,-133 Z", solid([38, 68, 118, 255]), { z: 7 }),
+    shapeLayer("pr_eye_hl", "M 3,-135 A 1.3,1.3 0 1,0 5.6,-135 A 1.3,1.3 0 1,0 3,-135 Z M 21,-135 A 1.2,1.2 0 1,0 23.4,-135 A 1.2,1.2 0 1,0 21,-135 Z", solid([255, 255, 255, 245]), { z: 7 }),
+    shapeLayer("pr_nose", "M 15,-128 C 18,-122 19,-118 14,-116", null, { stroke: stroke([164, 124, 112, 180], 1.5), z: 7 }),
+    shapeLayer("pr_mouth", "M 6,-108 C 11,-105 17,-106 20,-109", null, { stroke: stroke([158, 78, 76, 225], 2.0), z: 7 }),
+    shapeLayer("pr_hair", "M -28,-132 C -34,-164 -10,-184 12,-180 C 32,-176 36,-156 30,-142 C 20,-156 4,-160 -12,-150 C -18,-138 -20,-124 -22,-114 C -28,-118 -30,-124 -28,-132 Z", linGrad([-28, -180], [32, -132], [[0, [74, 52, 40, 255]], [0.6, [48, 32, 26, 255]], [1, [30, 20, 18, 255]]]), { stroke: stroke([22, 14, 14, 225], 1.6, true), z: 8 }),
+    shapeLayer("pr_hair_hl", "M -14,-166 C 0,-174 14,-172 22,-162 C 12,-164 -2,-164 -14,-166 Z", solid([148, 112, 86, 130]), { blend_mode: "screen", z: 9 }),
+  ],
+});
+
+// Disguised Old Witch Peddler Symbol (for Stage 4 poison apple offer!)
+symbols.push({
+  id: "witch_peddler",
+  duration: 3.0,
+  parts: [],
+  layers: [
+    shapeLayer("wt_cloak", "M -58,-82 C -74,10 -84,96 -74,158 L 62,158 C 58,86 52,4 42,-82 Z", linGrad([-70, -80], [60, 158], [[0, [46, 34, 42, 255]], [1, [20, 14, 22, 255]]]), { cel_shade: { rim: 0.8, shadow: 0.8 }, stroke: stroke([14, 10, 16, 230], 2, true), z: 2 }),
+    shapeLayer("wt_hood", "M -48,-96 C -54,-146 -18,-172 16,-164 C 46,-156 54,-120 42,-78 C 14,-70 -24,-72 -48,-96 Z", solid([32, 24, 34, 255]), { stroke: stroke([14, 10, 16, 230], 2, true), z: 4 }),
+    shapeLayer("wt_face", "M -28,-132 C -34,-110 -24,-88 -4,-84 C 14,-86 24,-104 20,-128 C 12,-146 -18,-148 -28,-132 Z", solid([198, 178, 164, 255]), { z: 5 }),
+    shapeLayer("wt_brows", "M -22,-124 L -6,-116 M 2,-116 L 14,-124", null, { stroke: stroke([42, 34, 38, 240], 2.5), z: 6 }),
+    shapeLayer("wt_eyes", "M -18,-115 C -14,-119 -8,-118 -6,-114 C -10,-112 -15,-112 -18,-115 Z M 2,-114 C 5,-118 11,-118 14,-114 C 11,-112 5,-112 2,-114 Z", solid([242, 232, 168, 255]), { z: 6 }),
+    shapeLayer("wt_pupils", "M -13,-115 A 2.2,2.2 0 1,0 -8.6,-115 A 2.2,2.2 0 1,0 -13,-115 Z M 6,-115 A 2.2,2.2 0 1,0 10.4,-115 A 2.2,2.2 0 1,0 6,-115 Z", solid([26, 18, 22, 255]), { z: 7 }),
+    shapeLayer("wt_nose", "M -4,-112 C -14,-104 -12,-96 -2,-98", null, { stroke: stroke([124, 102, 92, 220], 2), z: 7 }),
+    shapeLayer("wt_mouth", "M -14,-90 C -6,-86 4,-86 10,-91", null, { stroke: stroke([98, 42, 48, 235], 2.2), z: 7 }),
+    shapeLayer("wt_arm", "M -36,-42 C -74,-34 -106,-16 -132,-4 L -126,12 C -96,4 -64,-8 -32,-12 Z", solid([36, 26, 36, 255]), { stroke: stroke([14, 10, 16, 220], 1.8, true), z: 8 }),
+    shapeLayer("wt_hand", "M -130,-4 C -144,-6 -154,2 -148,12 C -138,16 -128,12 -124,6 Z", solid([198, 178, 164, 255]), { z: 9 }),
   ],
 });
 
@@ -367,6 +411,7 @@ const stages = {
       symLayer("c_dw1", "dwarf_friend", { pos: [280, 455], scale: [0.82, 0.82], z: 9 }),
       symLayer("c_dw2", "dwarf_friend", { pos: [920, 458], scale: [0.84, 0.84], color_overrides: { dw_cap: [56, 128, 92, 255] }, z: 9 }),
       symLayer("c_dw3", "dwarf_friend", { pos: [1040, 462], scale: [0.78, 0.78], color_overrides: { dw_cap: [62, 92, 158, 255] }, z: 9 }),
+      symLayer("c_witch", "witch_peddler", { pos: [920, 442], scale: [1.02, 1.02], opacity: 0, z: 10 }),
       symLayer("c_apple", "poison_apple", { pos: [760, 442], scale: [0.68, 0.68], z: 12 }),
     ],
   },
@@ -383,11 +428,12 @@ const stages = {
       shapeLayer("g_sun_halo", "M 340,260 A 320,320 0 1,0 980,260 A 320,320 0 1,0 340,260 Z", radGrad([660, 260], 320, [[0, [255, 248, 218, 215]], [0.45, [244, 214, 142, 92]], [1, [244, 214, 142, 0]]]), { blend_mode: "screen", z: 1 }),
       { id: "g_rays", god_rays: { origin: [820, -40], ray_count: 6, length: 940, spread_deg: 56, angle_deg: 108, color: [255, 242, 192, 76] }, transform: { position: [0, 0], scale: [1, 1], rotation: 0, opacity: 1, z: 3 } },
       shapeLayer("g_trunks", "M 100,720 L 140,0 L 204,0 L 188,720 Z M 1080,720 L 1110,0 L 1182,0 L 1170,720 Z", linGrad([0, 0], [0, H], [[0, [34, 56, 56, 155]], [1, [20, 36, 40, 210]]]), { z: 4 }),
-      // Stone bier & crystalline glass coffin
-      shapeLayer("g_bier", "M 320,515 L 960,515 L 1010,640 L 270,640 Z", linGrad([0, 515], [0, 640], [[0, [132, 142, 148, 255]], [1, [62, 70, 78, 255]]]), { stroke: stroke([198, 210, 216, 120], 2), z: 6 }),
-      symLayer("g_sw", "snow_white_hero", { pos: [640, 388], scale: [1.02, 1.02], slots: { eyes: "closed" }, z: 10 }),
-      symLayer("g_prince", "prince_hero", { pos: [295, 488], scale: [1.08, 1.08], opacity: 0, z: 11 }),
-      shapeLayer("g_coffin_glass", "M 356,336 L 924,336 L 968,514 L 312,514 Z", linGrad([356, 336], [924, 514], [[0, [218, 246, 255, 68]], [0.5, [255, 255, 255, 28]], [1, [176, 224, 242, 72]]]), { blend_mode: "screen", stroke: stroke([232, 250, 255, 190], 3), z: 12 }),
+      // Wide crystal glass coffin resting on stone bier (fully encloses reclining Snow White!)
+      shapeLayer("g_bier", "M 320,518 L 990,518 L 1036,640 L 274,640 Z", linGrad([0, 518], [0, 640], [[0, [132, 142, 148, 255]], [1, [62, 70, 78, 255]]]), { stroke: stroke([198, 210, 216, 120], 2), z: 6 }),
+      shapeLayer("g_pillow", "M 420,478 C 460,442 540,442 560,478 L 560,514 L 420,514 Z", solid([238, 234, 246, 225]), { z: 8 }),
+      symLayer("g_sw", "snow_white_hero", { pos: [640, 388], scale: [1.02, 1.02], slots: { eyes: "closed", bird: "hidden" }, z: 10 }),
+      symLayer("g_prince", "prince_hero", { pos: [265, 488], scale: [1.08, 1.08], opacity: 0, z: 11 }),
+      shapeLayer("g_coffin_glass", "M 366,348 L 948,348 L 992,516 L 322,516 Z", linGrad([366, 348], [948, 516], [[0, [218, 246, 255, 64]], [0.5, [255, 255, 255, 24]], [1, [176, 224, 242, 68]]]), { blend_mode: "screen", stroke: stroke([232, 250, 255, 195], 3), z: 12 }),
       { id: "g_petals", particles: { rate: 11, lifetime: 4.0, seed: 2026, spread: [1100, 520], velocity: [-26, 22], velocity_jitter: [16, 14], scale_range: [0.45, 1.15] }, vector_shape: { d: "M -6,0 C -2,-5 4,-4 6,0 C 2,5 -4,4 -6,0 Z", fill: solid([255, 244, 212, 190]) }, blend_mode: "screen", transform: { position: [640, 280], scale: [1, 1], rotation: 0, opacity: 0.9, z: 15 } },
       shapeLayer("g_fg_l", "M 0,460 C 86,470 154,530 194,650 L 0,650 Z", solid([18, 34, 34, 215]), { z: 18 }),
       shapeLayer("g_fg_r", `M ${W},440 C ${W - 92},465 ${W - 156},538 ${W - 188},650 L ${W},650 Z`, solid([18, 34, 34, 215]), { z: 18 }),
@@ -440,8 +486,9 @@ const shots = [
     transition_out: { kind: "fade", duration: 0.4 },
     overrides: {
       g_bier: { hidden: true },
+      g_pillow: { hidden: true },
       g_coffin_glass: { hidden: true },
-      g_sw: { symbol_instance: { slots: { eyes: "open" } } },
+      g_sw: { symbol_instance: { slots: { eyes: "open", bird: "shown" } } },
     },
     extra_layers: [...letterbox(), ...subtitle("s03_sub", "白雪公主一天天长大，比晨光还要明艳。", 2.8)],
   }),
@@ -602,7 +649,13 @@ const shots = [
     stage: "stage_cottage_apple",
     duration: 2.8,
     camera: { position: kf([[0, [118, 82]], [2.8, [120, 82], "ease_in_out"]]), zoom: kf([[0, 1.75], [2.8, 2.25, "cubic_bezier(0.22,1,0.36,1)"]]), roll: 0, z: 0, perspective: 0, focus_z: 12, aperture: 0.4 },
-    overrides: { c_sw: { hidden: true }, c_dw1: { hidden: true }, c_dw2: { hidden: true }, c_dw3: { hidden: true } },
+    overrides: {
+      c_sw: { hidden: true },
+      c_dw1: { hidden: true },
+      c_dw2: { hidden: true },
+      c_dw3: { hidden: true },
+      c_witch: { transform: { opacity: 1, position: [918, 444] } },
+    },
     extra_layers: [...letterbox(), ...subtitle("s14_sub", "直到伪装成农妇的王后，递出一枚半红半白的毒苹果。", 2.8)],
   }),
   addShot({
@@ -654,8 +707,8 @@ const shots = [
     camera: { position: kf([[0, [0, 10]], [3.2, [0, -8], "ease_in_out"]]), zoom: kf([[0, 0.95], [3.2, 1.06, "ease_in_out"]]), roll: 0, z: 0, perspective: 0, focus_z: 10, aperture: 0.25 },
     transition_in: { kind: "fade", duration: 0.6 },
     overrides: {
-      g_sw: { transform: { position: [640, 448], scale: [0.54, 0.54], rotation: -84 }, symbol_instance: { slots: { eyes: "closed" } } },
-      g_prince: { transform: { opacity: 1, position: kf([[0, [240, 492]], [3.2, [318, 492], "ease_out"]]) } },
+      g_sw: { transform: { position: [648, 444], scale: [0.46, 0.46], rotation: -88 }, symbol_instance: { slots: { eyes: "closed", bird: "hidden" } } },
+      g_prince: { transform: { opacity: 1, position: kf([[0, [215, 492]], [3.2, [275, 492], "ease_out"]]) } },
     },
     extra_layers: [...letterbox(), ...subtitle("s17_sub", "小矮人舍不得将她埋入泥土，造了一口透明玻璃棺守在山巅。", 3.2)],
   }),
@@ -666,7 +719,7 @@ const shots = [
     duration: 2.8,
     camera: { position: kf([[0, [0, -42]], [2.8, [0, -52], "ease_in_out"]]), zoom: kf([[0, 1.48], [2.8, 1.66, "ease_in_out"]]), roll: 0, z: 0, perspective: 0, focus_z: 10, aperture: 0.36 },
     overrides: {
-      g_sw: { transform: { position: [640, 435], scale: [0.72, 0.72], rotation: -80 }, symbol_instance: { slots: { eyes: "closed" } } },
+      g_sw: { transform: { position: [640, 444], scale: [0.58, 0.58], rotation: -86 }, symbol_instance: { slots: { eyes: "closed", bird: "hidden" } } },
     },
     extra_layers: [...letterbox()],
   }),
@@ -701,8 +754,9 @@ const shots = [
     transition_out: { kind: "fade", duration: 0.8 },
     overrides: {
       g_bier: { hidden: true },
+      g_pillow: { hidden: true },
       g_coffin_glass: { hidden: true },
-      g_sw: { transform: { position: [640, 388], scale: [1.06, 1.06] }, symbol_instance: { slots: { eyes: "open" } } },
+      g_sw: { transform: { position: [640, 388], scale: [1.06, 1.06] }, symbol_instance: { slots: { eyes: "open", bird: "shown" } } },
     },
     extra_layers: [...letterbox(), ...subtitle("s20_sub", "寒冬散去，白雪公主在晨光与祝福中迎来新生。", 3.8)],
   }),
@@ -737,15 +791,22 @@ const project = {
   title: "白雪公主 · 五大片场 20 镜头电影版",
   duration: Number(t.toFixed(2)),
   canvas: { width: W, height: H, background: [14, 16, 26, 255] },
+  style_profile: {
+    stroke_scale: 1.0,
+    force_ink: true,
+    default_cel_shade: { rim: 0.72, shadow: 0.52 },
+    grain: 0.08,
+    bloom: 0.16,
+  },
   assets: [],
   audio: [
     { id: "v01", source: "/audio/v01_window.wav", start: 0.4, volume: 0.95, kind: "voice" },
-    { id: "v02", source: "/audio/v02_queen_ask.wav", start: 11.9, volume: 0.95, kind: "voice" },
-    { id: "v03", source: "/audio/v03_mirror.wav", start: 15.1, volume: 0.95, kind: "voice" },
-    { id: "v04", source: "/audio/v04_order.wav", start: 20.5, volume: 0.95, kind: "voice" },
+    { id: "v02", source: "/audio/v02_queen_ask.wav", start: 11.9, volume: 0.95, kind: "voice", detune: -180, rate: 0.96 },
+    { id: "v03", source: "/audio/v03_mirror.wav", start: 15.1, volume: 0.95, kind: "voice", detune: -340, lowpass: 1850, echo: 0.42, echo_delay: 0.18 },
+    { id: "v04", source: "/audio/v04_order.wav", start: 20.5, volume: 0.95, kind: "voice", detune: -200, rate: 0.95 },
     { id: "v05", source: "/audio/v05_forest.wav", start: 23.0, volume: 0.95, kind: "voice" },
     { id: "v06", source: "/audio/v06_cottage.wav", start: 33.4, volume: 0.95, kind: "voice" },
-    { id: "v07", source: "/audio/v07_apple.wav", start: 36.2, volume: 0.95, kind: "voice" },
+    { id: "v07", source: "/audio/v07_apple.wav", start: 36.2, volume: 0.95, kind: "voice", detune: -240, lowpass: 2100 },
     { id: "v08", source: "/audio/v08_coffin.wav", start: 44.8, volume: 0.95, kind: "voice" },
     { id: "v09", source: "/audio/v09_awake.wav", start: 50.6, volume: 0.95, kind: "voice" },
   ],
