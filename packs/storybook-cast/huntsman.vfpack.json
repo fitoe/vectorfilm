@@ -3,14 +3,8 @@
   "id": "huntsman",
   "name": "善良猎人",
   "anchor": "bottom_center",
-  "rig_standard": "vectorfilm.rig/v1",
+  "rig_standard": "vectorfilm.rig/v2-18bone",
   "slot_contract": {
-    "pose": [
-      "stand",
-      "gesture",
-      "walk",
-      "hold"
-    ],
     "expression": [
       "neutral",
       "happy",
@@ -30,13 +24,12 @@
     "auto_lip_sync": true,
     "lip_sync_speaker": "huntsman",
     "default_slots": {
-      "pose": "stand",
       "expression": "neutral",
-      "mouth": "idle"
+      "prop": "none"
     },
     "skeleton": {
-      "standard": "vectorfilm.rig/v1",
-      "auto_breath": true,
+      "standard": "vectorfilm.rig/v2-18bone",
+      "auto_breath": false,
       "bones": [
         {
           "id": "root",
@@ -44,71 +37,159 @@
           "x": 0,
           "y": 0,
           "rot": 0,
-          "len": 18
+          "len": 16
         },
         {
           "id": "hip",
           "parent": "root",
           "x": 0,
-          "y": -126,
+          "y": -124,
           "rot": 0,
-          "len": 24
+          "len": 18
         },
         {
-          "id": "spine",
+          "id": "torso",
           "parent": "hip",
           "x": 0,
-          "y": -40,
+          "y": -10,
           "rot": 0,
-          "len": 24
-        },
-        {
-          "id": "chest",
-          "parent": "spine",
-          "x": 0,
-          "y": -40,
-          "rot": 0,
-          "len": 24
+          "len": 86
         },
         {
           "id": "neck",
-          "parent": "chest",
+          "parent": "torso",
           "x": 0,
-          "y": -30,
+          "y": -86,
           "rot": 0,
-          "len": 16
+          "len": 18
         },
         {
           "id": "head",
           "parent": "neck",
           "x": 0,
-          "y": -22,
+          "y": -18,
           "rot": 0,
-          "len": 36
+          "len": 42
         },
         {
-          "id": "leg_l",
-          "parent": "hip",
-          "x": -14,
-          "y": 0,
+          "id": "hair_back",
+          "parent": "head",
+          "x": 0,
+          "y": -40,
           "rot": 0,
-          "len": 64
+          "len": 48
         },
         {
-          "id": "leg_r",
-          "parent": "hip",
-          "x": 14,
-          "y": 0,
+          "id": "upper_arm_l",
+          "parent": "torso",
+          "x": -24,
+          "y": -76,
           "rot": 0,
-          "len": 64
+          "len": 44
+        },
+        {
+          "id": "forearm_l",
+          "parent": "upper_arm_l",
+          "x": 0,
+          "y": 44,
+          "rot": 0,
+          "len": 40
+        },
+        {
+          "id": "hand_l",
+          "parent": "forearm_l",
+          "x": 0,
+          "y": 40,
+          "rot": 0,
+          "len": 16
+        },
+        {
+          "id": "upper_arm_r",
+          "parent": "torso",
+          "x": 24,
+          "y": -76,
+          "rot": 0,
+          "len": 44
+        },
+        {
+          "id": "forearm_r",
+          "parent": "upper_arm_r",
+          "x": 0,
+          "y": 44,
+          "rot": 0,
+          "len": 40
+        },
+        {
+          "id": "hand_r",
+          "parent": "forearm_r",
+          "x": 0,
+          "y": 40,
+          "rot": 0,
+          "len": 16
+        },
+        {
+          "id": "thigh_l",
+          "parent": "hip",
+          "x": -13,
+          "y": 4,
+          "rot": 0,
+          "len": 56
+        },
+        {
+          "id": "shin_l",
+          "parent": "thigh_l",
+          "x": 0,
+          "y": 56,
+          "rot": 0,
+          "len": 56
+        },
+        {
+          "id": "foot_l",
+          "parent": "shin_l",
+          "x": 0,
+          "y": 56,
+          "rot": 0,
+          "len": 22
+        },
+        {
+          "id": "thigh_r",
+          "parent": "hip",
+          "x": 13,
+          "y": 4,
+          "rot": 0,
+          "len": 56
+        },
+        {
+          "id": "shin_r",
+          "parent": "thigh_r",
+          "x": 0,
+          "y": 56,
+          "rot": 0,
+          "len": 56
+        },
+        {
+          "id": "foot_r",
+          "parent": "shin_r",
+          "x": 0,
+          "y": 56,
+          "rot": 0,
+          "len": 22
+        },
+        {
+          "id": "skirt",
+          "parent": "hip",
+          "x": 0,
+          "y": -16,
+          "rot": 0,
+          "len": 120
         }
       ]
     },
     "default_rig_params": {
-      "head_yaw": 0,
+      "head_yaw": 0.45,
       "head_pitch": 0,
       "mouth_open": 0,
-      "auto_blink": 0
+      "auto_blink": 1
     },
     "layers": [
       {
@@ -153,38 +234,19 @@
         }
       },
       {
-        "id": "cape_chain",
-        "bone_bind": "chest",
+        "id": "cape_back",
+        "bone_bind": "torso",
         "vector_shape": {
-          "d": "M 0,0",
-          "chain_skin": {
-            "root": [
-              0,
-              -214
-            ],
-            "segments": 5,
-            "seg_len": 30,
-            "base_angle_deg": 90,
-            "wave_amp_deg": 6.5,
-            "wave_freq": 1.9,
-            "wave_phase_step": 0.65,
-            "stiffness": 0.92,
-            "widths": [
-              36,
-              48,
-              60,
-              64
-            ]
-          },
+          "d": "M -24,-214 C -40,-168 -48,-118 -50,-74 C -18,-66 18,-66 50,-74 C 48,-118 40,-168 24,-214 Z",
           "fill": {
             "kind": "linear_gradient",
             "start": [
               0,
-              -214
+              -216
             ],
             "end": [
               0,
-              -10
+              -12
             ],
             "color_start": [
               158,
@@ -206,7 +268,7 @@
               34,
               235
             ],
-            "width": 2,
+            "width": 1.9,
             "ink": false
           }
         },
@@ -226,30 +288,16 @@
         }
       },
       {
-        "id": "leg_l",
-        "bone_bind": "leg_l",
+        "id": "upper_arm_l",
+        "bone_bind": "upper_arm_l",
         "vector_shape": {
-          "d": "M -22,-124 L -6,-124 L -8,-16 L -24,-16 Z",
+          "d": "M -33.5,-210 A 9.5,9.5 0 0 1 -14.5,-210 L -16.2,-166 A 7.8,7.8 0 0 1 -31.8,-166 Z",
           "fill": {
-            "kind": "linear_gradient",
-            "start": [
-              -14,
-              -124
-            ],
-            "end": [
-              -14,
-              -16
-            ],
-            "color_start": [
-              91,
-              68,
-              50,
-              255
-            ],
-            "color_end": [
-              56,
-              41,
-              30,
+            "kind": "solid",
+            "color": [
+              47,
+              83,
+              60,
               255
             ]
           },
@@ -260,7 +308,7 @@
               34,
               235
             ],
-            "width": 2,
+            "width": 1.7,
             "ink": false
           }
         },
@@ -280,19 +328,219 @@
         }
       },
       {
-        "id": "leg_r",
-        "bone_bind": "leg_r",
+        "id": "forearm_l",
+        "bone_bind": "forearm_l",
         "vector_shape": {
-          "d": "M 6,-124 L 22,-124 L 24,-16 L 8,-16 Z",
+          "d": "M -31.6,-166 A 7.6,7.6 0 0 1 -16.4,-166 L -18.2,-126 A 5.8,5.8 0 0 1 -29.8,-126 Z",
+          "fill": {
+            "kind": "solid",
+            "color": [
+              47,
+              83,
+              60,
+              255
+            ]
+          },
+          "stroke": {
+            "color": [
+              24,
+              24,
+              34,
+              235
+            ],
+            "width": 1.7,
+            "ink": false
+          }
+        },
+        "cel_shade": false,
+        "transform": {
+          "position": [
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1
+          ],
+          "rotation": 0,
+          "opacity": 1,
+          "z": 3
+        }
+      },
+      {
+        "id": "hand_l",
+        "bone_bind": "hand_l",
+        "vector_shape": {
+          "d": "M -30,-127 C -32,-119 -28,-112 -22,-113 C -17,-113 -16,-119 -17,-123 C -15,-124 -15,-128 -19,-128 C -22,-130 -28,-130 -30,-127 Z",
+          "fill": {
+            "kind": "solid",
+            "color": [
+              212,
+              179,
+              154,
+              255
+            ]
+          },
+          "stroke": {
+            "color": [
+              24,
+              24,
+              34,
+              235
+            ],
+            "width": 1.4,
+            "ink": false
+          }
+        },
+        "cel_shade": false,
+        "transform": {
+          "position": [
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1
+          ],
+          "rotation": 0,
+          "opacity": 1,
+          "z": 4
+        }
+      },
+      {
+        "id": "thigh_l",
+        "bone_bind": "thigh_l",
+        "vector_shape": {
+          "d": "M -24.5,-120 A 11.5,11.5 0 0 1 -1.5,-120 L -4,-64 A 9,9 0 0 1 -22,-64 Z",
+          "fill": {
+            "kind": "solid",
+            "color": [
+              78,
+              58,
+              43,
+              255
+            ]
+          },
+          "stroke": {
+            "color": [
+              24,
+              24,
+              34,
+              235
+            ],
+            "width": 1.8,
+            "ink": false
+          }
+        },
+        "cel_shade": false,
+        "transform": {
+          "position": [
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1
+          ],
+          "rotation": 0,
+          "opacity": 1,
+          "z": 5
+        }
+      },
+      {
+        "id": "shin_l",
+        "bone_bind": "shin_l",
+        "vector_shape": {
+          "d": "M -21.8,-64 A 8.8,8.8 0 0 1 -4.2,-64 L -6.2,-8 A 6.8,6.8 0 0 1 -19.8,-8 Z",
+          "fill": {
+            "kind": "solid",
+            "color": [
+              25,
+              50,
+              34,
+              255
+            ]
+          },
+          "stroke": {
+            "color": [
+              24,
+              24,
+              34,
+              235
+            ],
+            "width": 1.8,
+            "ink": false
+          }
+        },
+        "cel_shade": false,
+        "transform": {
+          "position": [
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1
+          ],
+          "rotation": 0,
+          "opacity": 1,
+          "z": 6
+        }
+      },
+      {
+        "id": "foot_l",
+        "bone_bind": "foot_l",
+        "vector_shape": {
+          "d": "M -21,-13 L -6,-13 C -2,-10 5,-8 6,-3 C 6,0 -20,1 -22,-2 C -23,-6 -22,-11 -21,-13 Z",
+          "fill": {
+            "kind": "solid",
+            "color": [
+              25,
+              50,
+              34,
+              255
+            ]
+          },
+          "stroke": {
+            "color": [
+              24,
+              24,
+              34,
+              235
+            ],
+            "width": 1.7,
+            "ink": false
+          }
+        },
+        "cel_shade": false,
+        "transform": {
+          "position": [
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1
+          ],
+          "rotation": 0,
+          "opacity": 1,
+          "z": 7
+        }
+      },
+      {
+        "id": "thigh_r",
+        "bone_bind": "thigh_r",
+        "vector_shape": {
+          "d": "M 1.5,-120 A 11.5,11.5 0 0 1 24.5,-120 L 22,-64 A 9,9 0 0 1 4,-64 Z",
           "fill": {
             "kind": "linear_gradient",
             "start": [
-              14,
-              -124
+              4,
+              -120
             ],
             "end": [
-              14,
-              -16
+              22,
+              -64
             ],
             "color_start": [
               91,
@@ -301,9 +549,143 @@
               255
             ],
             "color_end": [
-              56,
-              41,
+              80,
+              60,
+              44,
+              255
+            ]
+          },
+          "stroke": {
+            "color": [
+              24,
+              24,
+              34,
+              235
+            ],
+            "width": 1.8,
+            "ink": false
+          }
+        },
+        "cel_shade": false,
+        "transform": {
+          "position": [
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1
+          ],
+          "rotation": 0,
+          "opacity": 1,
+          "z": 8
+        }
+      },
+      {
+        "id": "shin_r",
+        "bone_bind": "shin_r",
+        "vector_shape": {
+          "d": "M 4.2,-64 A 8.8,8.8 0 0 1 21.8,-64 L 19.8,-8 A 6.8,6.8 0 0 1 6.2,-8 Z",
+          "fill": {
+            "kind": "solid",
+            "color": [
               30,
+              59,
+              41,
+              255
+            ]
+          },
+          "stroke": {
+            "color": [
+              24,
+              24,
+              34,
+              235
+            ],
+            "width": 1.8,
+            "ink": false
+          }
+        },
+        "cel_shade": false,
+        "transform": {
+          "position": [
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1
+          ],
+          "rotation": 0,
+          "opacity": 1,
+          "z": 9
+        }
+      },
+      {
+        "id": "foot_r",
+        "bone_bind": "foot_r",
+        "vector_shape": {
+          "d": "M 5,-13 L 20,-13 C 24,-10 31,-8 32,-3 C 32,0 6,1 4,-2 C 3,-6 4,-11 5,-13 Z",
+          "fill": {
+            "kind": "solid",
+            "color": [
+              30,
+              59,
+              41,
+              255
+            ]
+          },
+          "stroke": {
+            "color": [
+              24,
+              24,
+              34,
+              235
+            ],
+            "width": 1.7,
+            "ink": false
+          }
+        },
+        "cel_shade": false,
+        "transform": {
+          "position": [
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1
+          ],
+          "rotation": 0,
+          "opacity": 1,
+          "z": 10
+        }
+      },
+      {
+        "id": "bodice",
+        "bone_bind": "torso",
+        "vector_shape": {
+          "d": "M -30,-220 C -14,-212 14,-212 30,-220 L 26,-116 C 12,-110 -12,-110 -26,-116 Z",
+          "fill": {
+            "kind": "linear_gradient",
+            "start": [
+              0,
+              -220
+            ],
+            "end": [
+              0,
+              -126
+            ],
+            "color_start": [
+              53,
+              94,
+              68,
+              255
+            ],
+            "color_end": [
+              30,
+              59,
+              41,
               255
             ]
           },
@@ -330,820 +712,14 @@
           ],
           "rotation": 0,
           "opacity": 1,
-          "z": 3
-        }
-      },
-      {
-        "id": "boot_l",
-        "bone_bind": "leg_l",
-        "vector_shape": {
-          "d": "M -26,-22 L -6,-22 L -4,-2 C -10,2 -28,2 -30,-4 Z",
-          "fill": {
-            "kind": "solid",
-            "color": [
-              30,
-              59,
-              41,
-              255
-            ]
-          },
-          "stroke": {
-            "color": [
-              24,
-              24,
-              34,
-              235
-            ],
-            "width": 1.9,
-            "ink": false
-          }
-        },
-        "cel_shade": false,
-        "transform": {
-          "position": [
-            0,
-            0
-          ],
-          "scale": [
-            1,
-            1
-          ],
-          "rotation": 0,
-          "opacity": 1,
-          "z": 4
-        }
-      },
-      {
-        "id": "boot_r",
-        "bone_bind": "leg_r",
-        "vector_shape": {
-          "d": "M 6,-22 L 26,-22 L 30,-4 C 28,2 10,2 4,-2 Z",
-          "fill": {
-            "kind": "solid",
-            "color": [
-              30,
-              59,
-              41,
-              255
-            ]
-          },
-          "stroke": {
-            "color": [
-              24,
-              24,
-              34,
-              235
-            ],
-            "width": 1.9,
-            "ink": false
-          }
-        },
-        "cel_shade": false,
-        "transform": {
-          "position": [
-            0,
-            0
-          ],
-          "scale": [
-            1,
-            1
-          ],
-          "rotation": 0,
-          "opacity": 1,
-          "z": 5
-        }
-      },
-      {
-        "id": "arm_l_stand",
-        "bone_bind": "chest",
-        "slot": "pose",
-        "slot_variant": "stand",
-        "vector_shape": {
-          "d": "M -32,-214 C -44,-184 -46,-152 -38,-126 C -34,-120 -26,-122 -28,-132 C -32,-152 -30,-180 -22,-206 Z",
-          "fill": {
-            "kind": "solid",
-            "color": [
-              53,
-              94,
-              68,
-              255
-            ]
-          },
-          "stroke": {
-            "color": [
-              24,
-              24,
-              34,
-              235
-            ],
-            "width": 1.8,
-            "ink": false
-          }
-        },
-        "cel_shade": false,
-        "transform": {
-          "position": [
-            0,
-            0
-          ],
-          "scale": [
-            1,
-            1
-          ],
-          "rotation": 0,
-          "opacity": 1,
-          "z": 8
-        }
-      },
-      {
-        "id": "hand_l_stand",
-        "bone_bind": "chest",
-        "slot": "pose",
-        "slot_variant": "stand",
-        "vector_shape": {
-          "d": "M -39,-126 C -44,-116 -32,-111 -27,-120 C -25,-126 -35,-131 -39,-126 Z",
-          "fill": {
-            "kind": "solid",
-            "color": [
-              236,
-              199,
-              171,
-              255
-            ]
-          },
-          "stroke": {
-            "color": [
-              24,
-              24,
-              34,
-              235
-            ],
-            "width": 1.4,
-            "ink": false
-          }
-        },
-        "cel_shade": false,
-        "transform": {
-          "position": [
-            0,
-            0
-          ],
-          "scale": [
-            1,
-            1
-          ],
-          "rotation": 0,
-          "opacity": 1,
-          "z": 9
-        }
-      },
-      {
-        "id": "arm_r_stand",
-        "bone_bind": "chest",
-        "slot": "pose",
-        "slot_variant": "stand",
-        "vector_shape": {
-          "d": "M 32,-214 C 44,-184 46,-152 38,-126 C 34,-120 26,-122 28,-132 C 32,-152 30,-180 22,-206 Z",
-          "fill": {
-            "kind": "solid",
-            "color": [
-              53,
-              94,
-              68,
-              255
-            ]
-          },
-          "stroke": {
-            "color": [
-              24,
-              24,
-              34,
-              235
-            ],
-            "width": 1.8,
-            "ink": false
-          }
-        },
-        "cel_shade": false,
-        "transform": {
-          "position": [
-            0,
-            0
-          ],
-          "scale": [
-            1,
-            1
-          ],
-          "rotation": 0,
-          "opacity": 1,
-          "z": 8
-        }
-      },
-      {
-        "id": "hand_r_stand",
-        "bone_bind": "chest",
-        "slot": "pose",
-        "slot_variant": "stand",
-        "vector_shape": {
-          "d": "M 39,-126 C 44,-116 32,-111 27,-120 C 25,-126 35,-131 39,-126 Z",
-          "fill": {
-            "kind": "solid",
-            "color": [
-              236,
-              199,
-              171,
-              255
-            ]
-          },
-          "stroke": {
-            "color": [
-              24,
-              24,
-              34,
-              235
-            ],
-            "width": 1.4,
-            "ink": false
-          }
-        },
-        "cel_shade": false,
-        "transform": {
-          "position": [
-            0,
-            0
-          ],
-          "scale": [
-            1,
-            1
-          ],
-          "rotation": 0,
-          "opacity": 1,
-          "z": 9
-        }
-      },
-      {
-        "id": "arm_l_gesture",
-        "bone_bind": "chest",
-        "slot": "pose",
-        "slot_variant": "gesture",
-        "vector_shape": {
-          "d": "M -32,-214 C -46,-184 -44,-154 -34,-130 C -30,-124 -22,-128 -25,-136 C -31,-156 -32,-182 -22,-206 Z",
-          "fill": {
-            "kind": "solid",
-            "color": [
-              53,
-              94,
-              68,
-              255
-            ]
-          },
-          "stroke": {
-            "color": [
-              24,
-              24,
-              34,
-              235
-            ],
-            "width": 1.8,
-            "ink": false
-          }
-        },
-        "cel_shade": false,
-        "transform": {
-          "position": [
-            0,
-            0
-          ],
-          "scale": [
-            1,
-            1
-          ],
-          "rotation": 0,
-          "opacity": 1,
-          "z": 8
-        }
-      },
-      {
-        "id": "hand_l_gesture",
-        "bone_bind": "chest",
-        "slot": "pose",
-        "slot_variant": "gesture",
-        "vector_shape": {
-          "d": "M -35,-130 C -40,-120 -28,-115 -23,-124 C -21,-130 -31,-135 -35,-130 Z",
-          "fill": {
-            "kind": "solid",
-            "color": [
-              236,
-              199,
-              171,
-              255
-            ]
-          },
-          "stroke": {
-            "color": [
-              24,
-              24,
-              34,
-              235
-            ],
-            "width": 1.4,
-            "ink": false
-          }
-        },
-        "cel_shade": false,
-        "transform": {
-          "position": [
-            0,
-            0
-          ],
-          "scale": [
-            1,
-            1
-          ],
-          "rotation": 0,
-          "opacity": 1,
-          "z": 9
-        }
-      },
-      {
-        "id": "arm_r_gesture",
-        "bone_bind": "chest",
-        "slot": "pose",
-        "slot_variant": "gesture",
-        "vector_shape": {
-          "d": "M 30,-212 C 48,-192 64,-176 74,-188 C 78,-194 70,-202 64,-196 C 56,-188 44,-200 24,-218 Z",
-          "fill": {
-            "kind": "solid",
-            "color": [
-              53,
-              94,
-              68,
-              255
-            ]
-          },
-          "stroke": {
-            "color": [
-              24,
-              24,
-              34,
-              235
-            ],
-            "width": 1.8,
-            "ink": false
-          }
-        },
-        "cel_shade": false,
-        "transform": {
-          "position": [
-            0,
-            0
-          ],
-          "scale": [
-            1,
-            1
-          ],
-          "rotation": 0,
-          "opacity": 1,
-          "z": 8
-        }
-      },
-      {
-        "id": "hand_r_gesture",
-        "bone_bind": "chest",
-        "slot": "pose",
-        "slot_variant": "gesture",
-        "vector_shape": {
-          "d": "M 74,-194 C 82,-200 88,-190 80,-182 C 74,-178 68,-188 74,-194 Z",
-          "fill": {
-            "kind": "solid",
-            "color": [
-              236,
-              199,
-              171,
-              255
-            ]
-          },
-          "stroke": {
-            "color": [
-              24,
-              24,
-              34,
-              235
-            ],
-            "width": 1.4,
-            "ink": false
-          }
-        },
-        "cel_shade": false,
-        "transform": {
-          "position": [
-            0,
-            0
-          ],
-          "scale": [
-            1,
-            1
-          ],
-          "rotation": 0,
-          "opacity": 1,
-          "z": 9
-        }
-      },
-      {
-        "id": "arm_l_walk",
-        "bone_bind": "chest",
-        "slot": "pose",
-        "slot_variant": "walk",
-        "vector_shape": {
-          "d": "M -32,-214 C -50,-188 -58,-160 -52,-136 C -48,-130 -40,-134 -42,-142 C -46,-162 -38,-186 -22,-208 Z",
-          "fill": {
-            "kind": "solid",
-            "color": [
-              53,
-              94,
-              68,
-              255
-            ]
-          },
-          "stroke": {
-            "color": [
-              24,
-              24,
-              34,
-              235
-            ],
-            "width": 1.8,
-            "ink": false
-          }
-        },
-        "cel_shade": false,
-        "transform": {
-          "position": [
-            0,
-            0
-          ],
-          "scale": [
-            1,
-            1
-          ],
-          "rotation": 0,
-          "opacity": 1,
-          "z": 8
-        }
-      },
-      {
-        "id": "hand_l_walk",
-        "bone_bind": "chest",
-        "slot": "pose",
-        "slot_variant": "walk",
-        "vector_shape": {
-          "d": "M -53,-136 C -58,-126 -46,-122 -41,-130 C -39,-136 -49,-140 -53,-136 Z",
-          "fill": {
-            "kind": "solid",
-            "color": [
-              236,
-              199,
-              171,
-              255
-            ]
-          },
-          "stroke": {
-            "color": [
-              24,
-              24,
-              34,
-              235
-            ],
-            "width": 1.4,
-            "ink": false
-          }
-        },
-        "cel_shade": false,
-        "transform": {
-          "position": [
-            0,
-            0
-          ],
-          "scale": [
-            1,
-            1
-          ],
-          "rotation": 0,
-          "opacity": 1,
-          "z": 9
-        }
-      },
-      {
-        "id": "arm_r_walk",
-        "bone_bind": "chest",
-        "slot": "pose",
-        "slot_variant": "walk",
-        "vector_shape": {
-          "d": "M 32,-214 C 48,-188 56,-164 46,-142 C 42,-136 34,-140 37,-148 C 44,-166 36,-186 22,-208 Z",
-          "fill": {
-            "kind": "solid",
-            "color": [
-              53,
-              94,
-              68,
-              255
-            ]
-          },
-          "stroke": {
-            "color": [
-              24,
-              24,
-              34,
-              235
-            ],
-            "width": 1.8,
-            "ink": false
-          }
-        },
-        "cel_shade": false,
-        "transform": {
-          "position": [
-            0,
-            0
-          ],
-          "scale": [
-            1,
-            1
-          ],
-          "rotation": 0,
-          "opacity": 1,
-          "z": 8
-        }
-      },
-      {
-        "id": "hand_r_walk",
-        "bone_bind": "chest",
-        "slot": "pose",
-        "slot_variant": "walk",
-        "vector_shape": {
-          "d": "M 47,-142 C 52,-132 40,-128 35,-136 C 33,-142 43,-146 47,-142 Z",
-          "fill": {
-            "kind": "solid",
-            "color": [
-              236,
-              199,
-              171,
-              255
-            ]
-          },
-          "stroke": {
-            "color": [
-              24,
-              24,
-              34,
-              235
-            ],
-            "width": 1.4,
-            "ink": false
-          }
-        },
-        "cel_shade": false,
-        "transform": {
-          "position": [
-            0,
-            0
-          ],
-          "scale": [
-            1,
-            1
-          ],
-          "rotation": 0,
-          "opacity": 1,
-          "z": 9
-        }
-      },
-      {
-        "id": "arm_l_hold",
-        "bone_bind": "chest",
-        "slot": "pose",
-        "slot_variant": "hold",
-        "vector_shape": {
-          "d": "M -32,-214 C -44,-184 -36,-158 -16,-152 C -10,-150 -8,-160 -14,-162 C -28,-166 -32,-186 -22,-208 Z",
-          "fill": {
-            "kind": "solid",
-            "color": [
-              53,
-              94,
-              68,
-              255
-            ]
-          },
-          "stroke": {
-            "color": [
-              24,
-              24,
-              34,
-              235
-            ],
-            "width": 1.8,
-            "ink": false
-          }
-        },
-        "cel_shade": false,
-        "transform": {
-          "position": [
-            0,
-            0
-          ],
-          "scale": [
-            1,
-            1
-          ],
-          "rotation": 0,
-          "opacity": 1,
-          "z": 8
-        }
-      },
-      {
-        "id": "hand_l_hold",
-        "bone_bind": "chest",
-        "slot": "pose",
-        "slot_variant": "hold",
-        "vector_shape": {
-          "d": "M -14,-158 C -6,-162 -2,-152 -10,-148 C -16,-146 -20,-154 -14,-158 Z",
-          "fill": {
-            "kind": "solid",
-            "color": [
-              236,
-              199,
-              171,
-              255
-            ]
-          },
-          "stroke": {
-            "color": [
-              24,
-              24,
-              34,
-              235
-            ],
-            "width": 1.4,
-            "ink": false
-          }
-        },
-        "cel_shade": false,
-        "transform": {
-          "position": [
-            0,
-            0
-          ],
-          "scale": [
-            1,
-            1
-          ],
-          "rotation": 0,
-          "opacity": 1,
-          "z": 9
-        }
-      },
-      {
-        "id": "arm_r_hold",
-        "bone_bind": "chest",
-        "slot": "pose",
-        "slot_variant": "hold",
-        "vector_shape": {
-          "d": "M 32,-214 C 44,-184 36,-158 16,-152 C 10,-150 8,-160 14,-162 C 28,-166 32,-186 22,-208 Z",
-          "fill": {
-            "kind": "solid",
-            "color": [
-              53,
-              94,
-              68,
-              255
-            ]
-          },
-          "stroke": {
-            "color": [
-              24,
-              24,
-              34,
-              235
-            ],
-            "width": 1.8,
-            "ink": false
-          }
-        },
-        "cel_shade": false,
-        "transform": {
-          "position": [
-            0,
-            0
-          ],
-          "scale": [
-            1,
-            1
-          ],
-          "rotation": 0,
-          "opacity": 1,
-          "z": 8
-        }
-      },
-      {
-        "id": "hand_r_hold",
-        "bone_bind": "chest",
-        "slot": "pose",
-        "slot_variant": "hold",
-        "vector_shape": {
-          "d": "M 14,-158 C 6,-162 2,-152 10,-148 C 16,-146 20,-154 14,-158 Z",
-          "fill": {
-            "kind": "solid",
-            "color": [
-              236,
-              199,
-              171,
-              255
-            ]
-          },
-          "stroke": {
-            "color": [
-              24,
-              24,
-              34,
-              235
-            ],
-            "width": 1.4,
-            "ink": false
-          }
-        },
-        "cel_shade": false,
-        "transform": {
-          "position": [
-            0,
-            0
-          ],
-          "scale": [
-            1,
-            1
-          ],
-          "rotation": 0,
-          "opacity": 1,
-          "z": 9
-        }
-      },
-      {
-        "id": "bodice",
-        "bone_bind": "chest",
-        "vector_shape": {
-          "d": "M -32,-224 C -14,-216 14,-216 32,-224 L 28,-122 C 12,-116 -12,-116 -28,-122 Z",
-          "fill": {
-            "kind": "linear_gradient",
-            "start": [
-              0,
-              -226
-            ],
-            "end": [
-              0,
-              -135
-            ],
-            "color_start": [
-              53,
-              94,
-              68,
-              255
-            ],
-            "color_end": [
-              30,
-              59,
-              41,
-              255
-            ]
-          },
-          "stroke": {
-            "color": [
-              24,
-              24,
-              34,
-              235
-            ],
-            "width": 2.1,
-            "ink": false
-          }
-        },
-        "cel_shade": false,
-        "transform": {
-          "position": [
-            0,
-            0
-          ],
-          "scale": [
-            1,
-            1
-          ],
-          "rotation": 0,
-          "opacity": 1,
-          "z": 11
+          "z": 13
         }
       },
       {
         "id": "belt",
-        "bone_bind": "chest",
+        "bone_bind": "torso",
         "vector_shape": {
-          "d": "M -30,-156 L 30,-156 L 29,-144 L -29,-144 Z",
+          "d": "M -28,-146 L 28,-146 L 27,-134 L -27,-134 Z",
           "fill": {
             "kind": "solid",
             "color": [
@@ -1176,23 +752,23 @@
           ],
           "rotation": 0,
           "opacity": 1,
-          "z": 12
+          "z": 14
         }
       },
       {
         "id": "neck",
         "bone_bind": "neck",
         "vector_shape": {
-          "d": "M -12,-250 L 12,-250 L 14,-220 C 5,-214 -5,-214 -14,-220 Z",
+          "d": "M -11,-244 L 11,-244 L 13,-214 C 4,-208 -4,-208 -13,-214 Z",
           "fill": {
             "kind": "linear_gradient",
             "start": [
               0,
-              -250
+              -244
             ],
             "end": [
               0,
-              -218
+              -212
             ],
             "color_start": [
               212,
@@ -1230,7 +806,519 @@
           ],
           "rotation": 0,
           "opacity": 1,
-          "z": 13
+          "z": 16
+        }
+      },
+      {
+        "id": "upper_arm_r",
+        "bone_bind": "upper_arm_r",
+        "vector_shape": {
+          "d": "M 14.5,-210 A 9.5,9.5 0 0 1 33.5,-210 L 31.8,-166 A 7.8,7.8 0 0 1 16.2,-166 Z",
+          "fill": {
+            "kind": "solid",
+            "color": [
+              53,
+              94,
+              68,
+              255
+            ]
+          },
+          "stroke": {
+            "color": [
+              24,
+              24,
+              34,
+              235
+            ],
+            "width": 1.8,
+            "ink": false
+          }
+        },
+        "cel_shade": false,
+        "transform": {
+          "position": [
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1
+          ],
+          "rotation": 0,
+          "opacity": 1,
+          "z": 62
+        }
+      },
+      {
+        "id": "forearm_r",
+        "bone_bind": "forearm_r",
+        "vector_shape": {
+          "d": "M 16.4,-166 A 7.6,7.6 0 0 1 31.6,-166 L 29.8,-126 A 5.8,5.8 0 0 1 18.2,-126 Z",
+          "fill": {
+            "kind": "solid",
+            "color": [
+              53,
+              94,
+              68,
+              255
+            ]
+          },
+          "stroke": {
+            "color": [
+              24,
+              24,
+              34,
+              235
+            ],
+            "width": 1.7,
+            "ink": false
+          }
+        },
+        "cel_shade": false,
+        "transform": {
+          "position": [
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1
+          ],
+          "rotation": 0,
+          "opacity": 1,
+          "z": 65
+        }
+      },
+      {
+        "id": "hand_r",
+        "bone_bind": "hand_r",
+        "vector_shape": {
+          "d": "M 18,-127 C 16,-119 20,-112 26,-113 C 31,-113 32,-119 31,-123 C 33,-124 33,-128 29,-128 C 26,-130 20,-130 18,-127 Z",
+          "fill": {
+            "kind": "solid",
+            "color": [
+              236,
+              199,
+              171,
+              255
+            ]
+          },
+          "stroke": {
+            "color": [
+              24,
+              24,
+              34,
+              235
+            ],
+            "width": 1.4,
+            "ink": false
+          }
+        },
+        "cel_shade": false,
+        "transform": {
+          "position": [
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1
+          ],
+          "rotation": 0,
+          "opacity": 1,
+          "z": 66
+        }
+      },
+      {
+        "id": "prop_apple_red",
+        "bone_bind": "hand_r",
+        "slot": "prop",
+        "slot_variant": "apple",
+        "vector_shape": {
+          "d": "M 32,-128 C 22,-130 16,-120 18,-110 C 20,-101 28,-99 32,-102 Z",
+          "fill": {
+            "kind": "solid",
+            "color": [
+              214,
+              38,
+              48,
+              255
+            ]
+          },
+          "stroke": {
+            "color": [
+              24,
+              24,
+              34,
+              235
+            ],
+            "width": 1.5,
+            "ink": false
+          }
+        },
+        "cel_shade": false,
+        "transform": {
+          "position": [
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1
+          ],
+          "rotation": 0,
+          "opacity": 1,
+          "z": 67
+        }
+      },
+      {
+        "id": "prop_apple_white",
+        "bone_bind": "hand_r",
+        "slot": "prop",
+        "slot_variant": "apple",
+        "vector_shape": {
+          "d": "M 32,-128 C 42,-130 48,-120 46,-110 C 44,-101 36,-99 32,-102 Z",
+          "fill": {
+            "kind": "solid",
+            "color": [
+              248,
+              244,
+              232,
+              255
+            ]
+          },
+          "stroke": {
+            "color": [
+              24,
+              24,
+              34,
+              235
+            ],
+            "width": 1.5,
+            "ink": false
+          }
+        },
+        "cel_shade": false,
+        "transform": {
+          "position": [
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1
+          ],
+          "rotation": 0,
+          "opacity": 1,
+          "z": 67
+        }
+      },
+      {
+        "id": "prop_apple_leaf",
+        "bone_bind": "hand_r",
+        "slot": "prop",
+        "slot_variant": "apple",
+        "vector_shape": {
+          "d": "M 32,-128 C 33,-135 40,-137 43,-132 C 40,-128 35,-128 32,-128 Z",
+          "fill": {
+            "kind": "solid",
+            "color": [
+              62,
+              148,
+              72,
+              255
+            ]
+          },
+          "stroke": {
+            "color": [
+              24,
+              24,
+              34,
+              235
+            ],
+            "width": 1.2,
+            "ink": false
+          }
+        },
+        "cel_shade": false,
+        "transform": {
+          "position": [
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1
+          ],
+          "rotation": 0,
+          "opacity": 1,
+          "z": 68
+        }
+      },
+      {
+        "id": "prop_ribbon",
+        "bone_bind": "hand_r",
+        "slot": "prop",
+        "slot_variant": "ribbon",
+        "vector_shape": {
+          "d": "M 26,-120 C 38,-128 48,-112 58,-118 C 66,-122 70,-112 62,-106 C 50,-98 38,-112 26,-112 Z",
+          "fill": {
+            "kind": "solid",
+            "color": [
+              216,
+              52,
+              82,
+              255
+            ]
+          },
+          "stroke": {
+            "color": [
+              24,
+              24,
+              34,
+              235
+            ],
+            "width": 1.4,
+            "ink": false
+          }
+        },
+        "cel_shade": false,
+        "transform": {
+          "position": [
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1
+          ],
+          "rotation": 0,
+          "opacity": 1,
+          "z": 67
+        }
+      },
+      {
+        "id": "prop_comb",
+        "bone_bind": "hand_r",
+        "slot": "prop",
+        "slot_variant": "comb",
+        "vector_shape": {
+          "d": "M 24,-126 L 52,-126 L 52,-116 L 48,-116 L 48,-108 L 44,-108 L 44,-116 L 40,-116 L 40,-108 L 36,-108 L 36,-116 L 32,-116 L 32,-108 L 28,-108 L 28,-116 L 24,-116 Z",
+          "fill": {
+            "kind": "solid",
+            "color": [
+              232,
+              188,
+              68,
+              255
+            ]
+          },
+          "stroke": {
+            "color": [
+              24,
+              24,
+              34,
+              235
+            ],
+            "width": 1.4,
+            "ink": false
+          }
+        },
+        "cel_shade": false,
+        "transform": {
+          "position": [
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1
+          ],
+          "rotation": 0,
+          "opacity": 1,
+          "z": 67
+        }
+      },
+      {
+        "id": "prop_sword_blade",
+        "bone_bind": "hand_r",
+        "slot": "prop",
+        "slot_variant": "sword",
+        "vector_shape": {
+          "d": "M 26,-124 L 84,-138 L 94,-132 L 84,-126 L 26,-118 Z",
+          "fill": {
+            "kind": "linear_gradient",
+            "start": [
+              26,
+              -138
+            ],
+            "end": [
+              94,
+              -120
+            ],
+            "color_start": [
+              228,
+              234,
+              242,
+              255
+            ],
+            "color_end": [
+              156,
+              168,
+              184,
+              255
+            ]
+          },
+          "stroke": {
+            "color": [
+              24,
+              24,
+              34,
+              235
+            ],
+            "width": 1.5,
+            "ink": false
+          }
+        },
+        "cel_shade": false,
+        "transform": {
+          "position": [
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1
+          ],
+          "rotation": 0,
+          "opacity": 1,
+          "z": 67
+        }
+      },
+      {
+        "id": "prop_sword_hilt",
+        "bone_bind": "hand_r",
+        "slot": "prop",
+        "slot_variant": "sword",
+        "vector_shape": {
+          "d": "M 22,-130 L 30,-130 L 30,-112 L 22,-112 Z",
+          "fill": {
+            "kind": "solid",
+            "color": [
+              198,
+              152,
+              54,
+              255
+            ]
+          },
+          "stroke": {
+            "color": [
+              24,
+              24,
+              34,
+              235
+            ],
+            "width": 1.4,
+            "ink": false
+          }
+        },
+        "cel_shade": false,
+        "transform": {
+          "position": [
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1
+          ],
+          "rotation": 0,
+          "opacity": 1,
+          "z": 68
+        }
+      },
+      {
+        "id": "prop_bouquet_wrap",
+        "bone_bind": "hand_r",
+        "slot": "prop",
+        "slot_variant": "bouquet",
+        "vector_shape": {
+          "d": "M 24,-118 L 40,-134 L 48,-126 L 30,-110 Z",
+          "fill": {
+            "kind": "solid",
+            "color": [
+              242,
+              236,
+              224,
+              255
+            ]
+          },
+          "stroke": {
+            "color": [
+              24,
+              24,
+              34,
+              235
+            ],
+            "width": 1.3,
+            "ink": false
+          }
+        },
+        "cel_shade": false,
+        "transform": {
+          "position": [
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1
+          ],
+          "rotation": 0,
+          "opacity": 1,
+          "z": 67
+        }
+      },
+      {
+        "id": "prop_bouquet_roses",
+        "bone_bind": "hand_r",
+        "slot": "prop",
+        "slot_variant": "bouquet",
+        "vector_shape": {
+          "d": "M 36,-136 C 36,-144 48,-144 48,-136 C 54,-132 50,-122 42,-124 C 34,-122 30,-132 36,-136 Z",
+          "fill": {
+            "kind": "solid",
+            "color": [
+              224,
+              68,
+              92,
+              255
+            ]
+          },
+          "stroke": {
+            "color": [
+              24,
+              24,
+              34,
+              235
+            ],
+            "width": 1.3,
+            "ink": false
+          }
+        },
+        "cel_shade": false,
+        "transform": {
+          "position": [
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1
+          ],
+          "rotation": 0,
+          "opacity": 1,
+          "z": 68
         }
       },
       {
@@ -1387,95 +1475,31 @@
         }
       },
       {
-        "id": "expr_neutral_1_2",
+        "id": "face_nose",
         "bone_bind": "head",
-        "slot": "expression",
-        "slot_variant": "neutral",
+        "face_bind": "face_anchor",
         "vector_shape": {
-          "d": "M590 433c11.8 7 21 17.6 26.7 30 5.9-3.1 11.6-6.7 17.6-9.6 1.8-1 4.4.5 4 2.6.2 1.5-2 2.5-3 3.2l-16.4 9a65.7 65.7 0 0 1-39.4 82.3A65.9 65.9 0 0 1 501 523c-6-9.9-9.3-21.4-9.3-33a64.8 64.8 0 0 1 53.3-64.8c15.2-3 31.6 0 45 7.9Z",
-          "fill": {
-            "kind": "solid",
+          "d": "M -3,-287 C 1,-283 1,-279 -4,-278",
+          "stroke": {
             "color": [
-              0,
-              0,
-              0,
-              255
-            ]
+              148,
+              104,
+              92,
+              165
+            ],
+            "width": 1.7,
+            "ink": false
           }
         },
         "cel_shade": false,
         "transform": {
           "position": [
-            -116.65,
-            -391.14
+            0,
+            0
           ],
           "scale": [
-            0.2152,
-            0.2152
-          ],
-          "rotation": 0,
-          "opacity": 1,
-          "z": 28
-        }
-      },
-      {
-        "id": "expr_neutral_1_3",
-        "bone_bind": "head",
-        "slot": "expression",
-        "slot_variant": "neutral",
-        "vector_shape": {
-          "d": "M549.2 430.3a59.7 59.7 0 0 1 67.2 59.7 59.5 59.5 0 1 1-67.2-59.7Z",
-          "fill": {
-            "kind": "solid",
-            "color": [
-              255,
-              255,
-              255,
-              255
-            ]
-          }
-        },
-        "cel_shade": false,
-        "transform": {
-          "position": [
-            -116.65,
-            -391.14
-          ],
-          "scale": [
-            0.2152,
-            0.2152
-          ],
-          "rotation": 0,
-          "opacity": 1,
-          "z": 29
-        }
-      },
-      {
-        "id": "expr_neutral_1_4",
-        "bone_bind": "head",
-        "slot": "expression",
-        "slot_variant": "neutral",
-        "vector_shape": {
-          "d": "M390 447a55 55 0 1 1-55.7 38.6l-11.3-4.5c-2-.8-4-1.4-5.4-3-.4-2.5.8-4 3.2-3.7 5.2 1.3 10 4.2 15.2 5.6 1.4-1.7 2.2-3.8 3.3-5.7A55 55 0 0 1 390 447Z",
-          "fill": {
-            "kind": "solid",
-            "color": [
-              0,
-              0,
-              0,
-              255
-            ]
-          }
-        },
-        "cel_shade": false,
-        "transform": {
-          "position": [
-            -116.65,
-            -391.14
-          ],
-          "scale": [
-            0.2152,
-            0.2152
+            1,
+            1
           ],
           "rotation": 0,
           "opacity": 1,
@@ -1483,914 +1507,128 @@
         }
       },
       {
-        "id": "expr_neutral_1_5",
+        "id": "blush_l_happy",
         "bone_bind": "head",
-        "slot": "expression",
-        "slot_variant": "neutral",
-        "vector_shape": {
-          "d": "M376.5 453.7a49.3 49.3 0 1 1 20.8 96.4 49.3 49.3 0 0 1-20.8-96.4Z",
-          "fill": {
-            "kind": "solid",
-            "color": [
-              255,
-              255,
-              255,
-              255
-            ]
-          }
-        },
-        "cel_shade": false,
-        "transform": {
-          "position": [
-            -116.65,
-            -391.14
-          ],
-          "scale": [
-            0.2152,
-            0.2152
-          ],
-          "rotation": 0,
-          "opacity": 1,
-          "z": 31
-        }
-      },
-      {
-        "id": "expr_neutral_1_6",
-        "bone_bind": "head",
-        "slot": "expression",
-        "slot_variant": "neutral",
-        "vector_shape": {
-          "d": "M578.3 465.4a24.9 24.9 0 0 1 27.9 24.6c-.4 4.8-1.8 9.7-4.6 13.6a24.6 24.6 0 0 1-18.6 10.6c-8.2.5-16.4-3.3-21.2-10-6-8-6.3-19.8-.6-28a24.7 24.7 0 0 1 17-10.8ZM408.4 478.5a23 23 0 0 1 19.7 7.5c4 4.4 6 10 5.7 16 0 12-10.7 22.8-22.8 22.3a23 23 0 0 1-22.9-22.3 22.8 22.8 0 0 1 20.3-23.5Z",
-          "fill": {
-            "kind": "solid",
-            "color": [
-              0,
-              0,
-              0,
-              255
-            ]
-          }
-        },
-        "cel_shade": false,
-        "transform": {
-          "position": [
-            -116.65,
-            -391.14
-          ],
-          "scale": [
-            0.2152,
-            0.2152
-          ],
-          "rotation": 0,
-          "opacity": 1,
-          "z": 32
-        }
-      },
-      {
-        "id": "expr_neutral_2_7",
-        "bone_bind": "head",
-        "slot": "expression",
-        "slot_variant": "neutral",
-        "vector_shape": {
-          "d": "M607 397.6c1.5-.4 3.2.6 4.7 1 0 1.2-.1 2.4-.4 3.6-1.6 1.5-3.6 2.6-5.4 3.8a803.6 803.6 0 0 1-70.4 40.6A289.9 289.9 0 0 1 500 462a50 50 0 0 1-21 3.5c-3.3-.4-6.2-3-6.2-6.5 0-4.2 3-8.6 5-12.1 1.3-2.7 4.5-3 7-4.1l111.7-41.5c3.5-1.2 7-2.8 10.5-3.7ZM339 432.6l90 18c2.3.4 4.6.1 6.9.5 2.4 2.3 3.6 6.2 4.5 9.4 1.2 4-.1 8.8-4 11-4 2.6-9.8 2.1-14.4 1.9-8.8-1-17.4-3.8-25.7-6.8a418 418 0 0 1-57-27c-1.6-.9-3.6-1.9-4.8-3.5-.3-2.9 1.9-4.1 4.5-3.5Z",
-          "fill": {
-            "kind": "solid",
-            "color": [
-              0,
-              0,
-              0,
-              255
-            ]
-          }
-        },
-        "cel_shade": false,
-        "transform": {
-          "position": [
-            -116.65,
-            -391.14
-          ],
-          "scale": [
-            0.2152,
-            0.2152
-          ],
-          "rotation": 0,
-          "opacity": 1,
-          "z": 33
-        }
-      },
-      {
-        "id": "expr_happy_1_2",
-        "bone_bind": "head",
+        "face_bind": "face_anchor",
         "slot": "expression",
         "slot_variant": "happy",
         "vector_shape": {
-          "d": "M574.5 426.5a66.4 66.4 0 0 1 34 22.7c7.5-5.1 14.7-10.7 22.4-15.7l3 1.3c-.3 2.1-.2 3.6-2.2 4.9l-20 14.2a64.5 64.5 0 0 1 9.8 44c-.5 2.7-3 3.4-5.5 3.6-19.7 1-39.4 3-59 5.4-11 1.5-22.2 2-33.2 3.6l-13.6 1.8c-5 .7-9.5 1.7-14.5.3a65.2 65.2 0 0 1 78.8-86.1Z",
+          "d": "M -28,-278 C -28,-282 -18,-282 -18,-278 C -18,-274 -28,-274 -28,-278 Z",
           "fill": {
             "kind": "solid",
             "color": [
-              0,
-              0,
-              0,
-              255
-            ]
-          }
-        },
-        "cel_shade": false,
-        "transform": {
-          "position": [
-            -116.65,
-            -391.14
-          ],
-          "scale": [
-            0.2152,
-            0.2152
-          ],
-          "rotation": 0,
-          "opacity": 1,
-          "z": 28
-        }
-      },
-      {
-        "id": "expr_happy_1_3",
-        "bone_bind": "head",
-        "slot": "expression",
-        "slot_variant": "happy",
-        "vector_shape": {
-          "d": "M565.5 430.4a59.8 59.8 0 0 1 50.7 65.2c-4.7.4-9.5 1-14.2 1.2-18 1.2-36 3.3-53.8 5.4 1-3 2.2-6 2.5-9.2.8-9.3-4.1-18.8-12.3-23.4a25 25 0 0 0-17.5-2.7 24.5 24.5 0 0 0-19.5 25.1 25 25 0 0 0 6.3 15.8l-7.3.7a59.3 59.3 0 0 1 35.4-74.9 60.5 60.5 0 0 1 29.7-3.2Z",
-          "fill": {
-            "kind": "solid",
-            "color": [
-              255,
-              255,
-              255,
-              255
-            ]
-          }
-        },
-        "cel_shade": false,
-        "transform": {
-          "position": [
-            -116.65,
-            -391.14
-          ],
-          "scale": [
-            0.2152,
-            0.2152
-          ],
-          "rotation": 0,
-          "opacity": 1,
-          "z": 29
-        }
-      },
-      {
-        "id": "expr_happy_1_4",
-        "bone_bind": "head",
-        "slot": "expression",
-        "slot_variant": "happy",
-        "vector_shape": {
-          "d": "M416.5 455.4a55 55 0 0 1 23.3 61.7c-5.4 1-10.4.5-15.8.5-24-.2-48-.1-72 1.5-5.9-.1-12.6 1.6-17.8-1.2-1-4.6-2.1-9.2-2.3-13.9-.3-10 2.2-20 6.8-29-6-3.9-12.3-7.5-18.2-11.6-1.9-1.4-1.7-2.7-.8-4.7 2.7-1 4.5.5 6.8 1.8l15.2 9.8a55.3 55.3 0 0 1 74.8-14.9Z",
-          "fill": {
-            "kind": "solid",
-            "color": [
-              0,
-              0,
-              0,
-              255
-            ]
-          }
-        },
-        "cel_shade": false,
-        "transform": {
-          "position": [
-            -116.65,
-            -391.14
-          ],
-          "scale": [
-            0.2152,
-            0.2152
-          ],
-          "rotation": 0,
-          "opacity": 1,
-          "z": 30
-        }
-      },
-      {
-        "id": "expr_happy_1_5",
-        "bone_bind": "head",
-        "slot": "expression",
-        "slot_variant": "happy",
-        "vector_shape": {
-          "d": "M400.8 454.5a49.4 49.4 0 0 1 34.3 57.9l-5.6.1a26 26 0 0 0 2.9-14.5c-1-8.6-7.3-16.1-15.6-18.6a22 22 0 0 0-28.5 19.6c-.4 4.7 1 9 2.8 13.2-13.4 0-26.8.6-40 1.6-3.8.2-8 .7-11.6-.3-1.6-3-1.6-7.1-1.8-10.5a49.1 49.1 0 0 1 63.1-48.5Z",
-          "fill": {
-            "kind": "solid",
-            "color": [
-              255,
-              255,
-              255,
-              255
-            ]
-          }
-        },
-        "cel_shade": false,
-        "transform": {
-          "position": [
-            -116.65,
-            -391.14
-          ],
-          "scale": [
-            0.2152,
-            0.2152
-          ],
-          "rotation": 0,
-          "opacity": 1,
-          "z": 31
-        }
-      },
-      {
-        "id": "expr_happy_2_6",
-        "bone_bind": "head",
-        "slot": "expression",
-        "slot_variant": "happy",
-        "vector_shape": {
-          "d": "M613.5 401.5c1.6 1 1.1 2.9 1.3 4.5l-.1 34c.3 2.8-2.5 4.2-4.7 5l-120 41.1c-2.5.2-2.9-1.7-3.5-3.6l-5-18c1 5.8 1 11.7 1.3 17.5 0 1.4.5 4-1 4.9-2 1.4-4 0-4.6-2l-10.6-38.4c-.4-1.8-.7-3.9 1.3-4.9 2.2-.5 3.5.5 4 2.5 1.3 4.5 2.6 9 3.7 13.7-.7-5.3-1-10.5-1.2-15.8 0-1.3-.1-3.7 1.7-3.8l4.4-.7 123.6-35.2c3.3-.9 6-2.1 9.4-.8ZM324 433.9c13.6 1.4 27.4 1.4 41 2.6 21 1 42.1 2.6 63.1 3.4 7.8.8 15.6 1 23.5 1.7 2.8 2.1 1 8 1.9 11.3.6-3 .2-7 2-9.5 2-1.8 5-.1 4.7 2.6-2.4 14-4.8 28.1-7 42.2-.8 2.9-4.5 2.5-5.3-.2-.3-5-.2-9.9-.3-14.8-1 4.3-1.5 8.7-2.5 13-.4 1.6-1.2 2.8-3 2.4l-119-21.3c-1.8-.2-2.8-1.5-3-3.3-1.5-8-2.6-16-4.2-24-.2-1.7-.7-3.1.6-4.6 2.1-2.2 4.7-1.6 7.5-1.5Z",
-          "fill": {
-            "kind": "solid",
-            "color": [
-              0,
-              0,
-              0,
-              255
-            ]
-          }
-        },
-        "cel_shade": false,
-        "transform": {
-          "position": [
-            -116.65,
-            -391.14
-          ],
-          "scale": [
-            0.2152,
-            0.2152
-          ],
-          "rotation": 0,
-          "opacity": 1,
-          "z": 32
-        }
-      },
-      {
-        "id": "expr_happy_4_8",
-        "bone_bind": "head",
-        "slot": "expression",
-        "slot_variant": "happy",
-        "vector_shape": {
-          "d": "M630.4 552.4a40.8 40.8 0 0 1 39.5 66.6 40.8 40.8 0 1 1-39.6-66.6ZM373.1 564.9a37.7 37.7 0 0 1 3 61.5 213 213 0 0 1-35-43.6c-3.3-5.9-6.7-11.2-8.8-17.6a38 38 0 0 1 40.8-.3Z",
-          "fill": {
-            "kind": "solid",
-            "color": [
-              202,
-              141,
-              135,
-              255
-            ]
-          }
-        },
-        "cel_shade": false,
-        "transform": {
-          "position": [
-            -116.65,
-            -391.14
-          ],
-          "scale": [
-            0.2152,
-            0.2152
-          ],
-          "rotation": 0,
-          "opacity": 1,
-          "z": 34
-        }
-      },
-      {
-        "id": "expr_angry_1_2",
-        "bone_bind": "head",
-        "slot": "expression",
-        "slot_variant": "angry",
-        "vector_shape": {
-          "d": "M589.3 432.7a64.4 64.4 0 0 1 28.5 33.5 64.3 64.3 0 0 1 .5 45.1c-1 2.9-2.9 5.2-6.3 4.8-15-.8-30 .1-45 .5-10 1.1-20 2.2-30 3.8-10.5 1.8-20.6 4.1-31 6.1-4.3-.1-5.3-4.2-7.2-7.3A65.5 65.5 0 0 1 546 425c14.8-2.6 30.5.2 43.4 7.7Z",
-          "fill": {
-            "kind": "solid",
-            "color": [
-              0,
-              0,
-              0,
-              255
-            ]
-          }
-        },
-        "cel_shade": false,
-        "transform": {
-          "position": [
-            -116.65,
-            -391.14
-          ],
-          "scale": [
-            0.2152,
-            0.2152
-          ],
-          "rotation": 0,
-          "opacity": 1,
-          "z": 28
-        }
-      },
-      {
-        "id": "expr_angry_1_3",
-        "bone_bind": "head",
-        "slot": "expression",
-        "slot_variant": "angry",
-        "vector_shape": {
-          "d": "M558 429.9a59.1 59.1 0 0 1 54.4 80.6l-3.2-.3a27 27 0 0 0 1.3-15.4 26.6 26.6 0 1 0-50 16.9 287 287 0 0 0-34 5.2c-6.7 1.2-13.4 3.2-20.1 4A59.8 59.8 0 0 1 517 445a59 59 0 0 1 41-15.1Z",
-          "fill": {
-            "kind": "solid",
-            "color": [
-              255,
-              255,
-              255,
-              255
-            ]
-          }
-        },
-        "cel_shade": false,
-        "transform": {
-          "position": [
-            -116.65,
-            -391.14
-          ],
-          "scale": [
-            0.2152,
-            0.2152
-          ],
-          "rotation": 0,
-          "opacity": 1,
-          "z": 29
-        }
-      },
-      {
-        "id": "expr_angry_1_4",
-        "bone_bind": "head",
-        "slot": "expression",
-        "slot_variant": "angry",
-        "vector_shape": {
-          "d": "M392 447a54.8 54.8 0 0 1 42.8 81.9c-1.1 1.9-2.9 4-5 4.7-3 .8-6.6-.2-9.6-.9-8.7-2-17.4-3.8-26.3-5.1-12.9-.9-26-1-39 0-4.7.4-9.7 1.4-14.5 1-2.3-1-3.7-4.2-4.6-6.4a54.9 54.9 0 0 1 56.2-75Z",
-          "fill": {
-            "kind": "solid",
-            "color": [
-              0,
-              0,
-              0,
-              255
-            ]
-          }
-        },
-        "cel_shade": false,
-        "transform": {
-          "position": [
-            -116.65,
-            -391.14
-          ],
-          "scale": [
-            0.2152,
-            0.2152
-          ],
-          "rotation": 0,
-          "opacity": 1,
-          "z": 30
-        }
-      },
-      {
-        "id": "expr_angry_1_5",
-        "bone_bind": "head",
-        "slot": "expression",
-        "slot_variant": "angry",
-        "vector_shape": {
-          "d": "M401.5 454.7a49.3 49.3 0 0 1 26.7 74l-4.1-.7c4.1-4.4 7-9.8 6.8-16a22.6 22.6 0 0 0-43.7-8.8c-2.5 5.9-1.9 12 .4 18-7.6.2-15-.4-22.6.3-7.3.7-14.7 1.2-22 1.8l-1.9-3.4a49.2 49.2 0 0 1 60.4-65.2Z",
-          "fill": {
-            "kind": "solid",
-            "color": [
-              255,
-              255,
-              255,
-              255
-            ]
-          }
-        },
-        "cel_shade": false,
-        "transform": {
-          "position": [
-            -116.65,
-            -391.14
-          ],
-          "scale": [
-            0.2152,
-            0.2152
-          ],
-          "rotation": 0,
-          "opacity": 1,
-          "z": 31
-        }
-      },
-      {
-        "id": "expr_angry_2_6",
-        "bone_bind": "head",
-        "slot": "expression",
-        "slot_variant": "angry",
-        "vector_shape": {
-          "d": "M397 373.1c6.9.2 14.2 2.9 18 9 1 1.4.6 3.6.7 5.3-6.3.2-12.5.4-18.6 1.9a112 112 0 0 0-41.7 20.1 90 90 0 0 0-22 23c-1.3 2.3-2.3 5.1-4.2 7-1.2.2-2.6.2-3.8.3 0-1.8-.3-3.4.2-5.2a88.7 88.7 0 0 1 38-50.8c10-5.8 21.8-11 33.5-10.6ZM578.5 411.7a71.4 71.4 0 0 1 30 10l-.2 4.7c-4 1.6-7.3-.1-11.3-.8-6.8-1.2-13.9-1.2-20.8-1a197.5 197.5 0 0 0-84 23.7c-1.4.6-3 1-4.4 1.5-2.6-5.4-3.6-11-.1-16.2 5-7.6 15.2-12.4 23.6-15.4 21.3-7.4 44.9-9 67.2-6.5Z",
-          "fill": {
-            "kind": "solid",
-            "color": [
-              0,
-              0,
-              0,
-              255
-            ]
-          }
-        },
-        "cel_shade": false,
-        "transform": {
-          "position": [
-            -116.65,
-            -391.14
-          ],
-          "scale": [
-            0.2152,
-            0.2152
-          ],
-          "rotation": 0,
-          "opacity": 1,
-          "z": 32
-        }
-      },
-      {
-        "id": "expr_fear_1_2",
-        "bone_bind": "head",
-        "slot": "expression",
-        "slot_variant": "fear",
-        "vector_shape": {
-          "d": "M619.4 468.6c3.8 2.6 8 5.3 11.1 8.9.3 1.6.1 3.4 0 5-1.9.7-3.3 1.1-5.3.3a142.2 142.2 0 0 0-91.4 0c-12.5 4.2-25 10.3-35.2 18.8-1.4 1-4 2.9-5.3 1.1-1.8-1.6-.7-3.5.1-5.2a80.6 80.6 0 0 1 30.7-30.4 94.1 94.1 0 0 1 95.3 1.5ZM405.5 480.4a56.6 56.6 0 0 1 31.2 18c2.8 3.8 6.5 8 5.9 13.1-1.6 0-3.3.7-4.6-.5a50.8 50.8 0 0 0-13.9-8 99.8 99.8 0 0 0-48.6-5.1 75 75 0 0 0-36 13.7c-1.9 1.2-3.1 2.8-5.6 1.8-1.2-1.9-1-4.5.3-6.2 16-21.8 45-31.8 71.3-26.8Z",
-          "fill": {
-            "kind": "solid",
-            "color": [
-              0,
-              0,
-              0,
-              255
-            ]
-          }
-        },
-        "cel_shade": false,
-        "transform": {
-          "position": [
-            -116.65,
-            -391.14
-          ],
-          "scale": [
-            0.2152,
-            0.2152
-          ],
-          "rotation": 0,
-          "opacity": 1,
-          "z": 28
-        }
-      },
-      {
-        "id": "expr_fear_2_3",
-        "bone_bind": "head",
-        "slot": "expression",
-        "slot_variant": "fear",
-        "vector_shape": {
-          "d": "M614 407a133.9 133.9 0 0 0-92-35 175 175 0 0 0-26.4 3c-1.5 3.3-2.5 6.6-3.5 10l-1.2 3.7v-1.4a170 170 0 0 0-1.4-11.4l-3.2-1.5-.8 1.1c-.6.8-1.3 1.6-1.3 2.4 0 3.8.3 7.5.7 11.3.3 2.8.6 5.5.7 8.3l.2 2.2c.1 2.4.3 5 1.6 6.9 2.9.7 6-.4 9-1.4l3.1-1c19-5.5 39.2-6.8 58.7-4.4 20 2.3 40 8.3 57.4 18.6 2 1 4 1.8 6.2 2.5l1.7-3.4c-2.7-4-6-7.3-9.5-10.5ZM422.3 399.6c0-4.2.2-8.5 0-12.7-.3-2.5-1.9-2.5-3.7-2.6h-1c-1 3.6-1 7.5-1.2 11.3l-.3 5-4.5-11.4-.4-.8c-.4-1.1-.9-2.3-2.2-2.3-2.5 0-5 .4-7.5.9l-3.5.6a128 128 0 0 0-52 20.3 53 53 0 0 0-16.7 18.5c-1.5 3.2-2.9 6.5-1.6 10h.4c1 .4 2.6.9 3.4.1a92 92 0 0 0 2.7-2.1c2-1.7 4.1-3.4 6.5-4.6a152.8 152.8 0 0 1 68.3-15.3c1.9 0 3.7.2 5.5.5 1.9.3 3.7.5 5.6.5 1.8-1.2 1.9-3.6 2-5.7V408c0-2.8 0-5.6.2-8.4Z",
-          "fill": {
-            "kind": "solid",
-            "color": [
-              0,
-              0,
-              0,
-              255
-            ]
-          }
-        },
-        "cel_shade": false,
-        "transform": {
-          "position": [
-            -116.65,
-            -391.14
-          ],
-          "scale": [
-            0.2152,
-            0.2152
-          ],
-          "rotation": 0,
-          "opacity": 1,
-          "z": 29
-        }
-      },
-      {
-        "id": "expr_sleep_1_2",
-        "bone_bind": "head",
-        "slot": "expression",
-        "slot_variant": "sleep",
-        "vector_shape": {
-          "d": "M556 424a65.2 65.2 0 0 1 65.3 75.6c-1 7.5-4 14.2-6.8 21.2-1.4.6-2.9 1.5-4.4 1.8-2.4 0-4.8-1-7-1.6a178.7 178.7 0 0 0-49.1-7.6 96 96 0 0 0-43 9.6c-3.1 1.3-6 4-9 1.3A65 65 0 0 1 556 424Z",
-          "fill": {
-            "kind": "solid",
-            "color": [
-              0,
-              0,
-              0,
-              255
-            ]
-          }
-        },
-        "cel_shade": false,
-        "transform": {
-          "position": [
-            -116.65,
-            -391.14
-          ],
-          "scale": [
-            0.2152,
-            0.2152
-          ],
-          "rotation": 0,
-          "opacity": 1,
-          "z": 28
-        }
-      },
-      {
-        "id": "expr_sleep_1_3",
-        "bone_bind": "head",
-        "slot": "expression",
-        "slot_variant": "sleep",
-        "vector_shape": {
-          "d": "M557 429.9a58.9 58.9 0 0 1 57.1 43.1 59.3 59.3 0 0 1-4.3 43.5c-5.3-.6-10.1-2.6-15.4-3.8-16-3.7-33-5.8-49.4-4.4a92 92 0 0 0-39.3 11.6 59.5 59.5 0 0 1 51.3-90Z",
-          "fill": {
-            "kind": "solid",
-            "color": [
-              255,
-              255,
-              255,
-              255
-            ]
-          }
-        },
-        "cel_shade": false,
-        "transform": {
-          "position": [
-            -116.65,
-            -391.14
-          ],
-          "scale": [
-            0.2152,
-            0.2152
-          ],
-          "rotation": 0,
-          "opacity": 1,
-          "z": 29
-        }
-      },
-      {
-        "id": "expr_sleep_1_4",
-        "bone_bind": "head",
-        "slot": "expression",
-        "slot_variant": "sleep",
-        "vector_shape": {
-          "d": "M381.3 447a55.4 55.4 0 0 1 59.8 45.6 54.9 54.9 0 0 1-101 38.2c-5-8-7.6-17.3-8.2-26.7a55 55 0 0 1 49.4-57Z",
-          "fill": {
-            "kind": "solid",
-            "color": [
-              0,
-              0,
-              0,
-              255
-            ]
-          }
-        },
-        "cel_shade": false,
-        "transform": {
-          "position": [
-            -116.65,
-            -391.14
-          ],
-          "scale": [
-            0.2152,
-            0.2152
-          ],
-          "rotation": 0,
-          "opacity": 1,
-          "z": 30
-        }
-      },
-      {
-        "id": "expr_sleep_1_5",
-        "bone_bind": "head",
-        "slot": "expression",
-        "slot_variant": "sleep",
-        "vector_shape": {
-          "d": "M376.5 453.7a49.3 49.3 0 1 1 20.9 96.3 49.3 49.3 0 0 1-21-96.3Z",
-          "fill": {
-            "kind": "solid",
-            "color": [
-              255,
-              255,
-              255,
-              255
-            ]
-          }
-        },
-        "cel_shade": false,
-        "transform": {
-          "position": [
-            -116.65,
-            -391.14
-          ],
-          "scale": [
-            0.2152,
-            0.2152
-          ],
-          "rotation": 0,
-          "opacity": 1,
-          "z": 31
-        }
-      },
-      {
-        "id": "expr_sleep_1_6",
-        "bone_bind": "head",
-        "slot": "expression",
-        "slot_variant": "sleep",
-        "vector_shape": {
-          "d": "M519.4 474.8a15.9 15.9 0 1 1 7.2 30.8c-9.1 2.3-19-5-19-14.6a15.7 15.7 0 0 1 11.8-16.2ZM403.4 485.6A16 16 0 1 1 399 514a15.9 15.9 0 0 1 4.4-28.4Z",
-          "fill": {
-            "kind": "solid",
-            "color": [
-              0,
-              0,
-              0,
-              255
-            ]
-          }
-        },
-        "cel_shade": false,
-        "transform": {
-          "position": [
-            -116.65,
-            -391.14
-          ],
-          "scale": [
-            0.2152,
-            0.2152
-          ],
-          "rotation": 0,
-          "opacity": 1,
-          "z": 32
-        }
-      },
-      {
-        "id": "expr_sleep_2_7",
-        "bone_bind": "head",
-        "slot": "expression",
-        "slot_variant": "sleep",
-        "vector_shape": {
-          "d": "M502 385c9.9 0 19.9 3.2 28.8 7.3 3.4 1.8 7 4 7.3 8.3-5.1-.9-10.1-2.1-15.4-2.3a58.7 58.7 0 0 0-33.2 7.2c-2.5 1.4-5 3.3-7.6 4.4-1.8.2-4-2-4-3.8-.2-5.8 2-11.9 6.6-15.7A27 27 0 0 1 502 385ZM414 402.6c5.8.2 11 5.3 12.5 10.6.8 2.7-.4 5.8-3.5 5.7-8.8.2-18.2 0-26.8 2.2-7.5 2-14.7 6.7-21.4 10.8-1.2.8-2.5 1-4 1.2.4-2 .7-3.7 2-5.2 3.3-4.4 6.8-8.6 10.7-12.3 6-5.2 13-9 20.4-11.7 3.2-1.1 6.7-1.6 10.1-1.3Z",
-          "fill": {
-            "kind": "solid",
-            "color": [
-              0,
-              0,
-              0,
-              255
-            ]
-          }
-        },
-        "cel_shade": false,
-        "transform": {
-          "position": [
-            -116.65,
-            -391.14
-          ],
-          "scale": [
-            0.2152,
-            0.2152
-          ],
-          "rotation": 0,
-          "opacity": 1,
-          "z": 33
-        }
-      },
-      {
-        "id": "mouth_idle_0",
-        "bone_bind": "head",
-        "slot": "mouth",
-        "slot_variant": "idle",
-        "vector_shape": {
-          "d": "m525 563.7 1.2 2.3c.4 2.7-2 3.4-3.8 4.4a184 184 0 0 1-85.8 17c-5-.6-10.2-.7-15-2-2.3-1-2.6-4-.3-5.2 2.7 0 5.5.9 8.2 1 7.2 1 14.3.7 21.5.7 22.5-.8 45-6.8 65.7-15.5 2.8-1.2 5.2-2.6 8.3-2.7Z",
-          "fill": {
-            "kind": "solid",
-            "color": [
-              0,
-              0,
-              0,
-              255
-            ]
-          }
-        },
-        "cel_shade": false,
-        "transform": {
-          "position": [
-            -116.65,
-            -391.14
-          ],
-          "scale": [
-            0.2152,
-            0.2152
-          ],
-          "rotation": 0,
-          "opacity": 1,
-          "z": 36
-        }
-      },
-      {
-        "id": "mouth_speak_0",
-        "bone_bind": "head",
-        "slot": "mouth",
-        "slot_variant": "speak",
-        "vector_shape": {
-          "d": "M580 568.7c2.4 1 2 3.4 1.4 5.4a92 92 0 0 1-28.4 34 96.5 96.5 0 0 1-60 17.5c-26.8-1-53-12-73.4-29.3-.4-2.4-.5-3.7 1.4-5.4 51.8-7.1 106.8-15 159-22.2Z",
-          "fill": {
-            "kind": "solid",
-            "color": [
-              0,
-              0,
-              0,
-              255
-            ]
-          }
-        },
-        "cel_shade": false,
-        "transform": {
-          "position": [
-            -116.65,
-            -391.14
-          ],
-          "scale": [
-            0.2152,
-            0.2152
-          ],
-          "rotation": 0,
-          "opacity": 1,
-          "z": 36
-        }
-      },
-      {
-        "id": "mouth_speak_1",
-        "bone_bind": "head",
-        "slot": "mouth",
-        "slot_variant": "speak",
-        "vector_shape": {
-          "d": "M573.9 575.5c-8.2 15-21 27.5-36.4 35a89.2 89.2 0 0 1-40.5 9.2c-24.7.2-49-9-68.6-23.9 48-6.6 97.8-13.8 145.5-20.3Z",
-          "fill": {
-            "kind": "solid",
-            "color": [
-              143,
-              46,
-              69,
-              255
-            ]
-          }
-        },
-        "cel_shade": false,
-        "transform": {
-          "position": [
-            -116.65,
-            -391.14
-          ],
-          "scale": [
-            0.2152,
-            0.2152
-          ],
-          "rotation": 0,
-          "opacity": 1,
-          "z": 37
-        }
-      },
-      {
-        "id": "mouth_gasp_0",
-        "bone_bind": "head",
-        "slot": "mouth",
-        "slot_variant": "gasp",
-        "vector_shape": {
-          "d": "M517 555.4a55.3 55.3 0 0 1 38.6 13c6 5.6 9.7 13.4 9.9 21.6a43.7 43.7 0 0 1-9.9 27.6 88.3 88.3 0 0 1-35.5 26.5c-7.3 2.9-14.4 5.8-22.1 7.3a86.3 86.3 0 0 1-50-5.3 131 131 0 0 1-38.4-24.7 54.5 54.5 0 0 1-13.2-18.9c-2-5.5-2.4-12 1.2-16.9 3.7-5.4 10-7.7 16.2-8.8 12.6-1.8 24.4.4 36.5 3.7a92 92 0 0 1 25-16.2c13-5.7 27.4-9.3 41.7-8.9Z",
-          "fill": {
-            "kind": "solid",
-            "color": [
-              0,
-              0,
-              0,
-              255
-            ]
-          }
-        },
-        "cel_shade": false,
-        "transform": {
-          "position": [
-            -116.65,
-            -391.14
-          ],
-          "scale": [
-            0.2152,
-            0.2152
-          ],
-          "rotation": 0,
-          "opacity": 1,
-          "z": 36
-        }
-      },
-      {
-        "id": "mouth_gasp_1",
-        "bone_bind": "head",
-        "slot": "mouth",
-        "slot_variant": "gasp",
-        "vector_shape": {
-          "d": "M542.5 566.4c-3.5 2.6-7.4 4.7-10.9 7.3-4.3 4-7.6 11-12.7 14-5.2 1-10.5-3.2-15.2-1-9.3 3.5-18.8 6-28.5 7.9a117.6 117.6 0 0 1-43.6.9c-4.3-1.1-7.2 1.3-11.5 1.9-4.4-4.3-7.5-9.3-12.7-12.6 12.7-5.4 28.7-2 41.6 1.5 4 1.2 6-2.5 8.8-4.5a97.4 97.4 0 0 1 47.2-19.9 68.3 68.3 0 0 1 37.5 4.5Z",
-          "fill": {
-            "kind": "solid",
-            "color": [
-              255,
-              255,
-              255,
-              255
-            ]
-          }
-        },
-        "cel_shade": false,
-        "transform": {
-          "position": [
-            -116.65,
-            -391.14
-          ],
-          "scale": [
-            0.2152,
-            0.2152
-          ],
-          "rotation": 0,
-          "opacity": 1,
-          "z": 37
-        }
-      },
-      {
-        "id": "mouth_gasp_2",
-        "bone_bind": "head",
-        "slot": "mouth",
-        "slot_variant": "gasp",
-        "vector_shape": {
-          "d": "M548 570a25.8 25.8 0 0 1 11.8 21c-.2 7.4-3 14-6.8 20.2a45.8 45.8 0 0 0-20-2.8c-14.4.9-28.6 4.4-42 9.6-9 3.7-18 8.3-25.7 14.3-3.7 3-6.4 6.2-8.7 10.4a93.4 93.4 0 0 1-21.6-9.8c-9.9-5.8-19-12.6-26.4-21.4-3.8-4.7-7.6-10.4-7.8-16.5-.2-2.3.9-4.4 1.7-6.6 5.4 3.7 9.4 8.7 14.2 12.9 4 3.4 9.2-.7 13.8 0 5.8 1 11.6 1.5 17.5 1.8 20.4-.2 40.6-4.3 59.6-11.5 4.2.8 10 2.7 14 1 5-2.8 8.6-8.6 12.2-12.9 1.5-1.8 3.8-3 5.7-4.2 3-1.7 5.5-4 8.5-5.6Z",
-          "fill": {
-            "kind": "solid",
-            "color": [
-              143,
-              46,
-              69,
-              255
-            ]
-          }
-        },
-        "cel_shade": false,
-        "transform": {
-          "position": [
-            -116.65,
-            -391.14
-          ],
-          "scale": [
-            0.2152,
-            0.2152
-          ],
-          "rotation": 0,
-          "opacity": 1,
-          "z": 38
-        }
-      },
-      {
-        "id": "mouth_gasp_3",
-        "bone_bind": "head",
-        "slot": "mouth",
-        "slot_variant": "gasp",
-        "vector_shape": {
-          "d": "M536 614.2c4.5-.1 9 .6 13.3 1.9a86.5 86.5 0 0 1-35.8 24.4 86.1 86.1 0 0 1-51.3 3.9c2-2.8 4.1-5.3 6.8-7.4a103 103 0 0 1 31-16c11.5-3.8 23.9-6.6 36-6.8Z",
-          "fill": {
-            "kind": "solid",
-            "color": [
-              234,
+              238,
+              128,
               134,
-              158,
+              118
+            ]
+          }
+        },
+        "cel_shade": false,
+        "transform": {
+          "position": [
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1
+          ],
+          "rotation": 0,
+          "opacity": 1,
+          "z": 25
+        }
+      },
+      {
+        "id": "blush_r_happy",
+        "bone_bind": "head",
+        "face_bind": "face_anchor",
+        "slot": "expression",
+        "slot_variant": "happy",
+        "vector_shape": {
+          "d": "M 12,-278 C 12,-282 22,-282 22,-278 C 22,-274 12,-274 12,-278 Z",
+          "fill": {
+            "kind": "solid",
+            "color": [
+              238,
+              128,
+              134,
+              118
+            ]
+          }
+        },
+        "cel_shade": false,
+        "transform": {
+          "position": [
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1
+          ],
+          "rotation": 0,
+          "opacity": 1,
+          "z": 25
+        }
+      },
+      {
+        "id": "eye_sclera_l_neutral",
+        "bone_bind": "head",
+        "face_bind": "eye_l",
+        "slot": "expression",
+        "slot_variant": "neutral",
+        "vector_shape": {
+          "d": "M -23.8,-293 C -23.8,-300.8 -10.2,-300.8 -10.2,-293 C -10.2,-286.2 -23.8,-286.2 -23.8,-293 Z",
+          "fill": {
+            "kind": "solid",
+            "color": [
+              255,
+              254,
+              252,
+              255
+            ]
+          },
+          "stroke": {
+            "color": [
+              26,
+              24,
+              34,
+              240
+            ],
+            "width": 1.5,
+            "ink": false
+          }
+        },
+        "cel_shade": false,
+        "transform": {
+          "position": [
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1
+          ],
+          "rotation": 0,
+          "opacity": 1,
+          "z": 26
+        }
+      },
+      {
+        "id": "eye_iris_l_neutral",
+        "bone_bind": "head",
+        "face_bind": "pupil_l",
+        "slot": "expression",
+        "slot_variant": "neutral",
+        "vector_shape": {
+          "d": "M -21.2,-293 A 4.2,4.2 0 1 0 -12.8,-293 A 4.2,4.2 0 1 0 -21.2,-293 Z",
+          "fill": {
+            "kind": "solid",
+            "color": [
+              42,
+              61,
+              102,
               255
             ]
           }
@@ -2398,16 +1636,1515 @@
         "cel_shade": false,
         "transform": {
           "position": [
-            -116.65,
-            -391.14
+            0,
+            0
           ],
           "scale": [
-            0.2152,
-            0.2152
+            1,
+            1
           ],
           "rotation": 0,
           "opacity": 1,
-          "z": 39
+          "z": 27
+        }
+      },
+      {
+        "id": "eye_pupil_l_neutral",
+        "bone_bind": "head",
+        "face_bind": "pupil_l",
+        "slot": "expression",
+        "slot_variant": "neutral",
+        "vector_shape": {
+          "d": "M -19.3,-293 A 2.3,2.3 0 1 0 -14.7,-293 A 2.3,2.3 0 1 0 -19.3,-293 Z",
+          "fill": {
+            "kind": "solid",
+            "color": [
+              26,
+              24,
+              34,
+              240
+            ]
+          }
+        },
+        "cel_shade": false,
+        "transform": {
+          "position": [
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1
+          ],
+          "rotation": 0,
+          "opacity": 1,
+          "z": 28
+        }
+      },
+      {
+        "id": "eye_hl_l_neutral",
+        "bone_bind": "head",
+        "face_bind": "pupil_l",
+        "slot": "expression",
+        "slot_variant": "neutral",
+        "vector_shape": {
+          "d": "M -17.1,-294.5 A 1.6,1.6 0 1 0 -13.9,-294.5 A 1.6,1.6 0 1 0 -17.1,-294.5 Z",
+          "fill": {
+            "kind": "solid",
+            "color": [
+              255,
+              254,
+              252,
+              255
+            ]
+          }
+        },
+        "cel_shade": false,
+        "transform": {
+          "position": [
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1
+          ],
+          "rotation": 0,
+          "opacity": 1,
+          "z": 29
+        }
+      },
+      {
+        "id": "eye_lash_l_neutral",
+        "bone_bind": "head",
+        "face_bind": "eye_l",
+        "slot": "expression",
+        "slot_variant": "neutral",
+        "vector_shape": {
+          "d": "M -24.8,-293.9 C -19.7,-300.8 -14.3,-300.8 -9.2,-293.9",
+          "stroke": {
+            "color": [
+              26,
+              24,
+              34,
+              240
+            ],
+            "width": 2.3,
+            "ink": false
+          }
+        },
+        "cel_shade": false,
+        "transform": {
+          "position": [
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1
+          ],
+          "rotation": 0,
+          "opacity": 1,
+          "z": 30
+        }
+      },
+      {
+        "id": "eye_sclera_r_neutral",
+        "bone_bind": "head",
+        "face_bind": "eye_r",
+        "slot": "expression",
+        "slot_variant": "neutral",
+        "vector_shape": {
+          "d": "M 4.2,-293 C 4.2,-300.8 17.8,-300.8 17.8,-293 C 17.8,-286.2 4.2,-286.2 4.2,-293 Z",
+          "fill": {
+            "kind": "solid",
+            "color": [
+              255,
+              254,
+              252,
+              255
+            ]
+          },
+          "stroke": {
+            "color": [
+              26,
+              24,
+              34,
+              240
+            ],
+            "width": 1.5,
+            "ink": false
+          }
+        },
+        "cel_shade": false,
+        "transform": {
+          "position": [
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1
+          ],
+          "rotation": 0,
+          "opacity": 1,
+          "z": 26
+        }
+      },
+      {
+        "id": "eye_iris_r_neutral",
+        "bone_bind": "head",
+        "face_bind": "pupil_r",
+        "slot": "expression",
+        "slot_variant": "neutral",
+        "vector_shape": {
+          "d": "M 6.8,-293 A 4.2,4.2 0 1 0 15.2,-293 A 4.2,4.2 0 1 0 6.8,-293 Z",
+          "fill": {
+            "kind": "solid",
+            "color": [
+              42,
+              61,
+              102,
+              255
+            ]
+          }
+        },
+        "cel_shade": false,
+        "transform": {
+          "position": [
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1
+          ],
+          "rotation": 0,
+          "opacity": 1,
+          "z": 27
+        }
+      },
+      {
+        "id": "eye_pupil_r_neutral",
+        "bone_bind": "head",
+        "face_bind": "pupil_r",
+        "slot": "expression",
+        "slot_variant": "neutral",
+        "vector_shape": {
+          "d": "M 8.7,-293 A 2.3,2.3 0 1 0 13.3,-293 A 2.3,2.3 0 1 0 8.7,-293 Z",
+          "fill": {
+            "kind": "solid",
+            "color": [
+              26,
+              24,
+              34,
+              240
+            ]
+          }
+        },
+        "cel_shade": false,
+        "transform": {
+          "position": [
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1
+          ],
+          "rotation": 0,
+          "opacity": 1,
+          "z": 28
+        }
+      },
+      {
+        "id": "eye_hl_r_neutral",
+        "bone_bind": "head",
+        "face_bind": "pupil_r",
+        "slot": "expression",
+        "slot_variant": "neutral",
+        "vector_shape": {
+          "d": "M 10.9,-294.5 A 1.6,1.6 0 1 0 14.1,-294.5 A 1.6,1.6 0 1 0 10.9,-294.5 Z",
+          "fill": {
+            "kind": "solid",
+            "color": [
+              255,
+              254,
+              252,
+              255
+            ]
+          }
+        },
+        "cel_shade": false,
+        "transform": {
+          "position": [
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1
+          ],
+          "rotation": 0,
+          "opacity": 1,
+          "z": 29
+        }
+      },
+      {
+        "id": "eye_lash_r_neutral",
+        "bone_bind": "head",
+        "face_bind": "eye_r",
+        "slot": "expression",
+        "slot_variant": "neutral",
+        "vector_shape": {
+          "d": "M 3.2,-293.9 C 8.3,-300.8 13.7,-300.8 18.8,-293.9",
+          "stroke": {
+            "color": [
+              26,
+              24,
+              34,
+              240
+            ],
+            "width": 2.3,
+            "ink": false
+          }
+        },
+        "cel_shade": false,
+        "transform": {
+          "position": [
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1
+          ],
+          "rotation": 0,
+          "opacity": 1,
+          "z": 30
+        }
+      },
+      {
+        "id": "brow_l_neutral",
+        "bone_bind": "head",
+        "face_bind": "brow_l",
+        "slot": "expression",
+        "slot_variant": "neutral",
+        "vector_shape": {
+          "d": "M -24,-305 Q -17,-309 -10,-305",
+          "stroke": {
+            "color": [
+              74,
+              52,
+              35,
+              255
+            ],
+            "width": 2.4,
+            "ink": false
+          }
+        },
+        "cel_shade": false,
+        "transform": {
+          "position": [
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1
+          ],
+          "rotation": 0,
+          "opacity": 1,
+          "z": 31
+        }
+      },
+      {
+        "id": "brow_r_neutral",
+        "bone_bind": "head",
+        "face_bind": "brow_r",
+        "slot": "expression",
+        "slot_variant": "neutral",
+        "vector_shape": {
+          "d": "M 4,-305 Q 11,-309 18,-305",
+          "stroke": {
+            "color": [
+              74,
+              52,
+              35,
+              255
+            ],
+            "width": 2.4,
+            "ink": false
+          }
+        },
+        "cel_shade": false,
+        "transform": {
+          "position": [
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1
+          ],
+          "rotation": 0,
+          "opacity": 1,
+          "z": 31
+        }
+      },
+      {
+        "id": "eye_l_happy",
+        "bone_bind": "head",
+        "face_bind": "eye_l",
+        "slot": "expression",
+        "slot_variant": "happy",
+        "vector_shape": {
+          "d": "M -23,-292 Q -17,-301 -11,-292",
+          "stroke": {
+            "color": [
+              26,
+              24,
+              34,
+              240
+            ],
+            "width": 2.7,
+            "ink": false
+          }
+        },
+        "cel_shade": false,
+        "transform": {
+          "position": [
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1
+          ],
+          "rotation": 0,
+          "opacity": 1,
+          "z": 28
+        }
+      },
+      {
+        "id": "eye_r_happy",
+        "bone_bind": "head",
+        "face_bind": "eye_r",
+        "slot": "expression",
+        "slot_variant": "happy",
+        "vector_shape": {
+          "d": "M 5,-292 Q 11,-301 17,-292",
+          "stroke": {
+            "color": [
+              26,
+              24,
+              34,
+              240
+            ],
+            "width": 2.7,
+            "ink": false
+          }
+        },
+        "cel_shade": false,
+        "transform": {
+          "position": [
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1
+          ],
+          "rotation": 0,
+          "opacity": 1,
+          "z": 28
+        }
+      },
+      {
+        "id": "brow_l_happy",
+        "bone_bind": "head",
+        "face_bind": "brow_l",
+        "slot": "expression",
+        "slot_variant": "happy",
+        "vector_shape": {
+          "d": "M -24,-306 Q -17,-311 -10,-306",
+          "stroke": {
+            "color": [
+              74,
+              52,
+              35,
+              255
+            ],
+            "width": 2.3,
+            "ink": false
+          }
+        },
+        "cel_shade": false,
+        "transform": {
+          "position": [
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1
+          ],
+          "rotation": 0,
+          "opacity": 1,
+          "z": 31
+        }
+      },
+      {
+        "id": "brow_r_happy",
+        "bone_bind": "head",
+        "face_bind": "brow_r",
+        "slot": "expression",
+        "slot_variant": "happy",
+        "vector_shape": {
+          "d": "M 4,-306 Q 11,-311 18,-306",
+          "stroke": {
+            "color": [
+              74,
+              52,
+              35,
+              255
+            ],
+            "width": 2.3,
+            "ink": false
+          }
+        },
+        "cel_shade": false,
+        "transform": {
+          "position": [
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1
+          ],
+          "rotation": 0,
+          "opacity": 1,
+          "z": 31
+        }
+      },
+      {
+        "id": "eye_sclera_l_angry",
+        "bone_bind": "head",
+        "face_bind": "eye_l",
+        "slot": "expression",
+        "slot_variant": "angry",
+        "vector_shape": {
+          "d": "M -23.6,-292 C -23.6,-297.8 -10.4,-297.8 -10.4,-292 C -10.4,-286.9 -23.6,-286.9 -23.6,-292 Z",
+          "fill": {
+            "kind": "solid",
+            "color": [
+              255,
+              254,
+              252,
+              255
+            ]
+          },
+          "stroke": {
+            "color": [
+              26,
+              24,
+              34,
+              240
+            ],
+            "width": 1.5,
+            "ink": false
+          }
+        },
+        "cel_shade": false,
+        "transform": {
+          "position": [
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1
+          ],
+          "rotation": 0,
+          "opacity": 1,
+          "z": 26
+        }
+      },
+      {
+        "id": "eye_iris_l_angry",
+        "bone_bind": "head",
+        "face_bind": "pupil_l",
+        "slot": "expression",
+        "slot_variant": "angry",
+        "vector_shape": {
+          "d": "M -20.6,-292 A 3.6,3.6 0 1 0 -13.4,-292 A 3.6,3.6 0 1 0 -20.6,-292 Z",
+          "fill": {
+            "kind": "solid",
+            "color": [
+              42,
+              61,
+              102,
+              255
+            ]
+          }
+        },
+        "cel_shade": false,
+        "transform": {
+          "position": [
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1
+          ],
+          "rotation": 0,
+          "opacity": 1,
+          "z": 27
+        }
+      },
+      {
+        "id": "eye_pupil_l_angry",
+        "bone_bind": "head",
+        "face_bind": "pupil_l",
+        "slot": "expression",
+        "slot_variant": "angry",
+        "vector_shape": {
+          "d": "M -18.9,-292 A 1.9,1.9 0 1 0 -15.1,-292 A 1.9,1.9 0 1 0 -18.9,-292 Z",
+          "fill": {
+            "kind": "solid",
+            "color": [
+              26,
+              24,
+              34,
+              240
+            ]
+          }
+        },
+        "cel_shade": false,
+        "transform": {
+          "position": [
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1
+          ],
+          "rotation": 0,
+          "opacity": 1,
+          "z": 28
+        }
+      },
+      {
+        "id": "eye_hl_l_angry",
+        "bone_bind": "head",
+        "face_bind": "pupil_l",
+        "slot": "expression",
+        "slot_variant": "angry",
+        "vector_shape": {
+          "d": "M -17.3,-293.3 A 1.6,1.6 0 1 0 -14.1,-293.3 A 1.6,1.6 0 1 0 -17.3,-293.3 Z",
+          "fill": {
+            "kind": "solid",
+            "color": [
+              255,
+              254,
+              252,
+              255
+            ]
+          }
+        },
+        "cel_shade": false,
+        "transform": {
+          "position": [
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1
+          ],
+          "rotation": 0,
+          "opacity": 1,
+          "z": 29
+        }
+      },
+      {
+        "id": "eye_lash_l_angry",
+        "bone_bind": "head",
+        "face_bind": "eye_l",
+        "slot": "expression",
+        "slot_variant": "angry",
+        "vector_shape": {
+          "d": "M -24.6,-296.1 L -9.4,-292.5",
+          "stroke": {
+            "color": [
+              26,
+              24,
+              34,
+              240
+            ],
+            "width": 2.3,
+            "ink": false
+          }
+        },
+        "cel_shade": false,
+        "transform": {
+          "position": [
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1
+          ],
+          "rotation": 0,
+          "opacity": 1,
+          "z": 30
+        }
+      },
+      {
+        "id": "eye_sclera_r_angry",
+        "bone_bind": "head",
+        "face_bind": "eye_r",
+        "slot": "expression",
+        "slot_variant": "angry",
+        "vector_shape": {
+          "d": "M 4.4,-292 C 4.4,-297.8 17.6,-297.8 17.6,-292 C 17.6,-286.9 4.4,-286.9 4.4,-292 Z",
+          "fill": {
+            "kind": "solid",
+            "color": [
+              255,
+              254,
+              252,
+              255
+            ]
+          },
+          "stroke": {
+            "color": [
+              26,
+              24,
+              34,
+              240
+            ],
+            "width": 1.5,
+            "ink": false
+          }
+        },
+        "cel_shade": false,
+        "transform": {
+          "position": [
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1
+          ],
+          "rotation": 0,
+          "opacity": 1,
+          "z": 26
+        }
+      },
+      {
+        "id": "eye_iris_r_angry",
+        "bone_bind": "head",
+        "face_bind": "pupil_r",
+        "slot": "expression",
+        "slot_variant": "angry",
+        "vector_shape": {
+          "d": "M 7.4,-292 A 3.6,3.6 0 1 0 14.6,-292 A 3.6,3.6 0 1 0 7.4,-292 Z",
+          "fill": {
+            "kind": "solid",
+            "color": [
+              42,
+              61,
+              102,
+              255
+            ]
+          }
+        },
+        "cel_shade": false,
+        "transform": {
+          "position": [
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1
+          ],
+          "rotation": 0,
+          "opacity": 1,
+          "z": 27
+        }
+      },
+      {
+        "id": "eye_pupil_r_angry",
+        "bone_bind": "head",
+        "face_bind": "pupil_r",
+        "slot": "expression",
+        "slot_variant": "angry",
+        "vector_shape": {
+          "d": "M 9.1,-292 A 1.9,1.9 0 1 0 12.9,-292 A 1.9,1.9 0 1 0 9.1,-292 Z",
+          "fill": {
+            "kind": "solid",
+            "color": [
+              26,
+              24,
+              34,
+              240
+            ]
+          }
+        },
+        "cel_shade": false,
+        "transform": {
+          "position": [
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1
+          ],
+          "rotation": 0,
+          "opacity": 1,
+          "z": 28
+        }
+      },
+      {
+        "id": "eye_hl_r_angry",
+        "bone_bind": "head",
+        "face_bind": "pupil_r",
+        "slot": "expression",
+        "slot_variant": "angry",
+        "vector_shape": {
+          "d": "M 10.7,-293.3 A 1.6,1.6 0 1 0 13.9,-293.3 A 1.6,1.6 0 1 0 10.7,-293.3 Z",
+          "fill": {
+            "kind": "solid",
+            "color": [
+              255,
+              254,
+              252,
+              255
+            ]
+          }
+        },
+        "cel_shade": false,
+        "transform": {
+          "position": [
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1
+          ],
+          "rotation": 0,
+          "opacity": 1,
+          "z": 29
+        }
+      },
+      {
+        "id": "eye_lash_r_angry",
+        "bone_bind": "head",
+        "face_bind": "eye_r",
+        "slot": "expression",
+        "slot_variant": "angry",
+        "vector_shape": {
+          "d": "M 3.4,-292.5 L 18.6,-296.1",
+          "stroke": {
+            "color": [
+              26,
+              24,
+              34,
+              240
+            ],
+            "width": 2.3,
+            "ink": false
+          }
+        },
+        "cel_shade": false,
+        "transform": {
+          "position": [
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1
+          ],
+          "rotation": 0,
+          "opacity": 1,
+          "z": 30
+        }
+      },
+      {
+        "id": "brow_l_angry",
+        "bone_bind": "head",
+        "face_bind": "brow_l",
+        "slot": "expression",
+        "slot_variant": "angry",
+        "vector_shape": {
+          "d": "M -25,-308 L -9,-300",
+          "stroke": {
+            "color": [
+              74,
+              52,
+              35,
+              255
+            ],
+            "width": 3,
+            "ink": false
+          }
+        },
+        "cel_shade": false,
+        "transform": {
+          "position": [
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1
+          ],
+          "rotation": 0,
+          "opacity": 1,
+          "z": 31
+        }
+      },
+      {
+        "id": "brow_r_angry",
+        "bone_bind": "head",
+        "face_bind": "brow_r",
+        "slot": "expression",
+        "slot_variant": "angry",
+        "vector_shape": {
+          "d": "M 3,-300 L 19,-308",
+          "stroke": {
+            "color": [
+              74,
+              52,
+              35,
+              255
+            ],
+            "width": 3,
+            "ink": false
+          }
+        },
+        "cel_shade": false,
+        "transform": {
+          "position": [
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1
+          ],
+          "rotation": 0,
+          "opacity": 1,
+          "z": 31
+        }
+      },
+      {
+        "id": "eye_sclera_l_fear",
+        "bone_bind": "head",
+        "face_bind": "eye_l",
+        "slot": "expression",
+        "slot_variant": "fear",
+        "vector_shape": {
+          "d": "M -24.6,-293 C -24.6,-302.8 -9.4,-302.8 -9.4,-293 C -9.4,-284.4 -24.6,-284.4 -24.6,-293 Z",
+          "fill": {
+            "kind": "solid",
+            "color": [
+              255,
+              254,
+              252,
+              255
+            ]
+          },
+          "stroke": {
+            "color": [
+              26,
+              24,
+              34,
+              240
+            ],
+            "width": 1.5,
+            "ink": false
+          }
+        },
+        "cel_shade": false,
+        "transform": {
+          "position": [
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1
+          ],
+          "rotation": 0,
+          "opacity": 1,
+          "z": 26
+        }
+      },
+      {
+        "id": "eye_iris_l_fear",
+        "bone_bind": "head",
+        "face_bind": "pupil_l",
+        "slot": "expression",
+        "slot_variant": "fear",
+        "vector_shape": {
+          "d": "M -19.8,-293 A 2.8,2.8 0 1 0 -14.2,-293 A 2.8,2.8 0 1 0 -19.8,-293 Z",
+          "fill": {
+            "kind": "solid",
+            "color": [
+              42,
+              61,
+              102,
+              255
+            ]
+          }
+        },
+        "cel_shade": false,
+        "transform": {
+          "position": [
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1
+          ],
+          "rotation": 0,
+          "opacity": 1,
+          "z": 27
+        }
+      },
+      {
+        "id": "eye_pupil_l_fear",
+        "bone_bind": "head",
+        "face_bind": "pupil_l",
+        "slot": "expression",
+        "slot_variant": "fear",
+        "vector_shape": {
+          "d": "M -18.5,-293 A 1.5,1.5 0 1 0 -15.5,-293 A 1.5,1.5 0 1 0 -18.5,-293 Z",
+          "fill": {
+            "kind": "solid",
+            "color": [
+              26,
+              24,
+              34,
+              240
+            ]
+          }
+        },
+        "cel_shade": false,
+        "transform": {
+          "position": [
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1
+          ],
+          "rotation": 0,
+          "opacity": 1,
+          "z": 28
+        }
+      },
+      {
+        "id": "eye_hl_l_fear",
+        "bone_bind": "head",
+        "face_bind": "pupil_l",
+        "slot": "expression",
+        "slot_variant": "fear",
+        "vector_shape": {
+          "d": "M -17.6,-294 A 1.6,1.6 0 1 0 -14.4,-294 A 1.6,1.6 0 1 0 -17.6,-294 Z",
+          "fill": {
+            "kind": "solid",
+            "color": [
+              255,
+              254,
+              252,
+              255
+            ]
+          }
+        },
+        "cel_shade": false,
+        "transform": {
+          "position": [
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1
+          ],
+          "rotation": 0,
+          "opacity": 1,
+          "z": 29
+        }
+      },
+      {
+        "id": "eye_lash_l_fear",
+        "bone_bind": "head",
+        "face_bind": "eye_l",
+        "slot": "expression",
+        "slot_variant": "fear",
+        "vector_shape": {
+          "d": "M -25.6,-294.2 C -20,-302.8 -14,-302.8 -8.4,-294.2",
+          "stroke": {
+            "color": [
+              26,
+              24,
+              34,
+              240
+            ],
+            "width": 2.3,
+            "ink": false
+          }
+        },
+        "cel_shade": false,
+        "transform": {
+          "position": [
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1
+          ],
+          "rotation": 0,
+          "opacity": 1,
+          "z": 30
+        }
+      },
+      {
+        "id": "eye_sclera_r_fear",
+        "bone_bind": "head",
+        "face_bind": "eye_r",
+        "slot": "expression",
+        "slot_variant": "fear",
+        "vector_shape": {
+          "d": "M 3.4,-293 C 3.4,-302.8 18.6,-302.8 18.6,-293 C 18.6,-284.4 3.4,-284.4 3.4,-293 Z",
+          "fill": {
+            "kind": "solid",
+            "color": [
+              255,
+              254,
+              252,
+              255
+            ]
+          },
+          "stroke": {
+            "color": [
+              26,
+              24,
+              34,
+              240
+            ],
+            "width": 1.5,
+            "ink": false
+          }
+        },
+        "cel_shade": false,
+        "transform": {
+          "position": [
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1
+          ],
+          "rotation": 0,
+          "opacity": 1,
+          "z": 26
+        }
+      },
+      {
+        "id": "eye_iris_r_fear",
+        "bone_bind": "head",
+        "face_bind": "pupil_r",
+        "slot": "expression",
+        "slot_variant": "fear",
+        "vector_shape": {
+          "d": "M 8.2,-293 A 2.8,2.8 0 1 0 13.8,-293 A 2.8,2.8 0 1 0 8.2,-293 Z",
+          "fill": {
+            "kind": "solid",
+            "color": [
+              42,
+              61,
+              102,
+              255
+            ]
+          }
+        },
+        "cel_shade": false,
+        "transform": {
+          "position": [
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1
+          ],
+          "rotation": 0,
+          "opacity": 1,
+          "z": 27
+        }
+      },
+      {
+        "id": "eye_pupil_r_fear",
+        "bone_bind": "head",
+        "face_bind": "pupil_r",
+        "slot": "expression",
+        "slot_variant": "fear",
+        "vector_shape": {
+          "d": "M 9.5,-293 A 1.5,1.5 0 1 0 12.5,-293 A 1.5,1.5 0 1 0 9.5,-293 Z",
+          "fill": {
+            "kind": "solid",
+            "color": [
+              26,
+              24,
+              34,
+              240
+            ]
+          }
+        },
+        "cel_shade": false,
+        "transform": {
+          "position": [
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1
+          ],
+          "rotation": 0,
+          "opacity": 1,
+          "z": 28
+        }
+      },
+      {
+        "id": "eye_hl_r_fear",
+        "bone_bind": "head",
+        "face_bind": "pupil_r",
+        "slot": "expression",
+        "slot_variant": "fear",
+        "vector_shape": {
+          "d": "M 10.4,-294 A 1.6,1.6 0 1 0 13.6,-294 A 1.6,1.6 0 1 0 10.4,-294 Z",
+          "fill": {
+            "kind": "solid",
+            "color": [
+              255,
+              254,
+              252,
+              255
+            ]
+          }
+        },
+        "cel_shade": false,
+        "transform": {
+          "position": [
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1
+          ],
+          "rotation": 0,
+          "opacity": 1,
+          "z": 29
+        }
+      },
+      {
+        "id": "eye_lash_r_fear",
+        "bone_bind": "head",
+        "face_bind": "eye_r",
+        "slot": "expression",
+        "slot_variant": "fear",
+        "vector_shape": {
+          "d": "M 2.4,-294.2 C 8,-302.8 14,-302.8 19.6,-294.2",
+          "stroke": {
+            "color": [
+              26,
+              24,
+              34,
+              240
+            ],
+            "width": 2.3,
+            "ink": false
+          }
+        },
+        "cel_shade": false,
+        "transform": {
+          "position": [
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1
+          ],
+          "rotation": 0,
+          "opacity": 1,
+          "z": 30
+        }
+      },
+      {
+        "id": "brow_l_fear",
+        "bone_bind": "head",
+        "face_bind": "brow_l",
+        "slot": "expression",
+        "slot_variant": "fear",
+        "vector_shape": {
+          "d": "M -25,-303 Q -17,-309 -10,-311",
+          "stroke": {
+            "color": [
+              74,
+              52,
+              35,
+              255
+            ],
+            "width": 2.4,
+            "ink": false
+          }
+        },
+        "cel_shade": false,
+        "transform": {
+          "position": [
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1
+          ],
+          "rotation": 0,
+          "opacity": 1,
+          "z": 31
+        }
+      },
+      {
+        "id": "brow_r_fear",
+        "bone_bind": "head",
+        "face_bind": "brow_r",
+        "slot": "expression",
+        "slot_variant": "fear",
+        "vector_shape": {
+          "d": "M 4,-311 Q 11,-309 19,-303",
+          "stroke": {
+            "color": [
+              74,
+              52,
+              35,
+              255
+            ],
+            "width": 2.4,
+            "ink": false
+          }
+        },
+        "cel_shade": false,
+        "transform": {
+          "position": [
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1
+          ],
+          "rotation": 0,
+          "opacity": 1,
+          "z": 31
+        }
+      },
+      {
+        "id": "eye_l_sleep",
+        "bone_bind": "head",
+        "face_bind": "eye_l",
+        "slot": "expression",
+        "slot_variant": "sleep",
+        "vector_shape": {
+          "d": "M -23,-294 Q -17,-287 -11,-294",
+          "stroke": {
+            "color": [
+              26,
+              24,
+              34,
+              240
+            ],
+            "width": 2.4,
+            "ink": false
+          }
+        },
+        "cel_shade": false,
+        "transform": {
+          "position": [
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1
+          ],
+          "rotation": 0,
+          "opacity": 1,
+          "z": 28
+        }
+      },
+      {
+        "id": "eye_r_sleep",
+        "bone_bind": "head",
+        "face_bind": "eye_r",
+        "slot": "expression",
+        "slot_variant": "sleep",
+        "vector_shape": {
+          "d": "M 5,-294 Q 11,-287 17,-294",
+          "stroke": {
+            "color": [
+              26,
+              24,
+              34,
+              240
+            ],
+            "width": 2.4,
+            "ink": false
+          }
+        },
+        "cel_shade": false,
+        "transform": {
+          "position": [
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1
+          ],
+          "rotation": 0,
+          "opacity": 1,
+          "z": 28
+        }
+      },
+      {
+        "id": "brow_l_sleep",
+        "bone_bind": "head",
+        "face_bind": "brow_l",
+        "slot": "expression",
+        "slot_variant": "sleep",
+        "vector_shape": {
+          "d": "M -23,-304 Q -17,-307 -11,-304",
+          "stroke": {
+            "color": [
+              74,
+              52,
+              35,
+              255
+            ],
+            "width": 2.1,
+            "ink": false
+          }
+        },
+        "cel_shade": false,
+        "transform": {
+          "position": [
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1
+          ],
+          "rotation": 0,
+          "opacity": 1,
+          "z": 31
+        }
+      },
+      {
+        "id": "brow_r_sleep",
+        "bone_bind": "head",
+        "face_bind": "brow_r",
+        "slot": "expression",
+        "slot_variant": "sleep",
+        "vector_shape": {
+          "d": "M 5,-304 Q 11,-307 17,-304",
+          "stroke": {
+            "color": [
+              74,
+              52,
+              35,
+              255
+            ],
+            "width": 2.1,
+            "ink": false
+          }
+        },
+        "cel_shade": false,
+        "transform": {
+          "position": [
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1
+          ],
+          "rotation": 0,
+          "opacity": 1,
+          "z": 31
+        }
+      },
+      {
+        "id": "studio_mouth",
+        "bone_bind": "head",
+        "face_bind": "mouth",
+        "procedural_mouth": {
+          "x": -3,
+          "y": -268,
+          "width": 14,
+          "lip_color": [
+            200,
+            75,
+            88,
+            255
+          ],
+          "inner_color": [
+            96,
+            28,
+            40,
+            255
+          ],
+          "tongue_color": [
+            224,
+            114,
+            124,
+            255
+          ],
+          "stroke_width": 2.1
+        },
+        "cel_shade": false,
+        "transform": {
+          "position": [
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1
+          ],
+          "rotation": 0,
+          "opacity": 1,
+          "z": 36
         }
       }
     ]

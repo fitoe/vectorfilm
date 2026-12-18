@@ -1275,6 +1275,100 @@
       return Math.max(0, Math.min(1, peak));
     }
 
+    _sampleClipCurve(frames, t) {
+      if (!Array.isArray(frames) || !frames.length) return 0;
+      if (frames.length === 1 || t <= frames[0][0]) return frames[0][1];
+      const last = frames[frames.length - 1];
+      if (t >= last[0]) return last[1];
+      for (let i = 0; i < frames.length - 1; i++) {
+        const a = frames[i], b = frames[i + 1];
+        if (t >= a[0] && t <= b[0]) {
+          const span = b[0] - a[0];
+          if (span <= 1e-6) return b[1];
+          const u = (t - a[0]) / span;
+          const ease = a[2] || "ease_in_out";
+          let e = u;
+          if (ease === "step") e = 0;
+          else if (ease === "linear") e = u;
+          else if (ease === "ease_in") e = u * u * u;
+          else if (ease === "ease_out") e = 1 - Math.pow(1 - u, 3);
+          else if (ease === "back_out") { const c1 = 1.70158, c3 = c1 + 1; e = 1 + c3 * Math.pow(u - 1, 3) + c1 * Math.pow(u - 1, 2); }
+          else e = u * u * (3 - 2 * u); // smoothstep ease_in_out
+          return a[1] + (b[1] - a[1]) * e;
+        }
+      }
+      return last[1];
+    }
+
+    _evalMotionTracks(sym, inst, localT, rigVals, activeSlots) {
+      const tracks = inst.motion_tracks;
+      if (!Array.isArray(tracks) || !tracks.length) return;
+      const accum = {};
+      const wSum = {};
+      let bestSlotW = {};
+      for (const tr of tracks) {
+        if (!tr || !tr.clip) continue;
+        const clip = (sym.animations && sym.animations[tr.clip]) || (this.project?.animations && this.project.animations[tr.clip]);
+        if (!clip) continue;
+        const from = tr.from ?? 0;
+        const to = tr.to ?? Infinity;
+        if (localT < from - 1e-4 || localT > to + 1e-4) continue;
+        const bi = tr.blend_in ?? 0.2;
+        const bo = tr.blend_out ?? 0.2;
+        let w = tr.weight ?? 1.0;
+        if (bi > 1e-4 && localT - from < bi) {
+          const u = Math.max(0, Math.min(1, (localT - from) / bi));
+          w *= u * u * (3 - 2 * u);
+        }
+        if (Number.isFinite(to) && bo > 1e-4 && to - localT < bo) {
+          const u = Math.max(0, Math.min(1, (to - localT) / bo));
+          w *= u * u * (3 - 2 * u);
+        }
+        if (w <= 0.001) continue;
+        const dur = Math.max(0.05, clip.duration || 1.0);
+        const speed = tr.speed ?? 1.0;
+        let ct = (localT - from) * speed + (tr.phase ?? 0);
+        const loop = tr.loop !== undefined ? tr.loop : (clip.loop !== false);
+        ct = loop ? (((ct % dur) + dur) % dur) : Math.max(0, Math.min(dur, ct));
+
+        if (clip.bones) {
+          for (const [bId, chans] of Object.entries(clip.bones)) {
+            if (!chans) continue;
+            for (const ch of ["rot", "x", "y"]) {
+              if (!chans[ch]) continue;
+              const key = `bone_${bId}_${ch}`;
+              const v = this._sampleClipCurve(chans[ch], ct);
+              accum[key] = (accum[key] || 0) + v * w;
+              wSum[key] = (wSum[key] || 0) + w;
+            }
+          }
+        }
+        if (clip.rig_params) {
+          for (const [pk, curve] of Object.entries(clip.rig_params)) {
+            const v = this._sampleClipCurve(curve, ct);
+            accum[pk] = (accum[pk] || 0) + v * w;
+            wSum[pk] = (wSum[pk] || 0) + w;
+          }
+        }
+        if (clip.slots && activeSlots) {
+          for (const [sk, frames] of Object.entries(clip.slots)) {
+            if (!Array.isArray(frames) || !frames.length) continue;
+            if (w >= (bestSlotW[sk] || 0)) {
+              let val = frames[0][1];
+              for (const f of frames) { if (ct >= f[0]) val = f[1]; }
+              activeSlots[sk] = val;
+              bestSlotW[sk] = w;
+            }
+          }
+        }
+      }
+      for (const [key, sum] of Object.entries(accum)) {
+        const ws = wSum[key] || 1;
+        const blended = ws > 1 ? sum / ws : sum;
+        rigVals[key] = (rigVals[key] || 0) + blended;
+      }
+    }
+
     _solveSkeleton(sym, st, rigVals) {
       const bones = sym?.skeleton?.bones;
       if (!Array.isArray(bones) || !bones.length) return null;
@@ -1301,11 +1395,17 @@
         }
         // Anatomical Joint Angle Limits (Spine / Mixamo style physiological clamps)
         const lim = b.limits || (
-          b.id === "head" ? [-25, 25] :
-          b.id === "neck" ? [-18, 18] :
-          (b.id === "spine" || b.id === "chest") ? [-20, 20] :
-          (b.id === "arm_l" || b.id === "arm_r") ? [-55, 55] :
-          (b.id === "leg_l" || b.id === "leg_r") ? [-65, 65] : null
+          b.id === "head" ? [-35, 35] :
+          b.id === "neck" ? [-25, 25] :
+          b.id === "hip" ? [-110, 110] :
+          (b.id === "spine" || b.id === "chest" || b.id === "torso") ? [-45, 45] :
+          (b.id === "arm_l" || b.id === "arm_r" || b.id === "upper_arm_l" || b.id === "upper_arm_r") ? [-165, 165] :
+          (b.id === "forearm_l" || b.id === "forearm_r") ? [-150, 150] :
+          (b.id === "hand_l" || b.id === "hand_r") ? [-70, 70] :
+          (b.id === "leg_l" || b.id === "leg_r" || b.id === "thigh_l" || b.id === "thigh_r") ? [-105, 105] :
+          (b.id === "shin_l" || b.id === "shin_r") ? [-135, 135] :
+          (b.id === "foot_l" || b.id === "foot_r") ? [-60, 60] :
+          (b.id === "skirt" || b.id === "skirt_l" || b.id === "skirt_r" || b.id === "cape" || b.id === "hair_back") ? [-45, 45] : null
         );
         if (lim) orot = Math.max(lim[0], Math.min(lim[1], orot));
         let wx = rx + ox, wy = ry + oy, wrot = rrot + orot;
@@ -1600,17 +1700,40 @@
           rigVals.eye_open_r *= Math.max(0.06, blink);
         }
       }
+      // Mood-coupled default mouth smile (prevents smiling during angry/fear/collapse!)
+      const curExpr = activeSlots.expression || "neutral";
+      if (!inst.rig_params?.mouth_smile) {
+        rigVals.mouth_smile = curExpr === "happy" ? 0.85 : curExpr === "angry" ? -0.7 : (curExpr === "fear" || curExpr === "sad") ? -0.55 : curExpr === "sleep" ? 0.12 : 0.15;
+      }
+      // Auto Look-At & 3/4 View Orientation (commercial 2D head turn + gaze tracking)
+      if (inst.look_at) {
+        const la = inst.look_at;
+        let yaw = 0, pitch = 0;
+        if (typeof la.yaw === "number") yaw = la.yaw;
+        else if (la.dir === "front" || la.dir === "camera") yaw = 0;
+        else if (la.dir === "side" || la.dir === "profile") yaw = 0.85;
+        else yaw = 0.48; // default 3/4 view looking forward along actor facing direction
+        if (typeof la.pitch === "number") pitch = la.pitch;
+        rigVals.head_yaw = (rigVals.head_yaw || 0) * 0.4 + yaw * 0.6;
+        rigVals.head_pitch = (rigVals.head_pitch || 0) * 0.4 + pitch * 0.6;
+        rigVals.gaze_x = Math.max(-1, Math.min(1, yaw * 1.15));
+        rigVals.gaze_y = Math.max(-1, Math.min(1, pitch * 1.1));
+      }
       // Deterministic + Live Voice Lip-Sync (works in live play, scrubbing, H5, AND WebCodecs MP4 export!)
       const lipSpeaker = inst.lip_sync_speaker ?? sym.lip_sync_speaker ?? (inst.auto_lip_sync ? "any" : null);
-      const envLevel = lipSpeaker ? this._sampleVoiceEnvelope(this.curTime, lipSpeaker) : 0;
-      const voiceLvl = Math.max(envLevel, lipSpeaker ? this.liveVoiceLevel : 0);
+      const envLevel = (lipSpeaker && curExpr !== "sleep") ? this._sampleVoiceEnvelope(this.curTime, lipSpeaker) : 0;
+      const voiceLvl = curExpr === "sleep" ? 0 : Math.max(envLevel, lipSpeaker ? this.liveVoiceLevel : 0);
       if (voiceLvl > 0.03) {
         rigVals.mouth_open = Math.max(rigVals.mouth_open || 0, Math.min(1, voiceLvl * 1.15));
       }
+      if (curExpr === "sleep") rigVals.mouth_open = 0;
       if (inst.auto_lip_sync || sym.auto_lip_sync) {
         const mo = Math.max(0, rigVals.mouth_open || 0);
         activeSlots.mouth = mo > 0.45 ? "gasp" : mo > 0.1 ? "speak" : "idle";
       }
+
+      // Evaluate Keyframe Animation Clips & Smooth Crossfade Motion Tracks
+      this._evalMotionTracks(sym, inst, localT, rigVals, activeSlots);
 
       const skelMap = this._solveSkeleton(sym, st, rigVals);
       const ov = inst.color_overrides || {};
@@ -1992,5 +2115,3 @@
 
   if (root) root.VectorFilmPlayer = VectorFilmPlayer;
 })(typeof globalThis !== "undefined" ? globalThis : window);
-
-export const VectorFilmPlayer = globalThis.VectorFilmPlayer;

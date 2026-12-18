@@ -55,12 +55,18 @@ for (const cast of script.cast || []) {
   }
 }
 
-// 2. Build shared stages with explicit `ground_y` (Framework Grounding Contract)
+// 1b. Load external reusable Keyframe Motion Library (Framework content-engine separation)
+const motionLibPath = path.resolve(script.motion_library || "packs/motions/humanoid-standard-v1.motion.json");
+const motionLib = fs.existsSync(motionLibPath) ? JSON.parse(fs.readFileSync(motionLibPath, "utf8")) : { animations: {} };
+const animations = motionLib.animations || {};
+
+// 2. Build shared stages with explicit `ground_y` (Framework Grounding Contract, clear of subtitle safe-zone y=620..704)
 const stageMap = new Map();
 for (const st of script.stages || []) {
+  const gy = Math.min(585, st.ground_y ?? 585);
   stageMap.set(st.id, {
     id: st.id,
-    ground_y: st.ground_y ?? 615,
+    ground_y: gy,
     background: st.background || [244, 240, 232, 255],
     layers: st.layers || [
       {
@@ -79,7 +85,7 @@ for (const st of script.stages || []) {
       {
         id: `${st.id}_ground`,
         vector_shape: {
-          d: `M 0,${(st.ground_y ?? 615) - 55} L 1280,${(st.ground_y ?? 615) - 55} L 1280,720 L 0,720 Z`,
+          d: `M 0,${gy - 55} L 1280,${gy - 55} L 1280,720 L 0,720 Z`,
           fill: { kind: "solid", color: st.ground_color || [214, 204, 188, 255] },
         },
         transform: { position: [0, 0], scale: [1, 1], rotation: 0, opacity: 1, z: -10 },
@@ -88,114 +94,191 @@ for (const st of script.stages || []) {
   });
 }
 
-// Helper: build rich procedural motion & acting tracks for an actor based on semantic `action`
+// Helper: build commercial Pose-to-Pose Keyframe `motion_tracks` + crossfade choreography
 function compileActorLayer(shotId, act, aIdx, groundY, dur) {
-  const flipX = act.flip ? -1 : 1;
+  let flipX = act.flip ? -1 : 1;
   const sc = act.scale ?? 1.15;
   const baseX = act.x ?? 640;
   const baseY = groundY + (act.ground_offset || 0);
   const action = act.action || (act.pose === "walk" ? "walk_across" : act.expression === "fear" ? "react_fear" : act.expression === "angry" ? "react_angry" : act.expression === "sleep" ? "sleep" : "talk");
 
   let posTrack = [baseX, baseY];
-  let rotTrack = 0;
-  let locomotion = null;
-  let useGround = true;
-
-  const slots = {};
-  const basePose = act.pose || "stand";
-  const baseExpr = act.expression || "neutral";
-  slots.pose = basePose;
-  slots.expression = baseExpr;
-
+  const slots = { expression: act.expression || "neutral", prop: act.prop || "none" };
   const rigParams = { ...(act.rig_params || {}) };
+  let motionTracks = [];
+  const lookAt = act.look_at || { dir: action === "run_across" || action === "walk_across" ? "side" : "three_quarter", yaw: action === "run_across" ? 0.78 : 0.48, pitch: 0 };
 
-  if (action === "enter_left" || action === "enter_right") {
-    const startX = action === "enter_left" ? Math.max(80, baseX - 280) : Math.min(1200, baseX + 280);
-    const arriveT = Math.min(2.4, dur * 0.35);
+  const calcStrideSpeed = (clipName, distPx, moveDur) => {
+    const stride = (animations[clipName]?.stride_px || 150) * sc;
+    const clipDur = animations[clipName]?.duration || 0.85;
+    const cyclesNeeded = Math.abs(distPx) / Math.max(40, stride);
+    return Number(Math.max(0.75, Math.min(1.65, (cyclesNeeded * clipDur) / Math.max(0.25, moveDur))).toFixed(2));
+  };
+
+  if (Array.isArray(act.cues) && act.cues.length > 0) {
+    // X-Sheet Sub-Beat Cue Sequencer: turns dialogue-timed sub-beats into crossfaded clips + expression arcs + prop swaps!
+    const exprKfs = [];
+    const propKfs = [];
+    const sorted = [...act.cues].map((c) => ({
+      ...c,
+      t: Number((c.at <= 1 && c.at > 0 ? c.at * dur : c.at).toFixed(2)),
+    })).sort((a, b) => a.t - b.t);
+    for (let ci = 0; ci < sorted.length; ci++) {
+      const c = sorted[ci];
+      const nextT = ci + 1 < sorted.length ? sorted[ci + 1].t : dur;
+      if (c.expr) exprKfs.push([c.t, c.expr]);
+      if (c.prop !== undefined) propKfs.push([c.t, c.prop]);
+      if (c.clip) {
+        motionTracks.push({
+          clip: c.clip,
+          from: c.t,
+          to: Number(Math.min(dur, nextT + (ci + 1 < sorted.length ? 0.22 : 0)).toFixed(2)),
+          speed: c.speed ?? 1.0,
+          ...(c.loop !== undefined ? { loop: c.loop } : {}),
+          blend_in: ci === 0 ? 0.14 : 0.24,
+          blend_out: ci + 1 < sorted.length ? 0.24 : 0.1,
+        });
+      }
+    }
+    if (exprKfs.length) slots.expression = { keyframes: exprKfs };
+    if (propKfs.length) slots.prop = { keyframes: propKfs };
+    if (act.from_x !== undefined && act.to_x !== undefined) {
+      flipX = act.to_x >= act.from_x ? 1 : -1;
+      posTrack = { keyframes: [[0, [act.from_x, baseY]], [Number((act.arrive_t ?? dur).toFixed(2)), [act.to_x, baseY], "ease_out"], [dur, [act.to_x, baseY]]] };
+    }
+  } else if (act.motion_tracks) {
+    motionTracks = act.motion_tracks;
+  } else if (action === "enter_left" || action === "enter_right") {
+    const startX = action === "enter_left" ? Math.max(90, baseX - 280) : Math.min(1190, baseX + 280);
+    const arriveT = Number(Math.min(2.6, dur * 0.36).toFixed(2));
+    flipX = baseX >= startX ? 1 : -1;
     posTrack = { keyframes: [[0, [startX, baseY]], [arriveT, [baseX, baseY], "ease_out"], [dur, [baseX, baseY]]] };
-    slots.pose = { keyframes: [[0, "walk"], [arriveT, basePose], [arriveT + 1.8, "gesture"], [dur, basePose]] };
-    locomotion = { freq: 7.2, amp_y: 8, lean_deg: action === "enter_left" ? 4 : -4, sway_deg: 1.4 };
-    useGround = false; // locomotion_bounce drives Y smoothly from baseY
-    rigParams.head_yaw = { keyframes: [[0, 0.25], [arriveT, -0.2, "ease_in_out"], [dur * 0.7, 0.3, "ease_in_out"], [dur, 0]] };
+    const walkSpd = calcStrideSpeed("walk", baseX - startX, arriveT);
+    const postClip = act.pose === "hold" ? "offer_item" : "talk_explain";
+    motionTracks = [
+      { clip: "walk", from: 0, to: Number((arriveT + 0.15).toFixed(2)), speed: walkSpd, blend_in: 0.12, blend_out: 0.25 },
+      { clip: postClip, from: Number(Math.max(0, arriveT - 0.15).toFixed(2)), to: dur, speed: 1.0, blend_in: 0.28, blend_out: 0.15 },
+    ];
+    rigParams.head_yaw = { keyframes: [[0, 0.2], [arriveT, -0.18, "ease_in_out"], [dur * 0.72, 0.24, "ease_in_out"], [dur, 0]] };
   } else if (action === "run_across" || action === "walk_across") {
     const isRun = action === "run_across";
-    const x0 = act.from_x ?? (flipX > 0 ? Math.max(140, baseX - 260) : Math.min(1140, baseX + 260));
-    const x1 = act.to_x ?? (flipX > 0 ? Math.min(1140, baseX + 260) : Math.max(140, baseX - 260));
-    posTrack = { keyframes: [[0, [x0, baseY]], [dur, [x1, baseY], "ease_in_out"]] };
-    slots.pose = { keyframes: [[0, "walk"], [dur * 0.33, "gesture"], [dur * 0.66, "walk"], [dur, "walk"]] };
-    locomotion = { freq: isRun ? 9.5 : 6.4, amp_y: isRun ? 14 : 8, lean_deg: (x1 >= x0 ? 1 : -1) * (isRun ? 8 : 3.5), sway_deg: isRun ? 2.4 : 1.2 };
-    useGround = false;
-    rigParams.head_yaw = { keyframes: [[0, -0.35], [dur * 0.35, 0.4, "ease_in_out"], [dur * 0.7, -0.35, "ease_in_out"], [dur, 0.2]] };
+    const x0 = act.from_x ?? (flipX > 0 ? Math.max(120, baseX - 280) : Math.min(1160, baseX + 280));
+    const x1 = act.to_x ?? (flipX > 0 ? Math.min(1160, baseX + 280) : Math.max(120, baseX - 280));
+    flipX = x1 >= x0 ? 1 : -1;
+    posTrack = { keyframes: [[0, [x0, baseY]], [dur, [x1, baseY], "linear"]] };
+    const clipName = isRun ? "run" : "walk";
+    const spd = calcStrideSpeed(clipName, x1 - x0, dur);
+    motionTracks = [{ clip: clipName, from: 0, to: dur, speed: spd, blend_in: 0.12, blend_out: 0.12 }];
+    rigParams.head_yaw = { keyframes: [[0, -0.25], [dur * 0.4, 0.28, "ease_in_out"], [dur * 0.75, -0.22, "ease_in_out"], [dur, 0.1]] };
   } else if (action === "dance_panic") {
+    const collapseAt = Number((dur * 0.74).toFixed(2));
     posTrack = {
       keyframes: [
-        [0, [baseX - 90, baseY]], [dur * 0.2, [baseX + 95, baseY], "ease_in_out"],
-        [dur * 0.4, [baseX - 110, baseY], "ease_in_out"], [dur * 0.65, [baseX + 100, baseY], "ease_in_out"],
-        [dur * 0.85, [baseX, baseY + 18], "ease_in"], [dur, [baseX, baseY + 34], "ease_out"],
+        [0, [baseX - 75, baseY]],
+        [Number((dur * 0.24).toFixed(2)), [baseX + 85, baseY], "ease_in_out"],
+        [Number((dur * 0.48).toFixed(2)), [baseX - 85, baseY], "ease_in_out"],
+        [collapseAt, [baseX + 25, baseY], "ease_out"],
+        [dur, [baseX + 25, baseY]],
       ],
     };
-    rotTrack = { keyframes: [[0, -8], [dur * 0.25, 10], [dur * 0.5, -12], [dur * 0.75, 12], [dur, 68, "ease_in"]] };
-    slots.pose = { keyframes: [[0, "walk"], [dur * 0.25, "gesture"], [dur * 0.5, "walk"], [dur * 0.75, "gesture"], [dur, "stand"]] };
-    locomotion = { freq: 11.5, amp_y: 16, lean_deg: 0, sway_deg: 3.5 };
-    useGround = false;
+    motionTracks = [
+      { clip: "dance_panic", from: 0, to: Number((collapseAt + 0.2).toFixed(2)), speed: 1.05, blend_in: 0.15, blend_out: 0.25 },
+      { clip: "collapse", from: Number(Math.max(0, collapseAt - 0.1).toFixed(2)), to: dur, speed: 1.0, loop: false, blend_in: 0.25, blend_out: 0 },
+    ];
   } else if (action === "wake") {
-    slots.expression = { keyframes: [[0, "sleep"], [dur * 0.45, "neutral"], [dur * 0.68, "happy"], [dur, "happy"]] };
-    slots.pose = { keyframes: [[0, "stand"], [dur * 0.55, "hold"], [dur * 0.78, "gesture"], [dur, "happy" ? "gesture" : "stand"]] };
-    rigParams.head_pitch = { keyframes: [[0, 0.35], [dur * 0.45, 0.25], [dur * 0.75, -0.15, "ease_out"], [dur, 0]] };
-    rigParams.head_yaw = { keyframes: [[0, 0], [dur * 0.55, -0.3, "ease_in_out"], [dur, 0.2, "ease_in_out"]] };
+    const tWake = Number((dur * 0.34).toFixed(2));
+    const tUp = Number((dur * 0.72).toFixed(2));
+    slots.expression = { keyframes: [[0, "sleep"], [Number((dur * 0.44).toFixed(2)), "neutral"], [Number((dur * 0.68).toFixed(2)), "happy"], [dur, "happy"]] };
+    motionTracks = [
+      { clip: "sleep_lie", from: 0, to: Number((tWake + 0.25).toFixed(2)), speed: 1.0, blend_in: 0, blend_out: 0.25 },
+      { clip: "wake_up", from: tWake, to: Number((tUp + 0.2).toFixed(2)), speed: 1.0, loop: false, blend_in: 0.25, blend_out: 0.25 },
+      { clip: "talk_explain", from: Number((tUp - 0.15).toFixed(2)), to: dur, speed: 1.0, blend_in: 0.3, blend_out: 0.15 },
+    ];
+  } else if (action === "collapse") {
+    const fallT = Number((dur * 0.42).toFixed(2));
+    motionTracks = [
+      { clip: "fear_recoil", from: 0, to: Number((fallT + 0.2).toFixed(2)), speed: 1.0, blend_in: 0.15, blend_out: 0.22 },
+      { clip: "collapse", from: fallT, to: dur, speed: 1.0, loop: false, blend_in: 0.22, blend_out: 0 },
+    ];
   } else if (action === "react_fear") {
-    posTrack = { keyframes: [[0, [baseX, baseY]], [dur * 0.4, [baseX - 18, baseY], "ease_in_out"], [dur * 0.75, [baseX + 12, baseY], "ease_in_out"], [dur, [baseX, baseY]]] };
-    rotTrack = { keyframes: [[0, 0], [dur * 0.25, -2.5], [dur * 0.5, 2.5], [dur * 0.75, -2.0], [dur, 0]] };
-    slots.pose = { keyframes: [[0, "hold"], [dur * 0.45, "gesture"], [dur * 0.8, "hold"]] };
-    rigParams.head_yaw = { keyframes: [[0, -0.55], [dur * 0.3, 0.55, "ease_in_out"], [dur * 0.65, -0.5, "ease_in_out"], [dur, 0.35]] };
+    const stepT = Number(Math.min(1.2, dur * 0.28).toFixed(2));
+    posTrack = { keyframes: [[0, [baseX, baseY]], [stepT, [baseX - flipX * 42, baseY], "ease_out"], [dur, [baseX - flipX * 42, baseY]]] };
+    motionTracks = [
+      { clip: "fear_recoil", from: 0, to: dur, speed: 1.0, blend_in: 0.18, blend_out: 0.15 },
+    ];
+    rigParams.head_yaw = { keyframes: [[0, -0.4], [dur * 0.35, 0.42, "ease_in_out"], [dur * 0.7, -0.35, "ease_in_out"], [dur, 0.2]] };
   } else if (action === "react_angry") {
-    posTrack = { keyframes: [[0, [baseX, baseY]], [dur * 0.35, [baseX + (flipX * 26), baseY], "ease_out"], [dur, [baseX + (flipX * 18), baseY]]] };
-    rotTrack = { keyframes: [[0, 0], [dur * 0.3, flipX * 3.5, "ease_out"], [dur * 0.65, flipX * 1.5], [dur, 0]] };
-    slots.pose = { keyframes: [[0, "stand"], [dur * 0.22, "gesture"], [dur * 0.6, "hold"], [dur * 0.8, "gesture"]] };
-    rigParams.head_yaw = { keyframes: [[0, 0.2], [dur * 0.35, -0.35, "ease_in_out"], [dur * 0.7, 0.4, "ease_in_out"], [dur, 0]] };
-    rigParams.head_pitch = { keyframes: [[0, 0], [dur * 0.3, -0.25], [dur * 0.6, 0.2], [dur, 0]] };
+    motionTracks = [{ clip: "angry_command", from: 0, to: dur, speed: 1.0, blend_in: 0.18, blend_out: 0.15 }];
+    rigParams.head_yaw = { keyframes: [[0, 0.18], [dur * 0.4, -0.25, "ease_in_out"], [dur * 0.75, 0.28, "ease_in_out"], [dur, 0]] };
+  } else if (action === "offer") {
+    motionTracks = [{ clip: "offer_item", from: 0, to: dur, speed: 1.0, blend_in: 0.2, blend_out: 0.15 }];
+  } else if (action === "propose") {
+    motionTracks = [{ clip: "bow_propose", from: 0, to: dur, speed: 1.0, blend_in: 0.25, blend_out: 0.15 }];
   } else if (action === "sleep") {
     slots.expression = "sleep";
-    slots.pose = "stand";
-    rigParams.head_pitch = 0.25;
+    motionTracks = [{ clip: "sleep_lie", from: 0, to: dur, speed: 1.0, blend_in: 0, blend_out: 0 }];
+  } else if (action === "celebrate") {
+    motionTracks = [{ clip: "celebrate", from: 0, to: dur, speed: 1.0, blend_in: 0.18, blend_out: 0.15 }];
+  } else if (action === "idle") {
+    motionTracks = [{ clip: "idle", from: 0, to: dur, speed: 1.0, blend_in: 0.2, blend_out: 0.15 }];
   } else {
-    // Conversational `talk` / `celebrate`: lively pose alternation, head nods, subtle weight shift!
-    posTrack = { keyframes: [[0, [baseX, baseY]], [dur * 0.5, [baseX + 12 * flipX, baseY], "ease_in_out"], [dur, [baseX, baseY], "ease_in_out"]] };
-    slots.pose = { keyframes: [[0, basePose], [dur * 0.25, "gesture"], [dur * 0.55, "hold"], [dur * 0.78, "gesture"], [dur, basePose]] };
-    rigParams.head_yaw = { keyframes: [[0, -0.28], [dur * 0.33, 0.35, "ease_in_out"], [dur * 0.68, -0.3, "ease_in_out"], [dur, 0.15]] };
-    rigParams.head_pitch = { keyframes: [[0, 0], [dur * 0.2, 0.18], [dur * 0.42, -0.14], [dur * 0.68, 0.16], [dur, 0]] };
-    if (action === "celebrate") {
-      locomotion = { freq: 5.5, amp_y: 7, lean_deg: 0, sway_deg: 2.0 };
-      useGround = false;
-    }
+    // Conversational `talk`: smooth crossfade between `talk_explain` / `offer_item` and `idle`
+    const primaryClip = act.pose === "hold" ? "offer_item" : "talk_explain";
+    const mid = Number((dur * 0.56).toFixed(2));
+    motionTracks = [
+      { clip: primaryClip, from: 0, to: Number((mid + 0.3).toFixed(2)), speed: 1.0, blend_in: 0.2, blend_out: 0.35 },
+      { clip: "idle", from: Number((mid - 0.15).toFixed(2)), to: Number((dur * 0.8 + 0.2).toFixed(2)), speed: 1.0, blend_in: 0.35, blend_out: 0.35 },
+      { clip: primaryClip, from: Number((dur * 0.76).toFixed(2)), to: dur, speed: 1.0, blend_in: 0.35, blend_out: 0.15 },
+    ];
+    rigParams.head_yaw = { keyframes: [[0, -0.2], [dur * 0.35, 0.26, "ease_in_out"], [dur * 0.7, -0.22, "ease_in_out"], [dur, 0.1]] };
   }
 
   return {
     id: `${shotId}_${act.id}_${aIdx}`,
-    ...(useGround ? { ground: true, ground_offset: act.ground_offset || 0 } : {}),
-    ...(locomotion ? { locomotion_bounce: locomotion } : {}),
+    ground: true,
+    ground_offset: act.ground_offset || 0,
     symbol_instance: {
       symbol: act.id,
       auto_lip_sync: action !== "sleep",
       lip_sync_speaker: act.speaker || (aIdx === 0 && action !== "sleep" ? "any" : undefined),
       slots,
       rig_params: rigParams,
+      look_at: lookAt,
+      motion_tracks: motionTracks,
     },
     transform: {
       position: posTrack,
       scale: [Number((sc * flipX).toFixed(3)), Number(sc.toFixed(3))],
-      rotation: rotTrack,
+      rotation: 0,
       opacity: 1,
       z: act.z ?? 10,
     },
   };
 }
 
-// Helper: automatic living cinematic camera motion per shot (zero frozen PowerPoint frames!)
+// Helper: X-Sheet Shot-Scale Cinematography (CU / MS / WS + emotional framing)
 function compileAutoCamera(beat, dur, idx) {
   if (beat.camera) return beat.camera;
   const lead = (beat.actors || [])[0];
-  const focusX = lead ? Math.max(-90, Math.min(90, ((lead.x ?? 640) - 640) * 0.22)) : 0;
+  const framing = beat.framing || null;
+  const focusX = lead ? Math.max(-160, Math.min(160, ((lead.x ?? 640) - 640) * 0.45)) : 0;
+
+  if (framing === "CU") {
+    // Emotional Close-Up on head & upper torso!
+    return {
+      position: { keyframes: [[0, [focusX * 0.85, -108]], [dur, [focusX * 1.0, -118], "ease_in_out"]] },
+      zoom: { keyframes: [[0, 1.46], [dur, 1.62, "ease_in_out"]] },
+      ...(beat.camera_style === "tension" ? { shake: { amp: 2.5, freq: 14 } } : {}),
+    };
+  }
+  if (framing === "MS") {
+    // Medium Shot: waist-up dialogue & hand gestures
+    return {
+      position: { keyframes: [[0, [focusX * 0.4, -52]], [dur, [focusX * 0.72, -64], "ease_in_out"]] },
+      zoom: { keyframes: [[0, 1.22], [dur, 1.34, "ease_in_out"]] },
+    };
+  }
+
   const mood = beat.camera_style || (
     (beat.actors || []).some((a) => a.action === "react_angry" || a.action === "dance_panic") ? "tension" :
     (beat.actors || []).some((a) => a.action === "run_across" || a.action === "walk_across") ? "track" :
@@ -250,14 +333,14 @@ for (let i = 0; i < (script.beats || []).length; i++) {
     layers.push(compileActorLayer(shotId, beat.actors[aIdx], aIdx, groundY, dur));
   }
 
-  // Cinema-grade auto-wrapped subtitle with translucent dark backdrop pill (NEVER overflows or clips!)
+  // Cinema-grade auto-wrapped subtitle in lower safe-zone (y=622..708, zero overlap with actors at ground_y=585!)
   if (beat.text) {
     layers.push({
       id: `${shotId}_sub_bg`,
       screen_space: true,
       vector_shape: {
-        d: "M 110,606 Q 110,596 124,596 L 1156,596 Q 1170,596 1170,606 L 1170,694 Q 1170,704 1156,704 L 124,704 Q 110,704 110,694 Z",
-        fill: { kind: "solid", color: [10, 12, 20, 172] },
+        d: "M 110,632 Q 110,622 124,622 L 1156,622 Q 1170,622 1170,632 L 1170,698 Q 1170,708 1156,708 L 124,708 Q 110,708 110,698 Z",
+        fill: { kind: "solid", color: [10, 12, 20, 178] },
       },
       transform: { position: [0, 0], scale: [1, 1], rotation: 0, opacity: 1, z: 55 },
     });
@@ -267,15 +350,15 @@ for (let i = 0; i < (script.beats || []).length; i++) {
       anchor: "center",
       text: {
         content: beat.text,
-        font_size: 23,
+        font_size: 21,
         max_width: 1010,
-        line_height: 1.38,
+        line_height: 1.32,
         color: [255, 252, 245, 255],
         stroke_color: [12, 14, 22, 220],
         stroke_width: 3,
         align: "center",
       },
-      transform: { position: [640, 650], scale: [1, 1], rotation: 0, opacity: 1, z: 60 },
+      transform: { position: [640, 665], scale: [1, 1], rotation: 0, opacity: 1, z: 60 },
     });
   }
 
@@ -298,6 +381,7 @@ const scene = {
   assets: [],
   audio: [],
   style_profile: script.style_profile || { stroke_scale: 1, force_ink: false, default_cel_shade: false, grain: 0, bloom: 0 },
+  animations,
   symbols,
   shots,
 };
