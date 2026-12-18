@@ -16,8 +16,8 @@ use vectorfilm_ai::{
 };
 use vectorfilm_core::Project;
 use vectorfilm_export::{
-    export_gif, export_lottie, export_swf, export_vf, export_video_ffmpeg, export_web_bundle_json,
-    inline_media_into_json,
+    export_gif, export_lottie, export_swf, export_vf_with_media, export_video_ffmpeg,
+    export_web_bundle_json, inline_media_into_json,
 };
 use vectorfilm_render::gpu::WgpuRenderer;
 use vectorfilm_render::{render_frames_parallel, ResvgRenderer, VectorRenderer};
@@ -450,26 +450,43 @@ fn run(args: Args) -> Result<(), String> {
                 .and_then(|s| s.to_str())
                 .map(|s| s.eq_ignore_ascii_case("swf"))
                 .unwrap_or(false);
-            let (project, raw_val_opt) = if is_swf_input {
+            let (project, raw_val_opt, in_mem_media) = if is_swf_input {
                 let (proj, summary) = vectorfilm_core::swf_import::import_swf_file(&file)
                     .map_err(|e| e.to_string())?;
                 validate_project(&proj)?;
-                let mut val = serde_json::to_value(&proj).map_err(|e| e.to_string())?;
-                let mut media_map = std::collections::HashMap::new();
+                let val = serde_json::to_value(&proj).map_err(|e| e.to_string())?;
+                let mut media_map: std::collections::HashMap<String, (String, Vec<u8>)> =
+                    std::collections::HashMap::new();
                 for a in &summary.extracted_audio {
-                    media_map.insert(format!("swf_audio/{}", a.filename), a.bytes.clone());
+                    let key = format!("swf_audio/{}", a.filename);
+                    let (mime, opt_bytes) = if a.filename.ends_with(".wav") {
+                        optimize_wav_to_mp3(&a.bytes, ffmpeg.as_deref())
+                    } else {
+                        ("audio/mpeg".to_string(), a.bytes.clone())
+                    };
+                    media_map.insert(key, (mime, opt_bytes));
                 }
                 for im in &summary.extracted_images {
-                    media_map.insert(format!("swf_images/{}", im.filename), im.bytes.clone());
+                    let key = format!("swf_images/{}", im.filename);
+                    let ext_str = Path::new(&im.filename)
+                        .extension()
+                        .and_then(|s| s.to_str())
+                        .unwrap_or("png");
+                    let (mime, opt_bytes) =
+                        optimize_image_to_webp(&im.bytes, ext_str, ffmpeg.as_deref());
+                    media_map.insert(key, (mime, opt_bytes));
                 }
                 for v in &summary.extracted_videos {
                     if let Some(transcoded) =
                         transcode_swf_flv_with_ffmpeg(&v.flv_bytes, v.has_alpha, ffmpeg.as_deref())
                     {
-                        media_map.insert(format!("swf_video/{}", v.filename), transcoded);
+                        let mime = if v.has_alpha { "video/webm" } else { "video/mp4" };
+                        media_map.insert(
+                            format!("swf_video/{}", v.filename),
+                            (mime.to_string(), transcoded),
+                        );
                     }
                 }
-                inline_media_into_json(&mut val, &media_map);
                 println!(
                     "decoded SWF v{} ({}) in-memory: {}x{} @ {:.1}fps, {} frames, {} shapes, {} bitmaps, {} fonts, {} sounds, {} videos",
                     summary.version,
@@ -484,11 +501,11 @@ fn run(args: Args) -> Result<(), String> {
                     summary.sound_count,
                     summary.video_count
                 );
-                (proj, Some(val))
+                (proj, Some(val), media_map)
             } else {
                 let proj = read_project(&file)?;
                 validate_project(&proj)?;
-                (proj, None)
+                (proj, None, std::collections::HashMap::new())
             };
             let override_size = match (width, height) {
                 (Some(w), Some(h)) => Some((w, h)),
@@ -527,19 +544,27 @@ fn run(args: Args) -> Result<(), String> {
                 stats.frames
             } else if ext == "vf" {
                 let raw_val = load_raw();
-                let stats = export_vf(&raw_val, project_base_dir(&file), fps, &out)
-                    .map_err(|e| e.to_string())?;
+                let stats = export_vf_with_media(
+                    &raw_val,
+                    project_base_dir(&file),
+                    &in_mem_media,
+                    fps,
+                    &out,
+                )
+                .map_err(|e| e.to_string())?;
                 println!(
-                    "encoded VF01 binary container: {} bytes raw -> {} bytes compressed ({:.1}% smaller)",
-                    stats.raw_bytes,
-                    stats.total_bytes,
-                    (1.0 - (stats.total_bytes as f64 / stats.raw_bytes.max(1) as f64)) * 100.0
+                    "encoded VF02 binary container: {}B scene + {} media chunks ({}B raw) = {}B total",
+                    stats.compressed_bytes,
+                    stats.media_chunks,
+                    stats.media_bytes,
+                    stats.total_bytes
                 );
                 stats.frames
             } else if ext == "json" {
                 export_lottie(&project, fps, &out).map_err(|e| e.to_string())?
             } else if ext == "html" {
-                let raw_val = load_raw();
+                let mut raw_val = load_raw();
+                inline_media_into_json(&mut raw_val, &in_mem_media);
                 export_web_bundle_json(&raw_val, project_base_dir(&file), fps, &out)
                     .map_err(|e| e.to_string())?
             } else {
@@ -1454,4 +1479,88 @@ fn transcode_swf_flv_with_ffmpeg(
     let _ = fs::remove_file(&in_flv);
     let _ = fs::remove_file(&out_path);
     res
+}
+
+fn optimize_image_to_webp(
+    bytes: &[u8],
+    orig_ext: &str,
+    custom_ffmpeg: Option<&Path>,
+) -> (String, Vec<u8>) {
+    let orig_mime = match orig_ext.to_ascii_lowercase().as_str() {
+        "png" => "image/png",
+        "gif" => "image/gif",
+        "webp" => return ("image/webp".to_string(), bytes.to_vec()),
+        _ => "image/jpeg",
+    };
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let tmp_dir = std::env::temp_dir();
+    let in_path = tmp_dir.join(format!("vf_img_{stamp}.{orig_ext}"));
+    let out_path = tmp_dir.join(format!("vf_img_{stamp}.webp"));
+    if fs::write(&in_path, bytes).is_err() {
+        return (orig_mime.to_string(), bytes.to_vec());
+    }
+    let bin = custom_ffmpeg
+        .map(|p| p.to_path_buf())
+        .unwrap_or_else(|| PathBuf::from("ffmpeg"));
+    let ok = std::process::Command::new(bin)
+        .args(["-y", "-v", "error", "-i"])
+        .arg(&in_path)
+        .args(["-c:v", "libwebp", "-quality", "82", "-compression_level", "5"])
+        .arg(&out_path)
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false);
+    let result = if ok {
+        match fs::read(&out_path) {
+            Ok(webp) if !webp.is_empty() && webp.len() < bytes.len() => {
+                ("image/webp".to_string(), webp)
+            }
+            _ => (orig_mime.to_string(), bytes.to_vec()),
+        }
+    } else {
+        (orig_mime.to_string(), bytes.to_vec())
+    };
+    let _ = fs::remove_file(&in_path);
+    let _ = fs::remove_file(&out_path);
+    result
+}
+
+fn optimize_wav_to_mp3(bytes: &[u8], custom_ffmpeg: Option<&Path>) -> (String, Vec<u8>) {
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let tmp_dir = std::env::temp_dir();
+    let in_path = tmp_dir.join(format!("vf_aud_{stamp}.wav"));
+    let out_path = tmp_dir.join(format!("vf_aud_{stamp}.mp3"));
+    if fs::write(&in_path, bytes).is_err() {
+        return ("audio/wav".to_string(), bytes.to_vec());
+    }
+    let bin = custom_ffmpeg
+        .map(|p| p.to_path_buf())
+        .unwrap_or_else(|| PathBuf::from("ffmpeg"));
+    let ok = std::process::Command::new(bin)
+        .args(["-y", "-v", "error", "-i"])
+        .arg(&in_path)
+        .args(["-c:a", "libmp3lame", "-q:a", "5"])
+        .arg(&out_path)
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false);
+    let result = if ok {
+        match fs::read(&out_path) {
+            Ok(mp3) if !mp3.is_empty() && mp3.len() < bytes.len() => {
+                ("audio/mpeg".to_string(), mp3)
+            }
+            _ => ("audio/wav".to_string(), bytes.to_vec()),
+        }
+    } else {
+        ("audio/wav".to_string(), bytes.to_vec())
+    };
+    let _ = fs::remove_file(&in_path);
+    let _ = fs::remove_file(&out_path);
+    result
 }

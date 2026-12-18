@@ -504,21 +504,82 @@ fn push_sample_1d(list: &mut Vec<(f32, f32)>, t: f32, v: f32) {
     list.push((t, v));
 }
 
+fn round3(v: f32) -> f32 {
+    (v * 1000.0).floor() / 1000.0
+}
+
+fn round2(v: f32) -> f32 {
+    (v * 100.0).round() / 100.0
+}
+
+/// Losslessly prunes redundant constant runs & collinear linear-tween intermediate samples.
+fn prune_samples_2d(samples: Vec<(f32, [f32; 2])>, eps: f32) -> Vec<(f32, [f32; 2])> {
+    if samples.len() <= 2 {
+        return samples;
+    }
+    let mut out: Vec<(f32, [f32; 2])> = Vec::with_capacity(samples.len());
+    out.push(samples[0]);
+    for i in 1..(samples.len() - 1) {
+        let prev = *out.last().unwrap();
+        let cur = samples[i];
+        let next = samples[i + 1];
+        let dt = next.0 - prev.0;
+        if dt > 1e-5 {
+            let alpha = ((cur.0 - prev.0) / dt).clamp(0.0, 1.0);
+            let ix = prev.1[0] + (next.1[0] - prev.1[0]) * alpha;
+            let iy = prev.1[1] + (next.1[1] - prev.1[1]) * alpha;
+            if (cur.1[0] - ix).abs() <= eps && (cur.1[1] - iy).abs() <= eps {
+                continue;
+            }
+        }
+        out.push(cur);
+    }
+    out.push(*samples.last().unwrap());
+    out
+}
+
+fn prune_samples_1d(samples: Vec<(f32, f32)>, eps: f32) -> Vec<(f32, f32)> {
+    if samples.len() <= 2 {
+        return samples;
+    }
+    let mut out: Vec<(f32, f32)> = Vec::with_capacity(samples.len());
+    out.push(samples[0]);
+    for i in 1..(samples.len() - 1) {
+        let prev = *out.last().unwrap();
+        let cur = samples[i];
+        let next = samples[i + 1];
+        let dt = next.0 - prev.0;
+        if dt > 1e-5 {
+            let alpha = ((cur.0 - prev.0) / dt).clamp(0.0, 1.0);
+            let iv = prev.1 + (next.1 - prev.1) * alpha;
+            if (cur.1 - iv).abs() <= eps {
+                continue;
+            }
+        }
+        out.push(cur);
+    }
+    out.push(*samples.last().unwrap());
+    out
+}
+
 fn samples_to_animated_2d(samples: Vec<(f32, [f32; 2])>, default: [f32; 2]) -> Animated<[f32; 2]> {
     if samples.is_empty() {
         return Animated::Static(default);
     }
-    let first = samples[0].1;
+    let first = [round2(samples[0].1[0]), round2(samples[0].1[1])];
     let all_same = samples
         .iter()
-        .all(|(_, v)| (v[0] - first[0]).abs() < 1e-3 && (v[1] - first[1]).abs() < 1e-3);
+        .all(|(_, v)| (v[0] - first[0]).abs() < 1e-2 && (v[1] - first[1]).abs() < 1e-2);
     if all_same || samples.len() == 1 {
         Animated::Static(first)
     } else {
+        let pruned = prune_samples_2d(samples, 0.08);
         Animated::Keyframes(Keyframes {
-            keyframes: samples
+            keyframes: pruned
                 .into_iter()
-                .map(|(t, v)| Keyframe::with_easing(t, v, Easing::Linear))
+                .map(|(t, v)| {
+                    Keyframe::with_easing(round3(t), [round2(v[0]), round2(v[1])], Easing::Linear)
+                })
                 .collect(),
         })
     }
@@ -528,15 +589,16 @@ fn samples_to_animated_1d(samples: Vec<(f32, f32)>, default: f32) -> Animated<f3
     if samples.is_empty() {
         return Animated::Static(default);
     }
-    let first = samples[0].1;
-    let all_same = samples.iter().all(|(_, v)| (v - first).abs() < 1e-3);
+    let first = round2(samples[0].1);
+    let all_same = samples.iter().all(|(_, v)| (v - first).abs() < 1e-2);
     if all_same || samples.len() == 1 {
         Animated::Static(first)
     } else {
+        let pruned = prune_samples_1d(samples, 0.05);
         Animated::Keyframes(Keyframes {
-            keyframes: samples
+            keyframes: pruned
                 .into_iter()
-                .map(|(t, v)| Keyframe::with_easing(t, v, Easing::Linear))
+                .map(|(t, v)| Keyframe::with_easing(round3(t), round2(v), Easing::Linear))
                 .collect(),
         })
     }

@@ -3,22 +3,55 @@
 // with zero third-party dependencies. Requires `vectorfilm-player.js` (VectorFilmPlayer).
 
 (function (root) {
-  const VF_MAGIC = [0x56, 0x46, 0x30, 0x31]; // "VF01"
+  const VF_MAGIC_V1 = [0x56, 0x46, 0x30, 0x31]; // "VF01"
+  const VF_MAGIC_V2 = [0x56, 0x46, 0x30, 0x32]; // "VF02"
   const VF_HEADER_LEN = 20;
+
+  function patchVfMediaUrls(project, blobUrls) {
+    if (!blobUrls || !blobUrls.length) return;
+    const resolvePtr = (s) => {
+      if (typeof s === "string" && s.startsWith("vf://")) {
+        const idx = Number(s.slice(5));
+        if (Number.isInteger(idx) && blobUrls[idx]) return blobUrls[idx];
+      }
+      return s;
+    };
+    if (Array.isArray(project.audio)) {
+      for (const tr of project.audio) {
+        if (tr && tr.source) tr.source = resolvePtr(tr.source);
+      }
+    }
+    const patchLayers = (layers) => {
+      if (!Array.isArray(layers)) return;
+      for (const l of layers) {
+        if (l?.image?.source) l.image.source = resolvePtr(l.image.source);
+        if (l?.video?.source) l.video.source = resolvePtr(l.video.source);
+      }
+    };
+    for (const sym of project.symbols || []) patchLayers(sym.layers);
+    for (const sh of project.shots || []) patchLayers(sh.layers);
+  }
 
   async function decodeVfBuffer(buf) {
     const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
-    if (
+    const isV1 =
       bytes.length >= VF_HEADER_LEN &&
-      bytes[0] === VF_MAGIC[0] &&
-      bytes[1] === VF_MAGIC[1] &&
-      bytes[2] === VF_MAGIC[2] &&
-      bytes[3] === VF_MAGIC[3]
-    ) {
+      bytes[0] === VF_MAGIC_V1[0] &&
+      bytes[1] === VF_MAGIC_V1[1] &&
+      bytes[2] === VF_MAGIC_V1[2] &&
+      bytes[3] === VF_MAGIC_V1[3];
+    const isV2 =
+      bytes.length >= VF_HEADER_LEN &&
+      bytes[0] === VF_MAGIC_V2[0] &&
+      bytes[1] === VF_MAGIC_V2[1] &&
+      bytes[2] === VF_MAGIC_V2[2] &&
+      bytes[3] === VF_MAGIC_V2[3];
+    if (isV1 || isV2) {
       const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
       const flags = bytes[4];
       const payloadLen = view.getUint32(16, true);
-      const payload = bytes.subarray(VF_HEADER_LEN, VF_HEADER_LEN + payloadLen);
+      const payloadEnd = VF_HEADER_LEN + payloadLen;
+      const payload = bytes.subarray(VF_HEADER_LEN, payloadEnd);
       let jsonBytes;
       if ((flags & 0x01) !== 0) {
         if (typeof DecompressionStream === "undefined") {
@@ -32,7 +65,29 @@
         jsonBytes = payload;
       }
       const text = new TextDecoder("utf-8").decode(jsonBytes);
-      return JSON.parse(text);
+      const project = JSON.parse(text);
+
+      // VF02 Zero-Base64 Raw Binary Media Table -> zero-copy Blob URLs!
+      if (isV2 && payloadEnd + 2 <= bytes.length) {
+        let pos = payloadEnd;
+        const count = view.getUint16(pos, true);
+        pos += 2;
+        const dec = new TextDecoder("utf-8");
+        const blobUrls = [];
+        for (let i = 0; i < count && pos < bytes.length; i++) {
+          const mimeLen = bytes[pos++];
+          const mime = dec.decode(bytes.subarray(pos, pos + mimeLen));
+          pos += mimeLen;
+          if (pos + 4 > bytes.length) break;
+          const dataLen = view.getUint32(pos, true);
+          pos += 4;
+          const slice = bytes.subarray(pos, pos + dataLen);
+          pos += dataLen;
+          blobUrls.push(URL.createObjectURL(new Blob([slice], { type: mime })));
+        }
+        patchVfMediaUrls(project, blobUrls);
+      }
+      return project;
     }
     // Fallback: plain JSON text
     const text = new TextDecoder("utf-8").decode(bytes);
