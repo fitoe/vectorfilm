@@ -127,6 +127,32 @@ function parseDiceBearSvgToRiggedHead(svgText, { targetWidth = 148, headOriginY 
     }
   }
 
+  // Helper: compute exact bounding-box center of an SVG path `d` string in local space
+  function pathCenter(d) {
+    const nums = d.match(/-?\d+(?:\.\d+)?/g);
+    if (!nums || nums.length < 4) return [vbW * 0.5, vbH * 0.5];
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (let i = 0; i + 1 < nums.length; i += 2) {
+      const x = parseFloat(nums[i]), y = parseFloat(nums[i + 1]);
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+    return [(minX + maxX) * 0.5, (minY + maxY) * 0.5];
+  }
+
+  // Compute shared center per feature group (eyes, brows, mouth) so all paths in a group scale around the same exact center
+  const groupCenter = new Map();
+  for (const p of rawPaths) {
+    if (p.groupIdx >= 1 && p.groupIdx <= 3 && !groupCenter.has(p.groupIdx)) {
+      const grpPaths = rawPaths.filter((q) => q.groupIdx === p.groupIdx);
+      let sx = 0, sy = 0;
+      for (const q of grpPaths) { const [cx, cy] = pathCenter(q.d); sx += cx; sy += cy; }
+      groupCenter.set(p.groupIdx, [sx / grpPaths.length, sy / grpPaths.length]);
+    }
+  }
+
   // Classify DiceBear Adventurer groups:
   // groupIdx 0 = base head/ears/neck, 1 = eyes, 2 = eyebrows, 3 = mouth, last = hair
   const maxGroup = rawPaths.reduce((mx, p) => Math.max(mx, p.groupIdx), 0);
@@ -136,19 +162,24 @@ function parseDiceBearSvgToRiggedHead(svgText, { targetWidth = 148, headOriginY 
     let pivot = null;
     if (p.groupIdx === 1) {
       faceBind = "eye_l";
-      pivot = [470, 480]; // eye center in DiceBear 762x762 space
+      pivot = groupCenter.get(1);
     } else if (p.groupIdx === 2) {
       faceBind = "brow_l";
-      pivot = [470, 415];
+      pivot = groupCenter.get(2);
     } else if (p.groupIdx === 3) {
       faceBind = "mouth";
-      pivot = [470, 585];
+      pivot = groupCenter.get(3);
     } else if (p.groupIdx >= 4 && p.groupIdx === maxGroup) {
       faceBind = "hair_front";
     }
 
-    const posX = (-vbW * 0.5 + p.tx) * sc;
-    const posY = headOriginY + (-vbH * 0.52 + p.ty) * sc;
+    const baseX = (-vbW * 0.5 + p.tx) * sc;
+    const baseY = headOriginY + (-vbH * 0.52 + p.ty) * sc;
+    // Compensate for pre-scale pivot translation: pos + pivot + (x - pivot) * sc == base + x * sc
+    const px = pivot ? pivot[0] : 0;
+    const py = pivot ? pivot[1] : 0;
+    const posX = baseX - px * (1 - sc);
+    const posY = baseY - py * (1 - sc);
     layers.push({
       id: `pro_head_${p.groupIdx}_${idx}`,
       visibility: { from: 0, to: 10 },
@@ -166,7 +197,7 @@ function parseDiceBearSvgToRiggedHead(svgText, { targetWidth = 148, headOriginY 
         rotation: 0,
         opacity: 1,
         z: 20 + idx,
-        ...(pivot ? { pivot } : {}),
+        ...(pivot ? { pivot: [Number(px.toFixed(1)), Number(py.toFixed(1))] } : {}),
       },
     });
   });
