@@ -15,7 +15,7 @@ use vectorfilm_ai::{
     IntentRequest, OpenAiCompatiblePlanner, RuleBasedPlanner,
 };
 use vectorfilm_core::Project;
-use vectorfilm_export::{export_gif, export_lottie, export_video_ffmpeg, export_web_bundle};
+use vectorfilm_export::{export_gif, export_lottie, export_video_ffmpeg, export_web_bundle_json};
 use vectorfilm_render::gpu::WgpuRenderer;
 use vectorfilm_render::{render_frames_parallel, ResvgRenderer, VectorRenderer};
 use vectorfilm_viewer::serve_preview;
@@ -457,7 +457,11 @@ fn run(args: Args) -> Result<(), String> {
             } else if ext == "json" {
                 export_lottie(&project, fps, &out).map_err(|e| e.to_string())?
             } else if ext == "html" {
-                export_web_bundle(&project, project_base_dir(&file), fps, &out)
+                let raw_val: serde_json::Value = fs::read_to_string(&file)
+                    .ok()
+                    .and_then(|s| serde_json::from_str(&s).ok())
+                    .unwrap_or_else(|| serde_json::to_value(&project).unwrap_or_default());
+                export_web_bundle_json(&raw_val, project_base_dir(&file), fps, &out)
                     .map_err(|e| e.to_string())?
             } else {
                 export_video_ffmpeg(

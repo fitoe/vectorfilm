@@ -1402,7 +1402,8 @@ fn handle_client<R: VectorRenderer + ?Sized>(
         write_response(&mut stream, "200 OK", "application/json", &json)?;
     } else if method == "POST" && path.starts_with("/api/export_start") {
         let query = path.split_once('?').map(|(_, q)| q).unwrap_or("");
-        let resp = start_async_export_job(project, base_dir, query, override_size);
+        let raw_val = load_lossless_project_json(active_file.as_deref(), project);
+        let resp = start_async_export_job(project, raw_val, base_dir, query, override_size);
         let json = serde_json::to_vec(&resp).unwrap_or_else(|_| b"{}".to_vec());
         write_response(&mut stream, "200 OK", "application/json", &json)?;
     } else if path == "/api/export_status" {
@@ -1455,8 +1456,11 @@ fn handle_client<R: VectorRenderer + ?Sized>(
                 .map_err(|e| e.to_string()),
             "lottie" => vectorfilm_export::export_lottie(project, fps, &tmp_path)
                 .map_err(|e| e.to_string()),
-            "html" => vectorfilm_export::export_web_bundle(project, base_dir, fps, &tmp_path)
-                .map_err(|e| e.to_string()),
+            "html" => {
+                let raw_val = load_lossless_project_json(active_file.as_deref(), project);
+                vectorfilm_export::export_web_bundle_json(&raw_val, base_dir, fps, &tmp_path)
+                    .map_err(|e| e.to_string())
+            }
             _ => vectorfilm_export::export_video_ffmpeg(
                 project,
                 renderer,
@@ -1488,13 +1492,14 @@ fn handle_client<R: VectorRenderer + ?Sized>(
             .and_then(|p| p.file_name())
             .and_then(|n| n.to_str())
             .unwrap_or("");
+        let raw_val = load_lossless_project_json(active_file.as_deref(), project);
         let payload = serde_json::json!({
             "backend": renderer.backend_name(),
             "revision": *revision,
             "can_undo": !undo_stack.is_empty(),
             "active_file": active_name,
             "projects": discover_projects(base_dir),
-            "project": project
+            "project": raw_val
         });
         let json = serde_json::to_vec(&payload).unwrap_or_else(|_| b"{}".to_vec());
         write_response(&mut stream, "200 OK", "application/json", &json)?;
@@ -1505,6 +1510,8 @@ fn handle_client<R: VectorRenderer + ?Sized>(
         let resp = if let Ok(text) = fs::read_to_string(&target) {
             if let Ok(parsed) = serde_json::from_str::<Project>(&text) {
                 if parsed.validate().is_ok() {
+                    let raw_val: serde_json::Value = serde_json::from_str(&text)
+                        .unwrap_or_else(|_| serde_json::to_value(&parsed).unwrap_or_default());
                     *project = parsed;
                     *active_file = Some(target);
                     undo_stack.clear();
@@ -1517,7 +1524,7 @@ fn handle_client<R: VectorRenderer + ?Sized>(
                         "can_undo": false,
                         "active_file": fname,
                         "projects": discover_projects(base_dir),
-                        "project": project
+                        "project": raw_val
                     })
                 } else {
                     serde_json::json!({ "ok": false, "error": "project validation failed" })
@@ -1804,8 +1811,20 @@ fn take_async_export_file() -> Option<(String, Vec<u8>)> {
     Some((mime, bytes))
 }
 
+fn load_lossless_project_json(active_file: Option<&Path>, fallback: &Project) -> serde_json::Value {
+    if let Some(p) = active_file {
+        if let Ok(text) = fs::read_to_string(p) {
+            if let Ok(val) = serde_json::from_str::<serde_json::Value>(&text) {
+                return val;
+            }
+        }
+    }
+    serde_json::to_value(fallback).unwrap_or_default()
+}
+
 fn start_async_export_job(
     project: &Project,
+    raw_project: serde_json::Value,
     base_dir: &Path,
     query: &str,
     override_size: Option<(u32, u32)>,
@@ -1853,6 +1872,7 @@ fn start_async_export_job(
     }
 
     let proj_clone = project.clone();
+    let raw_clone = raw_project;
     let base_clone = base_dir.to_path_buf();
     let fmt_clone = fmt.clone();
     std::thread::spawn(move || {
@@ -1870,7 +1890,7 @@ fn start_async_export_job(
             }
             "html" => {
                 set_export_state("running", 35, "正在打包 60fps 纯矢量 HTML5...");
-                vectorfilm_export::export_web_bundle(&proj_clone, &base_clone, fps, &tmp_path)
+                vectorfilm_export::export_web_bundle_json(&raw_clone, &base_clone, fps, &tmp_path)
                     .map_err(|e| e.to_string())
             }
             _ => {

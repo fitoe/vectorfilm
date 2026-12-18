@@ -588,6 +588,19 @@ pub fn export_web_bundle(
     fps: f32,
     output_path: &Path,
 ) -> Result<usize, ExportError> {
+    let raw = serde_json::to_value(project).map_err(std::io::Error::other)?;
+    export_web_bundle_json(&raw, base_dir, fps, output_path)
+}
+
+/// Lossless standalone 60fps pure-vector HTML5 exporter from raw JSON `serde_json::Value`.
+/// Preserves 100% of v1/future runtime fields (stages, overrides, slots, rig_params, ik_skin,
+/// chain_skin, gait, cel_shade, taper, scene_light, style_profile, sound_cues, pivot).
+pub fn export_web_bundle_json(
+    raw_project: &serde_json::Value,
+    base_dir: &Path,
+    fps: f32,
+    output_path: &Path,
+) -> Result<usize, ExportError> {
     if !fps.is_finite() || fps <= 0.0 {
         return Err(ExportError::InvalidFps(fps));
     }
@@ -598,15 +611,39 @@ pub fn export_web_bundle(
     }
 
     let mut svg_map = std::collections::HashMap::new();
-    for asset in &project.assets {
-        if let Ok(svg) = fs::read_to_string(base_dir.join(&asset.source)) {
-            svg_map.insert(asset.id.clone(), svg);
+    if let Some(assets) = raw_project.get("assets").and_then(|v| v.as_array()) {
+        for asset in assets {
+            if let (Some(id), Some(src)) = (
+                asset.get("id").and_then(|v| v.as_str()),
+                asset.get("source").and_then(|v| v.as_str()),
+            ) {
+                if let Ok(svg) = fs::read_to_string(base_dir.join(src)) {
+                    svg_map.insert(id.to_string(), svg);
+                }
+            }
         }
     }
 
-    let total_frames = ((project.duration * fps).round() as usize).max(1);
+    let duration = raw_project.get("duration").and_then(|v| v.as_f64()).unwrap_or(1.0) as f32;
+    let width = raw_project
+        .get("canvas")
+        .and_then(|c| c.get("width"))
+        .and_then(|v| v.as_u64())
+        .unwrap_or(1280);
+    let height = raw_project
+        .get("canvas")
+        .and_then(|c| c.get("height"))
+        .and_then(|v| v.as_u64())
+        .unwrap_or(720);
+    let title = raw_project
+        .get("title")
+        .or_else(|| raw_project.get("project"))
+        .and_then(|v| v.as_str())
+        .unwrap_or("vectorfilm");
+
+    let total_frames = ((duration * fps).round() as usize).max(1);
     let payload = serde_json::json!({
-        "project": project,
+        "project": raw_project,
         "fps": fps,
         "assets": svg_map
     });
@@ -696,10 +733,10 @@ window.addEventListener('keydown', (e) => {{ if (e.code === 'Space') {{ e.preven
 </script>
 </body>
 </html>"#,
-        title = project.project,
-        w = project.canvas.width,
-        h = project.canvas.height,
-        dur = project.duration,
+        title = title,
+        w = width,
+        h = height,
+        dur = duration,
         b64_data = b64_data,
         runtime_js = UNIFIED_PLAYER_RUNTIME_JS,
     );
