@@ -7,6 +7,10 @@ use thiserror::Error;
 use vectorfilm_core::Project;
 use vectorfilm_render::{Pixmap, RenderError, VectorRenderer};
 
+/// Single-source-of-truth 60fps VectorFilm Canvas2D engine runtime shared across
+/// local Studio preview, standalone HTML5 export, and web platform.
+pub const UNIFIED_PLAYER_RUNTIME_JS: &str = include_str!("../../../runtime/vectorfilm-player.js");
+
 #[derive(Debug, Error)]
 pub enum ExportError {
     #[error("render error: {0}")]
