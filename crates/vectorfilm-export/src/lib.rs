@@ -76,6 +76,33 @@ pub fn export_video_ffmpeg<R: VectorRenderer + ?Sized>(
     ffmpeg_bin: Option<&Path>,
     asset_base_dir: Option<&Path>,
 ) -> Result<usize, ExportError> {
+    export_video_ffmpeg_with_progress(
+        project,
+        renderer,
+        fps,
+        output_path,
+        override_size,
+        ffmpeg_bin,
+        asset_base_dir,
+        |_, _| true,
+    )
+}
+
+/// Same as `export_video_ffmpeg`, invoking `on_progress(current_frame, total_frames) -> bool`
+/// after each frame. Return `false` to cancel export cleanly.
+pub fn export_video_ffmpeg_with_progress<R: VectorRenderer + ?Sized, F>(
+    project: &Project,
+    renderer: &mut R,
+    fps: f32,
+    output_path: &Path,
+    override_size: Option<(u32, u32)>,
+    ffmpeg_bin: Option<&Path>,
+    asset_base_dir: Option<&Path>,
+    mut on_progress: F,
+) -> Result<usize, ExportError>
+where
+    F: FnMut(usize, usize) -> bool,
+{
     if !fps.is_finite() || fps <= 0.0 {
         return Err(ExportError::InvalidFps(fps));
     }
@@ -107,11 +134,20 @@ pub fn export_video_ffmpeg<R: VectorRenderer + ?Sized>(
 
     let base_dir = asset_base_dir.unwrap_or_else(|| Path::new("."));
     let mut audio_inputs = Vec::new();
-    for track in &project.audio {
-        let p = base_dir.join(&track.source);
-        if p.exists() {
-            cmd.arg("-i").arg(&p);
-            audio_inputs.push((track.start, track.volume));
+    let master_track = project
+        .audio
+        .iter()
+        .find(|t| t.kind == "master" && base_dir.join(&t.source).exists());
+    if let Some(track) = master_track {
+        cmd.arg("-i").arg(base_dir.join(&track.source));
+        audio_inputs.push((track.start, track.volume));
+    } else {
+        for track in &project.audio {
+            let p = base_dir.join(&track.source);
+            if p.exists() {
+                cmd.arg("-i").arg(&p);
+                audio_inputs.push((track.start, track.volume));
+            }
         }
     }
 
@@ -162,6 +198,7 @@ pub fn export_video_ffmpeg<R: VectorRenderer + ?Sized>(
     })?;
 
     let total_frames = ((project.duration * fps).round() as usize).max(1);
+    let mut cancelled = false;
     {
         let mut stdin = child
             .stdin
@@ -169,12 +206,24 @@ pub fn export_video_ffmpeg<R: VectorRenderer + ?Sized>(
             .ok_or_else(|| std::io::Error::other("failed to open ffmpeg stdin"))?;
 
         for frame_idx in 0..total_frames {
+            if !on_progress(frame_idx, total_frames) {
+                cancelled = true;
+                break;
+            }
             let time = (frame_idx as f32 / fps).min(project.duration);
             let scene = project.evaluate_at(time);
             let pixmap = renderer.render_scene(&scene, Some((width, height)))?;
             let rgba = pixmap_to_unpremul_rgba(&pixmap);
             stdin.write_all(&rgba)?;
+            let _ = on_progress(frame_idx + 1, total_frames);
         }
+    }
+
+    if cancelled {
+        let _ = child.kill();
+        let _ = child.wait();
+        let _ = fs::remove_file(output_path);
+        return Err(ExportError::Io(std::io::Error::other("export cancelled")));
     }
 
     let output = child.wait_with_output()?;

@@ -783,7 +783,11 @@ const VIEWER_HTML: &str = r#"<!doctype html>
       updateExportModalFields();
     };
     function closeExportModal() {
-      if (exportingNow) { exportAbort = true; return; }
+      if (exportingNow) {
+        exportAbort = true;
+        fetch('/api/export_cancel', { method: 'POST' }).catch(() => {});
+        return;
+      }
       exportModal.classList.remove('open');
     }
     exportModalClose.onclick = closeExportModal;
@@ -1134,14 +1138,35 @@ const VIEWER_HTML: &str = r#"<!doctype html>
           await exportVideoInBrowser(fmt, reqW, reqH, fps, bitrate);
           setExpProgress(100, '导出完成，已开始下载！');
         } else {
-          setExpProgress(18, `正在生成 ${fmt.toUpperCase()} 文件...`);
-          const url = `/api/export?format=${encodeURIComponent(fmt)}&fps=${fps}&audio=${includeAudio}${resParams}`;
-          const res = await fetch(url);
-          if (!res.ok) throw new Error(await res.text());
-          setExpProgress(85, '打包完成，正在下载...');
-          const blob = await res.blob();
-          downloadBlob(blob, `${meta.project}.${fmt === 'lottie' ? 'lottie.json' : fmt}`);
-          setExpProgress(100, '导出完成！');
+          setExpProgress(2, `正在准备导出 ${fmt.toUpperCase()}...`);
+          const startUrl = `/api/export_start?format=${encodeURIComponent(fmt)}&fps=${fps}&audio=${includeAudio}${resParams}`;
+          const startRes = await fetch(startUrl, { method: 'POST' });
+          if (!startRes.ok) throw new Error(await startRes.text());
+          const startData = await startRes.json();
+          if (!startData.ok) throw new Error(startData.error || '无法启动导出任务');
+          while (true) {
+            if (exportAbort) {
+              await fetch('/api/export_cancel', { method: 'POST' }).catch(() => {});
+              throw new Error('已取消导出');
+            }
+            await new Promise(res => setTimeout(res, 250));
+            const stRes = await fetch('/api/export_status');
+            if (!stRes.ok) throw new Error('读取导出进度失败');
+            const st = await stRes.json();
+            setExpProgress(st.progress || 0, st.message || '正在渲染...');
+            if (st.state === 'done') {
+              const dlRes = await fetch('/api/export_download');
+              if (!dlRes.ok) throw new Error('下载导出文件失败');
+              const blob = await dlRes.blob();
+              downloadBlob(blob, st.filename || `${meta.project}.${fmt === 'lottie' ? 'lottie.json' : fmt}`);
+              setExpProgress(100, '导出完成，已开始下载！');
+              break;
+            } else if (st.state === 'cancelled') {
+              throw new Error('已取消导出');
+            } else if (st.state === 'error') {
+              throw new Error(st.message || '导出失败');
+            }
+          }
         }
       } catch (e) {
         if (e.message !== '已取消导出') alert('导出失败: ' + e.message);
@@ -1331,6 +1356,27 @@ fn handle_client<R: VectorRenderer + ?Sized>(
         let resp = get_ffmpeg_install_status();
         let json = serde_json::to_vec(&resp).unwrap_or_else(|_| b"{}".to_vec());
         write_response(&mut stream, "200 OK", "application/json", &json)?;
+    } else if method == "POST" && path.starts_with("/api/export_start") {
+        let query = path.split_once('?').map(|(_, q)| q).unwrap_or("");
+        let resp = start_async_export_job(project, base_dir, query, override_size);
+        let json = serde_json::to_vec(&resp).unwrap_or_else(|_| b"{}".to_vec());
+        write_response(&mut stream, "200 OK", "application/json", &json)?;
+    } else if path == "/api/export_status" {
+        let resp = get_async_export_status();
+        let json = serde_json::to_vec(&resp).unwrap_or_else(|_| b"{}".to_vec());
+        write_response(&mut stream, "200 OK", "application/json", &json)?;
+    } else if method == "POST" && path == "/api/export_cancel" {
+        cancel_async_export_job();
+        write_response(&mut stream, "200 OK", "application/json", br#"{"ok":true}"#)?;
+    } else if path == "/api/export_download" {
+        match take_async_export_file() {
+            Some((mime, bytes)) => {
+                write_response(&mut stream, "200 OK", &mime, &bytes)?;
+            }
+            None => {
+                write_response(&mut stream, "404 Not Found", "text/plain", b"export file not ready")?;
+            }
+        }
     } else if path.starts_with("/api/export") {
         let query = path.split_once('?').map(|(_, q)| q).unwrap_or("");
         let fmt = parse_query_param(query, "format").unwrap_or_else(|| "mp4".to_string());
@@ -1635,6 +1681,195 @@ fn apply_natural_language_edit(
         }
         Err(e) => serde_json::json!({ "ok": false, "error": e.to_string() }),
     }
+}
+
+struct AsyncExportState {
+    state: String,
+    progress: u32,
+    message: String,
+    file_path: Option<PathBuf>,
+    mime: String,
+    filename: String,
+    cancel: std::sync::Arc<std::sync::atomic::AtomicBool>,
+}
+
+fn async_export_lock() -> &'static std::sync::Mutex<AsyncExportState> {
+    static CELL: std::sync::OnceLock<std::sync::Mutex<AsyncExportState>> =
+        std::sync::OnceLock::new();
+    CELL.get_or_init(|| {
+        std::sync::Mutex::new(AsyncExportState {
+            state: "idle".to_string(),
+            progress: 0,
+            message: String::new(),
+            file_path: None,
+            mime: "application/octet-stream".to_string(),
+            filename: String::new(),
+            cancel: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+        })
+    })
+}
+
+fn set_export_state(state: &str, progress: u32, message: impl Into<String>) {
+    if let Ok(mut g) = async_export_lock().lock() {
+        g.state = state.to_string();
+        g.progress = progress.min(100);
+        g.message = message.into();
+    }
+}
+
+fn get_async_export_status() -> serde_json::Value {
+    if let Ok(g) = async_export_lock().lock() {
+        serde_json::json!({
+            "state": g.state,
+            "progress": g.progress,
+            "message": g.message,
+            "filename": g.filename,
+        })
+    } else {
+        serde_json::json!({ "state": "idle", "progress": 0, "message": "" })
+    }
+}
+
+fn cancel_async_export_job() {
+    if let Ok(mut g) = async_export_lock().lock() {
+        g.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+        if g.state == "running" {
+            g.state = "cancelled".to_string();
+            g.message = "已取消导出".to_string();
+        }
+    }
+}
+
+fn take_async_export_file() -> Option<(String, Vec<u8>)> {
+    let (path, mime) = {
+        let mut g = async_export_lock().lock().ok()?;
+        let p = g.file_path.take()?;
+        (p, g.mime.clone())
+    };
+    let bytes = fs::read(&path).ok()?;
+    let _ = fs::remove_file(&path);
+    Some((mime, bytes))
+}
+
+fn start_async_export_job(
+    project: &Project,
+    base_dir: &Path,
+    query: &str,
+    override_size: Option<(u32, u32)>,
+) -> serde_json::Value {
+    let fmt = parse_query_param(query, "format").unwrap_or_else(|| "mp4".to_string());
+    let fps: f32 = parse_query_param(query, "fps")
+        .and_then(|s| s.parse::<f32>().ok())
+        .map(|v| v.clamp(1.0, 60.0))
+        .unwrap_or(if fmt == "gif" { 12.0 } else { 24.0 });
+    let req_size = match (
+        parse_query_param(query, "w").and_then(|s| s.parse::<u32>().ok()),
+        parse_query_param(query, "h").and_then(|s| s.parse::<u32>().ok()),
+    ) {
+        (Some(w), Some(h)) if w >= 160 && h >= 90 => Some((w.min(3840), h.min(2160))),
+        _ => override_size,
+    };
+    let include_audio = parse_query_param(query, "audio").as_deref() != Some("0");
+    let custom_ffmpeg = parse_query_param(query, "ffmpeg")
+        .filter(|s| !s.trim().is_empty())
+        .or_else(detect_ffmpeg_binary);
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    let (ext, mime) = match fmt.as_str() {
+        "gif" => ("gif", "image/gif"),
+        "lottie" => ("lottie.json", "application/json"),
+        "html" => ("html", "text/html; charset=utf-8"),
+        _ => ("mp4", "video/mp4"),
+    };
+    let tmp_path = std::env::temp_dir().join(format!("vectorfilm_studio_async_{stamp}.{ext}"));
+    let filename = format!("{}.{ext}", project.project);
+    let cancel_flag = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    if let Ok(mut g) = async_export_lock().lock() {
+        g.cancel.store(true, std::sync::atomic::Ordering::Relaxed);
+        if let Some(old) = g.file_path.take() {
+            let _ = fs::remove_file(old);
+        }
+        g.state = "running".to_string();
+        g.progress = 2;
+        g.message = format!("正在启动 {} 导出任务...", fmt.to_uppercase());
+        g.mime = mime.to_string();
+        g.filename = filename;
+        g.cancel = cancel_flag.clone();
+    }
+
+    let proj_clone = project.clone();
+    let base_clone = base_dir.to_path_buf();
+    let fmt_clone = fmt.clone();
+    std::thread::spawn(move || {
+        let mut cpu_renderer = vectorfilm_render::ResvgRenderer::new(&base_clone);
+        let res = match fmt_clone.as_str() {
+            "gif" => {
+                set_export_state("running", 12, "正在渲染 GIF 动图帧...");
+                vectorfilm_export::export_gif(&proj_clone, &mut cpu_renderer, fps, &tmp_path, req_size)
+                    .map_err(|e| e.to_string())
+            }
+            "lottie" => {
+                set_export_state("running", 35, "正在导出 Lottie 矢量 JSON...");
+                vectorfilm_export::export_lottie(&proj_clone, fps, &tmp_path)
+                    .map_err(|e| e.to_string())
+            }
+            "html" => {
+                set_export_state("running", 35, "正在打包 60fps 纯矢量 HTML5...");
+                vectorfilm_export::export_web_bundle(&proj_clone, &base_clone, fps, &tmp_path)
+                    .map_err(|e| e.to_string())
+            }
+            _ => {
+                let flag = cancel_flag.clone();
+                vectorfilm_export::export_video_ffmpeg_with_progress(
+                    &proj_clone,
+                    &mut cpu_renderer,
+                    fps,
+                    &tmp_path,
+                    req_size,
+                    custom_ffmpeg.as_deref().map(Path::new),
+                    if include_audio { Some(base_clone.as_path()) } else { None },
+                    move |cur, total| {
+                        if flag.load(std::sync::atomic::Ordering::Relaxed) {
+                            return false;
+                        }
+                        let pct = ((cur as f32 / total.max(1) as f32) * 94.0).round() as u32;
+                        let msg = if cur >= total {
+                            "正在封装 MP4 视频与音轨...".to_string()
+                        } else {
+                            format!("正在渲染并编码第 {cur} / {total} 帧...")
+                        };
+                        set_export_state("running", pct.max(2), msg);
+                        true
+                    },
+                )
+                .map_err(|e| e.to_string())
+            }
+        };
+
+        if cancel_flag.load(std::sync::atomic::Ordering::Relaxed) {
+            let _ = fs::remove_file(&tmp_path);
+            set_export_state("cancelled", 0, "已取消导出");
+            return;
+        }
+        match res {
+            Ok(_) => {
+                if let Ok(mut g) = async_export_lock().lock() {
+                    g.file_path = Some(tmp_path);
+                    g.state = "done".to_string();
+                    g.progress = 100;
+                    g.message = "导出完成，准备下载...".to_string();
+                }
+            }
+            Err(e) => {
+                let _ = fs::remove_file(&tmp_path);
+                set_export_state("error", 0, e);
+            }
+        }
+    });
+
+    serde_json::json!({ "ok": true, "state": "running" })
 }
 
 fn local_portable_ffmpeg_path() -> Option<PathBuf> {
