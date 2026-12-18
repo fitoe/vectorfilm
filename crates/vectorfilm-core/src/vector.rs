@@ -354,10 +354,8 @@ fn tokenize_svg_d(d: &str) -> Vec<String> {
             i += 1;
         } else if b == b'-' || b == b'+' || b == b'.' || b.is_ascii_digit() {
             let start = i;
-            if b == b'-' || b == b'+' {
-                i += 1;
-            }
             let mut has_dot = b == b'.';
+            i += 1;
             while i < bytes.len() {
                 let c = bytes[i];
                 if c.is_ascii_digit() {
