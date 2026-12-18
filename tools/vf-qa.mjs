@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// VectorFilm Engine Asset & Scene QA Gate (Content-Agnostic Quality Contract Validator)
-// Usage: node tools/vf-qa.mjs <scene_or_vfpack.json> [--json] [--min-score 80]
-// Exit code 0 = PASS, 1 = FAIL (blocked by QA gate)
+// VectorFilm Validator CLI
+// Usage:
+//   node tools/vf-qa.mjs <file.json> --strict-core   (Engine-neutral technical validation only: zero aesthetic opinions)
+//   node tools/vf-qa.mjs <file.json> [--min-score 80] [--json]  (Optional external aesthetic QA plugin mode)
 
 import fs from "node:fs";
 import path from "node:path";
@@ -13,7 +14,7 @@ function isCharacterSymbol(sym) {
   return hasHead && hasBody;
 }
 
-function validateSymbol(sym, issues) {
+function validateSymbol(sym, issues, strictCore = false) {
   const layers = Array.isArray(sym.layers) ? sym.layers : [];
   const parts = Array.isArray(sym.parts) ? sym.parts : [];
   const totalCount = layers.length + parts.length;
@@ -50,7 +51,7 @@ function validateSymbol(sym, issues) {
     }
   }
 
-  if (isCharacterSymbol(sym)) {
+  if (!strictCore && isCharacterSymbol(sym)) {
     const ids = layers.map((l) => String(l.id || "").toLowerCase());
     const hasEyes = ids.some((id) => /eye|visor|pupil|lash|feature/.test(id));
     const hasMouth = ids.some((id) => /mouth|lip|beak|visor|beard/.test(id));
@@ -96,14 +97,15 @@ function validateSymbol(sym, issues) {
   }
 }
 
-export function auditVectorFilmAsset(doc) {
+export function auditVectorFilmAsset(doc, opts = {}) {
+  const strictCore = !!opts.strictCore;
   const issues = [];
   const isPack = doc?.schema?.startsWith("vectorfilm.vfpack") || (!!doc?.symbol && !doc?.shots);
   const symbols = [];
   if (Array.isArray(doc?.symbols)) symbols.push(...doc.symbols);
   if (doc?.symbol) symbols.push(doc.symbol);
 
-  for (const sym of symbols) validateSymbol(sym, issues);
+  for (const sym of symbols) validateSymbol(sym, issues, strictCore);
 
   if (!isPack) {
     const symSet = new Set(symbols.map((s) => s.id));
@@ -163,7 +165,7 @@ export function auditVectorFilmAsset(doc) {
       }
     }
 
-    if (!doc?.style_profile) {
+    if (!strictCore && !doc?.style_profile) {
       issues.push({
         severity: "info",
         code: "missing_style_profile",
@@ -196,11 +198,12 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(im
   }
   const file = args[0];
   const asJson = args.includes("--json");
+  const strictCore = args.includes("--strict-core");
   const minIdx = args.indexOf("--min-score");
   const minScore = minIdx >= 0 ? Number(args[minIdx + 1]) : 80;
   const doc = JSON.parse(fs.readFileSync(file, "utf8"));
-  const report = auditVectorFilmAsset(doc);
-  const passed = report.errors === 0 && report.score >= minScore;
+  const report = auditVectorFilmAsset(doc, { strictCore });
+  const passed = report.errors === 0 && (strictCore || report.score >= minScore);
 
   if (asJson) {
     console.log(JSON.stringify({ file, passed, ...report }, null, 2));
