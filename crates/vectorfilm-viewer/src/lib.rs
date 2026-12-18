@@ -305,6 +305,7 @@ const VIEWER_HTML: &str = r#"<!doctype html>
 
   <main class="monitor">
     <div id="stageFrame" class="stage-frame">
+      <canvas id="stageCanvas" width="1280" height="720" style="width:100%;height:100%;object-fit:contain;display:none;"></canvas>
       <img id="stagePrev" class="hidden" alt="上一版" />
       <img id="stage" alt="作品预览" />
     </div>
@@ -429,6 +430,8 @@ const VIEWER_HTML: &str = r#"<!doctype html>
 
   <script>
     const stage = document.getElementById('stage');
+    const stageCanvas = document.getElementById('stageCanvas');
+    const sctx = stageCanvas.getContext('2d');
     const stagePrev = document.getElementById('stagePrev');
     const stageFrame = document.getElementById('stageFrame');
     const compareBtn = document.getElementById('compareBtn');
@@ -591,6 +594,8 @@ const VIEWER_HTML: &str = r#"<!doctype html>
 
     function applyProjectMeta(data) {
       meta = data.project;
+      symMap = new Map((meta.symbols || []).map(s => [s.id, s]));
+      path2dCache.clear();
       if (typeof data.revision === 'number') revision = data.revision;
       audioPlayers.forEach(p => p.el.pause());
       const tracks = meta.audio || [];
@@ -661,9 +666,424 @@ const VIEWER_HTML: &str = r#"<!doctype html>
       renderAt(currentTime);
     }
 
+    let symMap = new Map();
+    const path2dCache = new Map();
+    const svgPathCache = new Map();
+    const SVG_NS = 'http://www.w3.org/2000/svg';
+
+    function canUseFastVectorCanvas() {
+      return meta && (!meta.assets || meta.assets.length === 0) && !debugBones && !compareMode;
+    }
+    function vfPath2D(d) {
+      let p = path2dCache.get(d);
+      if (!p) { p = new Path2D(d); path2dCache.set(d, p); }
+      return p;
+    }
+    function vfRgba(c, mul = 1) {
+      if (!c) return 'rgba(0,0,0,0)';
+      return `rgba(${Math.round(c[0])},${Math.round(c[1])},${Math.round(c[2])},${(c[3] / 255) * mul})`;
+    }
+    function vfEase(e, u) {
+      u = Math.max(0, Math.min(1, u));
+      if (!e || e === 'linear') return u;
+      if (e === 'step') return u < 1 ? 0 : 1;
+      if (e === 'ease_in') return u * u * u;
+      if (e === 'ease_out') return 1 - Math.pow(1 - u, 3);
+      if (e === 'ease_in_out') return u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;
+      return u;
+    }
+    function vfLerp(a, b, u) {
+      if (Array.isArray(a)) return a.map((v, i) => v + (b[i] - v) * u);
+      return a + (b - a) * u;
+    }
+    function vfKfT(k) { return Array.isArray(k) ? k[0] : k.time; }
+    function vfKfV(k) { return Array.isArray(k) ? k[1] : k.value; }
+    function vfKfE(k) { return Array.isArray(k) ? k[2] : k.easing; }
+    function vfSample(anim, t, fb) {
+      if (anim === undefined || anim === null) return fb;
+      if (typeof anim === 'number' || Array.isArray(anim)) return anim;
+      const kfs = anim.keyframes;
+      if (!Array.isArray(kfs) || kfs.length === 0) return fb;
+      if (t <= vfKfT(kfs[0])) return vfKfV(kfs[0]);
+      const last = kfs[kfs.length - 1];
+      if (t >= vfKfT(last)) return vfKfV(last);
+      for (let i = 0; i < kfs.length - 1; i++) {
+        const k0 = kfs[i], k1 = kfs[i + 1];
+        const t0 = vfKfT(k0), t1 = vfKfT(k1);
+        if (t >= t0 && t <= t1) {
+          const u = vfEase(vfKfE(k0), (t - t0) / Math.max(1e-6, t1 - t0));
+          return vfLerp(vfKfV(k0), vfKfV(k1), u);
+        }
+      }
+      return vfKfV(last);
+    }
+    function vfTransform(tf, t) {
+      const d = tf || {};
+      return {
+        position: vfSample(d.position, t, [0, 0]),
+        scale: vfSample(d.scale, t, [1, 1]),
+        rotation: vfSample(d.rotation, t, 0),
+        rotation_x: vfSample(d.rotation_x, t, 0),
+        rotation_y: vfSample(d.rotation_y, t, 0),
+        opacity: vfSample(d.opacity, t, 1),
+        z: vfSample(d.z, t, 0),
+      };
+    }
+    function vfBlend(m) {
+      if (m === 'add') return 'lighter';
+      if (m === 'screen') return 'screen';
+      if (m === 'multiply') return 'multiply';
+      if (m === 'overlay') return 'overlay';
+      return 'source-over';
+    }
+    function vfApply25D(ctx, tf, cam, screenSpace) {
+      const W = meta.canvas.width, H = meta.canvas.height;
+      const cx = W * 0.5, cy = H * 0.5;
+      if (!screenSpace && cam) {
+        const persp = cam.perspective > 10 ? cam.perspective : 0;
+        const zRel = (tf.z || 0) - (cam.z || 0);
+        const pScale = persp > 0 ? Math.max(0.12, persp / Math.max(80, persp - zRel)) : 1.0;
+        ctx.translate(cx, cy);
+        ctx.scale(cam.zoom * pScale, cam.zoom * pScale);
+        if (cam.roll) ctx.rotate(-cam.roll * Math.PI / 180);
+        ctx.translate(-cx - cam.position[0], -cy - cam.position[1]);
+      }
+      ctx.translate(tf.position[0], tf.position[1]);
+      if (tf.rotation) ctx.rotate(tf.rotation * Math.PI / 180);
+      const rx = Math.cos((tf.rotation_x || 0) * Math.PI / 180);
+      const ry = Math.cos((tf.rotation_y || 0) * Math.PI / 180);
+      ctx.scale(tf.scale[0] * ry, tf.scale[1] * rx);
+    }
+    function vfFilters(ctx, filters, t) {
+      if (!filters || !filters.length) return;
+      for (const fl of filters) {
+        if (fl.kind === 'drop_shadow') {
+          ctx.shadowOffsetX = fl.offset[0]; ctx.shadowOffsetY = fl.offset[1];
+          ctx.shadowBlur = fl.blur; ctx.shadowColor = vfRgba(vfSample(fl.color, t, [0,0,0,180]), 1);
+        } else if (fl.kind === 'glow') {
+          ctx.shadowOffsetX = 0; ctx.shadowOffsetY = 0;
+          ctx.shadowBlur = fl.blur * 1.25; ctx.shadowColor = vfRgba(vfSample(fl.color, t, [255,255,255,180]), Math.min(1, fl.strength || 1));
+        } else if (fl.kind === 'blur' && fl.radius > 0.5) {
+          ctx.filter = `blur(${fl.radius.toFixed(1)}px)`;
+        }
+      }
+    }
+    function vfFollowPath(fp, t) {
+      if (!fp || !fp.d) return null;
+      let el = svgPathCache.get(fp.d);
+      if (!el) {
+        el = document.createElementNS(SVG_NS, 'path');
+        el.setAttribute('d', fp.d);
+        svgPathCache.set(fp.d, el);
+      }
+      const total = el.getTotalLength();
+      if (!total || !isFinite(total)) return null;
+      const len = Math.max(0, Math.min(1, vfSample(fp.progress, t, 0))) * total;
+      const pt = el.getPointAtLength(len);
+      let angle = 0;
+      if (fp.orient_to_path) {
+        const p0 = el.getPointAtLength(Math.max(0, len - 1));
+        const p1 = el.getPointAtLength(Math.min(total, len + 1));
+        angle = Math.atan2(p1.y - p0.y, p1.x - p0.x) * 180 / Math.PI;
+      }
+      return { x: pt.x, y: pt.y, angle };
+    }
+    function vfDrawShape(ctx, vs, t, ovColor) {
+      let d = vs.d;
+      if ((!d || !d.length) && Array.isArray(vs.path_keyframes) && vs.path_keyframes.length) {
+        let chosen = vs.path_keyframes[0].d;
+        for (const pk of vs.path_keyframes) { if (t >= pk.time) chosen = pk.d; }
+        d = chosen;
+      }
+      if (!d) return;
+      const p2d = vfPath2D(d);
+      if (vs.fill || ovColor) {
+        if (ovColor) {
+          ctx.fillStyle = vfRgba(ovColor, 1);
+        } else if (vs.fill.kind === 'solid') {
+          ctx.fillStyle = vfRgba(vfSample(vs.fill.color, t, [255,255,255,255]), 1);
+        } else if (vs.fill.kind === 'linear_gradient') {
+          const g = ctx.createLinearGradient(vs.fill.start[0], vs.fill.start[1], vs.fill.end[0], vs.fill.end[1]);
+          if (vs.fill.stops && vs.fill.stops.length >= 2) {
+            for (const s of vs.fill.stops) g.addColorStop(s.offset, vfRgba(vfSample(s.color, t, [255,255,255,255]), 1));
+          } else {
+            g.addColorStop(0, vfRgba(vfSample(vs.fill.color_start, t, [255,255,255,255]), 1));
+            g.addColorStop(1, vfRgba(vfSample(vs.fill.color_end, t, [0,0,0,255]), 1));
+          }
+          ctx.fillStyle = g;
+        } else if (vs.fill.kind === 'radial_gradient') {
+          const g = ctx.createRadialGradient(vs.fill.center[0], vs.fill.center[1], 0, vs.fill.center[0], vs.fill.center[1], Math.max(1, vs.fill.radius));
+          if (vs.fill.stops && vs.fill.stops.length >= 2) {
+            for (const s of vs.fill.stops) g.addColorStop(s.offset, vfRgba(vfSample(s.color, t, [255,255,255,255]), 1));
+          } else {
+            g.addColorStop(0, vfRgba(vfSample(vs.fill.color_inner, t, [255,255,255,255]), 1));
+            g.addColorStop(1, vfRgba(vfSample(vs.fill.color_outer, t, [0,0,0,255]), 1));
+          }
+          ctx.fillStyle = g;
+        }
+        const rule = ((d.match(/[Mm]/g) || []).length > 1) ? 'evenodd' : 'nonzero';
+        ctx.fill(p2d, rule);
+      }
+      if (vs.stroke) {
+        const w = vfSample(vs.stroke.width, t, 1);
+        if (w > 0.05) {
+          ctx.strokeStyle = vfRgba(vfSample(vs.stroke.color, t, [255,255,255,255]), 1);
+          ctx.lineWidth = w; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+          ctx.stroke(p2d);
+        }
+      }
+    }
+    function vfResolveTf(layer, localT, byId, cache) {
+      if (cache.has(layer.id)) return cache.get(layer.id);
+      const tf = vfTransform(layer.transform, localT);
+      if (layer.follow_path) {
+        const fp = vfFollowPath(layer.follow_path, localT);
+        if (fp) {
+          tf.position = [fp.x, fp.y];
+          if (layer.follow_path.orient_to_path) tf.rotation += fp.angle;
+        }
+      }
+      if (layer.parent && byId.has(layer.parent)) {
+        const p = vfResolveTf(byId.get(layer.parent), localT, byId, cache);
+        const rad = (p.rotation || 0) * Math.PI / 180;
+        const c = Math.cos(rad), s = Math.sin(rad);
+        const sx = tf.position[0] * p.scale[0], sy = tf.position[1] * p.scale[1];
+        tf.position = [p.position[0] + sx * c - sy * s, p.position[1] + sx * s + sy * c];
+        tf.scale = [tf.scale[0] * p.scale[0], tf.scale[1] * p.scale[1]];
+        tf.rotation += p.rotation;
+        tf.opacity *= p.opacity;
+        tf.z += p.z;
+      }
+      cache.set(layer.id, tf);
+      return tf;
+    }
+    function vfDrawSymbol(ctx, inst, localT, depth) {
+      if (depth > 4) return;
+      const sym = symMap.get(inst.symbol);
+      if (!sym) return;
+      const dur = Math.max(0.05, sym.duration || 1.0);
+      let st = localT * (inst.speed ?? 1.0) + (inst.time_offset || 0);
+      if (inst.play_mode === 'single_frame' && inst.frame_time != null) st = inst.frame_time;
+      else if (inst.play_mode === 'play_once') st = Math.max(0, Math.min(dur, st));
+      else st = ((st % dur) + dur) % dur;
+
+      const ov = inst.color_overrides || {};
+      const items = [];
+      let seq = 0;
+      if (Array.isArray(sym.parts)) {
+        for (const part of sym.parts) items.push({ kind: 'part', part, z: 0, seq: seq++ });
+      }
+      if (Array.isArray(sym.layers) && sym.layers.length) {
+        const sById = new Map(sym.layers.map(l => [l.id, l]));
+        const sCache = new Map();
+        for (const l of sym.layers) {
+          if (l.is_mask) continue;
+          if (l.visibility && (st < l.visibility.from || st > l.visibility.to)) continue;
+          const tf = vfResolveTf(l, st, sById, sCache);
+          if (tf.opacity <= 0.002) continue;
+          items.push({ kind: 'layer', l, tf, z: tf.z || 0, seq: seq++ });
+        }
+      }
+      items.sort((a, b) => (a.z - b.z) || (a.seq - b.seq));
+      for (const it of items) {
+        if (it.kind === 'part') {
+          ctx.save();
+          if (it.part.offset) ctx.translate(it.part.offset[0], it.part.offset[1]);
+          vfDrawShape(ctx, it.part.shape, st, ov[it.part.id]);
+          ctx.restore();
+        } else {
+          const l = it.l, tf = it.tf;
+          ctx.save();
+          ctx.globalAlpha *= Math.max(0, Math.min(1, tf.opacity));
+          if (l.blend_mode && l.blend_mode !== 'normal') ctx.globalCompositeOperation = vfBlend(l.blend_mode);
+          ctx.translate(tf.position[0], tf.position[1]);
+          if (tf.rotation) ctx.rotate(tf.rotation * Math.PI / 180);
+          ctx.scale(tf.scale[0], tf.scale[1]);
+          vfFilters(ctx, l.filters, st);
+          if (l.vector_shape) vfDrawShape(ctx, l.vector_shape, st, ov[l.id]);
+          if (l.symbol_instance) vfDrawSymbol(ctx, l.symbol_instance, st, depth + 1);
+          ctx.restore();
+        }
+      }
+    }
+    function vfDrawParticles(ctx, l, localT) {
+      const em = l.particles;
+      if (!em || em.rate <= 0 || em.lifetime <= 0) return;
+      const total = Math.min(64, Math.max(1, Math.floor(em.rate * em.lifetime)));
+      const seed = em.seed || 1;
+      for (let i = 0; i < total; i++) {
+        const h1 = Math.sin(seed * 12.9898 + i * 78.233) * 43758.5453;
+        const h2 = Math.sin(seed * 39.346 + i * 11.135) * 24634.6345;
+        const h3 = Math.sin(seed * 93.989 + i * 67.345) * 19283.4821;
+        const r1 = h1 - Math.floor(h1), r2 = h2 - Math.floor(h2), r3 = h3 - Math.floor(h3);
+        const age = ((localT + r1 * em.lifetime) % em.lifetime);
+        const lifeU = age / em.lifetime;
+        const px = (r2 - 0.5) * (em.spread?.[0] || 0) + ((em.velocity?.[0] || 0) + (r3 - 0.5) * (em.velocity_jitter?.[0] || 0)) * age + 0.5 * (em.gravity?.[0] || 0) * age * age;
+        const py = (r3 - 0.5) * (em.spread?.[1] || 0) + ((em.velocity?.[1] || 0) + (r2 - 0.5) * (em.velocity_jitter?.[1] || 0)) * age + 0.5 * (em.gravity?.[1] || 0) * age * age;
+        const sc = (em.scale_range?.[0] || 0.5) + r1 * ((em.scale_range?.[1] || 1.0) - (em.scale_range?.[0] || 0.5));
+        const fade = Math.sin(lifeU * Math.PI);
+        if (fade <= 0.02) continue;
+        ctx.save();
+        ctx.globalAlpha *= fade;
+        ctx.translate(px, py);
+        ctx.scale(sc, sc);
+        if (l.vector_shape) vfDrawShape(ctx, l.vector_shape, localT, null);
+        ctx.restore();
+      }
+    }
+    function vfWrapLines(ctx, text, maxW) {
+      if (!maxW || maxW <= 0) return text.split('\n');
+      const out = [];
+      for (const para of text.split('\n')) {
+        let line = '';
+        for (const ch of para) {
+          const test = line + ch;
+          if (line.length > 0 && ctx.measureText(test).width > maxW) { out.push(line); line = ch; }
+          else line = test;
+        }
+        if (line.length > 0 || para.length === 0) out.push(line);
+      }
+      return out;
+    }
+    function drawFastVectorFrame(t) {
+      if (!meta || !meta.shots || !meta.shots.length) return;
+      const W = meta.canvas.width, H = meta.canvas.height;
+      if (stageCanvas.width !== W || stageCanvas.height !== H) {
+        stageCanvas.width = W; stageCanvas.height = H;
+      }
+      let shot = meta.shots[meta.shots.length - 1];
+      for (const s of meta.shots) {
+        if (t >= s.start && t <= s.start + s.duration) { shot = s; break; }
+      }
+      const localT = Math.max(0, Math.min(shot.duration, t - shot.start));
+      const bg = shot.background || meta.canvas.background || [12, 14, 24, 255];
+      const camRaw = shot.camera || {};
+      const cam = {
+        position: vfSample(camRaw.position, localT, [0, 0]),
+        zoom: vfSample(camRaw.zoom, localT, 1),
+        roll: vfSample(camRaw.roll, localT, 0),
+        z: vfSample(camRaw.z, localT, 0),
+        perspective: camRaw.perspective || 0,
+      };
+      let shotFade = 1.0, activeTr = null;
+      if (shot.transition_in && shot.transition_in.duration > 0 && localT < shot.transition_in.duration) {
+        const p = Math.max(0, Math.min(1, localT / shot.transition_in.duration));
+        if (shot.transition_in.kind === 'fade') shotFade *= p;
+        else activeTr = { kind: shot.transition_in.kind, progress: p };
+      }
+      if (shot.transition_out && shot.transition_out.duration > 0 && localT > shot.duration - shot.transition_out.duration) {
+        const p = Math.max(0, Math.min(1, (shot.duration - localT) / shot.transition_out.duration));
+        if (shot.transition_out.kind === 'fade') shotFade *= p;
+        else activeTr = { kind: shot.transition_out.kind, progress: p };
+      }
+
+      const ctx = sctx;
+      ctx.save();
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = vfRgba(bg, 1);
+      ctx.fillRect(0, 0, W, H);
+
+      const byId = new Map(shot.layers.map(l => [l.id, l]));
+      const tfCache = new Map();
+      const visible = [];
+      for (let idx = 0; idx < shot.layers.length; idx++) {
+        const l = shot.layers[idx];
+        if (l.is_mask) continue;
+        if (l.visibility && (localT < l.visibility.from || localT > l.visibility.to)) continue;
+        const tf = vfResolveTf(l, localT, byId, tfCache);
+        if (tf.opacity * shotFade <= 0.002) continue;
+        visible.push({ l, tf, idx });
+      }
+      visible.sort((a, b) => (a.l.screen_space === b.l.screen_space) ? ((a.tf.z - b.tf.z) || (a.idx - b.idx)) : (a.l.screen_space ? 1 : -1));
+
+      for (const { l, tf } of visible) {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, Math.min(1, tf.opacity * shotFade));
+        ctx.globalCompositeOperation = vfBlend(l.blend_mode);
+        if (l.masked_by && byId.has(l.masked_by)) {
+          const ml = byId.get(l.masked_by);
+          if (ml && ml.vector_shape && ml.vector_shape.d) {
+            const mtf = vfResolveTf(ml, localT, byId, tfCache);
+            vfApply25D(ctx, mtf, cam, ml.screen_space);
+            ctx.clip(vfPath2D(ml.vector_shape.d), 'evenodd');
+            ctx.setTransform(1, 0, 0, 1, 0, 0);
+          }
+        }
+        vfApply25D(ctx, tf, cam, l.screen_space);
+        if (l.clip_mask_d) ctx.clip(vfPath2D(l.clip_mask_d), 'evenodd');
+        vfFilters(ctx, l.filters, localT);
+
+        if (l.particles) {
+          vfDrawParticles(ctx, l, localT);
+        } else if (l.vector_shape) {
+          vfDrawShape(ctx, l.vector_shape, localT, null);
+        } else if (l.symbol_instance) {
+          vfDrawSymbol(ctx, l.symbol_instance, localT, 0);
+        } else if (l.text) {
+          const tx = l.text;
+          ctx.font = `${tx.font_size}px ${tx.font_family || '"Microsoft YaHei", system-ui, sans-serif'}`;
+          ctx.textAlign = tx.align === 'center' ? 'center' : (tx.align === 'right' ? 'right' : 'left');
+          ctx.textBaseline = l.anchor === 'center' ? 'middle' : 'top';
+          const lines = vfWrapLines(ctx, tx.content || '', tx.max_width || 0);
+          const lh = tx.font_size * (tx.line_height || 1.3);
+          const startY = l.anchor === 'center' ? -((lines.length - 1) * lh) * 0.5 : 0;
+          lines.forEach((line, li) => {
+            const y = startY + li * lh;
+            if (tx.stroke_color && tx.stroke_width > 0.1) {
+              ctx.strokeStyle = vfRgba(tx.stroke_color, 1);
+              ctx.lineWidth = tx.stroke_width; ctx.lineJoin = 'round';
+              ctx.strokeText(line, 0, y);
+            }
+            ctx.fillStyle = vfRgba(tx.color, 1);
+            ctx.fillText(line, 0, y);
+          });
+        }
+        ctx.restore();
+      }
+      if (shot.post_process && shot.post_process.vignette > 0.01) {
+        const vg = ctx.createRadialGradient(W*0.5, H*0.5, Math.min(W,H)*0.28, W*0.5, H*0.5, Math.hypot(W,H)*0.56);
+        vg.addColorStop(0, 'rgba(0,0,0,0)');
+        vg.addColorStop(1, `rgba(0,0,0,${Math.min(0.85, shot.post_process.vignette * 1.15)})`);
+        ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+      }
+      if (activeTr && activeTr.progress < 0.999) {
+        const p = activeTr.progress;
+        if (activeTr.kind === 'flash_cut') {
+          ctx.fillStyle = `rgba(255,255,255,${1 - p})`; ctx.fillRect(0, 0, W, H);
+        } else if (activeTr.kind === 'iris_circle') {
+          const maxR = Math.hypot(W*0.5, H*0.5) + 4;
+          ctx.fillStyle = '#06080e'; ctx.beginPath(); ctx.rect(0, 0, W, H);
+          ctx.arc(W*0.5, H*0.5, maxR * p, 0, Math.PI * 2, true); ctx.fill('evenodd');
+        } else if (activeTr.kind === 'wipe_left') {
+          ctx.fillStyle = '#06080e'; ctx.fillRect(W * p, 0, W * (1 - p), H);
+        } else if (activeTr.kind === 'wipe_right') {
+          ctx.fillStyle = '#06080e'; ctx.fillRect(0, 0, W * (1 - p), H);
+        }
+      }
+      ctx.restore();
+      activeShotName.textContent = shot.id;
+    }
+
     async function renderAt(t) {
       playhead.style.left = `${(t / meta.duration) * 100}%`;
       timeLabel.textContent = `${t.toFixed(2)}s / ${meta.duration.toFixed(2)}s`;
+      if (canUseFastVectorCanvas()) {
+        stageCanvas.style.display = 'block';
+        stage.style.display = 'none';
+        drawFastVectorFrame(t);
+        if (!playing && !inFlight) {
+          inFlight = true;
+          fetch(`/api/evaluate?t=${t.toFixed(3)}`)
+            .then(r => r.json())
+            .then(updateInspector)
+            .catch(() => {})
+            .finally(() => { inFlight = false; });
+        }
+        return;
+      }
+      stageCanvas.style.display = 'none';
+      stage.style.display = 'block';
       if (inFlight) return;
       inFlight = true;
       try {
