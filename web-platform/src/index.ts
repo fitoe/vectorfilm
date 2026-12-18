@@ -1,7 +1,6 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import {
-  compileBeatsToProject,
   generateStoryFilmWithAI,
   patchFilmProjectLocally,
 } from "./ai_director";
@@ -33,89 +32,9 @@ function readByokHeaders(headers: Headers): ByokConfig | undefined {
   return { apiKey, baseUrl, model };
 }
 
-/** Ensures 4 curated multi-genre starter films exist in D1 + R2 on first boot */
-async function ensureStarterFilms(env: Env) {
-  const countRow = await env.DB.prepare("SELECT COUNT(*) as c FROM films").first<{ c: number }>();
-  if (countRow && countRow.c > 0) return;
-
-  const starters = [
-    {
-      id: "flm_snow_white_demo",
-      title: "白雪公主与七个小矮人 · 纯矢量童话",
-      summary: "冬天雪地三滴血的许愿、魔镜的嫉妒与森林木屋的守护，70KB 60fps 纯矢量呈现。",
-      channel: "fairy_tale",
-      style: "fairy",
-      packId: "pk_fairy_cast",
-      beats: [
-        { title: "第一幕 · 雪地三滴血", mood: "dawn" as const, action: "idle" as const, subtitle: "冬日窗前，三滴红血落在洁白的雪地上，王后许下心愿。", duration: 3.8, vfx: "none" as const },
-        { title: "第二幕 · 森林逃亡", mood: "night" as const, action: "run" as const, subtitle: "猎人不忍心伤害善良的公主，白雪公主独自奔向月夜森林。", duration: 3.8, vfx: "magic_circle" as const },
-        { title: "第三幕 · 破晓重逢", mood: "warm" as const, action: "wave" as const, subtitle: "历经三次劫难，白雪公主在晨曦与祝福中迎来新生。", duration: 4.0, vfx: "lens_flare" as const },
-      ],
-    },
-    {
-      id: "flm_cyber_samurai_demo",
-      title: "霓虹雨夜：猫武士的天台守望",
-      summary: "赛博东京雨夜天台，机械猫武士守护妹妹留下的微光灯笼，迎战暗影浪人。",
-      channel: "scifi",
-      style: "cyber",
-      packId: "pk_cyber_cast",
-      beats: [
-        { title: "第一幕 · 霓虹天台", mood: "cyber" as const, action: "walk" as const, subtitle: "2099 年的暴雨夜，赛博武士提着微光灯笼走上摩天楼顶。", duration: 3.8, vfx: "none" as const },
-        { title: "第二幕 · 暗影来袭", mood: "crimson" as const, action: "run" as const, subtitle: "全息警报响起，暗影浪人撕裂雨幕拔刀冲锋！", duration: 3.8, vfx: "magic_circle" as const },
-        { title: "第三幕 · 黎明微光", mood: "warm" as const, action: "wave" as const, subtitle: "风暴散去，灯笼的暖光依然照亮整座赛博之城。", duration: 4.0, vfx: "lens_flare" as const },
-      ],
-    },
-    {
-      id: "flm_blackhole_explainer",
-      title: "3 分钟看懂：掉进黑洞会发生什么？",
-      summary: "Kurzgesagt 扁平科普风格纯矢量动画，带你穿越事件视界与时空扭曲。",
-      channel: "explainer",
-      style: "kurzgesagt",
-      packId: "pk_explainer_kit",
-      beats: [
-        { title: "第一幕 · 事件视界", mood: "night" as const, action: "walk" as const, subtitle: "一旦越过事件视界，连每秒 30 万公里的光也无法逃逸。", duration: 4.0, vfx: "magic_circle" as const },
-        { title: "第二幕 · 时间膨胀", mood: "cyber" as const, action: "idle" as const, subtitle: "在外界观察者眼中，你的时间仿佛被引力拉长至静止。", duration: 4.0, vfx: "none" as const },
-        { title: "第三幕 · 霍金辐射", mood: "dawn" as const, action: "wave" as const, subtitle: "亿万年后，黑洞也会通过量子效应缓慢蒸发归于星海。", duration: 4.0, vfx: "lens_flare" as const },
-      ],
-    },
-    {
-      id: "flm_ink_swordsman",
-      title: "水墨江湖 · 孤舟独剑",
-      summary: "国风水墨纯矢量意境短片，云海孤亭间一剑破苍穹。",
-      channel: "ink_myth",
-      style: "ink_wash",
-      packId: "pk_ink_myth",
-      beats: [
-        { title: "第一幕 · 云海独行", mood: "ink" as const, action: "walk" as const, subtitle: "山岚起处，白衣剑客踏云而来，衣袂随清风轻扬。", duration: 3.8, vfx: "none" as const },
-        { title: "第二幕 · 剑气如虹", mood: "crimson" as const, action: "dance" as const, subtitle: "一剑出鞘，惊起千重墨浪与漫天飞雪！", duration: 3.8, vfx: "magic_circle" as const },
-        { title: "第三幕 · 归隐青山", mood: "warm" as const, action: "wave" as const, subtitle: "尘埃落定，只余青山明月与一声长啸。", duration: 4.0, vfx: "lens_flare" as const },
-      ],
-    },
-  ];
-
-  const now = Math.floor(Date.now() / 1000);
-  for (let i = 0; i < starters.length; i++) {
-    const st = starters[i];
-    const proj = compileBeatsToProject(st.title, st.summary, st.style, st.beats);
-    const r2Key = `films/${st.id}/scene.vf.json`;
-    await env.ASSETS_BUCKET.put(r2Key, JSON.stringify(proj), {
-      httpMetadata: { contentType: "application/json" },
-    });
-    const dur = Number((proj as { duration: number }).duration || 16);
-    const shots = ((proj as { shots: unknown[] }).shots || []).length;
-    await env.DB.prepare(
-      `INSERT OR IGNORE INTO films (id, author_id, title, summary, channel, tags_json, duration_sec, shot_count, r2_scene_key, allow_remix, visibility, views_count, likes_count, remixes_count, created_at, updated_at)
-       VALUES (?, 'usr_official', ?, ?, ?, '[]', ?, ?, ?, 1, 'public', ?, ?, ?, ?, ?)`
-    )
-      .bind(st.id, st.title, st.summary, st.channel, dur, shots, r2Key, 120 + i * 47, 28 + i * 11, 4 + i * 2, now - i * 3600, now)
-      .run();
-    await env.DB.prepare("INSERT OR IGNORE INTO film_pack_refs (film_id, pack_id) VALUES (?, ?)")
-      .bind(st.id, st.packId)
-      .run();
-    await env.DB.prepare("INSERT OR IGNORE INTO film_pack_refs (film_id, pack_id) VALUES (?, 'pk_cinema_vfx')")
-      .bind(st.id)
-      .run();
-  }
+/** No-op in production: real showcase films are seeded via migrations + R2 uploads */
+async function ensureStarterFilms(_env: Env) {
+  return;
 }
 
 // Health & Platform info

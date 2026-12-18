@@ -179,15 +179,80 @@ export class VectorFilmPlayer {
     }
   }
 
-  _drawShape(ctx, vs, t, ovColor) {
-    let d = vs.d;
-    if ((!d || !d.length) && Array.isArray(vs.path_keyframes) && vs.path_keyframes.length) {
-      let chosen = vs.path_keyframes[0].d;
-      for (const pk of vs.path_keyframes) if (t >= pk.time) chosen = pk.d;
-      d = chosen;
+  _bezierToD(bp) {
+    if (!bp || !bp.start || !Array.isArray(bp.segments)) return "";
+    let d = `M ${bp.start[0].toFixed(2)},${bp.start[1].toFixed(2)}`;
+    for (const seg of bp.segments) {
+      d += ` C ${seg.ctrl1[0].toFixed(2)},${seg.ctrl1[1].toFixed(2)} ${seg.ctrl2[0].toFixed(2)},${seg.ctrl2[1].toFixed(2)} ${seg.to[0].toFixed(2)},${seg.to[1].toFixed(2)}`;
     }
+    if (bp.closed) d += " Z";
+    return d;
+  }
+
+  _lerpBezier(a, b, u) {
+    if (!a || !b || !a.segments || !b.segments) return this._bezierToD(u < 0.5 ? a : b);
+    const n = Math.max(a.segments.length, b.segments.length);
+    const pt = (p0, p1) => [p0[0] + (p1[0] - p0[0]) * u, p0[1] + (p1[1] - p0[1]) * u];
+    const s = pt(a.start, b.start);
+    let d = `M ${s[0].toFixed(2)},${s[1].toFixed(2)}`;
+    for (let i = 0; i < n; i++) {
+      const sa = a.segments[Math.min(i, a.segments.length - 1)];
+      const sb = b.segments[Math.min(i, b.segments.length - 1)];
+      const c1 = pt(sa.ctrl1, sb.ctrl1);
+      const c2 = pt(sa.ctrl2, sb.ctrl2);
+      const to = pt(sa.to, sb.to);
+      d += ` C ${c1[0].toFixed(2)},${c1[1].toFixed(2)} ${c2[0].toFixed(2)},${c2[1].toFixed(2)} ${to[0].toFixed(2)},${to[1].toFixed(2)}`;
+    }
+    if (a.closed || b.closed) d += " Z";
+    return d;
+  }
+
+  _resolveShapeD(vs, t) {
+    if (Array.isArray(vs.path_keyframes) && vs.path_keyframes.length) {
+      const kfs = vs.path_keyframes;
+      if (kfs[0].path) {
+        if (t <= kfs[0].time) return this._bezierToD(kfs[0].path);
+        const last = kfs[kfs.length - 1];
+        if (t >= last.time) return this._bezierToD(last.path);
+        for (let i = 0; i < kfs.length - 1; i++) {
+          const k0 = kfs[i], k1 = kfs[i + 1];
+          if (t >= k0.time && t <= k1.time) {
+            const u = this._ease(k1.easing || k0.easing, (t - k0.time) / Math.max(1e-6, k1.time - k0.time));
+            return this._lerpBezier(k0.path, k1.path, u);
+          }
+        }
+        return this._bezierToD(last.path);
+      }
+      let chosen = kfs[0].d;
+      for (const pk of kfs) if (t >= pk.time && pk.d) chosen = pk.d;
+      if (chosen) return chosen;
+    }
+    return vs.d || "";
+  }
+
+  _drawShape(ctx, vs, t, ovColor) {
+    const d = this._resolveShapeD(vs, t);
     if (!d) return;
-    const p2d = this._path2d(d);
+    let deformed = false;
+    if (Array.isArray(vs.deforms) && vs.deforms.length) {
+      for (const df of vs.deforms) {
+        if (df.kind === "squash_stretch") {
+          const amt = this._sample(df.amount, t, 0);
+          if (Math.abs(amt) > 0.001) {
+            if (!deformed) { ctx.save(); deformed = true; }
+            const pv = df.pivot || [0, 0];
+            ctx.translate(pv[0], pv[1]);
+            ctx.scale(1 + amt, 1 / Math.max(0.3, 1 + amt));
+            ctx.translate(-pv[0], -pv[1]);
+          }
+        } else if (df.kind === "wind_flow") {
+          const sway = Math.sin(t * (df.speed || 1.4)) * ((df.strength || 8) / Math.max(40, df.span || 140)) * 0.14;
+          if (!deformed) { ctx.save(); deformed = true; }
+          ctx.transform(1, 0, sway, 1, 0, 0);
+        }
+      }
+    }
+    const p2d = vs.path_keyframes?.length ? new Path2D(d) : this._path2d(d);
     if (vs.fill || ovColor) {
       if (ovColor) {
         ctx.fillStyle = this._rgba(ovColor, 1);
@@ -227,6 +292,7 @@ export class VectorFilmPlayer {
         ctx.stroke(p2d);
       }
     }
+    if (deformed) ctx.restore();
   }
 
   _resolveTf(layer, localT, byId, cache) {
@@ -335,6 +401,62 @@ export class VectorFilmPlayer {
     }
   }
 
+  _drawWeather(ctx, w, localT, W, H) {
+    const count = Math.min(72, Math.max(12, Math.round((w.intensity || 0.5) * 68)));
+    const wind = w.wind || -60;
+    const isSnow = w.kind === "snow" || w.kind === "petals";
+    ctx.save();
+    ctx.strokeStyle = this._rgba(w.color || (isSnow ? [240, 248, 255, 190] : [175, 215, 255, 130]), 1);
+    ctx.fillStyle = ctx.strokeStyle;
+    ctx.lineWidth = isSnow ? 1.5 : 1.3;
+    for (let i = 0; i < count; i++) {
+      const s1 = Math.sin(i * 12.9898 + 4.1414) * 43758.5453;
+      const s2 = Math.sin(i * 78.233 + 1.9191) * 23421.631;
+      const r1 = s1 - Math.floor(s1), r2 = s2 - Math.floor(s2);
+      const speed = isSnow ? 70 + r1 * 55 : 480 + r1 * 240;
+      const y = ((r2 * H + localT * speed) % (H + 60)) - 30;
+      const x = ((r1 * W + localT * wind + (isSnow ? Math.sin(localT * 2 + i) * 18 : 0)) % (W + 80) + W + 80) % (W + 80) - 40;
+      if (isSnow) {
+        ctx.beginPath();
+        ctx.arc(x, y, 2 + r2 * 2.4, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + wind * 0.035, y + 18 + r2 * 14);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
+  _drawGodRays(ctx, gr, localT) {
+    const rays = Math.min(8, gr.ray_count || 5);
+    const ox = gr.origin?.[0] ?? 640, oy = gr.origin?.[1] ?? -40;
+    const len = gr.length || 880;
+    const spread = ((gr.spread_deg || 46) * Math.PI) / 180;
+    const baseAngle = (((gr.angle_deg ?? 90) * Math.PI) / 180);
+    const col = gr.color || [255, 232, 175, 75];
+    ctx.save();
+    ctx.globalCompositeOperation = "screen";
+    for (let i = 0; i < rays; i++) {
+      const frac = rays === 1 ? 0 : (i / (rays - 1) - 0.5);
+      const a = baseAngle + frac * spread + Math.sin(localT * 0.6 + i) * 0.03;
+      const hw = 0.045 + (i % 2) * 0.02;
+      const g = ctx.createLinearGradient(ox, oy, ox + Math.cos(a) * len, oy + Math.sin(a) * len);
+      g.addColorStop(0, this._rgba(col, 0.7));
+      g.addColorStop(1, this._rgba(col, 0));
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(ox, oy);
+      ctx.lineTo(ox + Math.cos(a - hw) * len, oy + Math.sin(a - hw) * len);
+      ctx.lineTo(ox + Math.cos(a + hw) * len, oy + Math.sin(a + hw) * len);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   _wrapLines(ctx, text, maxW) {
     if (!maxW || maxW <= 0) return text.split("\n");
     const out = [];
@@ -424,6 +546,10 @@ export class VectorFilmPlayer {
 
       if (l.particles) {
         this._drawParticles(ctx, l, localT);
+      } else if (l.weather) {
+        this._drawWeather(ctx, l.weather, localT, W, H);
+      } else if (l.god_rays) {
+        this._drawGodRays(ctx, l.god_rays, localT);
       } else if (l.vector_shape) {
         this._drawShape(ctx, l.vector_shape, localT, null);
       } else if (l.symbol_instance) {

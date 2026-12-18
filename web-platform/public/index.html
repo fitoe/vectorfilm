@@ -3,151 +3,309 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>天马岛 · VectorFilm AI 矢量动画创作者平台 (tianmadao.com)</title>
+  <title>天马岛 · VectorFilm 矢量动画社区</title>
   <style>
     :root {
-      --bg: #080b12; --surface: #111622; --card: #161c2c; --border: rgba(255,255,255,0.09);
-      --text: #f1f5f9; --muted: #94a3b8; --accent: #38bdf8; --primary: #3b82f6; --green: #22c55e;
+      --bg: #f6f5f0;
+      --surface: #ffffff;
+      --surface-alt: #efede6;
+      --ink: #181715;
+      --muted: #6e6a61;
+      --faint: #9b968c;
+      --line: #e4e1d8;
+      --line-strong: #cfcabe;
+      --accent: #c94a2b;
+      --accent-hover: #b03d20;
+      --stage: #111113;
+      --radius: 8px;
+      --font-sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-serif: "Songti SC", "Noto Serif SC", Georgia, serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { background: var(--bg); color: var(--text); font-family: "Microsoft YaHei", system-ui, -apple-system, sans-serif; min-height: 100vh; }
+    html, body { background: var(--bg); color: var(--ink); font-family: var(--font-sans); min-height: 100vh; -webkit-font-smoothing: antialiased; }
+    button, input, textarea, select { font-family: inherit; }
+
+    /* Top Bar */
     header {
-      position: sticky; top: 0; z-index: 40; height: 60px; padding: 0 24px;
-      background: rgba(8,11,18,0.88); backdrop-filter: blur(14px);
-      border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; gap: 16px;
+      position: sticky; top: 0; z-index: 40; height: 60px;
+      background: rgba(246, 245, 240, 0.94); backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--line);
     }
-    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; cursor: pointer; }
-    .logo { width: 30px; height: 30px; border-radius: 8px; background: linear-gradient(135deg,#38bdf8,#6366f1); display: grid; place-items: center; color: #fff; font-weight: 800; }
-    .domain-pill { font-size: 11px; color: var(--accent); background: rgba(56,189,248,0.12); padding: 2px 8px; border-radius: 99px; border: 1px solid rgba(56,189,248,0.28); }
-    nav { display: flex; gap: 6px; }
+    .header-inner {
+      max-width: 1200px; height: 100%; margin: 0 auto; padding: 0 24px;
+      display: flex; align-items: center; justify-content: space-between; gap: 20px;
+    }
+    .brand { display: flex; align-items: baseline; gap: 10px; cursor: pointer; text-decoration: none; color: var(--ink); }
+    .brand-mark { font-family: var(--font-serif); font-size: 20px; font-weight: 700; letter-spacing: 0.04em; }
+    .brand-sub { font-size: 12px; color: var(--faint); letter-spacing: 0.06em; text-transform: uppercase; }
+
+    nav { display: flex; align-items: center; gap: 26px; height: 100%; }
     .nav-btn {
-      background: transparent; border: 1px solid transparent; color: var(--muted); padding: 7px 14px;
-      border-radius: 8px; font-size: 13px; cursor: pointer; font-weight: 500; transition: all 0.15s;
+      position: relative; height: 100%; background: none; border: none;
+      color: var(--muted); font-size: 14px; font-weight: 500; cursor: pointer;
+      padding: 0 2px; transition: color 0.15s;
     }
-    .nav-btn:hover { color: var(--text); background: rgba(255,255,255,0.05); }
-    .nav-btn.active { color: #fff; background: rgba(59,130,246,0.18); border-color: rgba(59,130,246,0.42); }
+    .nav-btn:hover { color: var(--ink); }
+    .nav-btn.active { color: var(--ink); font-weight: 600; }
+    .nav-btn.active::after {
+      content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px;
+      background: var(--ink);
+    }
+
+    .header-actions { display: flex; align-items: center; gap: 10px; }
     .btn {
-      background: #1e2638; color: var(--text); border: 1px solid var(--border); padding: 8px 14px;
-      border-radius: 8px; font-size: 13px; cursor: pointer; font-weight: 600; transition: all 0.15s;
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      background: var(--surface); color: var(--ink); border: 1px solid var(--line-strong);
+      padding: 7px 14px; border-radius: var(--radius); font-size: 13px; font-weight: 500;
+      cursor: pointer; transition: background 0.15s, border-color 0.15s, color 0.15s;
     }
-    .btn:hover { filter: brightness(1.12); }
-    .btn.primary { background: linear-gradient(135deg,#3b82f6,#2563eb); border-color: transparent; color: #fff; }
-    .btn.green { background: linear-gradient(135deg,#16a34a,#15803d); border-color: transparent; color: #fff; }
-    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
-    main { max-width: 1220px; margin: 0 auto; padding: 26px 20px 64px; }
+    .btn:hover { background: var(--surface-alt); border-color: var(--ink); }
+    .btn.primary { background: var(--ink); border-color: var(--ink); color: #fff; }
+    .btn.primary:hover { background: #2e2c28; border-color: #2e2c28; }
+    .btn.accent { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .btn.accent:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+    .btn.ghost { background: transparent; border-color: transparent; color: var(--muted); }
+    .btn.ghost:hover { color: var(--ink); background: var(--surface-alt); }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    main { max-width: 1200px; margin: 0 auto; padding: 32px 24px 80px; }
     .view { display: none; }
     .view.active { display: block; }
 
-    /* AI Studio */
-    .hero-box {
-      background: linear-gradient(180deg, rgba(30,41,68,0.65), rgba(17,22,34,0.92));
-      border: 1px solid var(--border); border-radius: 16px; padding: 24px; margin-bottom: 22px;
+    /* Page Intro */
+    .page-head {
+      display: flex; align-items: flex-end; justify-content: space-between;
+      gap: 20px; padding-bottom: 20px; margin-bottom: 24px; border-bottom: 1px solid var(--line);
+      flex-wrap: wrap;
     }
-    .hero-title { font-size: 24px; font-weight: 800; margin-bottom: 6px; }
-    .hero-sub { font-size: 13px; color: var(--muted); margin-bottom: 16px; }
-    textarea {
-      width: 100%; min-height: 108px; background: #0a0e17; border: 1px solid var(--border); border-radius: 12px;
-      color: var(--text); padding: 14px; font-size: 14px; line-height: 1.6; resize: vertical; outline: none; font-family: inherit;
-    }
-    textarea:focus { border-color: var(--accent); }
-    .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 16px; }
-    .chip {
-      font-size: 12px; color: #cbd5e1; background: rgba(255,255,255,0.05); border: 1px solid var(--border);
-      padding: 5px 11px; border-radius: 99px; cursor: pointer;
-    }
-    .chip:hover { border-color: var(--accent); color: #fff; }
-    .studio-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
-    .select { background: #0a0e17; color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; font-size: 13px; }
-    .studio-stage-wrap {
-      display: none; grid-template-columns: 1fr 320px; gap: 18px; margin-top: 20px;
-    }
-    .studio-stage-wrap.show { display: grid; }
-    .player-card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; }
-    .player-card canvas { width: 100%; aspect-ratio: 16/9; display: block; background: #000; }
-    .player-bar {
-      padding: 10px 14px; display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--border); background: #0d111a;
-    }
-    .player-bar input[type="range"] { flex: 1; }
-    .side-card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
-    .badge { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; padding: 3px 8px; border-radius: 6px; background: rgba(56,189,248,0.12); color: var(--accent); border: 1px solid rgba(56,189,248,0.25); }
-    .badge.green { background: rgba(34,197,94,0.12); color: #86efac; border-color: rgba(34,197,94,0.28); }
-    .pack-pills { display: flex; flex-wrap: wrap; gap: 6px; }
-    .input { width: 100%; background: #0a0e17; color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 9px 12px; font-size: 13px; outline: none; }
-    .input:focus { border-color: var(--accent); }
+    .page-title { font-family: var(--font-serif); font-size: 28px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.25; }
+    .page-desc { font-size: 14px; color: var(--muted); margin-top: 6px; max-width: 620px; line-height: 1.6; }
 
-    /* Discover Grid */
-    .filter-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+    /* Filter Bar */
+    .filter-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 22px; }
     .tabs { display: flex; flex-wrap: wrap; gap: 6px; }
-    .tab { padding: 6px 13px; border-radius: 99px; font-size: 12px; background: var(--surface); border: 1px solid var(--border); color: var(--muted); cursor: pointer; }
-    .tab.active { background: var(--primary); color: #fff; border-color: transparent; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
-    .film-card {
-      background: var(--card); border: 1px solid var(--border); border-radius: 13px; overflow: hidden;
-      cursor: pointer; transition: transform 0.16s, border-color 0.16s;
+    .tab {
+      padding: 6px 13px; border-radius: 6px; font-size: 13px;
+      background: transparent; border: 1px solid transparent; color: var(--muted);
+      cursor: pointer; transition: all 0.14s;
     }
-    .film-card:hover { transform: translateY(-3px); border-color: rgba(56,189,248,0.45); }
-    .film-thumb { position: relative; aspect-ratio: 16/9; background: linear-gradient(135deg,#131b30,#1f1538); display: flex; align-items: center; justify-content: center; padding: 14px; text-align: center; }
-    .film-thumb-title { font-size: 15px; font-weight: 700; color: #f8fafc; line-height: 1.4; }
-    .film-dur { position: absolute; right: 8px; bottom: 8px; font-size: 11px; background: rgba(0,0,0,0.72); padding: 2px 7px; border-radius: 5px; }
-    .film-body { padding: 12px 14px; }
-    .film-title { font-size: 14px; font-weight: 700; margin-bottom: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .film-meta { font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; }
+    .tab:hover { color: var(--ink); background: var(--surface-alt); }
+    .tab.active { background: var(--ink); color: #fff; }
+    .controls-row { display: flex; align-items: center; gap: 8px; }
+    .input, .select {
+      background: var(--surface); color: var(--ink); border: 1px solid var(--line-strong);
+      border-radius: var(--radius); padding: 7px 11px; font-size: 13px; outline: none;
+    }
+    .input:focus, .select:focus, textarea:focus { border-color: var(--ink); }
 
-    /* Packs & Agents */
-    .pack-card { background: var(--card); border: 1px solid var(--border); border-radius: 13px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
-    .code-block { background: #060910; border: 1px solid var(--border); border-radius: 10px; padding: 14px; font-family: Consolas, monospace; font-size: 12px; color: #93c5fd; overflow-x: auto; line-height: 1.55; }
+    /* Films Grid */
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 24px; }
+    .film-card {
+      background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
+      overflow: hidden; cursor: pointer; transition: border-color 0.18s, transform 0.18s, box-shadow 0.18s;
+      display: flex; flex-direction: column;
+    }
+    .film-card:hover { border-color: var(--line-strong); transform: translateY(-2px); box-shadow: 0 10px 26px rgba(24,23,21,0.06); }
+    .film-thumb {
+      position: relative; aspect-ratio: 16 / 9; background: var(--stage); overflow: hidden;
+    }
+    .film-thumb canvas { width: 100%; height: 100%; display: block; object-fit: cover; }
+    .film-thumb-loading {
+      position: absolute; inset: 0; display: grid; place-items: center;
+      color: #8c8a85; font-size: 12px; letter-spacing: 0.04em; pointer-events: none;
+    }
+    .film-kicker {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      font-size: 11px; color: var(--faint); margin-bottom: 2px;
+    }
+    .film-kicker-dur { font-family: var(--font-mono); }
+    .film-body { padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
+    .film-title { font-size: 16px; font-weight: 600; line-height: 1.35; color: var(--ink); }
+    .film-summary {
+      font-size: 13px; color: var(--muted); line-height: 1.55;
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+    }
+    .film-meta {
+      margin-top: auto; padding-top: 10px; border-top: 1px solid var(--line);
+      font-size: 12px; color: var(--faint); display: flex; justify-content: space-between; align-items: center;
+    }
+
+    /* Create Studio */
+    .studio-layout { display: grid; grid-template-columns: 1fr 340px; gap: 24px; align-items: start; }
+    .panel {
+      background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 22px;
+    }
+    .label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 8px; letter-spacing: 0.02em; }
+    textarea {
+      width: 100%; min-height: 148px; background: var(--bg); border: 1px solid var(--line-strong);
+      border-radius: var(--radius); color: var(--ink); padding: 14px; font-size: 14px;
+      line-height: 1.7; resize: vertical; outline: none;
+    }
+    .prompts-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 18px; }
+    .prompt-chip {
+      font-size: 12px; color: var(--muted); background: var(--bg); border: 1px solid var(--line);
+      padding: 5px 10px; border-radius: 6px; cursor: pointer; transition: all 0.14s;
+    }
+    .prompt-chip:hover { color: var(--ink); border-color: var(--ink); background: var(--surface); }
+    .studio-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+    .status-note { font-size: 12px; color: var(--muted); }
+    .studio-stage-wrap { display: none; margin-top: 24px; }
+    .studio-stage-wrap.show { display: grid; grid-template-columns: 1fr 340px; gap: 24px; align-items: start; }
+
+    /* Player Box */
+    .player-card { background: var(--stage); border-radius: 10px; overflow: hidden; border: 1px solid #26262a; }
+    .player-card canvas { width: 100%; aspect-ratio: 16 / 9; display: block; background: #0b0b0d; }
+    .player-bar {
+      padding: 10px 14px; display: flex; align-items: center; gap: 12px;
+      background: #18181b; border-top: 1px solid #2a2a2f; color: #e4e4e7;
+    }
+    .player-bar input[type="range"] { flex: 1; accent-color: var(--accent); cursor: pointer; }
+    .player-bar .btn { background: #27272a; border-color: #3f3f46; color: #fafafa; padding: 5px 12px; }
+    .player-bar .btn:hover { background: #3f3f46; }
+    .time-lbl { font-family: var(--font-mono); font-size: 12px; color: #a1a1aa; min-width: 96px; text-align: right; }
+
+    /* Packs */
+    .packs-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 18px; }
+    .pack-card {
+      background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
+      padding: 18px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .pack-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+    .pack-name { font-size: 15px; font-weight: 600; }
+    .tag {
+      display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 4px;
+      background: var(--surface-alt); color: var(--muted); border: 1px solid var(--line);
+    }
+    .tag.ok { background: #eef6ee; color: #266135; border-color: #cde3d0; }
+    .pack-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+
+    /* Agents / MCP */
+    .two-col { display: grid; grid-template-columns: 1.25fr 1fr; gap: 24px; align-items: start; }
+    .code-block {
+      background: #18181b; color: #e4e4e7; border-radius: 8px; padding: 14px 16px;
+      font-family: var(--font-mono); font-size: 12px; line-height: 1.6; overflow-x: auto;
+    }
 
     /* Modal */
-    .modal-bg { position: fixed; inset: 0; background: rgba(4,6,12,0.78); display: none; align-items: center; justify-content: center; z-index: 90; padding: 18px; }
+    .modal-bg {
+      position: fixed; inset: 0; background: rgba(24, 23, 21, 0.56); backdrop-filter: blur(2px);
+      display: none; align-items: center; justify-content: center; z-index: 90; padding: 20px;
+    }
     .modal-bg.open { display: flex; }
-    .modal { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; width: min(960px, 96vw); max-height: 92vh; overflow: auto; }
-    .modal-head { padding: 14px 18px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
-    .modal-body { padding: 18px; display: flex; flex-direction: column; gap: 14px; }
-    @media (max-width: 860px) { .studio-stage-wrap.show { grid-template-columns: 1fr; } }
+    .modal {
+      background: var(--surface); border: 1px solid var(--line-strong); border-radius: 12px;
+      width: min(980px, 96vw); max-height: 92vh; overflow: auto;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.22);
+    }
+    .modal-head {
+      padding: 16px 20px; border-bottom: 1px solid var(--line);
+      display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    }
+    .modal-title { font-size: 16px; font-weight: 600; }
+    .modal-body { padding: 20px; display: flex; flex-direction: column; gap: 16px; }
+    .comment-item { padding: 10px 12px; background: var(--bg); border-radius: 8px; border: 1px solid var(--line); }
+
+    @media (max-width: 900px) {
+      .studio-layout, .studio-stage-wrap.show, .two-col { grid-template-columns: 1fr; }
+      .grid { grid-template-columns: 1fr; }
+      nav { gap: 14px; }
+    }
   </style>
 </head>
 <body>
   <header>
-    <div class="brand" id="brandHome">
-      <div class="logo">V</div>
-      <span>天马岛 VectorFilm</span>
-      <span class="domain-pill">tianmadao.com</span>
+    <div class="header-inner">
+      <div class="brand" id="brandHome">
+        <span class="brand-mark">天马岛</span>
+        <span class="brand-sub">VectorFilm</span>
+      </div>
+      <nav>
+        <button class="nav-btn active" data-view="discover">作品广场</button>
+        <button class="nav-btn" data-view="studio">新建作品</button>
+        <button class="nav-btn" data-view="packs">素材库</button>
+        <button class="nav-btn" data-view="agents">本地接入</button>
+      </nav>
+      <div class="header-actions">
+        <button class="btn" id="openByokBtn">模型配置</button>
+      </div>
     </div>
-    <nav>
-      <button class="nav-btn active" data-view="studio">AI 一句话创作</button>
-      <button class="nav-btn" data-view="discover">发现广场</button>
-      <button class="nav-btn" data-view="packs">.vfpack 积木库</button>
-      <button class="nav-btn" data-view="agents">本地 AI 接入</button>
-    </nav>
-    <button class="btn" id="openByokBtn">AI 密钥设置</button>
   </header>
 
   <main>
-    <!-- 1. AI 一句话创作工坊 -->
-    <section id="view-studio" class="view active">
-      <div class="hero-box">
-        <div class="hero-title">一句话或一篇短文，AI 自动搭积木生成 60fps 纯矢量动画</div>
-        <div class="hero-sub">无需时间轴、无需画画。默认免费调用 Cloudflare Workers AI，也可配置你自己的 OpenAI / DeepSeek / Gemini / Claude API Key。</div>
-        <textarea id="storyInput" placeholder="输入一句话灵感或直接粘贴一篇短文故事，例如：&#10;雨夜霓虹天台，赛博猫武士守护妹妹留下的微光灯笼，迎战暗影浪人，最终迎来破晓。"></textarea>
-        <div class="chips">
-          <span class="chip" data-prompt="冬天雪地三滴血的许愿，白雪公主逃进黑暗森林遇到七个小矮人，历经毒苹果劫难最终在晨曦苏醒。">童话：白雪公主</span>
-          <span class="chip" data-prompt="2099 年雨夜霓虹天台，赛博猫武士守护微光灯笼，与暗影浪人展开宿命对决。">赛博：猫武士天台决战</span>
-          <span class="chip" data-prompt="用轻松有趣的科普方式解释：如果你不小心掉进黑洞，事件视界、时间膨胀和霍金辐射会发生什么？">科普：掉进黑洞会发生什么</span>
-          <span class="chip" data-prompt="云海孤亭间，白衣剑客踏墨而来，一剑破苍穹后归隐青山明月。">国风：水墨孤舟剑客</span>
+    <!-- 1. 作品广场（默认首页） -->
+    <section id="view-discover" class="view active">
+      <div class="page-head">
+        <div>
+          <h1 class="page-title">纯矢量动画广场</h1>
+          <p class="page-desc">这里收录的作品全部由 VectorFilm 引擎实时渲染，无位图视频流、体积极小，支持直接播放、检视镜头结构或在此基础上二次创作。</p>
         </div>
-        <div class="studio-actions">
-          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
-            <select id="studioChannel" class="select">
-              <option value="auto">频道：AI 自动识别</option>
-              <option value="fairy_tale">童话绘本</option>
-              <option value="explainer">科普解说</option>
-              <option value="scifi">赛博科幻</option>
-              <option value="anime">二次元短剧</option>
-              <option value="ink_myth">国风武侠</option>
-            </select>
-            <span id="aiModeBadge" class="badge green">引擎：Cloudflare Workers AI（免费默认）</span>
+        <button class="btn accent" id="gotoCreateBtn">新建一部动画</button>
+      </div>
+
+      <div class="filter-bar">
+        <div class="tabs" id="channelTabs">
+          <button class="tab active" data-ch="all">全部</button>
+          <button class="tab" data-ch="fairy_tale">童话与故事</button>
+          <button class="tab" data-ch="scifi">赛博与科幻</button>
+          <button class="tab" data-ch="experimental">形态与实验</button>
+          <button class="tab" data-ch="explainer">科普与解说</button>
+          <button class="tab" data-ch="ink_myth">国风与武侠</button>
+        </div>
+        <div class="controls-row">
+          <input id="discoverSearch" class="input" style="width:200px;" placeholder="搜索标题或简介" />
+          <select id="discoverSort" class="select">
+            <option value="new">最新</option>
+            <option value="hot">热门</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="filmsGrid" class="grid"></div>
+    </section>
+
+    <!-- 2. 新建作品 -->
+    <section id="view-studio" class="view">
+      <div class="page-head">
+        <div>
+          <h1 class="page-title">新建矢量动画</h1>
+          <p class="page-desc">写下你的故事梗概或分镜脚本，系统会自动匹配素材库中的角色与场景元件，编排成可播放、可导出的纯矢量工程。</p>
+        </div>
+      </div>
+
+      <div class="studio-layout">
+        <div class="panel">
+          <label class="label" for="storyInput">故事文本或分镜描述</label>
+          <textarea id="storyInput" placeholder="输入故事内容，例如：&#10;深冬的窗前，三滴红血落在雪地上。公主在月夜逃入森林，遇见了点着暖灯的木屋……"></textarea>
+          <div class="prompts-row">
+            <span class="prompt-chip" data-prompt="深冬窗前，王后看着雪地上的三滴红血许下心愿。白雪公主逃入暗夜森林，在木屋里遇见七个小矮人，历经毒苹果劫难后在晨光中苏醒。">童话：白雪公主</span>
+            <span class="prompt-chip" data-prompt="雨夜的高楼天台，提着微光灯笼的机械猫武士与暗影浪人对峙，经历击退与决意后，一剑劈开雨幕迎来破晓。">科幻：雨夜灯笼武士</span>
+            <span class="prompt-chip" data-prompt="云海与孤亭之间，白衣剑客踏雾而来，拔剑卷起墨浪与飞雪，最后收剑归隐青山明月。">国风：云海孤剑</span>
           </div>
-          <button id="generateBtn" class="btn primary" style="padding:10px 22px;font-size:14px;">一键 AI 生成动画</button>
+          <div class="studio-footer">
+            <div class="controls-row">
+              <select id="studioChannel" class="select">
+                <option value="auto">频道：自动判断</option>
+                <option value="fairy_tale">童话与故事</option>
+                <option value="scifi">赛博与科幻</option>
+                <option value="experimental">形态与实验</option>
+                <option value="explainer">科普与解说</option>
+                <option value="ink_myth">国风与武侠</option>
+              </select>
+              <span id="aiModeBadge" class="status-note">当前模型：Cloudflare 默认内置</span>
+            </div>
+            <button id="generateBtn" class="btn accent">生成动画草稿</button>
+          </div>
+        </div>
+
+        <div class="panel" style="display:flex;flex-direction:column;gap:14px;">
+          <div style="font-size:14px;font-weight:600;">创作说明</div>
+          <p style="font-size:13px;color:var(--muted);line-height:1.65;">
+            1. 无需手动拖拽时间轴，先生成结构化的纯矢量工程，再通过下方指令微调节奏、景别或天气氛围。
+          </p>
+          <p style="font-size:13px;color:var(--muted);line-height:1.65;">
+            2. 如需更精细的剧本编排或自定义角色，可以在右上角「模型配置」中填入你自己的 API Key，或通过「本地接入」让本地编辑工具直接推送完整工程。
+          </p>
         </div>
       </div>
 
@@ -155,145 +313,150 @@
         <div class="player-card">
           <canvas id="studioCanvas" width="1280" height="720"></canvas>
           <div class="player-bar">
-            <button id="studioPlayBtn" class="btn primary">播放</button>
+            <button id="studioPlayBtn" class="btn">播放</button>
             <input id="studioScrub" type="range" min="0" max="1000" value="0" />
-            <span id="studioTimeLbl" style="font-size:12px;color:var(--muted);min-width:92px;text-align:right;">0.0s / 0.0s</span>
+            <span id="studioTimeLbl" class="time-lbl">0.0s / 0.0s</span>
           </div>
         </div>
-        <div class="side-card">
-          <div style="font-weight:700;font-size:15px;" id="studioFilmTitle">-</div>
-          <div style="font-size:12px;color:var(--muted);" id="studioEngineUsed">-</div>
+        <div class="panel" style="display:flex;flex-direction:column;gap:14px;">
           <div>
-            <div style="font-size:12px;color:var(--muted);margin-bottom:6px;">AI 自动选用的 .vfpack 积木：</div>
+            <div style="font-weight:600;font-size:15px;" id="studioFilmTitle">-</div>
+            <div style="font-size:12px;color:var(--faint);margin-top:4px;" id="studioEngineUsed">-</div>
+          </div>
+          <div>
+            <div class="label">引用的素材积木</div>
             <div id="studioPickedPacks" class="pack-pills"></div>
           </div>
-          <div style="display:flex;flex-direction:column;gap:8px;margin-top:4px;">
-            <div style="font-size:12px;color:var(--muted);">一句话继续微调（零手动操作）：</div>
-            <input id="patchInput" class="input" placeholder="例如：加快节奏 / 放大特写 / 换成暗夜下雪" />
-            <button id="patchBtn" class="btn">应用 AI 微调</button>
+          <div style="display:flex;flex-direction:column;gap:8px;padding-top:10px;border-top:1px solid var(--line);">
+            <div class="label" style="margin-bottom:0;">继续调整</div>
+            <input id="patchInput" class="input" placeholder="如：节奏加快 / 推进特写 / 改为雪夜" />
+            <button id="patchBtn" class="btn">应用修改</button>
           </div>
-          <div style="margin-top:auto;display:flex;flex-direction:column;gap:8px;">
-            <button id="publishBtn" class="btn green">一键发布到天马岛广场</button>
-            <button id="downloadJsonBtn" class="btn">导出纯矢量工程 (.vf.json)</button>
+          <div style="display:flex;flex-direction:column;gap:8px;padding-top:10px;border-top:1px solid var(--line);">
+            <button id="publishBtn" class="btn primary">发布到作品广场</button>
+            <button id="downloadJsonBtn" class="btn">下载工程文件 (.vf.json)</button>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- 2. 发现广场 -->
-    <section id="view-discover" class="view">
-      <div class="filter-bar">
-        <div class="tabs" id="channelTabs">
-          <button class="tab active" data-ch="all">全部频道</button>
-          <button class="tab" data-ch="fairy_tale">童话绘本</button>
-          <button class="tab" data-ch="explainer">科普解说</button>
-          <button class="tab" data-ch="scifi">赛博科幻</button>
-          <button class="tab" data-ch="anime">二次元短剧</button>
-          <button class="tab" data-ch="ink_myth">国风武侠</button>
-        </div>
-        <div style="display:flex;gap:8px;">
-          <input id="discoverSearch" class="input" style="width:210px;" placeholder="搜索作品..." />
-          <select id="discoverSort" class="select">
-            <option value="new">最新发布</option>
-            <option value="hot">最受欢迎</option>
-          </select>
-        </div>
-      </div>
-      <div id="filmsGrid" class="grid"></div>
-    </section>
-
-    <!-- 3. .vfpack 积木库 -->
+    <!-- 3. 素材库 -->
     <section id="view-packs" class="view">
-      <div class="filter-bar">
+      <div class="page-head">
         <div>
-          <h2 style="font-size:18px;margin-bottom:4px;">.vfpack 纯矢量积木市场</h2>
-          <p style="font-size:13px;color:var(--muted);">一次绘制，全网 AI 自动复用。兼容通用 12 骨骼的角色皮肤可直接套用全部电影动作库。</p>
+          <h1 class="page-title">.vfpack 素材积木库</h1>
+          <p class="page-desc">角色、场景与特效均采用纯矢量封装。兼容 12 骨骼标准的角色素材可直接复用同一套动作库。</p>
         </div>
-        <input id="packSearch" class="input" style="width:240px;" placeholder="搜索角色/场景/特效积木..." />
+        <input id="packSearch" class="input" style="width:240px;" placeholder="搜索素材名称或标签" />
       </div>
-      <div id="packsGrid" class="grid"></div>
+      <div id="packsGrid" class="packs-grid"></div>
     </section>
 
-    <!-- 4. 本地 AI 授权与 MCP 接入 -->
+    <!-- 4. 本地工具与 MCP 接入 -->
     <section id="view-agents" class="view">
-      <div class="hero-box">
-        <div class="hero-title">用你的本地 AI 直接登录、创作与发布</div>
-        <div class="hero-sub">支持 Antigravity / Cursor / Claude Code / 本地 CLI 通过 OAuth Device Flow 一键授权，直接调用天马岛远程 MCP Server（10 个全能力工具）。</div>
-        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px;">
-          <input id="authCodeInput" class="input" style="width:220px;text-transform:uppercase;" placeholder="输入设备授权码如 VF-8K2P" />
-          <button id="approveCodeBtn" class="btn green">确认授权本地 AI</button>
-          <span id="approveMsg" style="font-size:13px;color:#86efac;"></span>
+      <div class="page-head">
+        <div>
+          <h1 class="page-title">本地工具与 MCP 接入</h1>
+          <p class="page-desc">通过 OAuth Device Flow 授权你的本地开发工具或客户端，直接检索素材库、上传本地打磨好的工程并发布到天马岛。</p>
         </div>
-        <div style="font-size:12px;color:var(--muted);margin-bottom:6px;">MCP Server 接入配置（复制到你的本地 AI 客户端）：</div>
-        <pre id="mcpConfigPre" class="code-block"></pre>
       </div>
-      <div class="side-card">
-        <div style="display:flex;justify-content:space-between;align-items:center;">
-          <span style="font-weight:700;font-size:14px;">已授权的本地 AI 设备令牌</span>
-          <button id="refreshTokensBtn" class="btn">刷新</button>
+
+      <div class="two-col">
+        <div class="panel" style="display:flex;flex-direction:column;gap:14px;">
+          <div style="font-size:15px;font-weight:600;">1. 设备码授权</div>
+          <p style="font-size:13px;color:var(--muted);line-height:1.6;">在本地客户端发起登录后，将终端显示的 6 位授权码填在下方完成确认。</p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <input id="authCodeInput" class="input" style="width:200px;text-transform:uppercase;font-family:var(--font-mono);" placeholder="例如 VF-8K2P" />
+            <button id="approveCodeBtn" class="btn primary">确认授权</button>
+            <span id="approveMsg" style="font-size:13px;color:#266135;"></span>
+          </div>
+
+          <div style="font-size:15px;font-weight:600;margin-top:8px;">2. 远程 MCP 配置</div>
+          <p style="font-size:13px;color:var(--muted);line-height:1.6;">将以下配置加入支持 MCP 的本地客户端（如 Antigravity、Cursor、Claude Code 等）：</p>
+          <pre id="mcpConfigPre" class="code-block"></pre>
         </div>
-        <div id="tokensList" style="display:flex;flex-direction:column;gap:8px;font-size:13px;color:var(--muted);"></div>
+
+        <div class="panel" style="display:flex;flex-direction:column;gap:12px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <span style="font-size:15px;font-weight:600;">已授权设备</span>
+            <button id="refreshTokensBtn" class="btn">刷新</button>
+          </div>
+          <div id="tokensList" style="display:flex;flex-direction:column;gap:8px;font-size:13px;color:var(--muted);"></div>
+        </div>
       </div>
     </section>
   </main>
 
-  <!-- BYOK AI 密钥设置弹窗 -->
+  <!-- 模型配置弹窗（BYOK） -->
   <div id="byokModal" class="modal-bg">
-    <div class="modal" style="width:480px;">
+    <div class="modal" style="width:460px;">
       <div class="modal-head">
-        <span style="font-weight:700;">自定义 AI 密钥（BYOK）</span>
-        <button id="byokClose" class="btn">关闭</button>
+        <span class="modal-title">自定义模型接口（BYOK）</span>
+        <button id="byokClose" class="btn ghost">关闭</button>
       </div>
       <div class="modal-body">
-        <p style="font-size:12px;color:var(--muted);line-height:1.6;">
-          留空 API Key 时默认免费使用 <b>Cloudflare Workers AI</b>。填入你自己的付费 API Key 后，请求仅在浏览器本地保存并经 HTTPS 按次透传，<b>服务器绝不存储你的明文密钥</b>。
+        <p style="font-size:13px;color:var(--muted);line-height:1.6;">
+          不填 API Key 时默认使用 Cloudflare 内置免费模型。填写后密钥仅保存在当前浏览器本地，每次生成时通过 HTTPS 透传，服务端不会持久化保存。
         </p>
         <div>
-          <label style="font-size:12px;color:var(--muted);">API Base URL（兼容 OpenAI / DeepSeek / OpenRouter / Gemini）</label>
-          <input id="byokBaseUrl" class="input" style="margin-top:6px;" placeholder="https://api.openai.com/v1" />
+          <label class="label">Base URL（OpenAI 兼容格式）</label>
+          <input id="byokBaseUrl" class="input" style="width:100%;" placeholder="https://api.openai.com/v1" />
         </div>
         <div>
-          <label style="font-size:12px;color:var(--muted);">API Key</label>
-          <input id="byokApiKey" type="password" class="input" style="margin-top:6px;" placeholder="sk-..." />
+          <label class="label">API Key</label>
+          <input id="byokApiKey" type="password" class="input" style="width:100%;" placeholder="sk-..." />
         </div>
         <div>
-          <label style="font-size:12px;color:var(--muted);">模型名称 (Model)</label>
-          <input id="byokModel" class="input" style="margin-top:6px;" placeholder="gpt-4o-mini / deepseek-chat / gemini-2.5-pro" />
+          <label class="label">模型名称</label>
+          <input id="byokModel" class="input" style="width:100%;" placeholder="gpt-4o-mini / deepseek-chat" />
         </div>
-        <div style="display:flex;justify-content:flex-end;gap:8px;">
-          <button id="byokClear" class="btn">恢复默认 Workers AI</button>
-          <button id="byokSave" class="btn primary">保存配置</button>
+        <div style="display:flex;justify-content:space-between;margin-top:6px;">
+          <button id="byokClearBtn" class="btn">恢复默认免费模型</button>
+          <button id="byokSaveBtn" class="btn primary">保存配置</button>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- 作品播放与二创弹窗 -->
+  <!-- 作品放映室弹窗 -->
   <div id="watchModal" class="modal-bg">
     <div class="modal">
       <div class="modal-head">
-        <span id="watchTitle" style="font-weight:700;">作品播放</span>
-        <button id="watchClose" class="btn">关闭</button>
+        <div>
+          <div id="watchTitle" class="modal-title">作品放映</div>
+          <div id="watchAuthor" style="font-size:12px;color:var(--faint);margin-top:2px;">-</div>
+        </div>
+        <button id="watchClose" class="btn ghost">关闭</button>
       </div>
       <div class="modal-body">
         <div class="player-card">
           <canvas id="watchCanvas" width="1280" height="720"></canvas>
           <div class="player-bar">
-            <button id="watchPlayBtn" class="btn primary">播放</button>
+            <button id="watchPlayBtn" class="btn">暂停</button>
             <input id="watchScrub" type="range" min="0" max="1000" value="0" />
-            <span id="watchTimeLbl" style="font-size:12px;color:var(--muted);min-width:92px;text-align:right;">0.0s / 0.0s</span>
+            <span id="watchTimeLbl" class="time-lbl">0.0s / 0.0s</span>
           </div>
         </div>
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
-          <div id="watchSummary" style="font-size:13px;color:var(--muted);"></div>
-          <div style="display:flex;gap:8px;">
+
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:14px;">
+          <div style="flex:1;min-width:260px;">
+            <p id="watchSummary" style="font-size:14px;color:var(--ink);line-height:1.6;"></p>
+            <div id="watchPacks" class="pack-pills" style="margin-top:10px;"></div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
             <button id="watchLikeBtn" class="btn">赞 (0)</button>
-            <button id="watchRemixBtn" class="btn primary">一键 AI 二创 (Remix)</button>
+            <button id="watchRemixBtn" class="btn primary">基于此作品二创</button>
+            <button id="watchDownloadBtn" class="btn">下载 .vf.json</button>
           </div>
         </div>
-        <div>
-          <div style="font-size:12px;color:var(--muted);margin-bottom:6px;">本作品引用的 .vfpack 积木：</div>
-          <div id="watchPacks" class="pack-pills"></div>
+
+        <div style="border-top:1px solid var(--line);padding-top:14px;display:flex;flex-direction:column;gap:10px;">
+          <div style="font-size:13px;font-weight:600;">评论</div>
+          <div style="display:flex;gap:8px;">
+            <input id="commentInput" class="input" style="flex:1;" placeholder="写下你的观后感或修改建议..." />
+            <button id="commentSubmitBtn" class="btn">发布</button>
+          </div>
+          <div id="commentsList" style="display:flex;flex-direction:column;gap:8px;font-size:13px;"></div>
         </div>
       </div>
     </div>
@@ -302,18 +465,36 @@
   <script type="module">
     import { VectorFilmPlayer } from "/player.js";
 
-    let currentStudioData = null;
-    let currentWatchFilm = null;
-    let currentWatchProject = null;
-    let activeChannel = "all";
+    const $ = (id) => document.getElementById(id);
+    const CHANNEL_LABEL = {
+      fairy_tale: "童话与故事",
+      scifi: "赛博与科幻",
+      experimental: "形态与实验",
+      explainer: "科普与解说",
+      ink_myth: "国风与武侠",
+      anime: "二次元短剧",
+    };
 
-    const studioPlayer = new VectorFilmPlayer(document.getElementById("studioCanvas"), (t, d) => {
-      document.getElementById("studioScrub").value = Math.round((t / Math.max(0.1, d)) * 1000);
-      document.getElementById("studioTimeLbl").textContent = `${t.toFixed(1)}s / ${d.toFixed(1)}s`;
+    const sceneCache = new Map();
+    const cardPlayers = new Map();
+
+    const state = {
+      view: "discover",
+      channel: "all",
+      currentDraft: null,
+      currentMeta: null,
+      watchFilm: null,
+      watchScene: null,
+      remixParentId: null,
+    };
+
+    const studioPlayer = new VectorFilmPlayer($("studioCanvas"), (t, dur) => {
+      $("studioScrub").value = Math.round((t / Math.max(0.1, dur)) * 1000);
+      $("studioTimeLbl").textContent = `${t.toFixed(1)}s / ${dur.toFixed(1)}s`;
     });
-    const watchPlayer = new VectorFilmPlayer(document.getElementById("watchCanvas"), (t, d) => {
-      document.getElementById("watchScrub").value = Math.round((t / Math.max(0.1, d)) * 1000);
-      document.getElementById("watchTimeLbl").textContent = `${t.toFixed(1)}s / ${d.toFixed(1)}s`;
+    const watchPlayer = new VectorFilmPlayer($("watchCanvas"), (t, dur) => {
+      $("watchScrub").value = Math.round((t / Math.max(0.1, dur)) * 1000);
+      $("watchTimeLbl").textContent = `${t.toFixed(1)}s / ${dur.toFixed(1)}s`;
     });
 
     function getByok() {
@@ -323,105 +504,119 @@
       const b = getByok();
       const h = { "Content-Type": "application/json" };
       if (b.apiKey) {
-        h["X-AI-Key"] = b.apiKey;
-        if (b.baseUrl) h["X-AI-Base-Url"] = b.baseUrl;
-        if (b.model) h["X-AI-Model"] = b.model;
+        h["x-ai-key"] = b.apiKey;
+        if (b.baseUrl) h["x-ai-base-url"] = b.baseUrl;
+        if (b.model) h["x-ai-model"] = b.model;
       }
       return h;
     }
-    function refreshAiBadge() {
+    function refreshByokBadge() {
       const b = getByok();
-      const el = document.getElementById("aiModeBadge");
+      const el = $("aiModeBadge");
       if (b.apiKey) {
-        el.textContent = `引擎：自定义 BYOK (${b.model || "gpt-4o-mini"})`;
-        el.className = "badge";
+        el.textContent = `当前模型：自定义 (${b.model || "默认"})`;
       } else {
-        el.textContent = "引擎：Cloudflare Workers AI（免费默认）";
-        el.className = "badge green";
+        el.textContent = "当前模型：Cloudflare 默认内置";
       }
     }
 
-    function switchView(name) {
-      document.querySelectorAll(".view").forEach((v) => v.classList.remove("active"));
-      document.getElementById(`view-${name}`).classList.add("active");
-      document.querySelectorAll(".nav-btn").forEach((b) => b.classList.toggle("active", b.dataset.view === name));
-      if (name === "discover") loadFilms();
-      if (name === "packs") loadPacks();
-      if (name === "agents") loadTokens();
+    function escapeHtml(s) {
+      return String(s || "").replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
     }
-    document.querySelectorAll(".nav-btn").forEach((b) => (b.onclick = () => switchView(b.dataset.view)));
-    document.getElementById("brandHome").onclick = () => switchView("studio");
 
-    // Inspiration chips
-    document.querySelectorAll(".chip").forEach((c) => {
-      c.onclick = () => { document.getElementById("storyInput").value = c.dataset.prompt; };
+    function switchView(v) {
+      state.view = v;
+      document.querySelectorAll(".view").forEach((el) => el.classList.toggle("active", el.id === `view-${v}`));
+      document.querySelectorAll(".nav-btn").forEach((el) => el.classList.toggle("active", el.dataset.view === v));
+      if (v === "discover") loadFilms();
+      if (v === "packs") loadPacks();
+      if (v === "agents") loadTokens();
+    }
+
+    document.querySelectorAll(".nav-btn").forEach((btn) => btn.addEventListener("click", () => switchView(btn.dataset.view)));
+    $("brandHome").addEventListener("click", () => switchView("discover"));
+    $("gotoCreateBtn").addEventListener("click", () => switchView("studio"));
+
+    // Prompt chips
+    document.querySelectorAll(".prompt-chip").forEach((ch) => {
+      ch.addEventListener("click", () => { $("storyInput").value = ch.dataset.prompt; });
     });
 
     // Studio Generate
-    document.getElementById("generateBtn").onclick = async () => {
-      const prompt = document.getElementById("storyInput").value.trim();
-      if (!prompt) return alert("请先输入一句话灵感或短文故事");
-      const btn = document.getElementById("generateBtn");
+    $("generateBtn").addEventListener("click", async () => {
+      const prompt = $("storyInput").value.trim();
+      if (!prompt) return alert("请先输入故事内容或描述。");
+      const btn = $("generateBtn");
       btn.disabled = true;
-      btn.textContent = "AI 正在编剧并拼装积木...";
+      btn.textContent = "生成中...";
       try {
-        const res = await fetch("/api/studio/generate", {
+        const res = await fetch("/api/ai/generate", {
           method: "POST",
           headers: byokHeaders(),
-          body: JSON.stringify({ prompt, channel: document.getElementById("studioChannel").value }),
+          body: JSON.stringify({ prompt, channel: $("studioChannel").value }),
         });
         const data = await res.json();
-        if (!res.ok || !data.ok) throw new Error(data.error || "生成失败");
-        currentStudioData = data;
-        document.getElementById("studioStageWrap").classList.add("show");
-        document.getElementById("studioFilmTitle").textContent = data.title;
-        document.getElementById("studioEngineUsed").textContent = `生成引擎：${data.aiEngine} · ${data.project.shots.length} 镜头 · ${data.project.duration}s`;
-        document.getElementById("studioPickedPacks").innerHTML = (data.pickedPacks || [])
-          .map((p) => `<span class="badge">◆ ${p.name}</span>`)
-          .join("");
-        studioPlayer.load(data.project, 2.5);
-        studioPlayer.play();
-        document.getElementById("studioPlayBtn").textContent = "暂停";
+        if (!res.ok) throw new Error(data.error || "生成失败");
+        state.currentDraft = data.project;
+        state.currentMeta = data;
+        state.remixParentId = null;
+        showStudioDraft(data);
       } catch (e) {
-        alert("生成失败: " + e.message);
+        alert("生成失败：" + e.message);
       } finally {
         btn.disabled = false;
-        btn.textContent = "一键 AI 生成动画";
+        btn.textContent = "生成动画草稿";
       }
-    };
+    });
 
-    document.getElementById("studioPlayBtn").onclick = () => {
+    function showStudioDraft(data) {
+      $("studioStageWrap").classList.add("show");
+      $("studioFilmTitle").textContent = data.title || "未命名作品";
+      $("studioEngineUsed").textContent = `引擎：${data.engine_used || "VectorFilm"} · 时长 ${Number(data.project?.duration || 0).toFixed(1)} 秒`;
+      $("studioPickedPacks").innerHTML = (data.picked_packs || [])
+        .map((p) => `<span class="tag">${escapeHtml(p)}</span>`)
+        .join("");
+      studioPlayer.load(data.project, 0.2);
+      studioPlayer.play();
+      $("studioPlayBtn").textContent = "暂停";
+    }
+
+    $("studioPlayBtn").addEventListener("click", () => {
       const p = studioPlayer.toggle();
-      document.getElementById("studioPlayBtn").textContent = p ? "暂停" : "播放";
-    };
-    document.getElementById("studioScrub").oninput = (e) => {
+      $("studioPlayBtn").textContent = p ? "暂停" : "播放";
+    });
+    $("studioScrub").addEventListener("input", (e) => {
+      if (!state.currentDraft) return;
       studioPlayer.pause();
-      document.getElementById("studioPlayBtn").textContent = "播放";
-      if (currentStudioData) studioPlayer.seek((e.target.value / 1000) * currentStudioData.project.duration);
-    };
+      $("studioPlayBtn").textContent = "播放";
+      studioPlayer.seek((Number(e.target.value) / 1000) * (state.currentDraft.duration || 1));
+    });
 
-    document.getElementById("patchBtn").onclick = async () => {
-      if (!currentStudioData) return;
-      const instruction = document.getElementById("patchInput").value.trim();
-      if (!instruction) return;
-      const res = await fetch("/api/studio/patch", {
-        method: "POST",
-        headers: byokHeaders(),
-        body: JSON.stringify({ project: currentStudioData.project, instruction }),
-      });
-      const data = await res.json();
-      if (data.ok) {
-        currentStudioData.project = data.project;
-        document.getElementById("studioEngineUsed").textContent = data.summary;
-        studioPlayer.load(data.project, studioPlayer.curTime);
+    $("patchBtn").addEventListener("click", async () => {
+      if (!state.currentDraft) return;
+      const inst = $("patchInput").value.trim();
+      if (!inst) return;
+      $("patchBtn").disabled = true;
+      try {
+        const res = await fetch("/api/ai/patch", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ project: state.currentDraft, instruction: inst }),
+        });
+        const data = await res.json();
+        state.currentDraft = data.project;
+        studioPlayer.load(state.currentDraft, 0.2);
         studioPlayer.play();
-        document.getElementById("patchInput").value = "";
+        $("studioPlayBtn").textContent = "暂停";
+        $("patchInput").value = "";
+      } finally {
+        $("patchBtn").disabled = false;
       }
-    };
+    });
 
-    document.getElementById("publishBtn").onclick = async () => {
-      if (!currentStudioData) return;
-      const btn = document.getElementById("publishBtn");
+    $("publishBtn").addEventListener("click", async () => {
+      if (!state.currentDraft || !state.currentMeta) return;
+      const btn = $("publishBtn");
       btn.disabled = true;
       btn.textContent = "发布中...";
       try {
@@ -429,236 +624,327 @@
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            title: currentStudioData.title,
-            summary: currentStudioData.summary,
-            channel: currentStudioData.channel,
-            project: currentStudioData.project,
-            pack_ids: (currentStudioData.pickedPacks || []).map((p) => p.id),
-            remix_parent_id: currentStudioData.remix_parent_id,
+            title: state.currentMeta.title,
+            summary: state.currentMeta.summary,
+            channel: state.currentMeta.channel,
+            project: state.currentDraft,
+            pack_ids: state.currentMeta.picked_packs || [],
+            remix_parent_id: state.remixParentId,
           }),
         });
-        const d = await res.json();
-        if (!d.ok) throw new Error(d.error || "发布失败");
-        alert(`发布成功！作品已上线广场：${d.watch_url}`);
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "发布失败");
         switchView("discover");
+        openWatchModal(data.id);
       } catch (e) {
-        alert(e.message);
+        alert("发布失败：" + e.message);
       } finally {
         btn.disabled = false;
-        btn.textContent = "一键发布到天马岛广场";
+        btn.textContent = "发布到作品广场";
       }
-    };
+    });
 
-    document.getElementById("downloadJsonBtn").onclick = () => {
-      if (!currentStudioData) return;
-      const blob = new Blob([JSON.stringify(currentStudioData.project, null, 2)], { type: "application/json" });
+    $("downloadJsonBtn").addEventListener("click", () => {
+      if (!state.currentDraft) return;
+      downloadJson(state.currentDraft, `${(state.currentMeta?.title || "vectorfilm").replace(/\s+/g, "_")}.vf.json`);
+    });
+
+    function downloadJson(obj, filename) {
+      const blob = new Blob([JSON.stringify(obj, null, 2)], { type: "application/json" });
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
-      a.download = `${currentStudioData.title}.vf.json`;
+      a.download = filename;
       a.click();
-    };
+      URL.revokeObjectURL(a.href);
+    }
 
-    // Discover Feed
+    async function fetchScene(filmId) {
+      if (sceneCache.has(filmId)) return sceneCache.get(filmId);
+      const res = await fetch(`/api/films/${filmId}/scene`);
+      if (!res.ok) throw new Error("无法加载工程");
+      const json = await res.json();
+      sceneCache.set(filmId, json);
+      return json;
+    }
+
+    function cleanupCardPlayers() {
+      for (const p of cardPlayers.values()) p.destroy();
+      cardPlayers.clear();
+    }
+
+    // Discover Feed with REAL VectorFilm Canvas thumbnails & hover preview
     async function loadFilms() {
-      const q = document.getElementById("discoverSearch").value.trim();
-      const sort = document.getElementById("discoverSort").value;
-      const res = await fetch(`/api/films?channel=${encodeURIComponent(activeChannel)}&sort=${sort}&q=${encodeURIComponent(q)}`);
-      const { films } = await res.json();
-      const grid = document.getElementById("filmsGrid");
-      grid.innerHTML = (films || []).map((f) => `
-        <div class="film-card" data-id="${f.id}">
-          <div class="film-thumb">
-            <div class="film-thumb-title">${f.title}</div>
-            <span class="film-dur">${Number(f.duration_sec).toFixed(1)}s · ${f.shot_count}镜</span>
-          </div>
-          <div class="film-body">
-            <div class="film-title">${f.title}</div>
-            <div class="film-meta">
-              <span>@${f.author_handle || "vectorfilm"}</span>
-              <span>♥ ${f.likes_count} · ↻ ${f.remixes_count}</span>
+      cleanupCardPlayers();
+      const q = encodeURIComponent($("discoverSearch").value.trim());
+      const sort = $("discoverSort").value;
+      const res = await fetch(`/api/films?channel=${state.channel}&sort=${sort}&q=${q}`);
+      const data = await res.json();
+      const films = data.films || [];
+      if (!films.length) {
+        $("filmsGrid").innerHTML = `<div style="color:var(--muted);font-size:14px;">当前分类下暂无作品。</div>`;
+        return;
+      }
+      $("filmsGrid").innerHTML = films.map((f) => {
+        const chName = CHANNEL_LABEL[f.channel] || f.channel;
+        return `
+          <article class="film-card" data-id="${f.id}">
+            <div class="film-thumb">
+              <canvas width="640" height="360" data-thumb="${f.id}"></canvas>
+              <div class="film-thumb-loading" data-load="${f.id}">渲染封面中…</div>
             </div>
-          </div>
-        </div>
-      `).join("");
-      grid.querySelectorAll(".film-card").forEach((c) => (c.onclick = () => openWatch(c.dataset.id)));
-    }
-    document.querySelectorAll("#channelTabs .tab").forEach((t) => {
-      t.onclick = () => {
-        activeChannel = t.dataset.ch;
-        document.querySelectorAll("#channelTabs .tab").forEach((x) => x.classList.toggle("active", x === t));
-        loadFilms();
-      };
-    });
-    document.getElementById("discoverSearch").oninput = loadFilms;
-    document.getElementById("discoverSort").onchange = loadFilms;
+            <div class="film-body">
+              <div class="film-kicker">
+                <span>${escapeHtml(chName)}</span>
+                <span class="film-kicker-dur">${Number(f.duration_sec || 0).toFixed(1)}s · ${f.shot_count || 1} 镜</span>
+              </div>
+              <div class="film-title">${escapeHtml(f.title)}</div>
+              <div class="film-summary">${escapeHtml(f.summary || "")}</div>
+              <div class="film-meta">
+                <span>${escapeHtml(f.author_name || "创作者")}</span>
+                <span>${f.views_count || 0} 观看 · ${f.likes_count || 0} 赞</span>
+              </div>
+            </div>
+          </article>
+        `;
+      }).join("");
 
-    // Watch Modal
-    async function openWatch(id) {
-      const [metaRes, sceneRes] = await Promise.all([fetch(`/api/films/${id}`), fetch(`/api/films/${id}/scene`)]);
-      if (!metaRes.ok || !sceneRes.ok) return;
-      const detail = await metaRes.json();
-      const scene = await sceneRes.json();
-      currentWatchFilm = detail.film;
-      currentWatchProject = scene;
-      document.getElementById("watchTitle").textContent = detail.film.title;
-      document.getElementById("watchSummary").textContent = detail.film.summary || "";
-      document.getElementById("watchLikeBtn").textContent = `赞 (${detail.film.likes_count})`;
-      document.getElementById("watchPacks").innerHTML = (detail.packs || [])
-        .map((p) => `<span class="badge">◆ ${p.name}</span>`)
-        .join("");
-      document.getElementById("watchModal").classList.add("open");
-      watchPlayer.load(scene, 0.8);
-      watchPlayer.play();
-      document.getElementById("watchPlayBtn").textContent = "暂停";
-    }
-    document.getElementById("watchClose").onclick = () => {
-      watchPlayer.pause();
-      document.getElementById("watchModal").classList.remove("open");
-    };
-    document.getElementById("watchPlayBtn").onclick = () => {
-      const p = watchPlayer.toggle();
-      document.getElementById("watchPlayBtn").textContent = p ? "暂停" : "播放";
-    };
-    document.getElementById("watchScrub").oninput = (e) => {
-      watchPlayer.pause();
-      document.getElementById("watchPlayBtn").textContent = "播放";
-      if (currentWatchProject) watchPlayer.seek((e.target.value / 1000) * currentWatchProject.duration);
-    };
-    document.getElementById("watchLikeBtn").onclick = async () => {
-      if (!currentWatchFilm) return;
-      const res = await fetch(`/api/films/${currentWatchFilm.id}/like`, { method: "POST" });
-      const d = await res.json();
-      if (d.ok) document.getElementById("watchLikeBtn").textContent = `赞 (${d.likes_count})`;
-    };
-    document.getElementById("watchRemixBtn").onclick = () => {
-      if (!currentWatchFilm || !currentWatchProject) return;
-      watchPlayer.pause();
-      document.getElementById("watchModal").classList.remove("open");
-      currentStudioData = {
-        title: `${currentWatchFilm.title} · Remix`,
-        summary: currentWatchFilm.summary,
-        channel: currentWatchFilm.channel,
-        aiEngine: "remix",
-        pickedPacks: [],
-        project: JSON.parse(JSON.stringify(currentWatchProject)),
-        remix_parent_id: currentWatchFilm.id,
-      };
-      switchView("studio");
-      document.getElementById("studioStageWrap").classList.add("show");
-      document.getElementById("studioFilmTitle").textContent = currentStudioData.title;
-      document.getElementById("studioEngineUsed").textContent = "已载入二创工程，输入一句话即可改写镜头或风格！";
-      studioPlayer.load(currentStudioData.project, 2.5);
-      studioPlayer.play();
-    };
+      document.querySelectorAll(".film-card").forEach((card) => {
+        const id = card.dataset.id;
+        card.addEventListener("click", () => openWatchModal(id));
+        const canvas = card.querySelector("canvas");
+        const loader = card.querySelector(`[data-load="${id}"]`);
 
-    // Packs Market
-    async function loadPacks() {
-      const q = document.getElementById("packSearch").value.trim();
-      const res = await fetch(`/api/packs?q=${encodeURIComponent(q)}`);
-      const { packs } = await res.json();
-      document.getElementById("packsGrid").innerHTML = (packs || []).map((p) => `
-        <div class="pack-card">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-            <span style="font-weight:700;font-size:14px;">${p.name}</span>
-            ${p.rig_compatible ? '<span class="badge green">12骨骼兼容</span>' : '<span class="badge">纯矢量</span>'}
-          </div>
-          <div style="font-size:12px;color:var(--muted);line-height:1.5;">${p.ai_description}</div>
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-top:auto;">
-            <span style="font-size:12px;color:var(--muted);">引用 ${p.uses_count} 次 · ${p.symbol_count} 元件</span>
-            <button class="btn primary use-pack-btn" data-name="${p.name}">用这套积木创作</button>
-          </div>
-        </div>
-      `).join("");
-      document.querySelectorAll(".use-pack-btn").forEach((b) => {
-        b.onclick = () => {
-          document.getElementById("storyInput").value = `请使用「${b.dataset.name}」创作一部精彩短片：`;
-          switchView("studio");
-        };
+        fetchScene(id).then((scene) => {
+          if (!document.body.contains(canvas)) return;
+          const p = new VectorFilmPlayer(canvas);
+          // Pick a representative mid-shot hero frame (~25% into first shot or 1.6s)
+          const previewT = Math.min(Math.max(1.2, (scene.duration || 6) * 0.18), Math.max(0.5, (scene.duration || 6) - 0.5));
+          p.load(scene, previewT);
+          p.pause();
+          if (loader) loader.remove();
+          cardPlayers.set(id, p);
+
+          card.addEventListener("mouseenter", () => { p.play(); });
+          card.addEventListener("mouseleave", () => { p.pause(); p.seek(previewT); });
+        }).catch(() => {
+          if (loader) loader.textContent = "预览暂不可用";
+        });
       });
     }
-    document.getElementById("packSearch").oninput = loadPacks;
 
-    // Agents / Local AI Device Auth
-    const origin = location.hostname === "localhost" || location.hostname === "127.0.0.1" ? location.origin : "https://tianmadao.com";
-    document.getElementById("mcpConfigPre").textContent = JSON.stringify({
-      mcpServers: {
-        tianmadao_vectorfilm: {
-          url: `${origin}/api/mcp`,
-          headers: { Authorization: "Bearer <YOUR_VF_TOKEN>" }
-        }
-      }
-    }, null, 2);
+    document.querySelectorAll("#channelTabs .tab").forEach((t) => {
+      t.addEventListener("click", () => {
+        state.channel = t.dataset.ch;
+        document.querySelectorAll("#channelTabs .tab").forEach((x) => x.classList.toggle("active", x === t));
+        loadFilms();
+      });
+    });
+    $("discoverSearch").addEventListener("input", () => loadFilms());
+    $("discoverSort").addEventListener("change", () => loadFilms());
 
-    document.getElementById("approveCodeBtn").onclick = async () => {
-      const code = document.getElementById("authCodeInput").value.trim().toUpperCase();
+    // Watch Modal
+    async function openWatchModal(filmId) {
+      $("watchModal").classList.add("open");
+      const [detailRes, scene] = await Promise.all([
+        fetch(`/api/films/${filmId}`),
+        fetchScene(filmId),
+      ]);
+      const detail = await detailRes.json();
+      state.watchFilm = detail.film;
+      state.watchScene = scene;
+
+      $("watchTitle").textContent = detail.film.title;
+      $("watchAuthor").textContent = `${detail.film.author_name || "创作者"} · ${Number(detail.film.duration_sec || 0).toFixed(1)} 秒 · ${detail.film.shot_count || 1} 镜头`;
+      $("watchSummary").textContent = detail.film.summary || "";
+      $("watchLikeBtn").textContent = `赞 (${detail.film.likes_count || 0})`;
+      $("watchPacks").innerHTML = (detail.packs || [])
+        .map((p) => `<span class="tag">${escapeHtml(p.name)}</span>`)
+        .join("");
+      renderComments(detail.comments || []);
+
+      watchPlayer.load(scene, 0);
+      watchPlayer.play();
+      $("watchPlayBtn").textContent = "暂停";
+    }
+
+    function renderComments(list) {
+      $("commentsList").innerHTML = list.length
+        ? list.map((c) => `<div class="comment-item"><div style="font-size:12px;color:var(--faint);margin-bottom:3px;">${escapeHtml(c.author_name || "创作者")}</div><div>${escapeHtml(c.content)}</div></div>`).join("")
+        : `<div style="color:var(--faint);">还没有评论，欢迎留下反馈。</div>`;
+    }
+
+    function closeWatchModal() {
+      watchPlayer.pause();
+      $("watchModal").classList.remove("open");
+    }
+    $("watchClose").addEventListener("click", closeWatchModal);
+    $("watchModal").addEventListener("click", (e) => { if (e.target === $("watchModal")) closeWatchModal(); });
+
+    $("watchPlayBtn").addEventListener("click", () => {
+      const p = watchPlayer.toggle();
+      $("watchPlayBtn").textContent = p ? "暂停" : "播放";
+    });
+    $("watchScrub").addEventListener("input", (e) => {
+      if (!state.watchScene) return;
+      watchPlayer.pause();
+      $("watchPlayBtn").textContent = "播放";
+      watchPlayer.seek((Number(e.target.value) / 1000) * (state.watchScene.duration || 1));
+    });
+    $("watchLikeBtn").addEventListener("click", async () => {
+      if (!state.watchFilm) return;
+      const res = await fetch(`/api/films/${state.watchFilm.id}/like`, { method: "POST" });
+      const d = await res.json();
+      $("watchLikeBtn").textContent = `赞 (${d.likes_count})`;
+    });
+    $("watchDownloadBtn").addEventListener("click", () => {
+      if (!state.watchScene || !state.watchFilm) return;
+      downloadJson(state.watchScene, `${state.watchFilm.id}.vf.json`);
+    });
+    $("watchRemixBtn").addEventListener("click", () => {
+      if (!state.watchScene || !state.watchFilm) return;
+      state.currentDraft = structuredClone(state.watchScene);
+      state.currentMeta = {
+        title: `${state.watchFilm.title}（二创）`,
+        summary: state.watchFilm.summary,
+        channel: state.watchFilm.channel,
+        engine_used: "基于社区作品二创",
+        picked_packs: [],
+      };
+      state.remixParentId = state.watchFilm.id;
+      closeWatchModal();
+      switchView("studio");
+      showStudioDraft(state.currentMeta);
+    });
+    $("commentSubmitBtn").addEventListener("click", async () => {
+      if (!state.watchFilm) return;
+      const content = $("commentInput").value.trim();
+      if (!content) return;
+      await fetch(`/api/films/${state.watchFilm.id}/comments`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ content }),
+      });
+      $("commentInput").value = "";
+      const detail = await (await fetch(`/api/films/${state.watchFilm.id}`)).json();
+      renderComments(detail.comments || []);
+    });
+
+    // Packs
+    async function loadPacks() {
+      const q = encodeURIComponent($("packSearch").value.trim());
+      const res = await fetch(`/api/packs?q=${q}`);
+      const data = await res.json();
+      $("packsGrid").innerHTML = (data.packs || []).map((p) => {
+        let tags = [];
+        try { tags = JSON.parse(p.tags_json || "[]"); } catch {}
+        return `
+          <div class="pack-card">
+            <div class="pack-top">
+              <div class="pack-name">${escapeHtml(p.name)}</div>
+              <span class="tag">${escapeHtml(p.kind)}</span>
+            </div>
+            <div style="font-size:13px;color:var(--muted);line-height:1.6;">${escapeHtml(p.description || "")}</div>
+            <div class="pack-pills">
+              ${p.rig_standard ? `<span class="tag ok">${escapeHtml(p.rig_standard)}</span>` : ""}
+              ${tags.map((t) => `<span class="tag">${escapeHtml(t)}</span>`).join("")}
+            </div>
+            <div style="margin-top:auto;padding-top:10px;border-top:1px solid var(--line);font-size:12px;color:var(--faint);display:flex;justify-content:space-between;">
+              <span>引用 ${p.uses_count || 0} 次</span>
+              <span style="font-family:var(--font-mono);">${escapeHtml(p.id)}</span>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+    $("packSearch").addEventListener("input", () => loadPacks());
+
+    // Local Agents & MCP
+    function renderMcpSnippet() {
+      const endpoint = `${location.origin}/api/mcp`;
+      $("mcpConfigPre").textContent = JSON.stringify({
+        mcpServers: {
+          "tianmadao-vectorfilm": {
+            url: endpoint,
+            headers: { Authorization: "Bearer <通过设备授权获取的 vf_pat_ 令牌>" },
+          },
+        },
+      }, null, 2);
+    }
+
+    $("approveCodeBtn").addEventListener("click", async () => {
+      const code = $("authCodeInput").value.trim().toUpperCase();
       if (!code) return;
       const res = await fetch("/api/auth/device/approve", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ user_code: code }),
       });
-      const d = await res.json();
-      document.getElementById("approveMsg").textContent = d.ok ? `✓ 已授权 ${code}，本地 AI 将自动完成登录！` : `✗ ${d.error}`;
-      if (d.ok) setTimeout(loadTokens, 1000);
-    };
+      const data = await res.json();
+      $("approveMsg").textContent = res.ok ? `已授权设备：${data.client_name}` : (data.error || "授权失败");
+      if (res.ok) loadTokens();
+    });
 
     async function loadTokens() {
       const res = await fetch("/api/auth/tokens");
-      const { tokens } = await res.json();
-      const box = document.getElementById("tokensList");
-      if (!tokens || tokens.length === 0) {
-        box.textContent = "暂无已授权的本地 AI 设备。在本地 AI 中调用 /api/auth/device/start 即可获取授权码。";
-        return;
-      }
-      box.innerHTML = tokens.map((t) => `
-        <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;background:#0b0f18;border-radius:8px;border:1px solid var(--border);">
-          <div><b style="color:#f8fafc;">${t.name}</b> <span style="margin-left:8px;font-size:11px;">(${t.scopes})</span></div>
-          <button class="btn revoke-btn" data-id="${t.id}">吊销</button>
-        </div>
-      `).join("");
-      box.querySelectorAll(".revoke-btn").forEach((b) => {
-        b.onclick = async () => {
-          await fetch(`/api/auth/tokens/${b.dataset.id}`, { method: "DELETE" });
+      const data = await res.json();
+      const list = data.tokens || [];
+      $("tokensList").innerHTML = list.length
+        ? list.map((t) => `
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;background:var(--bg);border:1px solid var(--line);border-radius:8px;">
+            <div>
+              <div style="color:var(--ink);font-weight:600;">${escapeHtml(t.name)}</div>
+              <div style="font-size:12px;color:var(--faint);margin-top:2px;">权限：${escapeHtml(t.scopes)}</div>
+            </div>
+            <button class="btn" data-revoke="${t.id}">吊销</button>
+          </div>
+        `).join("")
+        : `<div style="color:var(--faint);">暂无已授权的本地设备。</div>`;
+      document.querySelectorAll("[data-revoke]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          await fetch(`/api/auth/tokens/${btn.dataset.revoke}`, { method: "DELETE" });
           loadTokens();
-        };
+        });
       });
     }
-    document.getElementById("refreshTokensBtn").onclick = loadTokens;
+    $("refreshTokensBtn").addEventListener("click", loadTokens);
 
     // BYOK Modal
-    const byokModal = document.getElementById("byokModal");
-    document.getElementById("openByokBtn").onclick = () => {
+    $("openByokBtn").addEventListener("click", () => {
       const b = getByok();
-      document.getElementById("byokBaseUrl").value = b.baseUrl || "";
-      document.getElementById("byokApiKey").value = b.apiKey || "";
-      document.getElementById("byokModel").value = b.model || "";
-      byokModal.classList.add("open");
-    };
-    document.getElementById("byokClose").onclick = () => byokModal.classList.remove("open");
-    document.getElementById("byokSave").onclick = () => {
+      $("byokBaseUrl").value = b.baseUrl || "";
+      $("byokApiKey").value = b.apiKey || "";
+      $("byokModel").value = b.model || "";
+      $("byokModal").classList.add("open");
+    });
+    $("byokClose").addEventListener("click", () => $("byokModal").classList.remove("open"));
+    $("byokModal").addEventListener("click", (e) => { if (e.target === $("byokModal")) $("byokModal").classList.remove("open"); });
+    $("byokSaveBtn").addEventListener("click", () => {
       localStorage.setItem("vf_byok", JSON.stringify({
-        baseUrl: document.getElementById("byokBaseUrl").value.trim(),
-        apiKey: document.getElementById("byokApiKey").value.trim(),
-        model: document.getElementById("byokModel").value.trim(),
+        baseUrl: $("byokBaseUrl").value.trim(),
+        apiKey: $("byokApiKey").value.trim(),
+        model: $("byokModel").value.trim(),
       }));
-      refreshAiBadge();
-      byokModal.classList.remove("open");
-    };
-    document.getElementById("byokClear").onclick = () => {
+      refreshByokBadge();
+      $("byokModal").classList.remove("open");
+    });
+    $("byokClearBtn").addEventListener("click", () => {
       localStorage.removeItem("vf_byok");
-      refreshAiBadge();
-      byokModal.classList.remove("open");
-    };
+      $("byokBaseUrl").value = "";
+      $("byokApiKey").value = "";
+      $("byokModel").value = "";
+      refreshByokBadge();
+      $("byokModal").classList.remove("open");
+    });
 
-    // URL deep links (?watch=... or ?authorize=VF-XXXX)
-    refreshAiBadge();
-    const params = new URLSearchParams(location.search);
-    if (params.get("authorize")) {
+    // Init
+    refreshByokBadge();
+    renderMcpSnippet();
+    const urlParams = new URLSearchParams(location.search);
+    if (urlParams.get("code")) {
+      $("authCodeInput").value = urlParams.get("code");
       switchView("agents");
-      document.getElementById("authCodeInput").value = params.get("authorize");
-    } else if (params.get("watch")) {
-      switchView("discover");
-      openWatch(params.get("watch"));
+    } else {
+      loadFilms();
     }
   </script>
 </body>
