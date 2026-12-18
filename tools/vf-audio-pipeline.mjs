@@ -239,7 +239,7 @@ function synthesizeCinematicBgm(durationSec, mp3OutPath) {
     const t = i / sr;
     const frac = t / Math.max(0.01, durationSec);
     const act = acts.find((a) => frac >= a.from && frac < a.to) || acts[acts.length - 1];
-    const localT = t - act.from * durationSec;
+    const localT = Math.max(0, t - act.from * durationSec);
     const chordFloat = localT / act.tempo;
     const cIdx = Math.floor(chordFloat) % act.chords.length;
     const cNext = (cIdx + 1) % act.chords.length;
@@ -408,7 +408,7 @@ for (const shot of project.shots || []) {
   shotStartById.set(shot.id, shot.start);
   cursor += newDur;
 }
-const totalDuration = Number(cursor.toFixed(2));
+const totalDuration = Number((cursor + 0.01).toFixed(2));
 project.duration = totalDuration;
 console.log(`[vf-audio] Audio-First calibrated timeline: ${totalDuration}s across ${(project.shots || []).length} shots.`);
 
