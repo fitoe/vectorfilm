@@ -125,7 +125,8 @@ function letterbox() {
 const fairyPack = JSON.parse(fs.readFileSync("c:/Users/imjzq/Projects/vectorfilm/packs/vfpack_fairy_royalty.vfpack.json", "utf8"));
 const symbols = structuredClone(fairyPack.symbols);
 
-// Upgrade snow_white_hero with eyes slot ("open" / "closed") and bird slot ("shown" / "hidden")
+// Upgrade snow_white_hero with eyes slot ("open" / "closed"), bird slot ("shown" / "hidden"),
+// and cleanly masked, symmetrically centered iris/pupil/sclera so eyes never protrude or misalign!
 const swSym = symbols.find((s) => s.id === "snow_white_hero");
 if (swSym) {
   swSym.default_slots = { eyes: "open", bird: "shown" };
@@ -134,12 +135,32 @@ if (swSym) {
       l.slot = "eyes";
       l.slot_variant = "open";
     }
+    if (l.id === "eye_l_sclera" || l.id === "eye_r_sclera") {
+      l.vector_shape.d = "M -20,0 C -13,-13 13,-13 20,0 C 13,11 -13,11 -20,0 Z";
+    }
+    if (l.id === "eye_l_iris" || l.id === "eye_r_iris") {
+      l.vector_shape.d = "M -8.8,-1 A 8.8,9.0 0 1,0 8.8,-1 A 8.8,9.0 0 1,0 -8.8,-1 Z";
+      l.masked_by = l.id.startsWith("eye_l") ? "eye_l_mask" : "eye_r_mask";
+    }
+    if (l.id === "eye_l_pupil" || l.id === "eye_r_pupil") {
+      l.vector_shape.d = "M -4.2,-1 A 4.2,4.4 0 1,0 4.2,-1 A 4.2,4.4 0 1,0 -4.2,-1 Z";
+      l.masked_by = l.id.startsWith("eye_l") ? "eye_l_mask" : "eye_r_mask";
+    }
+    if (l.id === "eye_l_hl" || l.id === "eye_r_hl") {
+      l.vector_shape.d = "M -5.4,-4.5 A 2.6,2.6 0 1,0 -0.2,-4.5 A 2.6,2.6 0 1,0 -5.4,-4.5 Z M 2.0,2.2 A 1.3,1.3 0 1,0 4.6,2.2 A 1.3,1.3 0 1,0 2.0,2.2 Z";
+      l.masked_by = l.id.startsWith("eye_l") ? "eye_l_mask" : "eye_r_mask";
+    }
+    if (l.id === "eye_l_lash" || l.id === "eye_r_lash") {
+      l.vector_shape.d = "M -22,-1 C -14,-15 14,-15 22,-1 C 13,-10 -13,-10 -22,-1 Z";
+    }
     if (l.id.startsWith("bird_")) {
       l.slot = "bird";
       l.slot_variant = "shown";
     }
   }
   swSym.layers.push(
+    shapeLayer("eye_l_mask", "M -20,0 C -13,-13 13,-13 20,0 C 13,11 -13,11 -20,0 Z", solid([255, 255, 255, 255]), { parent: "eye_l_root", is_mask: true, z: 15 }),
+    shapeLayer("eye_r_mask", "M -20,0 C -13,-13 13,-13 20,0 C 13,11 -13,11 -20,0 Z", solid([255, 255, 255, 255]), { parent: "eye_r_root", is_mask: true, z: 15 }),
     shapeLayer("eyes_closed_lashes", "M -54,-4 C -44,6 -24,6 -14,-4 M 14,-4 C 24,6 44,6 54,-4", null, {
       parent: "head_group",
       slot: "eyes",

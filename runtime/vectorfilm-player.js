@@ -645,6 +645,7 @@
       const d = tf || {};
       return {
         position: [...this._sample(d.position, t, [0, 0])],
+        pivot: [...this._sample(d.pivot, t, [0, 0])],
         scale: [...this._sample(d.scale, t, [1, 1])],
         rotation: this._sample(d.rotation, t, 0),
         rotation_x: this._sample(d.rotation_x, t, 0),
@@ -675,10 +676,13 @@
         ctx.translate(-cx - cam.position[0], -cy - cam.position[1]);
       }
       ctx.translate(tf.position[0], tf.position[1]);
+      const px = tf.pivot?.[0] || 0, py = tf.pivot?.[1] || 0;
+      if (px || py) ctx.translate(px, py);
       if (tf.rotation) ctx.rotate((tf.rotation * Math.PI) / 180);
       const rx = Math.cos(((tf.rotation_x || 0) * Math.PI) / 180);
       const ry = Math.cos(((tf.rotation_y || 0) * Math.PI) / 180);
       ctx.scale(tf.scale[0] * ry, tf.scale[1] * rx);
+      if (px || py) ctx.translate(-px, -py);
     }
 
     _filters(ctx, filters, t) {
@@ -981,10 +985,11 @@
         ctx.fill(p2d, fillRule);
 
         // Scale-Aware Scene-Light Auto Cel-Shading & Rim Light
-        // Automatically skips tiny detail shapes (< 36px, e.g. eyeballs/pupils/highlights) and clamps shadow offset!
+        // Skips tiny detail shapes (< 42px) and soft radial gradients (blush/glow/halo) so details never get haloed!
         const sp = this.project?.style_profile;
         const extent = this._estimatePathExtent(d);
-        const effCel = celShade ? celShade : (celShade === undefined && extent >= 42 ? sp?.default_cel_shade : false);
+        const isSoftRadial = vs.fill?.kind === "radial_gradient";
+        const effCel = celShade ? celShade : (celShade === undefined && !isSoftRadial && extent >= 48 ? sp?.default_cel_shade : false);
         if (effCel && this._curLight && extent >= 26) {
           const sl = this._curLight;
           const ang = ((sl.angle_deg ?? 35) * Math.PI) / 180;
@@ -1217,8 +1222,11 @@
             }
           }
           ctx.translate(tf.position[0], tf.position[1]);
+          const px = tf.pivot?.[0] || 0, py = tf.pivot?.[1] || 0;
+          if (px || py) ctx.translate(px, py);
           if (tf.rotation) ctx.rotate((tf.rotation * Math.PI) / 180);
           ctx.scale(tf.scale[0], tf.scale[1]);
+          if (px || py) ctx.translate(-px, -py);
           this._filters(ctx, l.filters, st);
           if (l.vector_shape) this._drawShape(ctx, l.vector_shape, st, ov[l.id], l.cel_shade);
           if (l.symbol_instance) this._drawSymbol(ctx, l.symbol_instance, st, depth + 1);

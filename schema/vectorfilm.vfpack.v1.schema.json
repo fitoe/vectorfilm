@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tianmadao.com/schema/vectorfilm.vfpack.v1.schema.json",
+  "title": "VectorFilm Asset Pack (.vfpack) v1",
+  "description": "Self-contained reusable pure-vector symbol package compatible with VectorFilm Scene v1.",
+  "type": "object",
+  "required": ["schema", "id", "name"],
+  "properties": {
+    "schema": { "type": "string", "const": "vectorfilm.vfpack/v1" },
+    "id": { "type": "string", "minLength": 1 },
+    "name": { "type": "string", "minLength": 1 },
+    "genre": { "type": "string" },
+    "rig_standard": { "type": "string" },
+    "features": { "type": "array", "items": { "type": "string" } },
+    "symbol": { "type": "object" },
+    "symbols": { "type": "array", "items": { "type": "object" } }
+  }
+}
