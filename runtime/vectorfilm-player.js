@@ -1246,6 +1246,27 @@
       if (deformed) ctx.restore();
     }
 
+    _sampleVoiceViseme(globalT, speaker) {
+      const tracks = this.project?.audio;
+      if (!Array.isArray(tracks) || !tracks.length) return null;
+      for (const tr of tracks) {
+        if ((tr.kind || "") !== "voice") continue;
+        if (speaker && speaker !== "any" && tr.speaker && tr.speaker !== speaker) continue;
+        const local = globalT - (tr.start || 0);
+        const dur = tr.duration || 0;
+        if (local < 0 || (dur > 0 && local > dur)) continue;
+        if (Array.isArray(tr.visemes) && tr.visemes.length > 0) {
+          let code = "X";
+          for (const cue of tr.visemes) {
+            if (local >= cue[0]) code = cue[1];
+            else break;
+          }
+          return code;
+        }
+      }
+      return null;
+    }
+
     _sampleVoiceEnvelope(globalT, speaker) {
       const tracks = this.project?.audio;
       if (!Array.isArray(tracks) || !tracks.length) return 0;
@@ -1513,10 +1534,21 @@
 
     _drawProceduralMouth(ctx, pm, rigVals) {
       const cx = pm.x ?? 0, cy = pm.y ?? 0;
-      const open = Math.max(0, Math.min(1, rigVals.mouth_open || 0));
+      let open = Math.max(0, Math.min(1, rigVals.mouth_open || 0));
       const smile = Math.max(-1, Math.min(1, rigVals.mouth_smile || 0));
       const baseW = pm.width ?? 15;
-      const w = baseW * (1 + smile * 0.1 - open * 0.16);
+      // Rhubarb / Preston Blair 8-Viseme Phoneme Shaping (`A..H, X`)
+      const vis = rigVals.viseme;
+      let wMult = 1 + smile * 0.1 - open * 0.16;
+      if (vis === "X" || vis === "A") { open = 0; wMult = vis === "A" ? 0.94 : 1.0; }
+      else if (vis === "B") { open = Math.max(open, 0.22); wMult = 1.06; }
+      else if (vis === "C") { open = Math.max(open, 0.52); wMult = 1.02; }
+      else if (vis === "D") { open = Math.max(open, 0.92); wMult = 1.08; }
+      else if (vis === "E") { open = Math.max(open, 0.62); wMult = 0.72; }
+      else if (vis === "F") { open = Math.max(open, 0.26); wMult = 0.92; }
+      else if (vis === "G") { open = Math.max(open, 0.42); wMult = 0.96; }
+      else if (vis === "H") { open = Math.max(open, 0.45); wMult = 0.56; }
+      const w = baseW * wMult;
       const lipCol = this._rgba(pm.lip_color || [198, 68, 76, 255], 1);
       const innerCol = this._rgba(pm.inner_color || [92, 26, 38, 255], 1);
       const tongueCol = this._rgba(pm.tongue_color || [224, 114, 124, 255], 1);
@@ -1755,8 +1787,10 @@
         rigVals.gaze_x = Math.max(-1, Math.min(1, yaw * 1.15));
         rigVals.gaze_y = Math.max(-1, Math.min(1, pitch * 1.1));
       }
-      // Deterministic + Live Voice Lip-Sync (works in live play, scrubbing, H5, AND WebCodecs MP4 export!)
+      // Deterministic + Live Voice Lip-Sync (Rhubarb 8-Viseme Phonemes + 15fps Envelope fallback!)
       const lipSpeaker = inst.lip_sync_speaker ?? sym.lip_sync_speaker ?? (inst.auto_lip_sync ? "any" : null);
+      const visCode = (lipSpeaker && curExpr !== "sleep") ? this._sampleVoiceViseme(this.curTime, lipSpeaker) : null;
+      if (visCode) rigVals.viseme = visCode;
       const envLevel = (lipSpeaker && curExpr !== "sleep") ? this._sampleVoiceEnvelope(this.curTime, lipSpeaker) : 0;
       const voiceLvl = curExpr === "sleep" ? 0 : Math.max(envLevel, lipSpeaker ? this.liveVoiceLevel : 0);
       if (voiceLvl > 0.03) {

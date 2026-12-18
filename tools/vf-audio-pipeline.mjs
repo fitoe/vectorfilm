@@ -13,7 +13,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 
 const args = process.argv.slice(2);
 if (!args.length || args.includes("--help") || args.includes("-h")) {
@@ -120,35 +120,74 @@ function synthesizeEdgeTts(text, voiceCfg, mp3OutPath) {
   return probeDurationSec(mp3OutPath);
 }
 
-/** Extract compact 15fps RMS amplitude envelope (0..9) for frame-accurate Lip-Sync */
-function extractAudioEnvelope(mp3Path, envFps = 15) {
+/** Extract 15fps RMS envelope + Rhubarb-standard 8-Viseme Phoneme Timeline (`A..H, X`) */
+function extractRhubarbOrSpectralVisemes(mp3Path, envFps = 15) {
+  const sr = 8000;
+  let envelope = [];
+  let visemes = [];
+  // 1. Try official Rhubarb Lip Sync CLI if installed (`rhubarb` in PATH or `tools/bin/rhubarb.exe`)
+  const rhubarbBin = fs.existsSync(path.resolve("tools/bin/rhubarb.exe")) ? path.resolve("tools/bin/rhubarb.exe") : "rhubarb";
+  const hasRhubarb = spawnSync(rhubarbBin, ["--version"], { stdio: "ignore" }).status === 0;
+  if (hasRhubarb) {
+    const tmpWav = mp3Path.replace(/\.mp3$/i, ".rhubarb.wav");
+    try {
+      execFileSync("ffmpeg", ["-y", "-v", "error", "-i", mp3Path, "-ac", "1", "-ar", "16000", tmpWav], { stdio: "pipe" });
+      const rawJson = execFileSync(rhubarbBin, ["-f", "json", "-q", tmpWav], { encoding: "utf8", maxBuffer: 8 * 1024 * 1024 });
+      const parsed = JSON.parse(rawJson);
+      if (Array.isArray(parsed.mouthCues)) {
+        visemes = parsed.mouthCues.map((c) => [Number(c.start.toFixed(2)), c.value]);
+      }
+    } catch {}
+    try { fs.unlinkSync(tmpWav); } catch {}
+  }
+
+  // 2. Extract 15fps RMS envelope (+ Spectral ZCR 8-Viseme Classifier fallback when rhubarb binary is absent)
   try {
-    const sr = 6000;
     const pcm = execFileSync("ffmpeg", [
       "-v", "error", "-i", mp3Path, "-ac", "1", "-ar", String(sr), "-f", "s16le", "pipe:1",
     ], { maxBuffer: 16 * 1024 * 1024 });
     const samples = Math.floor(pcm.byteLength / 2);
     const step = Math.max(1, Math.floor(sr / envFps));
     const rawRms = [];
+    const rawZcr = [];
     let maxRms = 0.01;
     for (let off = 0; off < samples; off += step) {
       const end = Math.min(samples, off + step);
-      let sumSq = 0;
+      let sumSq = 0, zc = 0, prev = 0;
       for (let i = off; i < end; i++) {
         const s = pcm.readInt16LE(i * 2) / 32768;
         sumSq += s * s;
+        if (i > off && ((s >= 0 && prev < 0) || (s < 0 && prev >= 0))) zc++;
+        prev = s;
       }
-      const rms = Math.sqrt(sumSq / Math.max(1, end - off));
+      const len = Math.max(1, end - off);
+      const rms = Math.sqrt(sumSq / len);
       rawRms.push(rms);
+      rawZcr.push(zc / len);
       if (rms > maxRms) maxRms = rms;
     }
-    return rawRms.map((r) => {
+    envelope = rawRms.map((r) => {
       const norm = Math.pow(Math.min(1, r / (maxRms * 0.85)), 0.72);
       return norm < 0.08 ? 0 : Math.min(9, Math.round(norm * 9));
     });
-  } catch {
-    return [];
-  }
+    if (!visemes.length) {
+      let lastCode = "";
+      for (let i = 0; i < envelope.length; i++) {
+        const e = envelope[i], zcr = rawZcr[i];
+        let code = "X";
+        if (e === 0) code = "X";
+        else if (e <= 2) code = zcr > 0.24 ? "F" : "A";
+        else if (e <= 4) code = zcr > 0.22 ? "B" : (zcr < 0.09 ? "H" : "C");
+        else if (e <= 6) code = zcr < 0.10 ? "E" : "C";
+        else code = zcr < 0.11 ? "E" : "D";
+        if (code !== lastCode) {
+          visemes.push([Number((i / envFps).toFixed(2)), code]);
+          lastCode = code;
+        }
+      }
+    }
+  } catch {}
+  return { envelope, visemes };
 }
 
 // ── 2. Procedural Multi-Section Orchestral BGM & Foley Synthesizer ───────────
@@ -360,9 +399,9 @@ if (!skipTts) {
     const fpath = path.join(outDir, fname);
     try {
       const actualDur = synthesizeEdgeTts(line.text, cast, fpath);
-      const envelope = extractAudioEnvelope(fpath, 15);
-      voiceByShotId.set(line.shotId, { idx, line, cast, fpath, actualDur, envelope });
-      console.log(`  [${idx + 1}/${lines.length}] ${line.speaker} (${actualDur.toFixed(2)}s, env=${envelope.length}, natural 1.0x): ${line.text}`);
+      const { envelope, visemes } = extractRhubarbOrSpectralVisemes(fpath, 15);
+      voiceByShotId.set(line.shotId, { idx, line, cast, fpath, actualDur, envelope, visemes });
+      console.log(`  [${idx + 1}/${lines.length}] ${line.speaker} (${actualDur.toFixed(2)}s, env=${envelope.length}, visemes=${visemes.length}, natural 1.0x): ${line.text}`);
     } catch (err) {
       console.warn(`  [warn] TTS failed for ${line.shotId}: ${err.message}`);
     }
@@ -425,6 +464,7 @@ for (const [shotId, v] of voiceByShotId.entries()) {
     duration: Number((v.actualDur + 0.08).toFixed(2)),
     volume: v.cast.volume,
     ...(v.envelope && v.envelope.length ? { envelope_fps: 15, envelope: v.envelope } : {}),
+    ...(v.visemes && v.visemes.length ? { visemes: v.visemes } : {}),
     ...(v.cast.fx || {}),
   });
 }
