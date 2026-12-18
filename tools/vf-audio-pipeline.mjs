@@ -120,6 +120,37 @@ function synthesizeEdgeTts(text, voiceCfg, mp3OutPath) {
   return probeDurationSec(mp3OutPath);
 }
 
+/** Extract compact 15fps RMS amplitude envelope (0..9) for frame-accurate Lip-Sync */
+function extractAudioEnvelope(mp3Path, envFps = 15) {
+  try {
+    const sr = 6000;
+    const pcm = execFileSync("ffmpeg", [
+      "-v", "error", "-i", mp3Path, "-ac", "1", "-ar", String(sr), "-f", "s16le", "pipe:1",
+    ], { maxBuffer: 16 * 1024 * 1024 });
+    const samples = Math.floor(pcm.byteLength / 2);
+    const step = Math.max(1, Math.floor(sr / envFps));
+    const rawRms = [];
+    let maxRms = 0.01;
+    for (let off = 0; off < samples; off += step) {
+      const end = Math.min(samples, off + step);
+      let sumSq = 0;
+      for (let i = off; i < end; i++) {
+        const s = pcm.readInt16LE(i * 2) / 32768;
+        sumSq += s * s;
+      }
+      const rms = Math.sqrt(sumSq / Math.max(1, end - off));
+      rawRms.push(rms);
+      if (rms > maxRms) maxRms = rms;
+    }
+    return rawRms.map((r) => {
+      const norm = Math.pow(Math.min(1, r / (maxRms * 0.85)), 0.72);
+      return norm < 0.08 ? 0 : Math.min(9, Math.round(norm * 9));
+    });
+  } catch {
+    return [];
+  }
+}
+
 // ── 2. Procedural Multi-Section Orchestral BGM & Foley Synthesizer ───────────
 function writeWavStereo(filePath, sampleRate, left, right) {
   const n = left.length;
@@ -329,8 +360,9 @@ if (!skipTts) {
     const fpath = path.join(outDir, fname);
     try {
       const actualDur = synthesizeEdgeTts(line.text, cast, fpath);
-      voiceByShotId.set(line.shotId, { idx, line, cast, fpath, actualDur });
-      console.log(`  [${idx + 1}/${lines.length}] ${line.speaker} (${actualDur.toFixed(2)}s, natural 1.0x): ${line.text}`);
+      const envelope = extractAudioEnvelope(fpath, 15);
+      voiceByShotId.set(line.shotId, { idx, line, cast, fpath, actualDur, envelope });
+      console.log(`  [${idx + 1}/${lines.length}] ${line.speaker} (${actualDur.toFixed(2)}s, env=${envelope.length}, natural 1.0x): ${line.text}`);
     } catch (err) {
       console.warn(`  [warn] TTS failed for ${line.shotId}: ${err.message}`);
     }
@@ -368,6 +400,7 @@ for (const [shotId, v] of voiceByShotId.entries()) {
     start: Number((shotStart + 0.18).toFixed(2)),
     duration: Number((v.actualDur + 0.08).toFixed(2)),
     volume: v.cast.volume,
+    ...(v.envelope && v.envelope.length ? { envelope_fps: 15, envelope: v.envelope } : {}),
     ...(v.cast.fx || {}),
   });
 }

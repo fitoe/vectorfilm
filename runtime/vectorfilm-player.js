@@ -1151,7 +1151,217 @@
       if (deformed) ctx.restore();
     }
 
-    _resolveTf(layer, localT, byId, cache, rigVals) {
+    _sampleVoiceEnvelope(globalT, speaker) {
+      const tracks = this.project?.audio;
+      if (!Array.isArray(tracks) || !tracks.length) return 0;
+      let peak = 0;
+      for (const tr of tracks) {
+        if ((tr.kind || "") !== "voice") continue;
+        if (speaker && speaker !== "any" && tr.speaker && tr.speaker !== speaker) continue;
+        const local = globalT - (tr.start || 0);
+        const dur = tr.duration || 0;
+        if (local < 0 || (dur > 0 && local > dur)) continue;
+        if (Array.isArray(tr.envelope) && tr.envelope.length > 0) {
+          const efps = tr.envelope_fps || 15;
+          const idxF = local * efps;
+          const i0 = Math.floor(idxF);
+          if (i0 >= 0 && i0 < tr.envelope.length) {
+            const i1 = Math.min(tr.envelope.length - 1, i0 + 1);
+            const f = idxF - i0;
+            const v = (tr.envelope[i0] * (1 - f) + tr.envelope[i1] * f) / 9;
+            if (v > peak) peak = v;
+          }
+        } else {
+          // Fallback syllabic cadence if envelope not precomputed
+          const syll = Math.max(0, Math.sin(local * 14.5) * 0.55 + Math.sin(local * 23.1) * 0.3 + 0.35);
+          if (syll > peak) peak = syll;
+        }
+      }
+      return Math.max(0, Math.min(1, peak));
+    }
+
+    _solveSkeleton(sym, st, rigVals) {
+      const bones = sym?.skeleton?.bones;
+      if (!Array.isArray(bones) || !bones.length) return null;
+      const byId = new Map();
+      for (const b of bones) if (b && b.id) byId.set(b.id, b);
+      const solved = new Map();
+      const autoBreath = sym.skeleton.auto_breath !== false;
+      const breath = autoBreath ? Math.sin(st * 2.15) : 0;
+
+      const evalBone = (b, depth = 0) => {
+        if (solved.has(b.id)) return solved.get(b.id);
+        if (depth > 16) return { x: 0, y: 0, rot: 0, sx: 1, sy: 1, dx: 0, dy: 0, drot: 0, restX: b.x || 0, restY: b.y || 0 };
+        const rx = b.x || 0, ry = b.y || 0, rrot = b.rot || 0;
+        let ox = rigVals[`bone_${b.id}_x`] || 0;
+        let oy = rigVals[`bone_${b.id}_y`] || 0;
+        let orot = rigVals[`bone_${b.id}_rot`] || 0;
+        if (autoBreath) {
+          if (b.id === "chest" || b.id === "spine") { oy += breath * -1.4; orot += breath * 0.6; }
+          else if (b.id === "head") { orot += Math.sin(st * 1.45 + 0.7) * 1.1; }
+        }
+        if (b.id === "head") {
+          orot += (rigVals.head_yaw || 0) * 6.5;
+          oy += (rigVals.head_pitch || 0) * 3.5;
+        }
+        let wx = rx + ox, wy = ry + oy, wrot = rrot + orot;
+        let restWx = rx, restWy = ry, restWrot = rrot;
+        if (b.parent && byId.has(b.parent)) {
+          const p = evalBone(byId.get(b.parent), depth + 1);
+          const pr = (p.rot * Math.PI) / 180;
+          const pc = Math.cos(pr), ps = Math.sin(pr);
+          wx = p.x + (rx + ox) * pc - (ry + oy) * ps;
+          wy = p.y + (rx + ox) * ps + (ry + oy) * pc;
+          wrot = p.rot + rrot + orot;
+          const rpr = (p.restRot * Math.PI) / 180;
+          const rpc = Math.cos(rpr), rps = Math.sin(rpr);
+          restWx = p.restX + rx * rpc - ry * rps;
+          restWy = p.restY + rx * rps + ry * rpc;
+          restWrot = p.restRot + rrot;
+        }
+        const res = {
+          id: b.id, parent: b.parent || null, len: b.len || 24,
+          x: wx, y: wy, rot: wrot,
+          restX: restWx, restY: restWy, restRot: restWrot,
+          dx: wx - restWx, dy: wy - restWy, drot: wrot - restWrot,
+        };
+        solved.set(b.id, res);
+        return res;
+      };
+      for (const b of bones) if (b && b.id) evalBone(b, 0);
+      return solved;
+    }
+
+    _drawDebugSkeleton(ctx, skelMap, rigVals) {
+      if (!skelMap) return;
+      ctx.save();
+      for (const b of skelMap.values()) {
+        if (b.parent && skelMap.has(b.parent)) {
+          const p = skelMap.get(b.parent);
+          ctx.strokeStyle = b.id.startsWith("face") || b.id === "head" ? "#e879f9" : "#fbbf24";
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          ctx.moveTo(p.x, p.y);
+          ctx.lineTo(b.x, b.y);
+          ctx.stroke();
+        }
+        ctx.fillStyle = b.id.startsWith("face") || b.id === "head" ? "#f0abfc" : "#38bdf8";
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, b.id === "root" || b.id === "hip" ? 5 : 3.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    _applyFaceBind(tf, l, rigVals) {
+      const fb = l.face_bind;
+      if (!fb || !rigVals) return;
+      const yaw = rigVals.head_yaw || 0;
+      const pitch = rigVals.head_pitch || 0;
+      const gazeX = rigVals.gaze_x || 0;
+      const gazeY = rigVals.gaze_y || 0;
+      const browMood = rigVals.brow_mood || 0;
+      const eyeOpenL = rigVals.eye_open_l ?? 1;
+      const eyeOpenR = rigVals.eye_open_r ?? 1;
+      const mouthOpen = rigVals.mouth_open || 0;
+      const mouthSmile = rigVals.mouth_smile || 0;
+
+      if (fb === "face_anchor") {
+        tf.position[0] += yaw * 9.0;
+        tf.position[1] += pitch * 6.0;
+      } else if (fb === "hair_front") {
+        tf.position[0] += yaw * 5.5;
+        tf.position[1] += pitch * 3.0;
+      } else if (fb === "hair_back") {
+        tf.position[0] -= yaw * 7.5;
+        tf.position[1] -= pitch * 3.0;
+      } else if (fb === "eye_l" || fb === "eye_l_mask") {
+        tf.position[0] += yaw * 7.5;
+        tf.position[1] += pitch * 5.0;
+        tf.scale[1] *= Math.max(0.06, Math.min(1.25, eyeOpenL));
+      } else if (fb === "eye_r" || fb === "eye_r_mask") {
+        tf.position[0] += yaw * 7.5;
+        tf.position[1] += pitch * 5.0;
+        tf.scale[1] *= Math.max(0.06, Math.min(1.25, eyeOpenR));
+      } else if (fb === "pupil_l") {
+        tf.position[0] += yaw * 8.0 + Math.max(-1, Math.min(1, gazeX)) * 4.2;
+        tf.position[1] += pitch * 5.2 + Math.max(-1, Math.min(1, gazeY)) * 2.8;
+      } else if (fb === "pupil_r") {
+        tf.position[0] += yaw * 8.0 + Math.max(-1, Math.min(1, gazeX)) * 4.2;
+        tf.position[1] += pitch * 5.2 + Math.max(-1, Math.min(1, gazeY)) * 2.8;
+      } else if (fb === "brow_l") {
+        tf.position[0] += yaw * 7.5;
+        tf.position[1] += pitch * 4.8 - browMood * 4.0;
+        tf.rotation += -browMood * 10.0;
+      } else if (fb === "brow_r") {
+        tf.position[0] += yaw * 7.5;
+        tf.position[1] += pitch * 4.8 - browMood * 4.0;
+        tf.rotation += browMood * 10.0;
+      } else if (fb === "mouth") {
+        tf.position[0] += yaw * 8.5;
+        tf.position[1] += pitch * 5.5;
+        if (!l.procedural_mouth) {
+          tf.scale[1] *= 1 + mouthOpen * 1.15;
+          tf.scale[0] *= 1 + mouthSmile * 0.12 - mouthOpen * 0.1;
+        }
+      }
+    }
+
+    _drawProceduralMouth(ctx, pm, rigVals) {
+      const cx = pm.x ?? 0, cy = pm.y ?? 0;
+      const w = (pm.width ?? 18) * (1 + (rigVals.mouth_smile || 0) * 0.12 - (rigVals.mouth_open || 0) * 0.14);
+      const open = Math.max(0, Math.min(1, rigVals.mouth_open || 0));
+      const smile = Math.max(-1, Math.min(1, rigVals.mouth_smile || 0));
+      const lipCol = this._rgba(pm.lip_color || [210, 62, 74, 255], 1);
+      const innerCol = this._rgba(pm.inner_color || [95, 22, 34, 255], 1);
+      const tongueCol = this._rgba(pm.tongue_color || [220, 108, 118, 255], 1);
+      const hw = w * 0.5;
+      const cornerY = cy - smile * 3.8;
+      const upperMidY = cy - open * 2.2 - Math.max(0, smile) * 0.8;
+      const lowerMidY = cy + open * 11.5 + Math.max(0, smile) * 2.2;
+
+      ctx.save();
+      if (open > 0.06) {
+        // Open mouth cavity
+        ctx.beginPath();
+        ctx.moveTo(cx - hw, cornerY);
+        ctx.quadraticCurveTo(cx, upperMidY, cx + hw, cornerY);
+        ctx.quadraticCurveTo(cx, lowerMidY, cx - hw, cornerY);
+        ctx.closePath();
+        ctx.fillStyle = innerCol;
+        ctx.fill();
+        if (open > 0.25) {
+          ctx.save();
+          ctx.clip();
+          // Subtle upper teeth highlight
+          ctx.fillStyle = "rgba(255,250,248,0.88)";
+          ctx.fillRect(cx - hw * 0.72, upperMidY - 1, hw * 1.44, Math.min(3.2, open * 4.2));
+          // Soft tongue hint
+          ctx.fillStyle = tongueCol;
+          ctx.beginPath();
+          ctx.ellipse(cx, lowerMidY + 1, hw * 0.62, Math.max(2, open * 4.2), 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+        ctx.strokeStyle = lipCol;
+        ctx.lineWidth = pm.stroke_width ?? 2.2;
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        ctx.stroke();
+      } else {
+        // Closed expressive curved lip line
+        ctx.beginPath();
+        ctx.moveTo(cx - hw, cornerY);
+        ctx.quadraticCurveTo(cx, cy + smile * 3.2, cx + hw, cornerY);
+        ctx.strokeStyle = lipCol;
+        ctx.lineWidth = pm.stroke_width ?? 2.5;
+        ctx.lineCap = "round";
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    _resolveTf(layer, localT, byId, cache, rigVals, skelMap) {
       if (cache.has(layer.id)) return cache.get(layer.id);
       const tf = this._tf(layer.transform, localT);
 
@@ -1161,6 +1371,19 @@
         const freq = lb.freq ?? 8.4;
         tf.position[1] -= Math.abs(Math.sin(localT * freq)) * (lb.amp_y ?? 10);
         tf.rotation += (lb.lean_deg ?? 0) + Math.sin(localT * freq * 2) * (lb.sway_deg ?? 1.5);
+      }
+
+      // Standard Rig v1: Hierarchical Skeleton Bone Binding
+      if (layer.bone_bind && skelMap && skelMap.has(layer.bone_bind)) {
+        const b = skelMap.get(layer.bone_bind);
+        tf.position[0] += b.dx;
+        tf.position[1] += b.dy;
+        tf.rotation += b.drot;
+      }
+
+      // Standard Rig v1: 8-Parameter Live2D/Rive Face Rig Binding
+      if (layer.face_bind && rigVals) {
+        this._applyFaceBind(tf, layer, rigVals);
       }
 
       // 2.5D Rig Parameter Binding (head_turn, eye_look, etc.)
@@ -1190,7 +1413,7 @@
 
       if (layer.parent && byId.has(layer.parent)) {
         const pLayer = byId.get(layer.parent);
-        const p = this._resolveTf(pLayer, localT, byId, cache, rigVals);
+        const p = this._resolveTf(pLayer, localT, byId, cache, rigVals, skelMap);
 
         // Deterministic Secondary Spring Follow-Through (scrub-safe inertia & overshoot!)
         if (layer.follow_spring && localT > 0.01) {
@@ -1239,21 +1462,48 @@
         }
       }
 
-      // Resolve Active 2.5D Rig Parameters (+ Live Voice Auto Lip-Sync!)
-      const rigVals = {};
+      // Resolve Active 2.5D & Face Rig Parameters (+ Automatic Natural Blink & Voice Envelope Lip-Sync!)
+      const rigVals = {
+        head_yaw: 0, head_pitch: 0,
+        eye_open_l: 1, eye_open_r: 1,
+        gaze_x: 0, gaze_y: 0,
+        brow_mood: 0, mouth_open: 0, mouth_smile: 0,
+        auto_blink: 1,
+      };
       if (sym.default_rig_params) Object.assign(rigVals, sym.default_rig_params);
       if (inst.rig_params) {
         for (const [k, track] of Object.entries(inst.rig_params)) {
           rigVals[k] = this._sample(track, localT, rigVals[k] ?? 0);
         }
       }
-      if (this.liveVoiceLevel > 0.01) {
-        rigVals.mouth_open = Math.max(rigVals.mouth_open || 0, this.liveVoiceLevel);
+      if (rigVals.eye_open !== undefined) {
+        rigVals.eye_open_l = rigVals.eye_open;
+        rigVals.eye_open_r = rigVals.eye_open;
+      }
+      // Deterministic natural auto-blink (seeded per symbol id so characters don't blink in unison)
+      if (rigVals.auto_blink > 0.5 && (rigVals.eye_open_l > 0.15 || rigVals.eye_open_r > 0.15)) {
+        let h = 0;
+        for (let ci = 0; ci < sym.id.length; ci++) h = (h * 31 + sym.id.charCodeAt(ci)) % 997;
+        const period = 3.2 + (h % 17) * 0.11;
+        const phase = (this.curTime + (h % 29) * 0.17) % period;
+        if (phase < 0.15) {
+          const blink = 1 - Math.sin((phase / 0.15) * Math.PI);
+          rigVals.eye_open_l *= Math.max(0.06, blink);
+          rigVals.eye_open_r *= Math.max(0.06, blink);
+        }
+      }
+      // Deterministic + Live Voice Lip-Sync (works in live play, scrubbing, H5, AND WebCodecs MP4 export!)
+      const lipSpeaker = inst.lip_sync_speaker ?? sym.lip_sync_speaker ?? (inst.auto_lip_sync ? "any" : null);
+      const envLevel = lipSpeaker ? this._sampleVoiceEnvelope(this.curTime, lipSpeaker) : 0;
+      const voiceLvl = Math.max(envLevel, lipSpeaker ? this.liveVoiceLevel : 0);
+      if (voiceLvl > 0.03) {
+        rigVals.mouth_open = Math.max(rigVals.mouth_open || 0, Math.min(1, voiceLvl * 1.15));
         if (inst.auto_lip_sync) {
-          activeSlots.mouth = this.liveVoiceLevel > 0.45 ? "gasp" : this.liveVoiceLevel > 0.1 ? "speak" : "idle";
+          activeSlots.mouth = voiceLvl > 0.48 ? "gasp" : voiceLvl > 0.12 ? "speak" : "idle";
         }
       }
 
+      const skelMap = this._solveSkeleton(sym, st, rigVals);
       const ov = inst.color_overrides || {};
       const items = [];
       let seq = 0;
@@ -1268,7 +1518,7 @@
             if (activeSlots[l.slot] !== l.slot_variant) continue;
           }
           if (l.visibility && (st < l.visibility.from || st > l.visibility.to)) continue;
-          const tf = this._resolveTf(l, st, sById, sCache, rigVals);
+          const tf = this._resolveTf(l, st, sById, sCache, rigVals, skelMap);
           if (tf.opacity <= 0.002) continue;
           items.push({ kind: "layer", l, tf, z: tf.z || 0, seq: seq++ });
         }
@@ -1288,11 +1538,14 @@
           if (l.masked_by && sById.has(l.masked_by)) {
             const ml = sById.get(l.masked_by);
             if (ml?.vector_shape?.d) {
-              const mtf = this._resolveTf(ml, st, sById, sCache, rigVals);
+              const mtf = this._resolveTf(ml, st, sById, sCache, rigVals, skelMap);
               const curM = ctx.getTransform();
               ctx.translate(mtf.position[0], mtf.position[1]);
+              const mpx = mtf.pivot?.[0] || 0, mpy = mtf.pivot?.[1] || 0;
+              if (mpx || mpy) ctx.translate(mpx, mpy);
               if (mtf.rotation) ctx.rotate((mtf.rotation * Math.PI) / 180);
               ctx.scale(mtf.scale[0], mtf.scale[1]);
+              if (mpx || mpy) ctx.translate(-mpx, -mpy);
               ctx.clip(this._path2d(ml.vector_shape.d), "evenodd");
               ctx.setTransform(curM);
             }
@@ -1304,10 +1557,14 @@
           ctx.scale(tf.scale[0], tf.scale[1]);
           if (px || py) ctx.translate(-px, -py);
           this._filters(ctx, l.filters, st);
-          if (l.vector_shape) this._drawShape(ctx, l.vector_shape, st, ov[l.id], l.cel_shade);
+          if (l.procedural_mouth) this._drawProceduralMouth(ctx, l.procedural_mouth, rigVals);
+          else if (l.vector_shape) this._drawShape(ctx, l.vector_shape, st, ov[l.id], l.cel_shade);
           if (l.symbol_instance) this._drawSymbol(ctx, l.symbol_instance, st, depth + 1);
           ctx.restore();
         }
+      }
+      if (this.debugRig && skelMap) {
+        this._drawDebugSkeleton(ctx, skelMap, rigVals);
       }
     }
 
