@@ -5,7 +5,9 @@ pub mod critic;
 pub mod director;
 pub mod patch;
 pub mod puppet_rig;
+pub mod qa_loop;
 pub mod screenplay;
+pub mod story_bible;
 pub mod svg_gen;
 pub mod vfx_binder;
 
@@ -112,7 +114,8 @@ pub fn scene_dsl_contract() -> serde_json::Value {
             "vectorfilm_story",
             "vectorfilm_import_svg",
             "vectorfilm_trace_image",
-            "vectorfilm_create"
+            "vectorfilm_create",
+            "vectorfilm_adapt_story"
         ],
         "patch_operations": [
             "set_duration",

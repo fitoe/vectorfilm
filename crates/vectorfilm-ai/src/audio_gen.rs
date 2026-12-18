@@ -456,4 +456,197 @@ mod tests {
         assert!((dur - 2.0).abs() < 0.05);
         let _ = fs::remove_file(tmp);
     }
+
+    #[test]
+    fn adaptive_bgm_and_auto_ducking_master_mixer_work() {
+        let dir = std::env::temp_dir().join("vectorfilm_mix_test");
+        let _ = fs::create_dir_all(&dir);
+        let bgm = dir.join("bgm.wav");
+        let sfx = dir.join("sfx.wav");
+        let master = dir.join("master.wav");
+
+        synthesize_adaptive_bgm_wav(
+            3.0,
+            &[(0.0, 1.5, MusicMood::Calm), (1.5, 3.0, MusicMood::Battle)],
+            &bgm,
+        )
+        .expect("adaptive bgm");
+        synthesize_sfx_wav(SfxKind::SwordClang, &sfx).expect("sfx");
+
+        let tracks = vec![
+            AudioTrack { id: "b".into(), source: "bgm.wav".into(), start: 0.0, volume: 0.6, kind: "bgm".into() },
+            AudioTrack { id: "v".into(), source: "sfx.wav".into(), start: 0.8, volume: 1.0, kind: "voice".into() },
+        ];
+        mix_master_audio_wav(&tracks, &dir, 3.0, &master).expect("master mix");
+        let dur = read_wav_duration_secs(&master).expect("master dur");
+        assert!((dur - 3.0).abs() < 0.05);
+        let _ = fs::remove_dir_all(&dir);
+    }
+}
+
+/// Emotional music stem archetype for adaptive chapter-synced BGM synthesis.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MusicMood {
+    Calm,
+    Suspense,
+    Battle,
+    Triumph,
+}
+
+/// Synthesizes an emotion-adaptive stereo BGM WAV that dynamically shifts chord progressions,
+/// bass ostinato pulse, and brightness across story chapters `(start, end, MusicMood)`.
+pub fn synthesize_adaptive_bgm_wav(
+    duration_secs: f32,
+    segments: &[(f32, f32, MusicMood)],
+    out_path: &Path,
+) -> Result<(), AiError> {
+    if let Some(parent) = out_path.parent() {
+        if !parent.as_os_str().is_empty() {
+            fs::create_dir_all(parent)?;
+        }
+    }
+    let sample_rate: u32 = 22_050;
+    let total = ((duration_secs.max(1.0)) * sample_rate as f32) as usize;
+    let mut pcm = Vec::with_capacity(total * 2);
+
+    for i in 0..total {
+        let t = i as f32 / sample_rate as f32;
+        let mood = segments
+            .iter()
+            .find(|(s, e, _)| t >= *s && t <= *e)
+            .map(|(_, _, m)| *m)
+            .unwrap_or(MusicMood::Calm);
+
+        let chords: [[f32; 4]; 2] = match mood {
+            MusicMood::Calm => [[220.0, 261.63, 329.63, 440.0], [174.61, 220.0, 261.63, 349.23]],
+            MusicMood::Suspense => [[146.83, 174.61, 207.65, 293.66], [138.59, 164.81, 196.0, 277.18]],
+            MusicMood::Battle => [[110.0, 164.81, 220.0, 329.63], [130.81, 196.0, 261.63, 392.0]],
+            MusicMood::Triumph => [[261.63, 329.63, 392.0, 523.25], [196.0, 246.94, 293.66, 392.0]],
+        };
+        let chord = chords[((t / 3.0) as usize) % 2];
+        let env = (t / 0.8).min(1.0) * ((duration_secs - t) / 1.2).clamp(0.0, 1.0);
+
+        let mut l = 0.0f32;
+        let mut r = 0.0f32;
+        for (k, &f) in chord.iter().enumerate() {
+            let ph = t * f * std::f32::consts::TAU;
+            let pulse = match mood {
+                MusicMood::Battle => 0.55 + 0.45 * (t * 8.0 * std::f32::consts::TAU).sin().max(0.0),
+                MusicMood::Suspense => 0.65 + 0.35 * (t * 2.5 * std::f32::consts::TAU).sin().abs(),
+                _ => 0.85,
+            };
+            l += ph.sin() * 0.16 * pulse;
+            r += (ph * 1.003 + k as f32 * 0.4).sin() * 0.16 * pulse;
+        }
+        let sc = env * 18_000.0;
+        pcm.push((l * sc).clamp(-32_000.0, 32_000.0) as i16);
+        pcm.push((r * sc).clamp(-32_000.0, 32_000.0) as i16);
+    }
+
+    write_wav_16bit(out_path, sample_rate, 2, &pcm)
+}
+
+/// Pure-Rust Broadcast Auto-Ducking Stereo Master Mixer:
+/// Combines all BGM, Voice, and SFX WAVs, automatically ducking BGM by -8dB (`0.40x`)
+/// with smooth attack/release whenever dialogue is active, and applies a soft tanh limiter!
+pub fn mix_master_audio_wav(
+    tracks: &[AudioTrack],
+    base_dir: &Path,
+    duration_secs: f32,
+    out_path: &Path,
+) -> Result<(), AiError> {
+    if let Some(parent) = out_path.parent() {
+        if !parent.as_os_str().is_empty() {
+            fs::create_dir_all(parent)?;
+        }
+    }
+    let sr: u32 = 22_050;
+    let total = ((duration_secs.max(0.5)) * sr as f32).round() as usize;
+    let mut bgm_l = vec![0.0f32; total];
+    let mut bgm_r = vec![0.0f32; total];
+    let mut vox_l = vec![0.0f32; total];
+    let mut vox_r = vec![0.0f32; total];
+    let mut sfx_l = vec![0.0f32; total];
+    let mut sfx_r = vec![0.0f32; total];
+
+    for tr in tracks {
+        let path = base_dir.join(&tr.source);
+        let Ok(bytes) = fs::read(&path) else {
+            continue;
+        };
+        let Some((src_sr, ch, samples)) = decode_wav_pcm16(&bytes) else {
+            continue;
+        };
+        let start_idx = (tr.start.max(0.0) * sr as f32) as usize;
+        let src_frames = samples.len() / (ch as usize).max(1);
+        let ratio = src_sr as f32 / sr as f32;
+        let dst_len = ((src_frames as f32 / ratio) as usize).min(total.saturating_sub(start_idx));
+        let (dl, dr) = match tr.kind.as_str() {
+            "bgm" => (&mut bgm_l, &mut bgm_r),
+            "voice" => (&mut vox_l, &mut vox_r),
+            _ => (&mut sfx_l, &mut sfx_r),
+        };
+        for i in 0..dst_len {
+            let si = ((i as f32 * ratio) as usize).min(src_frames.saturating_sub(1));
+            let s_l = samples[si * ch as usize] as f32 / 32768.0 * tr.volume;
+            let s_r = if ch >= 2 {
+                samples[si * ch as usize + 1] as f32 / 32768.0 * tr.volume
+            } else {
+                s_l
+            };
+            dl[start_idx + i] += s_l;
+            dr[start_idx + i] += s_r;
+        }
+    }
+
+    // Smooth voice envelope follower for -8dB (0.40x) BGM Auto-Ducking
+    let mut env = 0.0f32;
+    let attack = 1.0 / (0.12 * sr as f32);
+    let release = 1.0 / (0.35 * sr as f32);
+    let mut master = Vec::with_capacity(total * 2);
+
+    for i in 0..total {
+        let v_lvl = vox_l[i].abs().max(vox_r[i].abs());
+        if v_lvl > env {
+            env = (env + attack * (v_lvl - env) * 4.0).min(1.0);
+        } else {
+            env = (env - release * (env - v_lvl) * 2.0).max(0.0);
+        }
+        let duck = if env > 0.02 { 0.40 } else { 1.0 - (env / 0.02) * 0.60 };
+        let l = (bgm_l[i] * duck + vox_l[i] + sfx_l[i]).tanh();
+        let r = (bgm_r[i] * duck + vox_r[i] + sfx_r[i]).tanh();
+        master.push((l * 31_000.0) as i16);
+        master.push((r * 31_000.0) as i16);
+    }
+
+    write_wav_16bit(out_path, sr, 2, &master)
+}
+
+fn decode_wav_pcm16(bytes: &[u8]) -> Option<(u32, u16, Vec<i16>)> {
+    if bytes.len() < 44 || &bytes[0..4] != b"RIFF" || &bytes[8..12] != b"WAVE" {
+        return None;
+    }
+    let mut off = 12usize;
+    let mut sr = 22_050u32;
+    let mut ch = 1u16;
+    let mut bits = 16u16;
+    while off + 8 <= bytes.len() {
+        let tag = &bytes[off..off + 4];
+        let sz = u32::from_le_bytes(bytes[off + 4..off + 8].try_into().ok()?) as usize;
+        let ds = off + 8;
+        let de = (ds + sz).min(bytes.len());
+        if tag == b"fmt " && de - ds >= 16 {
+            ch = u16::from_le_bytes(bytes[ds + 2..ds + 4].try_into().ok()?);
+            sr = u32::from_le_bytes(bytes[ds + 4..ds + 8].try_into().ok()?);
+            bits = u16::from_le_bytes(bytes[ds + 14..ds + 16].try_into().ok()?);
+        } else if tag == b"data" && bits == 16 {
+            let mut out = Vec::with_capacity((de - ds) / 2);
+            for c in bytes[ds..de].chunks_exact(2) {
+                out.push(i16::from_le_bytes([c[0], c[1]]));
+            }
+            return Some((sr, ch, out));
+        }
+        off = de + (sz % 2);
+    }
+    None
 }

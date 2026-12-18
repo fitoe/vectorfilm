@@ -260,6 +260,20 @@ fn tool_definitions() -> Value {
                 },
                 "required": ["prompt", "out"]
             }
+        },
+        {
+            "name": "vectorfilm_adapt_story",
+            "description": "Adapt a full multi-paragraph written story into a complete commercial-structured 2.5D pure-vector film with persistent Story Bible, Opening/Closing Title Cards, mounted .vfpack VFX, optional adaptive BGM + Auto-Ducking master mix, and automated Visual QA.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "story_text": { "type": "string" },
+                    "title": { "type": "string" },
+                    "out": { "type": "string" },
+                    "with_audio": { "type": "boolean" }
+                },
+                "required": ["story_text", "out"]
+            }
         }
     ])
 }
@@ -616,6 +630,49 @@ fn call_tool(name: &str, args: &Value) -> Result<String, String> {
             }))
             .map_err(|e| e.to_string())
         }
+        "vectorfilm_adapt_story" => {
+            let story_text = args
+                .get("story_text")
+                .and_then(|v| v.as_str())
+                .ok_or("missing required argument: story_text")?;
+            let out = Path::new(
+                args.get("out")
+                    .and_then(|v| v.as_str())
+                    .ok_or("missing required argument: out")?,
+            );
+            let title = args.get("title").and_then(|v| v.as_str());
+            let with_audio = args
+                .get("with_audio")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false);
+            if let Some(parent) = out.parent() {
+                if !parent.as_os_str().is_empty() {
+                    fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+                }
+            }
+            let audio_dir = out.parent().map(|p| p.join("assets").join("story_audio"));
+            let res = vectorfilm_ai::story_bible::adapt_written_story(
+                story_text,
+                title,
+                with_audio,
+                audio_dir.as_deref(),
+                "assets/story_audio",
+            )
+            .map_err(|e| e.to_string())?;
+            let json_str = serde_json::to_string_pretty(&res.project).map_err(|e| e.to_string())?;
+            fs::write(out, json_str).map_err(|e| e.to_string())?;
+            serde_json::to_string_pretty(&json!({
+                "title": res.bible.title,
+                "chapters": res.bible.chapters.len(),
+                "shots": res.project.shots.len(),
+                "duration": res.project.duration,
+                "qa_score": res.qa_report.final_score,
+                "auto_fixes": res.qa_report.auto_fixes_applied,
+                "master_audio": res.master_audio_path,
+                "out": out.display().to_string()
+            }))
+            .map_err(|e| e.to_string())
+        }
         "vectorfilm_story" => {
             let out = Path::new(
                 args.get("out")
@@ -725,7 +782,7 @@ mod tests {
         }))
         .unwrap();
         let tools = list["result"]["tools"].as_array().unwrap();
-        assert_eq!(tools.len(), 11);
+        assert_eq!(tools.len(), 12);
 
         let schema = handle_request(&json!({
             "jsonrpc": "2.0",

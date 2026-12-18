@@ -12,6 +12,7 @@ pub mod physics;
 pub mod rig;
 pub mod stream;
 pub mod vector;
+pub mod vfpack;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Project {

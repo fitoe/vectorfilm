@@ -154,6 +154,26 @@ enum Command {
         #[arg(long)]
         out: PathBuf,
     },
+    /// Adapt a full written story text file into a commercial-structured 2.5D pure-vector film (Story Bible + Opening/Closing Cards + .vfpack VFX + Auto-Ducking Audio + Visual QA).
+    AdaptStory {
+        /// Path to a UTF-8 story text file (multi-paragraph narrative).
+        input: PathBuf,
+        #[arg(long)]
+        title: Option<String>,
+        #[arg(long)]
+        out: PathBuf,
+        /// Synthesize adaptive multi-mood BGM + voice + SFX + -8dB Auto-Ducking master_mix.wav.
+        #[arg(long)]
+        with_audio: bool,
+        /// Optional output directory to also pack an HLS-style streaming HTML5 bundle.
+        #[arg(long)]
+        stream_dir: Option<PathBuf>,
+    },
+    /// Export the built-in pure-vector Cinema VFX & Title Card library as a reusable .vfpack.json file.
+    ExportVfpack {
+        #[arg(long)]
+        out: PathBuf,
+    },
     /// Pack a long-form project into an HLS-style streaming directory (manifest.vf.json + chunks/ + symbols/ + streaming HTML5 player).
     PackStream {
         input: PathBuf,
@@ -708,6 +728,63 @@ fn run(args: Args) -> Result<(), String> {
             let asset = generate_svg_from_prompt(&prompt, &id);
             save_generated_svg(&asset, &out).map_err(|e| e.to_string())?;
             println!("generated {} SVG asset '{}' -> {}", asset.kind, asset.id, out.display());
+            Ok(())
+        }
+        Command::AdaptStory {
+            input,
+            title,
+            out,
+            with_audio,
+            stream_dir,
+        } => {
+            let story_text = fs::read_to_string(&input).map_err(|e| e.to_string())?;
+            if let Some(parent) = out.parent() {
+                if !parent.as_os_str().is_empty() {
+                    fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+                }
+            }
+            let audio_dir = out.parent().map(|p| p.join("assets").join("story_audio"));
+            let res = vectorfilm_ai::story_bible::adapt_written_story(
+                &story_text,
+                title.as_deref(),
+                with_audio,
+                audio_dir.as_deref(),
+                "assets/story_audio",
+            )
+            .map_err(|e| e.to_string())?;
+            let json = serde_json::to_string_pretty(&res.project).map_err(|e| e.to_string())?;
+            fs::write(&out, json).map_err(|e| e.to_string())?;
+            println!(
+                "adapted story '{}' ({} chapters -> {} shots, {:.1}s, QA score: {}/100, auto-fixes: {}) -> {}",
+                res.bible.title,
+                res.bible.chapters.len(),
+                res.project.shots.len(),
+                res.project.duration,
+                res.qa_report.final_score,
+                res.qa_report.auto_fixes_applied,
+                out.display()
+            );
+            if let Some(sdir) = stream_dir {
+                let chunks = vectorfilm_export::export_streaming_web_bundle(
+                    &res.project,
+                    &sdir,
+                    24.0,
+                    10.0,
+                )
+                .map_err(|e| e.to_string())?;
+                println!("packed streaming bundle ({chunks} chunks) -> {}", sdir.display());
+            }
+            Ok(())
+        }
+        Command::ExportVfpack { out } => {
+            let pack = vectorfilm_core::vfpack::build_builtin_vfx_pack();
+            pack.save_to_file(&out).map_err(|e| e.to_string())?;
+            println!(
+                "exported built-in .vfpack '{}' ({} symbols) -> {}",
+                pack.id,
+                pack.symbols.len(),
+                out.display()
+            );
             Ok(())
         }
         Command::PackStream {
