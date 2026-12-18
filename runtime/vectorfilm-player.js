@@ -35,6 +35,8 @@
       this.pathCache = new Map();
       this.taperCache = new Map();
       this.svgPathCache = new Map();
+      this.extentCache = new Map();
+      this.debugRig = false;
       this.grainCanvas = null;
       this.bloomCanvas = null;
       this.bloomCtx = null;
@@ -110,6 +112,7 @@
       this.symMap = new Map((project.symbols || []).map((s) => [s.id, s]));
       this.pathCache.clear();
       this.taperCache.clear();
+      this.extentCache.clear();
       this.firedCues.clear();
       this.audioBuffers.clear();
       this._preloadAudioTracks(project.audio || []);
@@ -163,6 +166,35 @@
       this.muted = !!m;
       if (this.muted) this._stopAudio();
       return this.muted;
+    }
+
+    setDebugRig(on) {
+      this.debugRig = !!on;
+      if (this.project) this.drawAt(this.curTime);
+      return this.debugRig;
+    }
+
+    // Fast cached geometric extent estimator for scale-aware shading & stroke protection
+    _estimatePathExtent(d) {
+      if (!d) return 0;
+      let ext = this.extentCache.get(d);
+      if (ext !== undefined) return ext;
+      const nums = d.match(/-?\d+(?:\.\d+)?/g);
+      if (!nums || nums.length < 4) {
+        this.extentCache.set(d, 0);
+        return 0;
+      }
+      let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      for (let i = 0; i + 1 < nums.length; i += 2) {
+        const x = parseFloat(nums[i]), y = parseFloat(nums[i + 1]);
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+      ext = Math.max(maxX - minX, maxY - minY);
+      this.extentCache.set(d, ext);
+      return ext;
     }
 
     _ensureGrainCanvas() {
@@ -668,17 +700,17 @@
       }
     }
 
-    // Analytical 2-Bone IK Solver (supports both keyframed targets & procedural walk/run gait!)
+    // Analytical 2-Bone IK Solver with joint-type bend safety, soft-stretch damping, and angle clamping
     _solveIK2Bone(ik, t) {
       const root = this._sample(ik.root, t, [0, 0]);
       let target;
       if (ik.gait) {
         const g = ik.gait;
-        const freq = g.freq ?? (g.kind === "run" ? 8.4 : 4.8);
-        const stride = g.stride ?? (g.kind === "run" ? 56 : 34);
-        const lift = g.lift ?? (g.kind === "run" ? 32 : 16);
+        const freq = g.freq ?? (g.kind === "run" ? 7.2 : 4.6);
+        const stride = g.stride ?? (g.kind === "run" ? 36 : 26);
+        const lift = g.lift ?? (g.kind === "run" ? 20 : 12);
         const phase = t * freq + (g.phase_offset || 0);
-        const groundY = g.ground_y ?? (root[1] + (ik.l1 || 50) + (ik.l2 || 50) - 8);
+        const groundY = g.ground_y ?? (root[1] + (ik.l1 || 40) + (ik.l2 || 40) - 8);
         const fx = (g.center_x ?? root[0]) + Math.sin(phase) * stride;
         const fy = groundY - Math.max(0, Math.cos(phase)) * lift;
         target = [fx, fy];
@@ -687,16 +719,26 @@
       }
       const l1 = Math.max(1, ik.l1 || 60);
       const l2 = Math.max(1, ik.l2 || 60);
-      const bend = ik.bend_dir ?? 1;
+      // Joint-type anatomical bend safety: knee bends forward (+X when facing=+1), elbow bends backward
+      let bend = ik.bend_dir ?? 1;
+      if (ik.joint_type === "knee") bend = (ik.facing ?? 1) >= 0 ? -1 : 1;
+      else if (ik.joint_type === "elbow") bend = (ik.facing ?? 1) >= 0 ? 1 : -1;
+
       const dx = target[0] - root[0], dy = target[1] - root[1];
-      const dist = Math.max(1e-3, Math.min(l1 + l2 - 0.01, Math.hypot(dx, dy)));
+      const maxReach = (l1 + l2) * 0.992;
+      const minReach = Math.max(Math.abs(l1 - l2) + 2, (l1 + l2) * 0.22);
+      const rawDist = Math.hypot(dx, dy);
+      const dist = Math.max(minReach, Math.min(maxReach, rawDist));
       const baseAngle = Math.atan2(dy, dx);
       const cosA = Math.max(-1, Math.min(1, (l1 * l1 + dist * dist - l2 * l2) / (2 * l1 * dist)));
-      const a1 = baseAngle + bend * Math.acos(cosA);
+      const minBendRad = ((ik.min_bend_deg ?? 4) * Math.PI) / 180;
+      const maxBendRad = ((ik.max_bend_deg ?? 140) * Math.PI) / 180;
+      const clampedAlpha = Math.max(minBendRad * 0.5, Math.min(maxBendRad * 0.5, Math.acos(cosA)));
+      const a1 = baseAngle + bend * clampedAlpha;
       const elbow = [root[0] + Math.cos(a1) * l1, root[1] + Math.sin(a1) * l1];
       const a2 = Math.atan2(target[1] - elbow[1], target[0] - elbow[0]);
       const end = [elbow[0] + Math.cos(a2) * l2, elbow[1] + Math.sin(a2) * l2];
-      return { root, elbow, end, a1, a2, l1, l2 };
+      return { root, elbow, end, target, a1, a2, l1, l2 };
     }
 
     // Linear-Blend Vector Skinning along a 2-Bone IK chain (seamless bending sleeves/limbs/capes!)
@@ -938,10 +980,12 @@
         }
         ctx.fill(p2d, fillRule);
 
-        // Scene-Light Auto Cel-Shading & Rim Light (clipped strictly to silhouette!)
+        // Scale-Aware Scene-Light Auto Cel-Shading & Rim Light
+        // Automatically skips tiny detail shapes (< 36px, e.g. eyeballs/pupils/highlights) and clamps shadow offset!
         const sp = this.project?.style_profile;
-        const effCel = celShade !== undefined ? celShade : sp?.default_cel_shade;
-        if (effCel && this._curLight) {
+        const extent = this._estimatePathExtent(d);
+        const effCel = celShade ? celShade : (celShade === undefined && extent >= 42 ? sp?.default_cel_shade : false);
+        if (effCel && this._curLight && extent >= 26) {
           const sl = this._curLight;
           const ang = ((sl.angle_deg ?? 35) * Math.PI) / 180;
           const lx = Math.cos(ang), ly = Math.sin(ang);
@@ -950,7 +994,7 @@
           ctx.save();
           ctx.clip(p2d, fillRule);
           if (shStrength > 0.01 && sl.shadow_color) {
-            const off = sl.shadow_offset ?? 7;
+            const off = Math.min(sl.shadow_offset ?? 7, extent * 0.14);
             ctx.save();
             ctx.globalCompositeOperation = "multiply";
             ctx.globalAlpha *= shStrength;
@@ -961,7 +1005,7 @@
             ctx.restore();
           }
           if (rimStrength > 0.01 && sl.rim_color) {
-            const rw = sl.rim_width ?? 3.5;
+            const rw = Math.min(sl.rim_width ?? 3.5, extent * 0.08);
             ctx.save();
             ctx.globalCompositeOperation = "screen";
             ctx.globalAlpha *= rimStrength;
@@ -977,6 +1021,7 @@
 
       if (vs.stroke) {
         const sp = this.project?.style_profile;
+        const extent = this._estimatePathExtent(d);
         const w = this._sample(vs.stroke.width, t, 1) * (sp?.stroke_scale ?? 1);
         if (w > 0.05) {
           const col = this._rgba(this._sample(vs.stroke.color, t, [255, 255, 255, 255]), 1);
@@ -990,7 +1035,7 @@
             ctx.strokeStyle = col;
             ctx.lineCap = "round";
             ctx.lineJoin = "round";
-            if (vs.stroke.ink || sp?.force_ink) {
+            if ((vs.stroke.ink || (sp?.force_ink && extent >= 36)) && w >= 1.2) {
               ctx.save();
               ctx.translate(0.7, 0.9);
               ctx.lineWidth = w * 1.18;
@@ -1002,6 +1047,25 @@
             ctx.stroke(p2d);
           }
         }
+      }
+      // Runtime Rig Debug Overlay (draws IK bones, joints, & targets directly on canvas!)
+      if (this.debugRig && vs.ik_skin) {
+        const ik = this._solveIK2Bone(vs.ik_skin, t);
+        ctx.save();
+        ctx.strokeStyle = "#22d3ee";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(ik.root[0], ik.root[1]);
+        ctx.lineTo(ik.elbow[0], ik.elbow[1]);
+        ctx.lineTo(ik.end[0], ik.end[1]);
+        ctx.stroke();
+        for (const [jx, jy, col] of [[ik.root[0], ik.root[1], "#facc15"], [ik.elbow[0], ik.elbow[1], "#22d3ee"], [ik.end[0], ik.end[1], "#4ade80"], [ik.target[0], ik.target[1], "#f43f5e"]]) {
+          ctx.fillStyle = col;
+          ctx.beginPath();
+          ctx.arc(jx, jy, 4.5, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
       }
       if (deformed) ctx.restore();
     }

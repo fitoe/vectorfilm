@@ -166,84 +166,80 @@ symbols.push({
   ],
 });
 
-// Full-Body Procedural Running Snow White (uses 2-Bone IK Gait + locomotion_bounce + chain_skin ribbon!)
+// Full-Body Procedural Running Snow White (graceful fairy-tale stride, stockings + slippers, natural arm swing!)
 symbols.push({
   id: "snow_white_runner",
   duration: 2.0,
   parts: [],
   layers: [
     // Ground contact shadow
-    shapeLayer("swr_sh", "M -48,132 A 48,10 0 1,0 48,132 A 48,10 0 1,0 -48,132 Z", radGrad([0, 132], 48, [[0, [6, 10, 20, 175]], [1, [6, 10, 20, 0]]]), { z: 0 }),
-    // Back leg (2-Bone IK procedural run gait, phase = PI)
+    shapeLayer("swr_sh", "M -44,126 A 44,9 0 1,0 44,126 A 44,9 0 1,0 -44,126 Z", radGrad([0, 126], 44, [[0, [6, 10, 20, 175]], [1, [6, 10, 20, 0]]]), { z: 0 }),
+    // Torso root with gentle running bounce & subtle forward lean
+    {
+      id: "swr_torso",
+      locomotion_bounce: { freq: 7.2, amp_y: 6.5, lean_deg: 7, sway_deg: 1.2 },
+      vector_shape: { d: "M 0,0" },
+      transform: { position: [0, 0], scale: [1, 1], rotation: 0, opacity: 1, z: 3 },
+    },
+    // Back leg (2-Bone IK gait, white stocking + dark slipper tone, knee bends forward)
     {
       id: "swr_leg_b",
+      parent: "swr_torso",
       vector_shape: {
         ik_skin: {
-          root: [-4, 44],
-          gait: { kind: "run", freq: 8.6, stride: 44, lift: 28, phase_offset: Math.PI, center_x: -2, ground_y: 128 },
-          l1: 44, l2: 44, bend_dir: -1, width_root: 10, width_elbow: 8, width_end: 7,
+          root: [-4, 48],
+          gait: { kind: "run", freq: 7.2, stride: 32, lift: 18, phase_offset: Math.PI, center_x: -4, ground_y: 122 },
+          l1: 40, l2: 40, joint_type: "knee", facing: 1, width_root: 8, width_elbow: 6.5, width_end: 5.5,
         },
-        fill: solid([198, 174, 166, 255]),
-        stroke: stroke([38, 26, 36, 210], 1.5, true),
+        fill: solid([192, 198, 214, 255]),
+        stroke: stroke([32, 34, 48, 210], 1.5, true),
       },
       transform: { position: [0, 0], scale: [1, 1], rotation: 0, opacity: 1, z: 1 },
     },
-    // Front leg (2-Bone IK procedural run gait, phase = 0)
+    // Front leg (2-Bone IK gait, white stocking, knee bends forward)
     {
       id: "swr_leg_f",
+      parent: "swr_torso",
       vector_shape: {
         ik_skin: {
-          root: [4, 44],
-          gait: { kind: "run", freq: 8.6, stride: 44, lift: 28, phase_offset: 0, center_x: 4, ground_y: 128 },
-          l1: 44, l2: 44, bend_dir: -1, width_root: 10, width_elbow: 8, width_end: 7,
+          root: [4, 48],
+          gait: { kind: "run", freq: 7.2, stride: 32, lift: 18, phase_offset: 0, center_x: 4, ground_y: 122 },
+          l1: 40, l2: 40, joint_type: "knee", facing: 1, width_root: 8.5, width_elbow: 6.8, width_end: 5.8,
         },
-        fill: solid([236, 216, 206, 255]),
-        stroke: stroke([38, 26, 36, 210], 1.5, true),
+        fill: solid([232, 236, 244, 255]),
+        stroke: stroke([32, 34, 48, 210], 1.5, true),
       },
       transform: { position: [0, 0], scale: [1, 1], rotation: 0, opacity: 1, z: 2 },
-    },
-    // Torso root with procedural locomotion bounce & forward running lean!
-    {
-      id: "swr_torso",
-      locomotion_bounce: { freq: 8.6, amp_y: 11, lean_deg: 12, sway_deg: 2.0 },
-      vector_shape: { d: "M 0,0" },
-      transform: { position: [0, 0], scale: [1, 1], rotation: 0, opacity: 1, z: 3 },
     },
     // Streaming red ribbon trailing behind in wind (chain_skin!)
     {
       id: "swr_ribbon_trail",
       parent: "swr_torso",
       vector_shape: {
-        chain_skin: { root: [-12, -88], segments: 5, seg_len: 18, base_angle_deg: 174, wave_amp_deg: 18, wave_freq: 6.5, wave_phase_step: 0.75, widths: [5, 7, 7, 5, 3, 1] },
+        chain_skin: { root: [-12, -88], segments: 5, seg_len: 17, base_angle_deg: 174, wave_amp_deg: 14, wave_freq: 5.5, wave_phase_step: 0.72, widths: [4.5, 6.5, 6.5, 5, 3, 1] },
         fill: solid([198, 36, 52, 245]),
       },
       transform: { position: [0, 0], scale: [1, 1], rotation: 0, opacity: 1, z: 3 },
     },
-    // Flowing golden skirt billowing backward as she runs
-    shapeLayer("swr_skirt", "M -24,6 L 22,6 C 36,42 44,78 36,102 C 6,112 -32,110 -56,96 C -42,68 -32,36 -24,6 Z", linGrad([-40, 10], [36, 104], [[0, [242, 212, 126, 255]], [1, [172, 132, 52, 255]]]), { parent: "swr_torso", cel_shade: { rim: 0.85, shadow: 0.7 }, stroke: stroke([78, 54, 24, 210], 1.8, true), z: 4 }),
-    shapeLayer("swr_bodice", "M -22,-44 L 22,-44 L 24,10 L -24,10 Z", linGrad([-22, -44], [22, 10], [[0, [44, 68, 124, 255]], [1, [18, 28, 58, 255]]]), { parent: "swr_torso", cel_shade: { rim: 0.9, shadow: 0.65 }, stroke: stroke([14, 20, 42, 220], 1.8, true), z: 5 }),
-    shapeLayer("swr_head_hair", "M -26,-92 C -36,-72 -38,-46 -26,-34 C -4,-28 20,-34 26,-48 C 32,-70 24,-96 2,-98 C -12,-98 -22,-96 -26,-92 Z", solid([16, 18, 30, 255]), { parent: "swr_torso", z: 6 }),
-    shapeLayer("swr_face", "M 2,-90 C 20,-88 26,-72 24,-54 C 22,-40 12,-34 2,-36 C -10,-38 -14,-52 -12,-68 C -10,-82 -4,-90 2,-90 Z", solid([248, 232, 222, 255]), { parent: "swr_torso", cel_shade: { rim: 0.9, shadow: 0.55 }, z: 7 }),
+    // Flowing golden skirt billowing gracefully backward
+    shapeLayer("swr_skirt", "M -22,6 L 20,6 C 32,38 38,70 32,94 C 6,104 -28,102 -50,90 C -38,64 -28,34 -22,6 Z", linGrad([-40, 10], [34, 96], [[0, [242, 212, 126, 255]], [1, [172, 132, 52, 255]]]), { parent: "swr_torso", cel_shade: { rim: 0.85, shadow: 0.7 }, stroke: stroke([78, 54, 24, 210], 1.8, true), z: 4 }),
+    shapeLayer("swr_bodice", "M -20,-42 L 20,-42 L 22,10 L -22,10 Z", linGrad([-20, -42], [20, 10], [[0, [44, 68, 124, 255]], [1, [18, 28, 58, 255]]]), { parent: "swr_torso", cel_shade: { rim: 0.9, shadow: 0.65 }, stroke: stroke([14, 20, 42, 220], 1.8, true), z: 5 }),
+    shapeLayer("swr_collar", "M -14,-42 C -24,-56 -22,-70 -10,-74 C -8,-60 -4,-48 0,-40 Z", solid([248, 246, 242, 255]), { parent: "swr_torso", z: 6 }),
+    shapeLayer("swr_head_hair", "M -24,-92 C -34,-72 -36,-46 -24,-34 C -4,-28 18,-34 24,-48 C 30,-70 22,-96 2,-98 C -12,-98 -20,-96 -24,-92 Z", solid([16, 18, 30, 255]), { parent: "swr_torso", z: 6 }),
+    shapeLayer("swr_face", "M 2,-90 C 20,-88 26,-72 24,-54 C 22,-40 12,-34 2,-36 C -10,-38 -14,-52 -12,-68 C -10,-82 -4,-90 2,-90 Z", solid([248, 232, 222, 255]), { parent: "swr_torso", cel_shade: { rim: 0.85, shadow: 0.5 }, z: 7 }),
     shapeLayer("swr_eye", "M 10,-68 C 14,-72 19,-72 21,-67 C 18,-64 13,-64 10,-68 Z", solid([42, 26, 28, 255]), { parent: "swr_torso", z: 8 }),
-    shapeLayer("swr_eye_hl", "M 15,-69 A 1.6,1.6 0 1,0 18.2,-69 A 1.6,1.6 0 1,0 15,-69 Z", solid([255, 255, 255, 245]), { parent: "swr_torso", z: 8 }),
+    shapeLayer("swr_eye_hl", "M 15,-69 A 1.4,1.4 0 1,0 17.8,-69 A 1.4,1.4 0 1,0 15,-69 Z", solid([255, 255, 255, 245]), { parent: "swr_torso", z: 8 }),
     shapeLayer("swr_mouth", "M 14,-49 C 17,-51 20,-50 22,-48 C 19,-45 15,-45 14,-49 Z", solid([186, 36, 52, 245]), { parent: "swr_torso", z: 8 }),
-    shapeLayer("swr_collar", "M -14,-44 C -24,-58 -22,-72 -10,-76 C -8,-62 -4,-50 0,-42 Z", solid([248, 246, 242, 255]), { parent: "swr_torso", z: 8 }),
     shapeLayer("swr_bow", "M -14,-94 C -4,-104 8,-102 14,-92 C 4,-88 -6,-88 -14,-94 Z", solid([198, 34, 48, 255]), { parent: "swr_torso", z: 8 }),
-    // Pumping front arm (2-Bone IK!)
-    {
-      id: "swr_arm_f",
+    // Natural swinging puff sleeve + bent running forearm
+    shapeLayer("swr_arm_pivot", "M 0,0", null, {
       parent: "swr_torso",
-      vector_shape: {
-        ik_skin: {
-          root: [6, -36],
-          gait: { kind: "run", freq: 8.6, stride: 30, lift: 14, phase_offset: Math.PI, center_x: 12, ground_y: 8 },
-          l1: 26, l2: 24, bend_dir: 1, width_root: 9, width_elbow: 6, width_end: 5,
-        },
-        fill: solid([242, 224, 214, 255]),
-        stroke: stroke([54, 38, 42, 190], 1.4, true),
-      },
-      transform: { position: [0, 0], scale: [1, 1], rotation: 0, opacity: 1, z: 9 },
-    },
+      pos: [2, -34],
+      rot: kf([[0, -24], [0.44, 28, "ease_in_out"], [0.87, -24, "ease_in_out"], [1.31, 28, "ease_in_out"], [1.74, -24, "ease_in_out"], [2.0, -10]]),
+      z: 9,
+    }),
+    shapeLayer("swr_sleeve", "M -11,-8 C -14,6 -8,18 2,18 C 12,18 16,6 12,-8 Z", solid([38, 60, 114, 255]), { parent: "swr_arm_pivot", stroke: stroke([16, 24, 48, 220], 1.5, true), z: 9 }),
+    shapeLayer("swr_forearm", "M -4,14 L 4,14 L 18,34 C 20,38 14,42 10,38 L -4,18 Z", solid([246, 228, 218, 255]), { parent: "swr_arm_pivot", stroke: stroke([112, 82, 76, 170], 1.3), z: 9 }),
   ],
 });
 

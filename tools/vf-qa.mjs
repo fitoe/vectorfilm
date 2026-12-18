@@ -49,6 +49,41 @@ function validateSymbol(sym, issues, strictCore = false) {
         hint: "Fix or remove the broken parent reference.",
       });
     }
+    // Engine-neutral IK / Geometry Sanity Checks (active even in --strict-core!)
+    const ik = l.vector_shape?.ik_skin;
+    if (ik) {
+      if ((ik.l1 ?? 0) <= 0 || (ik.l2 ?? 0) <= 0) {
+        issues.push({
+          severity: "error",
+          code: "invalid_ik_bone_length",
+          target: `${sym.id}.${l.id}`,
+          message: `IK chain '${l.id}' has non-positive bone lengths (l1=${ik.l1}, l2=${ik.l2}).`,
+          hint: "Set positive l1 and l2 lengths.",
+        });
+      }
+      if (ik.gait && /arm|sleeve|hand/i.test(String(l.id))) {
+        issues.push({
+          severity: "error",
+          code: "gait_on_arm_layer",
+          target: `${sym.id}.${l.id}`,
+          message: `Foot gait solver is attached to arm layer '${l.id}', which causes unnatural circular arm motion.`,
+          hint: "Use keyframed pendulum rotation or elbow target IK for arms instead of foot gait.",
+        });
+      }
+      if (ik.gait && Array.isArray(ik.root)) {
+        const reach = (ik.l1 || 0) + (ik.l2 || 0);
+        const groundDist = Math.abs((ik.gait.ground_y ?? (ik.root[1] + reach - 8)) - ik.root[1]);
+        if (groundDist > reach * 1.05) {
+          issues.push({
+            severity: "warning",
+            code: "ik_gait_overstretch",
+            target: `${sym.id}.${l.id}`,
+            message: `IK gait ground_y distance (${groundDist.toFixed(1)}) exceeds l1+l2 (${reach.toFixed(1)}).`,
+            hint: "Increase l1+l2 or raise ground_y so the knee can bend naturally.",
+          });
+        }
+      }
+    }
   }
 
   if (!strictCore && isCharacterSymbol(sym)) {
