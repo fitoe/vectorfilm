@@ -1,10 +1,11 @@
 use crate::screenplay::{
-    ActorBeat, ActingPreset, DialogueCue, LocationKind, Mood, Screenplay, ShotType,
-    StoryboardShot,
+    ActorBeat, ActingPreset, CustomSetLayer, DialogueCue, LocationKind, Mood, Screenplay,
+    ShotType, StoryboardShot,
 };
 use std::collections::HashMap;
 use vectorfilm_core::vector::{
-    LoopMode, SymbolPart, VectorFill, VectorPathKeyframe, VectorShape, VectorStroke, VectorSymbol,
+    LayerFilter, LoopMode, SymbolPart, VectorFill, VectorPathKeyframe, VectorShape, VectorStroke,
+    VectorSymbol,
 };
 use vectorfilm_core::{Animated, Easing, Keyframe, Keyframes, Layer, Transform};
 
@@ -65,13 +66,13 @@ fn stroke(r: u8, g: u8, b: u8, a: u8, width: f32) -> Option<VectorStroke> {
     })
 }
 
-/// Pure-vector articulated Prince symbol (royal blue & gold tunic, crimson cape, crown).
+/// Full-height (~275px) pure-vector Prince symbol with facial features, arms, crimson cape & crown.
 pub fn build_prince_symbol() -> VectorSymbol {
     let cape_part = static_part(
         "prince_cape",
-        "M -22 -118 L 22 -118 L 36 -18 L -36 -18 Z",
-        linear(-20.0, -118.0, 20.0, -18.0, vec![(0.0, [175, 28, 46, 255]), (1.0, [105, 14, 28, 255])]),
-        stroke(75, 10, 20, 255, 2.0),
+        "M -36 -184 L 36 -184 L 56 -24 L -56 -24 Z",
+        linear(-30.0, -184.0, 30.0, -24.0, vec![(0.0, [186, 30, 48, 255]), (1.0, [112, 14, 28, 255])]),
+        stroke(78, 10, 20, 255, 2.5),
         -1.0,
     );
     let mut cape_layer = Layer {
@@ -101,9 +102,9 @@ pub fn build_prince_symbol() -> VectorSymbol {
         transform: Transform {
             rotation: Animated::Keyframes(Keyframes {
                 keyframes: vec![
-                    Keyframe { time: 0.0, value: -3.0, easing: Easing::EaseInOut },
-                    Keyframe { time: 0.8, value: 4.0, easing: Easing::EaseInOut },
-                    Keyframe { time: 1.6, value: -3.0, easing: Easing::EaseInOut },
+                    Keyframe { time: 0.0, value: -2.0, easing: Easing::EaseInOut },
+                    Keyframe { time: 0.8, value: 2.5, easing: Easing::EaseInOut },
+                    Keyframe { time: 1.6, value: -2.0, easing: Easing::EaseInOut },
                 ],
             }),
             ..Transform::default()
@@ -125,51 +126,86 @@ pub fn build_prince_symbol() -> VectorSymbol {
         parts: vec![
             static_part(
                 "prince_legs",
-                "M -14 -44 L -4 -44 L -6 0 L -16 0 Z M 4 -44 L 14 -44 L 16 0 L 6 0 Z",
-                solid(38, 46, 74, 255),
-                stroke(20, 24, 42, 255, 2.0),
+                "M -22 -74 L -6 -74 L -8 0 L -24 0 Z M 6 -74 L 22 -74 L 24 0 L 8 0 Z",
+                solid(38, 46, 76, 255),
+                stroke(20, 24, 42, 255, 2.2),
                 0.0,
             ),
             static_part(
+                "prince_boots",
+                "M -25 -22 L -7 -22 L -7 0 L -26 0 Z M 7 -22 L 25 -22 L 26 0 L 7 0 Z",
+                solid(54, 34, 24, 255),
+                stroke(28, 16, 10, 255, 2.0),
+                0.5,
+            ),
+            static_part(
+                "prince_arms",
+                "M -34 -176 L -54 -116 L -40 -110 L -24 -162 Z M 34 -176 L 62 -136 L 52 -124 L 24 -162 Z",
+                linear(0.0, -176.0, 0.0, -110.0, vec![(0.0, [52, 104, 198, 255]), (1.0, [34, 68, 146, 255])]),
+                stroke(218, 182, 74, 255, 2.0),
+                0.8,
+            ),
+            static_part(
+                "prince_hands",
+                "M -47 -112 C -42 -112 -38 -108 -38 -103 C -38 -98 -42 -94 -47 -94 C -52 -94 -56 -98 -56 -103 C -56 -108 -52 -112 -47 -112 Z M 58 -134 C 63 -134 67 -130 67 -125 C 67 -120 63 -116 58 -116 C 53 -116 49 -120 49 -125 C 49 -130 53 -134 58 -134 Z",
+                solid(252, 218, 194, 255),
+                stroke(140, 96, 74, 255, 1.5),
+                0.9,
+            ),
+            static_part(
                 "prince_tunic",
-                "M -22 -118 C -24 -86 -18 -58 -16 -44 L 16 -44 C 18 -58 24 -86 22 -118 Z",
-                linear(-20.0, -118.0, 20.0, -44.0, vec![(0.0, [52, 104, 198, 255]), (1.0, [26, 54, 128, 255])]),
-                stroke(220, 184, 78, 255, 2.5),
+                "M -34 -184 C -38 -138 -28 -96 -26 -72 L 26 -72 C 28 -96 38 -138 34 -184 Z",
+                linear(-30.0, -184.0, 30.0, -72.0, vec![(0.0, [56, 108, 206, 255]), (1.0, [26, 54, 128, 255])]),
+                stroke(226, 188, 78, 255, 2.8),
                 1.0,
             ),
             static_part(
                 "prince_sash",
-                "M -18 -116 L 18 -56 L 12 -48 L -22 -108 Z",
-                solid(235, 194, 74, 255),
+                "M -28 -182 L 28 -92 L 18 -80 L -34 -170 Z",
+                solid(240, 198, 76, 255),
                 None,
                 1.5,
             ),
             static_part(
                 "prince_head",
-                "M 0 -162 C 16 -162 22 -148 22 -134 C 22 -120 12 -114 0 -114 C -12 -114 -22 -120 -22 -134 C -22 -148 -16 -162 0 -162 Z",
-                solid(250, 218, 194, 255),
-                stroke(120, 82, 64, 255, 2.0),
+                "M 0 -254 C 24 -254 34 -234 34 -212 C 34 -190 18 -180 0 -180 C -18 -180 -34 -190 -34 -212 C -34 -234 -24 -254 0 -254 Z",
+                solid(252, 220, 196, 255),
+                stroke(126, 86, 66, 255, 2.2),
                 2.0,
             ),
             static_part(
                 "prince_hair",
-                "M -23 -138 C -24 -162 -10 -170 0 -170 C 12 -170 24 -160 23 -138 C 16 -148 6 -152 0 -150 C -8 -148 -16 -146 -23 -138 Z",
-                solid(64, 42, 28, 255),
+                "M -36 -218 C -38 -254 -16 -266 0 -266 C 18 -266 38 -252 36 -218 C 24 -232 10 -238 0 -235 C -12 -232 -24 -228 -36 -218 Z",
+                solid(66, 42, 26, 255),
                 None,
                 2.5,
             ),
             static_part(
+                "prince_eyes",
+                "M -15 -218 C -12 -218 -10 -215 -10 -212 C -10 -209 -12 -206 -15 -206 C -18 -206 -20 -209 -20 -212 C -20 -215 -18 -218 -15 -218 Z M 15 -218 C 18 -218 20 -215 20 -212 C 20 -209 18 -206 15 -206 C 12 -206 10 -209 10 -212 C 10 -215 12 -218 15 -218 Z",
+                solid(28, 34, 52, 255),
+                None,
+                2.7,
+            ),
+            static_part(
+                "prince_brows_smile",
+                "M -22 -224 Q -15 -228 -8 -224 M 8 -224 Q 15 -228 22 -224 M -9 -196 Q 0 -188 9 -196",
+                solid(0, 0, 0, 0),
+                stroke(102, 54, 42, 255, 2.4),
+                2.8,
+            ),
+            static_part(
                 "prince_crown",
-                "M -16 -164 L -12 -180 L -4 -170 L 0 -184 L 4 -170 L 12 -180 L 16 -164 Z",
-                linear(0.0, -184.0, 0.0, -164.0, vec![(0.0, [255, 232, 118, 255]), (1.0, [212, 152, 34, 255])]),
-                stroke(148, 98, 16, 255, 1.8),
+                "M -26 -256 L -20 -282 L -7 -266 L 0 -288 L 7 -266 L 20 -282 L 26 -256 Z",
+                linear(0.0, -288.0, 0.0, -256.0, vec![(0.0, [255, 236, 122, 255]), (1.0, [212, 152, 34, 255])]),
+                stroke(148, 98, 16, 255, 2.0),
                 3.0,
             ),
         ],
     }
 }
 
-/// Pure-vector Forest Huntsman symbol.
+/// Full-height (~268px) pure-vector Forest Huntsman symbol with facial features, arms & dagger.
 pub fn build_huntsman_symbol() -> VectorSymbol {
     VectorSymbol {
         id: "huntsman".to_string(),
@@ -178,45 +214,153 @@ pub fn build_huntsman_symbol() -> VectorSymbol {
         parts: vec![
             static_part(
                 "huntsman_cloak",
-                "M -24 -116 L 24 -116 L 34 -22 L -34 -22 Z",
-                linear(0.0, -116.0, 0.0, -22.0, vec![(0.0, [44, 96, 56, 255]), (1.0, [24, 54, 34, 255])]),
-                stroke(16, 36, 22, 255, 2.0),
+                "M -36 -180 L 36 -180 L 54 -30 L -54 -30 Z",
+                linear(0.0, -180.0, 0.0, -30.0, vec![(0.0, [44, 98, 58, 255]), (1.0, [24, 54, 34, 255])]),
+                stroke(16, 36, 22, 255, 2.2),
                 -1.0,
             ),
             static_part(
                 "huntsman_boots",
-                "M -15 -42 L -5 -42 L -6 0 L -16 0 Z M 5 -42 L 15 -42 L 16 0 L 6 0 Z",
-                solid(68, 44, 28, 255),
-                stroke(38, 22, 12, 255, 2.0),
+                "M -24 -68 L -8 -68 L -10 0 L -26 0 Z M 8 -68 L 24 -68 L 26 0 L 10 0 Z",
+                solid(72, 46, 28, 255),
+                stroke(38, 22, 12, 255, 2.2),
                 0.0,
             ),
             static_part(
+                "huntsman_arms",
+                "M -32 -172 L -52 -114 L -38 -108 L -22 -156 Z M 32 -172 L 58 -126 L 46 -116 L 22 -156 Z",
+                solid(64, 102, 58, 255),
+                stroke(32, 56, 30, 255, 2.0),
+                0.8,
+            ),
+            static_part(
+                "huntsman_dagger",
+                "M 52 -122 L 88 -134 L 58 -110 Z",
+                linear(52.0, -122.0, 88.0, -134.0, vec![(0.0, [215, 226, 238, 255]), (1.0, [142, 158, 176, 255])]),
+                stroke(72, 84, 98, 255, 1.8),
+                0.9,
+            ),
+            static_part(
                 "huntsman_tunic",
-                "M -20 -116 L 20 -116 L 18 -42 L -18 -42 Z",
-                solid(76, 112, 68, 255),
-                stroke(42, 68, 38, 255, 2.0),
+                "M -32 -180 L 32 -180 L 28 -68 L -28 -68 Z",
+                solid(78, 116, 70, 255),
+                stroke(42, 68, 38, 255, 2.2),
                 1.0,
             ),
             static_part(
+                "huntsman_belt",
+                "M -30 -106 L 30 -106 L 30 -94 L -30 -94 Z",
+                solid(84, 52, 30, 255),
+                stroke(212, 174, 68, 255, 1.8),
+                1.2,
+            ),
+            static_part(
                 "huntsman_head",
-                "M 0 -158 C 14 -158 20 -146 20 -132 C 20 -120 10 -114 0 -114 C -10 -114 -20 -120 -20 -132 C -20 -146 -14 -158 0 -158 Z",
-                solid(236, 198, 168, 255),
-                stroke(110, 76, 54, 255, 2.0),
+                "M 0 -248 C 22 -248 32 -228 32 -208 C 32 -188 16 -178 0 -178 C -16 -178 -32 -188 -32 -208 C -32 -228 -22 -248 0 -248 Z",
+                solid(238, 198, 168, 255),
+                stroke(110, 76, 54, 255, 2.2),
                 2.0,
             ),
             static_part(
+                "huntsman_beard",
+                "M -28 -204 C -24 -182 -10 -172 0 -172 C 10 -172 24 -182 28 -204 C 18 -194 -18 -194 -28 -204 Z",
+                solid(92, 64, 44, 255),
+                None,
+                2.2,
+            ),
+            static_part(
+                "huntsman_eyes",
+                "M -14 -216 C -11 -216 -9 -213 -9 -210 C -9 -207 -11 -204 -14 -204 C -17 -204 -19 -207 -19 -210 C -19 -213 -17 -216 -14 -216 Z M 14 -216 C 17 -216 19 -213 19 -210 C 19 -207 17 -204 14 -204 C 11 -204 9 -207 9 -210 C 9 -213 11 -216 14 -216 Z",
+                solid(32, 26, 22, 255),
+                None,
+                2.5,
+            ),
+            static_part(
+                "huntsman_brows",
+                "M -22 -224 L -7 -220 M 7 -220 L 22 -224",
+                solid(0, 0, 0, 0),
+                stroke(72, 46, 30, 255, 2.6),
+                2.6,
+            ),
+            static_part(
                 "huntsman_hat",
-                "M -24 -148 L 24 -148 L 14 -172 L -16 -170 Z",
-                solid(38, 82, 48, 255),
-                stroke(20, 48, 26, 255, 2.0),
+                "M -38 -232 L 38 -232 L 22 -268 L -24 -266 Z",
+                solid(38, 84, 48, 255),
+                stroke(20, 48, 26, 255, 2.2),
                 3.0,
             ),
             static_part(
                 "huntsman_feather",
-                "M 12 -168 C 26 -184 34 -182 30 -168 C 24 -162 16 -162 12 -168 Z",
-                solid(228, 72, 62, 255),
+                "M 18 -262 C 42 -286 52 -282 46 -260 C 36 -250 24 -252 18 -262 Z",
+                solid(232, 74, 62, 255),
                 None,
                 3.5,
+            ),
+        ],
+    }
+}
+
+/// Horizontal sleeping Snow White symbol nestled flat inside the glass coffin!
+pub fn build_snow_white_sleeping_symbol() -> VectorSymbol {
+    VectorSymbol {
+        id: "snow_white_sleeping".to_string(),
+        duration: 2.0,
+        layers: Vec::new(),
+        parts: vec![
+            // Velvet pillow inside left end of coffin
+            static_part(
+                "pillow",
+                "M -126 -42 C -126 -58 -86 -58 -86 -42 L -86 -18 L -126 -18 Z",
+                solid(236, 226, 242, 255),
+                stroke(182, 168, 198, 255, 1.8),
+                0.0,
+            ),
+            // Horizontal golden skirt draped neatly inside coffin
+            static_part(
+                "sleep_skirt",
+                "M -22 -46 L 122 -38 L 124 -14 L -24 -14 Z",
+                linear(-22.0, -46.0, 124.0, -14.0, vec![(0.0, [252, 222, 82, 255]), (1.0, [224, 166, 32, 255])]),
+                stroke(166, 114, 18, 255, 2.0),
+                1.0,
+            ),
+            // Horizontal royal blue bodice
+            static_part(
+                "sleep_bodice",
+                "M -74 -48 L -22 -48 L -20 -16 L -74 -16 Z",
+                linear(-74.0, -48.0, -22.0, -16.0, vec![(0.0, [48, 86, 186, 255]), (1.0, [26, 48, 124, 255])]),
+                stroke(22, 38, 92, 255, 1.8),
+                1.2,
+            ),
+            // Hair & Head resting on pillow
+            static_part(
+                "sleep_hair",
+                "M -118 -46 C -118 -64 -84 -64 -76 -46 C -72 -32 -84 -16 -102 -16 C -114 -16 -118 -28 -118 -46 Z",
+                solid(26, 26, 36, 255),
+                None,
+                1.5,
+            ),
+            static_part(
+                "sleep_face",
+                "M -108 -44 C -108 -56 -82 -56 -82 -40 C -82 -26 -108 -26 -108 -44 Z",
+                solid(255, 232, 222, 255),
+                stroke(168, 128, 116, 255, 1.5),
+                2.0,
+            ),
+            // Peaceful closed eyelashes & rosy lips
+            static_part(
+                "sleep_expression",
+                "M -102 -44 Q -97 -40 -92 -44 M -89 -36 Q -86 -34 -84 -36",
+                solid(0, 0, 0, 0),
+                stroke(120, 42, 52, 255, 2.0),
+                2.2,
+            ),
+            // Signature red hair bow
+            static_part(
+                "sleep_bow",
+                "M -118 -56 L -106 -52 L -116 -46 Z M -108 -62 L -104 -50 L -114 -54 Z",
+                solid(224, 34, 52, 255),
+                None,
+                2.5,
             ),
         ],
     }
@@ -231,26 +375,26 @@ pub fn build_glass_coffin_symbol() -> VectorSymbol {
         parts: vec![
             static_part(
                 "coffin_base",
-                "M -150 -10 L 150 -10 L 136 16 L -136 16 Z",
-                linear(0.0, -10.0, 0.0, 16.0, vec![(0.0, [186, 152, 74, 255]), (1.0, [118, 88, 36, 255])]),
+                "M -154 -14 L 154 -14 L 140 16 L -140 16 Z",
+                linear(0.0, -14.0, 0.0, 16.0, vec![(0.0, [196, 158, 76, 255]), (1.0, [118, 88, 36, 255])]),
                 stroke(86, 62, 22, 255, 2.5),
                 0.0,
             ),
             static_part(
                 "coffin_glass_body",
-                "M -142 -68 L 142 -68 L 150 -10 L -150 -10 Z",
-                linear(-140.0, -68.0, 140.0, -10.0, vec![
-                    (0.0, [210, 242, 255, 115]),
-                    (0.5, [245, 252, 255, 70]),
-                    (1.0, [175, 224, 255, 125]),
+                "M -146 -76 L 146 -76 L 154 -14 L -154 -14 Z",
+                linear(-146.0, -76.0, 146.0, -14.0, vec![
+                    (0.0, [210, 242, 255, 92]),
+                    (0.5, [245, 252, 255, 55]),
+                    (1.0, [175, 224, 255, 108]),
                 ]),
-                stroke(228, 248, 255, 220, 3.0),
+                stroke(228, 248, 255, 225, 3.0),
                 1.0,
             ),
             static_part(
                 "coffin_glint",
-                "M -110 -62 L -60 -62 L -85 -16 L -130 -16 Z M 20 -62 L 50 -62 L 26 -16 L -2 -16 Z",
-                solid(255, 255, 255, 95),
+                "M -112 -70 L -66 -70 L -90 -20 L -132 -20 Z M 24 -70 L 54 -70 L 30 -20 L 2 -20 Z",
+                solid(255, 255, 255, 82),
                 None,
                 2.0,
             ),
@@ -365,6 +509,142 @@ pub fn build_fairy_props_symbols() -> Vec<VectorSymbol> {
     vec![silk_ribbon, poison_comb, iron_shoes]
 }
 
+fn build_cottage_interior_set() -> Vec<CustomSetLayer> {
+    let mut layers = vec![
+        CustomSetLayer {
+            id: "cottage_wall".to_string(),
+            d: "M 0,0 L 1280,0 L 1280,520 L 0,520 Z".to_string(),
+            fill: Some(linear(0.0, 0.0, 0.0, 520.0, vec![(0.0, [74, 46, 28, 255]), (1.0, [118, 76, 44, 255])])),
+            stroke: None,
+            z: -120.0,
+            filters: Vec::new(),
+        },
+        CustomSetLayer {
+            id: "cottage_floor".to_string(),
+            d: "M 0,510 L 1280,510 L 1280,720 L 0,720 Z".to_string(),
+            fill: Some(linear(0.0, 510.0, 0.0, 720.0, vec![(0.0, [94, 58, 34, 255]), (1.0, [58, 34, 18, 255])])),
+            stroke: None,
+            z: -115.0,
+            filters: Vec::new(),
+        },
+        // Warm night window with moonlight
+        CustomSetLayer {
+            id: "cottage_window".to_string(),
+            d: "M 540,95 L 740,95 L 740,255 L 540,255 Z".to_string(),
+            fill: Some(linear(640.0, 95.0, 640.0, 255.0, vec![(0.0, [28, 42, 86, 255]), (1.0, [68, 92, 148, 255])])),
+            stroke: Some(VectorStroke {
+                color: Animated::Static([168, 114, 62, 255]),
+                width: Animated::Static(8.0),
+                trim_start: Animated::Static(0.0),
+                trim_end: Animated::Static(1.0),
+                trim_offset: Animated::Static(0.0),
+                taper_start: 1.0,
+                taper_end: 1.0,
+            }),
+            z: -110.0,
+            filters: Vec::new(),
+        },
+        // Long wooden dining table with 7 tiny bowls
+        CustomSetLayer {
+            id: "cottage_table".to_string(),
+            d: "M 220,425 L 1060,425 L 1060,446 L 220,446 Z M 260,446 L 284,446 L 284,522 L 260,522 Z M 996,446 L 1020,446 L 1020,522 L 996,522 Z".to_string(),
+            fill: Some(solid(134, 82, 42, 255)),
+            stroke: stroke(76, 44, 22, 255, 2.0),
+            z: -95.0,
+            filters: Vec::new(),
+        },
+    ];
+
+    // 7 tiny beds along back wall + 7 tiny bowls on table
+    let mut beds_d = String::new();
+    let mut bowls_d = String::new();
+    for i in 0..7 {
+        let bx = 110.0 + i as f32 * 155.0;
+        beds_d.push_str(&format!(
+            "M {bx},340 L {},340 L {},380 L {bx},380 Z ",
+            bx + 115.0,
+            bx + 115.0
+        ));
+        let tx = 275.0 + i as f32 * 116.0;
+        bowls_d.push_str(&format!(
+            "M {tx},410 L {},410 C {},424 {},424 {tx},410 Z ",
+            tx + 44.0,
+            tx + 38.0,
+            tx + 6.0
+        ));
+    }
+    layers.push(CustomSetLayer {
+        id: "seven_tiny_beds".to_string(),
+        d: beds_d,
+        fill: Some(solid(198, 122, 92, 255)),
+        stroke: stroke(108, 62, 44, 255, 2.2),
+        z: -102.0,
+        filters: Vec::new(),
+    });
+    layers.push(CustomSetLayer {
+        id: "seven_tiny_bowls".to_string(),
+        d: bowls_d,
+        fill: Some(solid(246, 226, 178, 255)),
+        stroke: stroke(156, 118, 66, 255, 1.8),
+        z: -90.0,
+        filters: Vec::new(),
+    });
+    layers
+}
+
+fn build_mountain_peak_set() -> Vec<CustomSetLayer> {
+    vec![
+        CustomSetLayer {
+            id: "peak_sky".to_string(),
+            d: "M 0,0 L 1280,0 L 1280,720 L 0,720 Z".to_string(),
+            fill: Some(linear(0.0, 0.0, 0.0, 720.0, vec![
+                (0.0, [10, 16, 40, 255]),
+                (0.55, [28, 42, 86, 255]),
+                (1.0, [44, 58, 96, 255]),
+            ])),
+            stroke: None,
+            z: -130.0,
+            filters: Vec::new(),
+        },
+        CustomSetLayer {
+            id: "peak_moon".to_string(),
+            d: "M 970,130 A 56,56 0 1,0 1082,130 A 56,56 0 1,0 970,130 Z".to_string(),
+            fill: Some(solid(255, 250, 224, 255)),
+            stroke: None,
+            z: -120.0,
+            filters: vec![LayerFilter::Glow {
+                color: Animated::Static([210, 226, 255, 160]),
+                blur: 22.0,
+                strength: 1.0,
+            }],
+        },
+        CustomSetLayer {
+            id: "peak_far_range".to_string(),
+            d: "M 0,460 L 210,250 L 420,410 L 660,210 L 920,390 L 1140,240 L 1280,380 L 1280,720 L 0,720 Z".to_string(),
+            fill: Some(linear(0.0, 210.0, 0.0, 560.0, vec![(0.0, [46, 62, 108, 255]), (1.0, [22, 30, 58, 255])])),
+            stroke: None,
+            z: -105.0,
+            filters: Vec::new(),
+        },
+        CustomSetLayer {
+            id: "peak_snow_caps".to_string(),
+            d: "M 162,298 L 210,250 L 262,292 L 222,286 L 194,302 Z M 604,264 L 660,210 L 718,258 L 672,250 L 638,268 Z M 1094,284 L 1140,240 L 1184,282 Z".to_string(),
+            fill: Some(solid(226, 238, 252, 220)),
+            stroke: None,
+            z: -100.0,
+            filters: Vec::new(),
+        },
+        CustomSetLayer {
+            id: "peak_plateau".to_string(),
+            d: "M 0,520 Q 640,475 1280,520 L 1280,720 L 0,720 Z".to_string(),
+            fill: Some(linear(0.0, 480.0, 0.0, 720.0, vec![(0.0, [38, 72, 68, 255]), (1.0, [18, 36, 38, 255])])),
+            stroke: None,
+            z: -80.0,
+            filters: Vec::new(),
+        },
+    ]
+}
+
 /// Builds a complete, 15-shot pure-vector Screenplay faithfully adapting all 12 chapters of
 /// the user's Grimms' Snow White story (from 3 drops of blood in winter snow to the red-hot iron shoes & wedding).
 pub fn build_snow_white_complete_screenplay() -> Screenplay {
@@ -413,44 +693,49 @@ pub fn build_snow_white_complete_screenplay() -> Screenplay {
     let mut custom_symbols = vec![
         build_prince_symbol(),
         build_huntsman_symbol(),
+        build_snow_white_sleeping_symbol(),
         build_glass_coffin_symbol(),
         build_blood_snow_drop_symbol(),
     ];
     custom_symbols.extend(build_fairy_props_symbols());
 
+    let mut custom_sets = HashMap::new();
+    custom_sets.insert("cottage_interior".to_string(), build_cottage_interior_set());
+    custom_sets.insert("mountain_peak".to_string(), build_mountain_peak_set());
+
     // Shot 7: 7 dwarfs marching home & greeting Snow White
-    let mut s7_actors = vec![actor("snow_white", "snow_white", 390.0, 615.0, 420.0, 615.0, 5.0, 1.0, Some(ActingPreset::CelebrateWave))];
+    let mut s7_actors = vec![actor("snow_white", "snow_white", 370.0, 575.0, 400.0, 575.0, 5.0, 0.96, Some(ActingPreset::CelebrateWave))];
     for i in 0..7 {
-        let sx = 630.0 + i as f32 * 82.0;
-        let ex = 550.0 + i as f32 * 82.0;
-        let sy = 626.0 + (i % 2) as f32 * 12.0;
+        let sx = 600.0 + i as f32 * 82.0;
+        let ex = 530.0 + i as f32 * 82.0;
+        let sy = 574.0 + (i % 2) as f32 * 8.0;
         s7_actors.push(make_dwarf(i, sx, sy, ex, sy, i as f32 * 2.0, ActingPreset::WalkParade));
     }
 
-    // Shot 12: Glass coffin on the mountain with mourning dwarfs
+    // Shot 12: Glass coffin on the starlit mountain peak with Snow White lying horizontally INSIDE!
     let mut s12_actors = vec![
-        actor("snow_white", "snow_white", 640.0, 598.0, 640.0, 598.0, 6.0, 0.96, Some(ActingPreset::CollapseSleep)),
-        actor("glass_coffin", "glass_coffin", 640.0, 622.0, 640.0, 622.0, 10.0, 1.15, None),
+        actor("snow_white_sleeping", "snow_white_sleeping", 640.0, 566.0, 640.0, 566.0, 8.0, 1.04, None),
+        actor("glass_coffin", "glass_coffin", 640.0, 574.0, 640.0, 574.0, 11.0, 1.12, None),
     ];
     for i in 0..5 {
-        let x = if i < 2 { 250.0 + i as f32 * 120.0 } else { 860.0 + (i - 2) as f32 * 115.0 };
-        s12_actors.push(make_dwarf(i, x, 634.0, x, 634.0, 12.0, ActingPreset::MournKneel));
+        let x = if i < 2 { 240.0 + i as f32 * 125.0 } else { 865.0 + (i - 2) as f32 * 115.0 };
+        s12_actors.push(make_dwarf(i, x, 576.0, x, 576.0, 12.0, ActingPreset::MournKneel));
     }
 
     // Shot 15: Grand Finale with Snow White, Prince & all 7 dwarfs
     let mut s15_actors = vec![
-        actor("snow_white", "snow_white", 580.0, 620.0, 580.0, 620.0, 6.0, 1.04, Some(ActingPreset::CelebrateWave)),
-        actor("prince", "prince", 705.0, 620.0, 705.0, 620.0, 7.0, 1.05, Some(ActingPreset::CelebrateWave)),
+        actor("snow_white", "snow_white", 575.0, 575.0, 575.0, 575.0, 6.0, 1.0, Some(ActingPreset::CelebrateWave)),
+        actor("prince", "prince", 715.0, 575.0, 715.0, 575.0, 7.0, 1.0, Some(ActingPreset::CelebrateWave)),
     ];
-    for (i, &x) in [150.0, 245.0, 340.0, 435.0, 855.0, 950.0, 1045.0].iter().enumerate() {
-        s15_actors.push(make_dwarf(i, x, 632.0, x, 632.0, 12.0 + i as f32, ActingPreset::CelebrateWave));
+    for (i, &x) in [145.0, 240.0, 335.0, 430.0, 860.0, 955.0, 1050.0].iter().enumerate() {
+        s15_actors.push(make_dwarf(i, x, 576.0, x, 576.0, 12.0 + i as f32, ActingPreset::CelebrateWave));
     }
 
     Screenplay {
         title: "白雪公主与七个小矮人".to_string(),
-        logline: "冬天雪地三滴血的许愿、魔镜的嫉妒、七个小矮人的木屋与三次劫难，终迎玻璃棺苏醒与盛大婚礼。".to_string(),
+        logline: "雪地三滴血的许愿 · 七个小矮人的守护 · 纯矢量 2.5D 童话长片".to_string(),
         custom_symbols,
-        custom_sets: HashMap::new(),
+        custom_sets,
         shots: vec![
             StoryboardShot {
                 id: "s01_winter_wish".to_string(),
@@ -462,11 +747,11 @@ pub fn build_snow_white_complete_screenplay() -> Screenplay {
                 shot_type: ShotType::WideEstablishing,
                 duration: 4.4,
                 actors: vec![
-                    actor("mother_queen", "queen", 480.0, 615.0, 500.0, 615.0, 4.0, 1.0, Some(ActingPreset::StandRegal)),
-                    actor("blood_snow", "blood_snow_drop", 770.0, 635.0, 770.0, 635.0, 8.0, 1.05, None),
+                    actor("mother_queen", "queen", 480.0, 575.0, 500.0, 575.0, 4.0, 0.96, Some(ActingPreset::StandRegal)),
+                    actor("blood_snow", "blood_snow_drop", 770.0, 575.0, 770.0, 575.0, 8.0, 1.0, None),
                 ],
                 dialogue: vec![DialogueCue {
-                    speaker: "narrator".to_string(),
+                    speaker: "旁白".to_string(),
                     text: "冬天缝衣时三滴血落雪地，王后许愿生下白雪公主，不久便离开了人世。".to_string(),
                     from: 0.3,
                     to: 4.1,
@@ -482,18 +767,18 @@ pub fn build_snow_white_complete_screenplay() -> Screenplay {
                 shot_type: ShotType::MediumTwoShot,
                 duration: 4.6,
                 actors: vec![
-                    actor("magic_mirror", "magic_mirror", 460.0, 595.0, 460.0, 595.0, 2.0, 1.08, None),
-                    actor("queen", "queen", 780.0, 615.0, 740.0, 615.0, 6.0, 1.05, Some(ActingPreset::StandRegal)),
+                    actor("magic_mirror", "magic_mirror", 460.0, 545.0, 460.0, 545.0, 2.0, 0.96, None),
+                    actor("queen", "queen", 780.0, 575.0, 740.0, 575.0, 6.0, 0.98, Some(ActingPreset::StandRegal)),
                 ],
                 dialogue: vec![
                     DialogueCue {
-                        speaker: "queen".to_string(),
+                        speaker: "王后".to_string(),
                         text: "魔镜魔镜，谁是世界上最美的女人？".to_string(),
                         from: 0.3,
                         to: 2.3,
                     },
                     DialogueCue {
-                        speaker: "mirror".to_string(),
+                        speaker: "魔镜".to_string(),
                         text: "王后，您是世界上最美的。".to_string(),
                         from: 2.4,
                         to: 4.3,
@@ -510,12 +795,12 @@ pub fn build_snow_white_complete_screenplay() -> Screenplay {
                 shot_type: ShotType::CloseUp,
                 duration: 4.6,
                 actors: vec![
-                    actor("snow_white", "snow_white", 380.0, 615.0, 410.0, 615.0, 4.0, 0.94, Some(ActingPreset::AwakenSmile)),
-                    actor("magic_mirror", "magic_mirror", 640.0, 590.0, 640.0, 590.0, 2.0, 1.02, None),
-                    actor("queen", "queen", 880.0, 615.0, 845.0, 615.0, 8.0, 1.05, Some(ActingPreset::StandRegal)),
+                    actor("snow_white", "snow_white", 380.0, 548.0, 410.0, 548.0, 4.0, 0.9, Some(ActingPreset::AwakenSmile)),
+                    actor("magic_mirror", "magic_mirror", 640.0, 535.0, 640.0, 535.0, 2.0, 0.92, None),
+                    actor("queen", "queen", 880.0, 548.0, 845.0, 548.0, 8.0, 0.96, Some(ActingPreset::StandRegal)),
                 ],
                 dialogue: vec![DialogueCue {
-                    speaker: "mirror".to_string(),
+                    speaker: "魔镜".to_string(),
                     text: "七岁的白雪公主，如今比您还要美上一千倍！".to_string(),
                     from: 0.4,
                     to: 4.2,
@@ -531,11 +816,11 @@ pub fn build_snow_white_complete_screenplay() -> Screenplay {
                 shot_type: ShotType::MediumTwoShot,
                 duration: 4.4,
                 actors: vec![
-                    actor("huntsman", "huntsman", 450.0, 618.0, 470.0, 618.0, 6.0, 1.04, Some(ActingPreset::StandRegal)),
-                    actor("snow_white", "snow_white", 720.0, 618.0, 830.0, 618.0, 8.0, 1.0, Some(ActingPreset::FleeRight)),
+                    actor("huntsman", "huntsman", 450.0, 575.0, 470.0, 575.0, 6.0, 0.98, Some(ActingPreset::StandRegal)),
+                    actor("snow_white", "snow_white", 715.0, 575.0, 845.0, 575.0, 8.0, 0.96, Some(ActingPreset::FleeRight)),
                 ],
                 dialogue: vec![DialogueCue {
-                    speaker: "narrator".to_string(),
+                    speaker: "旁白".to_string(),
                     text: "猎人不忍心伤害善良的公主，放走了她，杀了一头小野猪交差。".to_string(),
                     from: 0.3,
                     to: 4.1,
@@ -550,9 +835,9 @@ pub fn build_snow_white_complete_screenplay() -> Screenplay {
                 mood: Mood::StormPanic,
                 shot_type: ShotType::DollyThrough25D,
                 duration: 4.0,
-                actors: vec![actor("snow_white", "snow_white", 310.0, 618.0, 920.0, 615.0, 8.0, 1.0, Some(ActingPreset::FleeRight))],
+                actors: vec![actor("snow_white", "snow_white", 310.0, 575.0, 920.0, 575.0, 8.0, 0.96, Some(ActingPreset::FleeRight))],
                 dialogue: vec![DialogueCue {
-                    speaker: "snow_white".to_string(),
+                    speaker: "白雪公主".to_string(),
                     text: "森林好黑……又害怕又孤单，前面好像有灯光！".to_string(),
                     from: 0.3,
                     to: 3.7,
@@ -563,13 +848,13 @@ pub fn build_snow_white_complete_screenplay() -> Screenplay {
                 act: 2,
                 title: "七张小床的小木屋".to_string(),
                 location: LocationKind::CottageMeadow,
-                custom_location: None,
+                custom_location: Some("cottage_interior".to_string()),
                 mood: Mood::WarmHearth,
                 shot_type: ShotType::WideEstablishing,
                 duration: 4.2,
-                actors: vec![actor("snow_white", "snow_white", 500.0, 616.0, 635.0, 622.0, 6.0, 0.98, Some(ActingPreset::CollapseSleep))],
+                actors: vec![actor("snow_white", "snow_white", 500.0, 565.0, 635.0, 565.0, 6.0, 0.94, Some(ActingPreset::CollapseSleep))],
                 dialogue: vec![DialogueCue {
-                    speaker: "narrator".to_string(),
+                    speaker: "旁白".to_string(),
                     text: "屋里摆着七张小床、七把小椅子和七个小碗，公主吃了一点饭菜便睡着了。".to_string(),
                     from: 0.3,
                     to: 3.9,
@@ -586,7 +871,7 @@ pub fn build_snow_white_complete_screenplay() -> Screenplay {
                 duration: 4.8,
                 actors: s7_actors,
                 dialogue: vec![DialogueCue {
-                    speaker: "dwarf_1".to_string(),
+                    speaker: "小矮人".to_string(),
                     text: "留下来吧！我们在山里挖矿时，千万别给陌生人开门！".to_string(),
                     from: 0.4,
                     to: 4.4,
@@ -602,11 +887,11 @@ pub fn build_snow_white_complete_screenplay() -> Screenplay {
                 shot_type: ShotType::ExtremeCloseUp,
                 duration: 4.0,
                 actors: vec![
-                    actor("magic_mirror", "magic_mirror", 490.0, 595.0, 490.0, 595.0, 2.0, 1.08, None),
-                    actor("queen", "queen", 770.0, 615.0, 725.0, 615.0, 6.0, 1.06, Some(ActingPreset::StandRegal)),
+                    actor("magic_mirror", "magic_mirror", 470.0, 535.0, 470.0, 535.0, 2.0, 0.94, None),
+                    actor("queen", "queen", 770.0, 548.0, 730.0, 548.0, 6.0, 0.98, Some(ActingPreset::StandRegal)),
                 ],
                 dialogue: vec![DialogueCue {
-                    speaker: "queen".to_string(),
+                    speaker: "王后".to_string(),
                     text: "她竟还活着！这次我要亲自伪装前去，彻底除掉她！".to_string(),
                     from: 0.3,
                     to: 3.7,
@@ -622,13 +907,13 @@ pub fn build_snow_white_complete_screenplay() -> Screenplay {
                 shot_type: ShotType::MediumTwoShot,
                 duration: 4.4,
                 actors: vec![
-                    actor("queen_peddler", "queen", 440.0, 616.0, 505.0, 616.0, 5.0, 1.02, Some(ActingPreset::OfferApple)),
-                    actor("silk_ribbon", "silk_ribbon", 620.0, 560.0, 670.0, 550.0, 12.0, 0.9, None),
-                    actor("snow_white", "snow_white", 760.0, 616.0, 760.0, 624.0, 7.0, 1.0, Some(ActingPreset::CollapseSleep)),
-                    make_dwarf(0, 230.0, 626.0, 320.0, 626.0, 10.0, ActingPreset::WalkParade),
+                    actor("queen_peddler", "queen", 440.0, 575.0, 505.0, 575.0, 5.0, 0.96, Some(ActingPreset::OfferApple)),
+                    actor("silk_ribbon", "silk_ribbon", 620.0, 520.0, 670.0, 510.0, 12.0, 0.9, None),
+                    actor("snow_white", "snow_white", 760.0, 575.0, 760.0, 575.0, 7.0, 0.96, Some(ActingPreset::CollapseSleep)),
+                    make_dwarf(0, 230.0, 575.0, 320.0, 575.0, 10.0, ActingPreset::WalkParade),
                 ],
                 dialogue: vec![DialogueCue {
-                    speaker: "narrator".to_string(),
+                    speaker: "旁白".to_string(),
                     text: "第一次扮作卖丝带的老婆婆勒昏公主，幸好小矮人赶回解开丝带救了她。".to_string(),
                     from: 0.3,
                     to: 4.1,
@@ -644,13 +929,13 @@ pub fn build_snow_white_complete_screenplay() -> Screenplay {
                 shot_type: ShotType::MediumTwoShot,
                 duration: 4.4,
                 actors: vec![
-                    actor("queen_comb", "queen", 450.0, 616.0, 515.0, 616.0, 5.0, 1.02, Some(ActingPreset::OfferApple)),
-                    actor("poison_comb", "poison_comb", 625.0, 540.0, 680.0, 510.0, 12.0, 0.85, None),
-                    actor("snow_white", "snow_white", 770.0, 616.0, 770.0, 624.0, 7.0, 1.0, Some(ActingPreset::CollapseSleep)),
-                    make_dwarf(1, 980.0, 626.0, 890.0, 626.0, 10.0, ActingPreset::WalkParade),
+                    actor("queen_comb", "queen", 450.0, 575.0, 515.0, 575.0, 5.0, 0.96, Some(ActingPreset::OfferApple)),
+                    actor("poison_comb", "poison_comb", 625.0, 500.0, 680.0, 475.0, 12.0, 0.85, None),
+                    actor("snow_white", "snow_white", 770.0, 575.0, 770.0, 575.0, 7.0, 0.96, Some(ActingPreset::CollapseSleep)),
+                    make_dwarf(1, 980.0, 575.0, 890.0, 575.0, 10.0, ActingPreset::WalkParade),
                 ],
                 dialogue: vec![DialogueCue {
-                    speaker: "narrator".to_string(),
+                    speaker: "旁白".to_string(),
                     text: "第二次假扮卖梳子妇人递上毒梳，公主一梳便晕倒，小矮人取下梳子又救醒她。".to_string(),
                     from: 0.3,
                     to: 4.1,
@@ -666,12 +951,12 @@ pub fn build_snow_white_complete_screenplay() -> Screenplay {
                 shot_type: ShotType::ExtremeCloseUp,
                 duration: 4.8,
                 actors: vec![
-                    actor("queen_farmer", "queen", 460.0, 615.0, 510.0, 615.0, 4.0, 1.04, Some(ActingPreset::OfferApple)),
-                    actor("poison_apple", "apple", 635.0, 535.0, 705.0, 550.0, 16.0, 0.72, None),
-                    actor("snow_white", "snow_white", 785.0, 615.0, 785.0, 628.0, 8.0, 1.0, Some(ActingPreset::CollapseSleep)),
+                    actor("queen_farmer", "queen", 460.0, 548.0, 510.0, 548.0, 4.0, 0.96, Some(ActingPreset::OfferApple)),
+                    actor("poison_apple", "apple", 635.0, 495.0, 705.0, 510.0, 16.0, 0.68, None),
+                    actor("snow_white", "snow_white", 785.0, 548.0, 785.0, 548.0, 8.0, 0.94, Some(ActingPreset::CollapseSleep)),
                 ],
                 dialogue: vec![DialogueCue {
-                    speaker: "narrator".to_string(),
+                    speaker: "旁白".to_string(),
                     text: "第三次农妇递上半红半白的毒苹果，公主咬下红的一边，立刻倒地失去呼吸。".to_string(),
                     from: 0.3,
                     to: 4.5,
@@ -682,13 +967,13 @@ pub fn build_snow_white_complete_screenplay() -> Screenplay {
                 act: 3,
                 title: "山巅透明玻璃棺".to_string(),
                 location: LocationKind::CottageMeadow,
-                custom_location: None,
+                custom_location: Some("mountain_peak".to_string()),
                 mood: Mood::MoonlitGrief,
                 shot_type: ShotType::WideEstablishing,
                 duration: 4.4,
                 actors: s12_actors,
                 dialogue: vec![DialogueCue {
-                    speaker: "narrator".to_string(),
+                    speaker: "旁白".to_string(),
                     text: "小矮人舍不得埋葬她，造了一口透明玻璃棺材抬到山上日夜守候。".to_string(),
                     from: 0.3,
                     to: 4.1,
@@ -704,13 +989,13 @@ pub fn build_snow_white_complete_screenplay() -> Screenplay {
                 shot_type: ShotType::MediumTwoShot,
                 duration: 5.0,
                 actors: vec![
-                    actor("prince", "prince", 435.0, 618.0, 505.0, 618.0, 7.0, 1.04, Some(ActingPreset::StandRegal)),
-                    actor("glass_coffin", "glass_coffin", 730.0, 622.0, 745.0, 622.0, 10.0, 1.05, None),
-                    actor("snow_white", "snow_white", 735.0, 600.0, 735.0, 612.0, 8.0, 1.0, Some(ActingPreset::AwakenSmile)),
-                    actor("dislodged_apple", "apple", 790.0, 565.0, 870.0, 632.0, 15.0, 0.4, None),
+                    actor("prince", "prince", 390.0, 575.0, 460.0, 575.0, 8.0, 0.98, Some(ActingPreset::StandRegal)),
+                    actor("glass_coffin", "glass_coffin", 630.0, 576.0, 610.0, 576.0, 5.0, 0.96, None),
+                    actor("snow_white", "snow_white", 790.0, 575.0, 760.0, 575.0, 9.0, 0.96, Some(ActingPreset::AwakenSmile)),
+                    actor("dislodged_apple", "apple", 795.0, 465.0, 935.0, 565.0, 15.0, 0.42, None),
                 ],
                 dialogue: vec![DialogueCue {
-                    speaker: "narrator".to_string(),
+                    speaker: "旁白".to_string(),
                     text: "王子爱上玻璃棺里的公主。仆人抬棺绊倒震出喉咙里的毒苹果，白雪公主活了过来！".to_string(),
                     from: 0.3,
                     to: 4.6,
@@ -726,12 +1011,12 @@ pub fn build_snow_white_complete_screenplay() -> Screenplay {
                 shot_type: ShotType::MediumTwoShot,
                 duration: 4.8,
                 actors: vec![
-                    actor("magic_mirror", "magic_mirror", 320.0, 595.0, 320.0, 595.0, 2.0, 0.96, None),
-                    actor("queen", "queen", 640.0, 615.0, 690.0, 630.0, 8.0, 1.04, Some(ActingPreset::CollapseSleep)),
-                    actor("iron_shoes", "iron_shoes", 660.0, 636.0, 695.0, 636.0, 12.0, 1.0, None),
+                    actor("magic_mirror", "magic_mirror", 310.0, 540.0, 310.0, 540.0, 2.0, 0.88, None),
+                    actor("queen", "queen", 640.0, 558.0, 675.0, 558.0, 8.0, 0.96, Some(ActingPreset::CollapseSleep)),
+                    actor("iron_shoes", "iron_shoes", 650.0, 568.0, 678.0, 568.0, 12.0, 0.96, None),
                 ],
                 dialogue: vec![DialogueCue {
-                    speaker: "narrator".to_string(),
+                    speaker: "旁白".to_string(),
                     text: "盛大婚礼上魔镜说新娘最美，恶毒王后被迫穿上烧红的铁舞鞋一直跳到倒下。".to_string(),
                     from: 0.3,
                     to: 4.4,
@@ -748,7 +1033,7 @@ pub fn build_snow_white_complete_screenplay() -> Screenplay {
                 duration: 5.0,
                 actors: s15_actors,
                 dialogue: vec![DialogueCue {
-                    speaker: "snow_white".to_string(),
+                    speaker: "白雪公主".to_string(),
                     text: "谢谢七个小矮人，我们终于幸福地生活在一起啦！".to_string(),
                     from: 0.4,
                     to: 4.5,

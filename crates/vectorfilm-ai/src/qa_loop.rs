@@ -76,6 +76,13 @@ pub fn run_visual_qa_and_repair(project: &mut Project, max_rounds: usize) -> Vis
                         && !l.id.contains("macro")
                         && !l.id.contains("lantern")
                         && !l.id.contains("keepsake")
+                        && !l.id.contains("coffin")
+                        && !l.id.contains("sleeping")
+                        && !l.id.contains("shoes")
+                        && !l.id.contains("vfx_")
+                        && !l.id.contains("apple")
+                        && !l.id.contains("ribbon")
+                        && !l.id.contains("comb")
                     {
                         Some(i)
                     } else {
@@ -100,6 +107,52 @@ pub fn run_visual_qa_and_repair(project: &mut Project, max_rounds: usize) -> Vis
                             shot.id,
                             round + 1
                         ));
+                    }
+                }
+            }
+            // Check C: Sanitize leaked internal English speaker IDs in subtitles
+            let has_subtitle = shot.layers.iter().any(|l| l.screen_space && l.text.is_some() && l.id.contains("_sub"));
+            for layer in &mut shot.layers {
+                if layer.screen_space {
+                    if let Some(ref mut ts) = layer.text {
+                        let replacements = [
+                            ("narrator: ", ""),
+                            ("narrator：", ""),
+                            ("narrator:", ""),
+                            ("dwarf_1: ", "小矮人："),
+                            ("dwarf_1：", "小矮人："),
+                            ("mirror: ", "魔镜："),
+                            ("mirror：", "魔镜："),
+                            ("queen: ", "王后："),
+                            ("queen：", "王后："),
+                            ("snow_white: ", "白雪公主："),
+                            ("snow_white：", "白雪公主："),
+                        ];
+                        for (from, to) in replacements {
+                            if ts.content.starts_with(from) {
+                                ts.content = ts.content.replacen(from, to, 1);
+                                total_issues += 1;
+                                round_fixes += 1;
+                                notes.push(format!("sanitized subtitle speaker prefix in {}", shot.id));
+                                break;
+                            }
+                        }
+                    }
+                } else if has_subtitle
+                    && layer.symbol_instance.is_some()
+                    && !layer.id.contains("coffin")
+                    && !layer.id.contains("sleeping")
+                    && !layer.id.contains("bg")
+                {
+                    // Check D: Lift foreground actors/props colliding with bottom subtitle bar (y > 592)
+                    if let Some(pos) = layer.transform.position.sample(0.0) {
+                        if pos[1] > 592.0 {
+                            let lift = 578.0 - pos[1];
+                            shift_layer_y(&mut layer.transform.position, lift);
+                            total_issues += 1;
+                            round_fixes += 1;
+                            notes.push(format!("lifted {} above subtitle safe-zone in {}", layer.id, shot.id));
+                        }
                     }
                 }
             }
@@ -129,6 +182,17 @@ fn shift_layer_x(pos: &mut Animated<[f32; 2]>, dx: f32) {
         Animated::Keyframes(kfs) => {
             for k in &mut kfs.keyframes {
                 k.value[0] += dx;
+            }
+        }
+    }
+}
+
+fn shift_layer_y(pos: &mut Animated<[f32; 2]>, dy: f32) {
+    match pos {
+        Animated::Static(p) => p[1] += dy,
+        Animated::Keyframes(kfs) => {
+            for k in &mut kfs.keyframes {
+                k.value[1] += dy;
             }
         }
     }

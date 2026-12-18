@@ -179,13 +179,13 @@ pub fn adapt_written_story(
     // Bind `.vfpack` pure-vector VFX overlays to dramatic beats
     for shot in &mut project.shots {
         let vfx_id = if shot.id.contains("mirror") {
-            Some(("vfx_magic_circle", [490.0, 440.0], 0.9, 6.0))
+            Some(("vfx_magic_circle", [460.0, 445.0], 0.78, 6.0))
         } else if shot.id.contains("iron_shoes") {
-            Some(("vfx_fire_flame", [675.0, 620.0], 1.1, 14.0))
+            Some(("vfx_fire_flame", [662.0, 560.0], 0.52, 14.0))
         } else if shot.id.contains("escape") {
             Some(("vfx_speed_lines", [640.0, 360.0], 1.0, 30.0))
         } else if shot.id.contains("happily_ever_after") {
-            Some(("vfx_lens_flare", [640.0, 190.0], 1.1, 28.0))
+            Some(("vfx_lens_flare", [640.0, 185.0], 1.05, 28.0))
         } else {
             None
         };
@@ -251,12 +251,17 @@ pub fn adapt_written_story(
         }
     }
 
+    let opening_subtitle = if is_full_snow_white {
+        "雪地三滴血的许愿 · 七个小矮人的守护 · 纯矢量 2.5D 童话长片".to_string()
+    } else {
+        clean_title_subtitle(&bible.logline, 34)
+    };
     let opening_shot = build_title_card_shot(
         "opening_title_card",
         0.0,
         intro_dur,
         &bible.title,
-        &bible.logline,
+        &opening_subtitle,
         TransitionKind::IrisCircle,
         TransitionKind::Fade,
     );
@@ -373,7 +378,7 @@ fn build_title_card_shot(
         screen_space: true,
         asset: String::new(),
         transform: Transform {
-            position: Animated::Static([640.0, 340.0]),
+            position: Animated::Static([640.0, 316.0]),
             ..Default::default()
         },
         visibility: Visibility { from: 0.0, to: duration },
@@ -411,7 +416,7 @@ fn build_title_card_shot(
         screen_space: true,
         asset: String::new(),
         transform: Transform {
-            position: Animated::Static([640.0, 315.0]),
+            position: Animated::Static([640.0, 290.0]),
             opacity: Animated::Keyframes(Keyframes {
                 keyframes: vec![
                     Keyframe { time: 0.0, value: 0.0, easing: Easing::EaseOut },
@@ -467,7 +472,7 @@ fn build_title_card_shot(
         screen_space: true,
         asset: String::new(),
         transform: Transform {
-            position: Animated::Static([640.0, 412.0]),
+            position: Animated::Static([640.0, 422.0]),
             ..Default::default()
         },
         visibility: Visibility { from: 0.25, to: duration },
@@ -504,6 +509,23 @@ fn build_title_card_shot(
         camera_shake: None,
         layers: vec![plate_layer, title_layer, sub_layer],
     }
+}
+
+fn clean_title_subtitle(raw: &str, max_chars: usize) -> String {
+    let trimmed = raw.trim();
+    if trimmed.chars().count() <= max_chars {
+        return trimmed.to_string();
+    }
+    // Prefer stopping at a clean punctuation boundary if present within range
+    let chars: Vec<char> = trimmed.chars().collect();
+    for i in (10..max_chars.min(chars.len())).rev() {
+        if matches!(chars[i], '。' | '！' | '？' | '.' | '!' | '?' | '，' | ',') {
+            return chars[..=i].iter().collect();
+        }
+    }
+    let mut s: String = chars[..max_chars.saturating_sub(1)].iter().collect();
+    s.push('…');
+    s
 }
 
 #[cfg(test)]

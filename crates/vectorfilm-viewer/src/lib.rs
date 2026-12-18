@@ -390,12 +390,15 @@ const VIEWER_HTML: &str = r#"<!doctype html>
 
     function renderAssets(filter = '') {
       const q = filter.trim().toLowerCase();
-      const list = meta.assets.filter(a =>
+      const assets = (meta.assets || []).filter(a =>
         !q || a.id.toLowerCase().includes(q) || a.kind.toLowerCase().includes(q)
       );
-      assetCount.textContent = `${list.length}`;
+      const symbols = (meta.symbols || []).filter(s =>
+        !q || s.id.toLowerCase().includes(q)
+      );
+      assetCount.textContent = `${assets.length + symbols.length}`;
       assetGrid.innerHTML = '';
-      for (const a of list) {
+      for (const a of assets) {
         const card = document.createElement('div');
         card.className = 'asset-card';
         card.innerHTML = `
@@ -405,6 +408,19 @@ const VIEWER_HTML: &str = r#"<!doctype html>
           <div class="asset-name">${a.id}</div>
         `;
         card.onclick = () => openAssetModal(a);
+        assetGrid.appendChild(card);
+      }
+      for (const s of symbols) {
+        const parts = (s.parts ? s.parts.length : 0) + (s.layers ? s.layers.length : 0);
+        const card = document.createElement('div');
+        card.className = 'asset-card';
+        card.innerHTML = `
+          <div class="asset-thumb" style="background:#0f172a;color:#38bdf8;font-size:11px;font-weight:600;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;">
+            <span>◆ 矢量元件</span>
+            <span style="color:#94a3b8;font-weight:400;">${parts} 部件</span>
+          </div>
+          <div class="asset-name">${s.id}</div>
+        `;
         assetGrid.appendChild(card);
       }
     }
@@ -476,8 +492,12 @@ const VIEWER_HTML: &str = r#"<!doctype html>
       meta = data.project;
       if (typeof data.revision === 'number') revision = data.revision;
       audioPlayers.forEach(p => p.el.pause());
-      audioPlayers = (meta.audio || []).map(tr => {
+      const tracks = meta.audio || [];
+      const masterTrack = tracks.find(tr => tr.kind === 'master');
+      const activeTracks = masterTrack ? [masterTrack] : tracks;
+      audioPlayers = activeTracks.map(tr => {
         const el = new Audio(`/api/audio?id=${encodeURIComponent(tr.id)}`);
+        el.preload = masterTrack ? 'metadata' : 'none';
         el.volume = Math.max(0, Math.min(1, tr.volume));
         return { start: tr.start || 0, el };
       });
@@ -486,7 +506,7 @@ const VIEWER_HTML: &str = r#"<!doctype html>
         for (const p of data.projects) {
           const opt = document.createElement('option');
           opt.value = p.file;
-          opt.textContent = `${p.name} (${p.shots} 镜头 · ${p.duration}s)`;
+          opt.textContent = `${p.name} (${p.shots} 镜头 · ${Number(p.duration || 0).toFixed(1)}s)`;
           if (p.file === data.active_file) opt.selected = true;
           projectSelect.appendChild(opt);
         }

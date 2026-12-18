@@ -1207,14 +1207,16 @@ fn enforce_subtitle_safe_zone(actor: &ActorBeat, has_dialogue: bool, shot_type: 
         return out;
     }
     let mut max_y: f32 = if actor.acting == Some(ActingPreset::CollapseSleep) {
-        548.0
-    } else if actor.role == "apple" {
-        595.0
+        540.0
+    } else if actor.role == "glass_coffin" || actor.role == "snow_white_sleeping" {
+        588.0
+    } else if actor.role == "apple" || actor.role == "iron_shoes" {
+        572.0
     } else {
-        608.0
+        578.0
     };
     if matches!(shot_type, ShotType::CloseUp | ShotType::ExtremeCloseUp) {
-        max_y = max_y.min(556.0);
+        max_y = max_y.min(548.0);
     }
     if out.start_pos[1] > max_y {
         out.start_pos[1] = max_y;
@@ -1946,8 +1948,8 @@ fn append_dialogue_and_titles(
         let mut sub_bg = blank_layer(format!("{}_sub_bg_{i}", sb.id), sb.duration);
         sub_bg.screen_space = true;
         sub_bg.vector_shape = Some(shape_solid(
-            "M 210,636 L 1070,636 L 1070,694 L 210,694 Z",
-            [10, 14, 28, 170],
+            "M 170,630 L 1110,630 L 1110,702 L 170,702 Z",
+            [10, 14, 28, 185],
         ));
         sub_bg.visibility = Visibility {
             from: cue.from.max(0.0),
@@ -1955,24 +1957,35 @@ fn append_dialogue_and_titles(
         };
         layers.push(sub_bg);
 
+        let speaker_display: Option<String> = match cue.speaker.trim().to_ascii_lowercase().as_str() {
+            "" | "narrator" | "旁白" | "尾声" => None,
+            "queen" | "evil_queen" => Some("王后".to_string()),
+            "mirror" | "magic_mirror" => Some("魔镜".to_string()),
+            "snow_white" => Some("白雪公主".to_string()),
+            "prince" => Some("王子".to_string()),
+            "huntsman" => Some("猎人".to_string()),
+            s if s.starts_with("dwarf") => Some("小矮人".to_string()),
+            _ => Some(cue.speaker.clone()),
+        };
+
         let mut sub = blank_layer(format!("{}_sub_{i}", sb.id), sb.duration);
         sub.screen_space = true;
         sub.text = Some(TextStyle {
-            content: if is_last || cue.speaker == "旁白" || cue.speaker == "尾声" {
-                cue.text.clone()
-            } else {
-                format!("{}：{}", cue.speaker, cue.text)
+            content: match speaker_display {
+                None => cue.text.clone(),
+                Some(_) if is_last => cue.text.clone(),
+                Some(name) => format!("{name}：{}", cue.text),
             },
-            font_size: 26.0,
+            font_size: 24.0,
             color: [255, 250, 236, 255],
             align: vectorfilm_core::TextAlign::Center,
-            max_width: Some(820.0),
+            max_width: Some(890.0),
             stroke_color: Some([8, 12, 26, 225]),
-            stroke_width: 3.2,
+            stroke_width: 3.0,
             ..Default::default()
         });
         sub.anchor = Anchor::Center;
-        sub.transform.position = Animated::Static([640.0, 665.0]);
+        sub.transform.position = Animated::Static([640.0, 666.0]);
         sub.visibility = Visibility {
             from: cue.from.max(0.0),
             to: cue.to.min(sb.duration),
