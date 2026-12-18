@@ -801,18 +801,23 @@ const VIEWER_HTML: &str = r#"<!doctype html>
     expInstallFfmpegBtn.onclick = async () => {
       const orig = expInstallFfmpegBtn.textContent;
       expInstallFfmpegBtn.disabled = true;
-      expInstallFfmpegBtn.textContent = '正在通过 WinGet 安装 FFmpeg（约 15~60 秒）...';
-      setExpProgress(30, '正在调用本机 WinGet 自动安装 Gyan.FFmpeg...');
+      expInstallFfmpegBtn.textContent = '后台自动下载安装中...';
+      setExpProgress(5, '正在启动后台自动安装（无需手动确认）...');
       try {
-        const res = await fetch('/api/install_ffmpeg', { method: 'POST' });
-        const data = await res.json();
-        if (data.ok) {
-          setExpProgress(100, `FFmpeg 安装成功！路径: ${data.ffmpeg_path || 'ffmpeg'}`);
-          await refreshCapabilities();
-          updateExportModalFields();
-        } else {
-          setExpProgress(0, '自动安装未完成：' + (data.error || '请手动运行 winget install Gyan.FFmpeg'));
-          alert('自动安装失败：' + (data.error || '未知错误') + '\n可点击「复制安装命令」在终端手动安装，或直接导出使用浏览器编码。');
+        await fetch('/api/install_ffmpeg', { method: 'POST' });
+        for (let tick = 0; tick < 300; tick++) {
+          await new Promise(res => setTimeout(res, 600));
+          const stRes = await fetch('/api/install_ffmpeg_status');
+          const st = await stRes.json();
+          setExpProgress(st.progress || 10, st.message || '正在下载安装 FFmpeg...');
+          if (st.state === 'done') {
+            await refreshCapabilities();
+            updateExportModalFields();
+            break;
+          } else if (st.state === 'error') {
+            alert('自动安装失败：' + (st.message || '网络超时') + '\n可直接点击「开始导出」使用 WebCodecs 硬件加速导出 MP4。');
+            break;
+          }
         }
       } catch (e) {
         setExpProgress(0, '安装请求失败: ' + e.message);
@@ -1386,7 +1391,11 @@ fn handle_client<R: VectorRenderer + ?Sized>(
         let json = serde_json::to_vec(&payload).unwrap_or_else(|_| b"{}".to_vec());
         write_response(&mut stream, "200 OK", "application/json", &json)?;
     } else if method == "POST" && path == "/api/install_ffmpeg" {
-        let resp = install_ffmpeg_auto();
+        let resp = start_ffmpeg_install_async();
+        let json = serde_json::to_vec(&resp).unwrap_or_else(|_| b"{}".to_vec());
+        write_response(&mut stream, "200 OK", "application/json", &json)?;
+    } else if path == "/api/install_ffmpeg_status" {
+        let resp = get_ffmpeg_install_status();
         let json = serde_json::to_vec(&resp).unwrap_or_else(|_| b"{}".to_vec());
         write_response(&mut stream, "200 OK", "application/json", &json)?;
     } else if path.starts_with("/api/export") {
@@ -1695,7 +1704,18 @@ fn apply_natural_language_edit(
     }
 }
 
+fn local_portable_ffmpeg_path() -> Option<PathBuf> {
+    std::env::var("USERPROFILE")
+        .ok()
+        .map(|p| PathBuf::from(p).join(".vectorfilm").join("bin").join("ffmpeg.exe"))
+}
+
 fn detect_ffmpeg_binary() -> Option<String> {
+    if let Some(portable) = local_portable_ffmpeg_path() {
+        if portable.exists() {
+            return Some(portable.to_string_lossy().to_string());
+        }
+    }
     if std::process::Command::new("ffmpeg")
         .arg("-version")
         .stdout(std::process::Stdio::null())
@@ -1738,45 +1758,144 @@ fn detect_ffmpeg_binary() -> Option<String> {
     None
 }
 
-fn install_ffmpeg_auto() -> serde_json::Value {
-    if let Some(existing) = detect_ffmpeg_binary() {
-        return serde_json::json!({ "ok": true, "ffmpeg_path": existing });
+#[derive(Clone)]
+struct FfmpegInstallState {
+    state: String,
+    progress: u32,
+    message: String,
+    ffmpeg_path: Option<String>,
+}
+
+fn ffmpeg_install_lock() -> &'static std::sync::Mutex<FfmpegInstallState> {
+    static CELL: std::sync::OnceLock<std::sync::Mutex<FfmpegInstallState>> =
+        std::sync::OnceLock::new();
+    CELL.get_or_init(|| {
+        std::sync::Mutex::new(FfmpegInstallState {
+            state: "idle".to_string(),
+            progress: 0,
+            message: String::new(),
+            ffmpeg_path: None,
+        })
+    })
+}
+
+fn set_install_state(state: &str, progress: u32, message: impl Into<String>, path: Option<String>) {
+    if let Ok(mut g) = ffmpeg_install_lock().lock() {
+        g.state = state.to_string();
+        g.progress = progress;
+        g.message = message.into();
+        if path.is_some() {
+            g.ffmpeg_path = path;
+        }
     }
-    let out = std::process::Command::new("winget")
-        .args([
-            "install",
-            "--id",
-            "Gyan.FFmpeg",
-            "-e",
-            "--accept-source-agreements",
-            "--accept-package-agreements",
-            "--silent",
-        ])
-        .output();
-    match out {
-        Ok(o) => {
-            if let Some(found) = detect_ffmpeg_binary() {
-                serde_json::json!({ "ok": true, "ffmpeg_path": found })
-            } else if o.status.success() {
-                serde_json::json!({
-                    "ok": false,
-                    "error": "WinGet 已完成安装，但未找到 ffmpeg.exe，请点击「重新检测」或重启终端。"
-                })
-            } else {
-                let stderr = String::from_utf8_lossy(&o.stderr);
-                let stdout = String::from_utf8_lossy(&o.stdout);
-                let detail = if !stderr.trim().is_empty() { stderr } else { stdout };
-                serde_json::json!({
-                    "ok": false,
-                    "error": format!("WinGet 安装返回失败：{}", detail.chars().take(240).collect::<String>())
-                })
+}
+
+fn get_ffmpeg_install_status() -> serde_json::Value {
+    if let Ok(g) = ffmpeg_install_lock().lock() {
+        serde_json::json!({
+            "state": g.state,
+            "progress": g.progress,
+            "message": g.message,
+            "ffmpeg_path": g.ffmpeg_path,
+        })
+    } else {
+        serde_json::json!({ "state": "idle", "progress": 0, "message": "" })
+    }
+}
+
+fn start_ffmpeg_install_async() -> serde_json::Value {
+    if let Some(existing) = detect_ffmpeg_binary() {
+        set_install_state("done", 100, format!("已就绪：{existing}"), Some(existing.clone()));
+        return serde_json::json!({ "ok": true, "state": "done", "ffmpeg_path": existing });
+    }
+    if let Ok(g) = ffmpeg_install_lock().lock() {
+        if g.state == "running" {
+            return serde_json::json!({ "ok": true, "state": "running" });
+        }
+    }
+    set_install_state("running", 8, "正在准备绿色版 FFmpeg 目录（免确认、免管理员权限）...", None);
+    std::thread::spawn(|| {
+        let Some(target_exe) = local_portable_ffmpeg_path() else {
+            set_install_state("error", 0, "无法读取用户主目录 USERPROFILE", None);
+            return;
+        };
+        let bin_dir = target_exe.parent().unwrap_or_else(|| Path::new("."));
+        if let Err(e) = fs::create_dir_all(bin_dir) {
+            set_install_state("error", 0, format!("创建目录失败: {e}"), None);
+            return;
+        }
+        let zip_path = bin_dir.join("ffmpeg_portable.zip");
+        let extract_dir = bin_dir.join("_extract");
+        let _ = fs::remove_file(&zip_path);
+        let _ = fs::remove_dir_all(&extract_dir);
+
+        let urls = [
+            "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip",
+            "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip",
+        ];
+        let mut downloaded = false;
+        for (idx, url) in urls.iter().enumerate() {
+            set_install_state(
+                "running",
+                22 + (idx as u32 * 10),
+                format!("正在高速下载绿色版 FFmpeg（源 {}/{}）...", idx + 1, urls.len()),
+                None,
+            );
+            let status = std::process::Command::new("curl.exe")
+                .args([
+                    "-fSL",
+                    "--connect-timeout",
+                    "15",
+                    "--max-time",
+                    "180",
+                    "-o",
+                    &zip_path.to_string_lossy(),
+                    url,
+                ])
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .status();
+            if status.map(|s| s.success()).unwrap_or(false)
+                && fs::metadata(&zip_path).map(|m| m.len() > 5_000_000).unwrap_or(false)
+            {
+                downloaded = true;
+                break;
             }
         }
-        Err(e) => serde_json::json!({
-            "ok": false,
-            "error": format!("未找到 winget ({e})，请前往 https://www.gyan.dev/ffmpeg/builds/ 下载并填入 ffmpeg.exe 路径。")
-        }),
-    }
+        if !downloaded {
+            set_install_state(
+                "error",
+                0,
+                "下载 FFmpeg 压缩包超时，请检查网络或直接使用内置 WebCodecs 硬件加速导出 MP4。",
+                None,
+            );
+            return;
+        }
+
+        set_install_state("running", 78, "下载完成，正在自动解压 ffmpeg.exe...", None);
+        let ps_cmd = format!(
+            "Expand-Archive -LiteralPath '{}' -DestinationPath '{}' -Force; $exe = Get-ChildItem -Path '{}' -Filter 'ffmpeg.exe' -Recurse | Select-Object -First 1; if ($exe) {{ Copy-Item -LiteralPath $exe.FullName -Destination '{}' -Force }}",
+            zip_path.display(),
+            extract_dir.display(),
+            extract_dir.display(),
+            target_exe.display()
+        );
+        let _ = std::process::Command::new("powershell")
+            .args(["-NoProfile", "-NonInteractive", "-Command", &ps_cmd])
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status();
+        let _ = fs::remove_file(&zip_path);
+        let _ = fs::remove_dir_all(&extract_dir);
+
+        if target_exe.exists() {
+            let p = target_exe.to_string_lossy().to_string();
+            set_install_state("done", 100, format!("FFmpeg 安装完成！({p})"), Some(p));
+        } else {
+            set_install_state("error", 0, "解压未找到 ffmpeg.exe，请重试或使用 WebCodecs 导出。", None);
+        }
+    });
+    serde_json::json!({ "ok": true, "state": "running" })
 }
 
 fn percent_decode(input: &str) -> String {
