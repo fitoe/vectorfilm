@@ -7,6 +7,7 @@ pub mod patch;
 pub mod puppet_rig;
 pub mod qa_loop;
 pub mod screenplay;
+pub mod snow_white_story;
 pub mod story_bible;
 pub mod svg_gen;
 pub mod vfx_binder;

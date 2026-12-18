@@ -155,16 +155,89 @@ pub fn adapt_written_story(
 ) -> Result<AdaptedStoryResult, AiError> {
     let bible = extract_story_bible(story_text, explicit_title);
 
-    // Compile core multi-cut film from the story text
-    let mut opts = CreateFilmOptions::new(story_text);
-    opts.with_audio = false;
-    let base = create_film_from_prompt(&opts)?;
-    let mut project = base.project;
+    let is_full_snow_white = story_text.contains("白雪公主")
+        && (story_text.contains("三滴血")
+            || story_text.contains("玻璃棺")
+            || story_text.contains("铁舞鞋"));
+
+    let (screenplay, mut project) = if is_full_snow_white {
+        let sp = crate::snow_white_story::build_snow_white_complete_screenplay();
+        let proj = crate::screenplay::compile_screenplay_to_project(&sp);
+        (sp, proj)
+    } else {
+        let mut opts = CreateFilmOptions::new(story_text);
+        opts.with_audio = false;
+        let base = create_film_from_prompt(&opts)?;
+        (base.screenplay, base.project)
+    };
     project.project = format!("story-{}", bible.title.chars().take(16).collect::<String>());
 
     // Mount built-in reusable `.vfpack` VFX & Title Card symbols!
     let vfx_pack = build_builtin_vfx_pack();
     vfx_pack.mount_into(&mut project);
+
+    // Bind `.vfpack` pure-vector VFX overlays to dramatic beats
+    for shot in &mut project.shots {
+        let vfx_id = if shot.id.contains("mirror") {
+            Some(("vfx_magic_circle", [490.0, 440.0], 0.9, 6.0))
+        } else if shot.id.contains("iron_shoes") {
+            Some(("vfx_fire_flame", [675.0, 620.0], 1.1, 14.0))
+        } else if shot.id.contains("escape") {
+            Some(("vfx_speed_lines", [640.0, 360.0], 1.0, 30.0))
+        } else if shot.id.contains("happily_ever_after") {
+            Some(("vfx_lens_flare", [640.0, 190.0], 1.1, 28.0))
+        } else {
+            None
+        };
+        if let Some((sym_id, pos, scale, z)) = vfx_id {
+            shot.layers.push(Layer {
+                id: format!("{}_{}", shot.id, sym_id),
+                parent: None,
+                bone: None,
+                rigid_body: None,
+                spring: None,
+                look_at: None,
+                face_rig: None,
+                skinned_ribbon: None,
+                water: None,
+                sph_fluid: None,
+                god_rays: None,
+                trail: None,
+                light: None,
+                weather: None,
+                vector_shape: None,
+                symbol_instance: Some(SymbolInstance {
+                    symbol: sym_id.to_string(),
+                    play_mode: SymbolPlayMode::Loop,
+                    time_offset: 0.0,
+                    speed: 1.0,
+                    frame_time: None,
+                    color_overrides: HashMap::new(),
+                }),
+                follow_path: None,
+                clip_mask_d: None,
+                is_mask: false,
+                masked_by: None,
+                filters: Vec::new(),
+                screen_space: false,
+                asset: String::new(),
+                transform: Transform {
+                    position: Animated::Static(pos),
+                    scale: Animated::Static([scale, scale]),
+                    z: Animated::Static(z),
+                    ..Transform::default()
+                },
+                visibility: Visibility { from: 0.0, to: shot.duration },
+                text: None,
+                particles: None,
+                clip_rect: None,
+                anchor: Anchor::Center,
+                behaviors: Vec::new(),
+                blend_mode: BlendMode::Add,
+                lip_sync: None,
+            });
+        }
+    }
 
     // Shift existing story shots forward to insert a 2.6s Cinema Opening Title Card (IrisCircle!)
     let intro_dur = 2.6_f32;
@@ -211,7 +284,7 @@ pub fn adapt_written_story(
     if with_audio {
         if let Some(adir) = audio_dir {
             std::fs::create_dir_all(adir)?;
-            let _ = attach_story_audio(&base.screenplay, &mut project, adir, audio_prefix)?;
+            let _ = attach_story_audio(&screenplay, &mut project, adir, audio_prefix)?;
             // Replace flat BGM with emotion-adaptive chapter-synced BGM
             let seg_dur = project.duration / bible.chapters.len().max(1) as f32;
             let segments: Vec<(f32, f32, MusicMood)> = bible
