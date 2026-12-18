@@ -619,23 +619,27 @@ function lerpVal(a, b, u) {{
   if (Array.isArray(a)) return a.map((v, i) => v + (b[i] - v) * u);
   return a + (b - a) * u;
 }}
+function kfTime(k) {{ return Array.isArray(k) ? k[0] : k.time; }}
+function kfVal(k) {{ return Array.isArray(k) ? k[1] : k.value; }}
+function kfEase(k) {{ return Array.isArray(k) ? k[2] : k.easing; }}
 function sampleAnim(anim, t, fallback) {{
   if (anim === undefined || anim === null) return fallback;
   if (typeof anim === 'number' || Array.isArray(anim)) return anim;
   const kfs = anim.keyframes;
   if (!Array.isArray(kfs) || kfs.length === 0) return fallback;
-  if (t <= kfs[0].time) return kfs[0].value;
+  if (t <= kfTime(kfs[0])) return kfVal(kfs[0]);
   const last = kfs[kfs.length - 1];
-  if (t >= last.time) return last.value;
+  if (t >= kfTime(last)) return kfVal(last);
   for (let i = 0; i < kfs.length - 1; i++) {{
     const k0 = kfs[i], k1 = kfs[i + 1];
-    if (t >= k0.time && t <= k1.time) {{
-      const span = Math.max(1e-6, k1.time - k0.time);
-      const u = applyEase(k0.easing, (t - k0.time) / span);
-      return lerpVal(k0.value, k1.value, u);
+    const t0 = kfTime(k0), t1 = kfTime(k1);
+    if (t >= t0 && t <= t1) {{
+      const span = Math.max(1e-6, t1 - t0);
+      const u = applyEase(kfEase(k0), (t - t0) / span);
+      return lerpVal(kfVal(k0), kfVal(k1), u);
     }}
   }}
-  return last.value;
+  return kfVal(last);
 }}
 function sampleTransform(tf, t) {{
   const d = tf || {{}};
@@ -949,14 +953,21 @@ scrub.oninput = (e) => {{
 window.addEventListener('keydown', (e) => {{ if (e.code === 'Space') {{ e.preventDefault(); playBtn.click(); }} }});
 
 (async function boot() {{
-  const bin = Uint8Array.from(atob(DATA_GZ_B64), c => c.charCodeAt(0));
-  const ds = new DecompressionStream('gzip');
-  const text = await new Response(new Blob([bin]).stream().pipeThrough(ds)).text();
-  const payload = JSON.parse(text);
-  PROJ = payload.project;
-  SYM_MAP = new Map((PROJ.symbols || []).map(s => [s.id, s]));
-  drawAt(0);
-  requestAnimationFrame(tick);
+  try {{
+    const bin = Uint8Array.from(atob(DATA_GZ_B64), c => c.charCodeAt(0));
+    const ds = new DecompressionStream('gzip');
+    const text = await new Response(new Blob([bin]).stream().pipeThrough(ds)).text();
+    const payload = JSON.parse(text);
+    PROJ = payload.project;
+    SYM_MAP = new Map((PROJ.symbols || []).map(s => [s.id, s]));
+    drawAt(Math.min(1.2, PROJ.duration * 0.5));
+    requestAnimationFrame(tick);
+  }} catch (err) {{
+    ctx.fillStyle = '#090b10'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#f87171'; ctx.font = '20px sans-serif';
+    ctx.fillText('SWF Runtime Error: ' + (err && err.message ? err.message : String(err)), 32, 60);
+    console.error(err);
+  }}
 }})();
 </script>
 </body>
