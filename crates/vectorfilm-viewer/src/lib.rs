@@ -240,6 +240,41 @@ const VIEWER_HTML: &str = r#"<!doctype html>
       padding: 12px 18px; border-top: 1px solid var(--border);
       display: flex; justify-content: space-between; font-size: 12px; color: var(--muted);
     }
+    .export-body {
+      padding: 18px 20px; display: flex; flex-direction: column; gap: 14px;
+    }
+    .form-grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 12px;
+    }
+    .field {
+      display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--muted);
+    }
+    .field select, .field input[type="text"] {
+      height: 32px; background: #0d1016; border: 1px solid var(--border);
+      border-radius: 6px; color: var(--text); padding: 0 10px; font-size: 12px; outline: none;
+    }
+    .field select:focus, .field input[type="text"]:focus { border-color: var(--accent); }
+    .checkbox-row {
+      display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text);
+      padding-top: 2px;
+    }
+    .ffmpeg-banner {
+      padding: 9px 12px; border-radius: 7px; font-size: 12px; line-height: 1.5;
+      background: rgba(245, 158, 11, 0.12); border: 1px solid rgba(245, 158, 11, 0.35); color: #fde68a;
+    }
+    .ffmpeg-banner.ok {
+      background: rgba(34, 197, 94, 0.12); border-color: rgba(34, 197, 94, 0.35); color: #86efac;
+    }
+    .exp-progress {
+      display: none; flex-direction: column; gap: 6px;
+    }
+    .exp-progress.show { display: flex; }
+    .exp-bar-bg {
+      height: 7px; border-radius: 4px; background: #0d1016; overflow: hidden; border: 1px solid var(--border);
+    }
+    .exp-bar-fill {
+      height: 100%; width: 0%; background: linear-gradient(90deg, #3b82f6, #38bdf8); transition: width 0.12s;
+    }
   </style>
 </head>
 <body>
@@ -253,13 +288,7 @@ const VIEWER_HTML: &str = r#"<!doctype html>
     <div class="header-actions">
       <button id="debugBonesBtn" class="btn" title="切换 2D 骨骼调试线框">骨骼视图</button>
       <button id="exportFrameBtn" class="btn">导出当前帧</button>
-      <select id="exportFormatSelect" class="proj-select" title="选择成片导出格式">
-        <option value="html">导出 HTML5 矢量包</option>
-        <option value="gif">导出 GIF</option>
-        <option value="lottie">导出 Lottie</option>
-        <option value="mp4">导出 MP4</option>
-      </select>
-      <button id="exportFilmBtn" class="btn primary">导出成片</button>
+      <button id="exportFilmBtn" class="btn primary">导出成片...</button>
     </div>
   </header>
 
@@ -308,6 +337,85 @@ const VIEWER_HTML: &str = r#"<!doctype html>
       <div id="playhead" class="playhead" style="left:0%;"><div class="playhead-knob"></div></div>
     </div>
   </section>
+
+  <!-- 导出成片设置弹窗 -->
+  <div id="exportModal" class="modal-backdrop">
+    <div class="modal" style="width: 520px;">
+      <div class="modal-header">
+        <span style="font-weight:600;font-size:14px;">导出成片设置</span>
+        <button id="exportModalClose" class="btn">关闭</button>
+      </div>
+      <div class="export-body">
+        <div class="field">
+          <label for="expFormat">导出格式</label>
+          <select id="expFormat">
+            <option value="html">HTML5 纯矢量包（60fps SWF · 超轻量 ~70KB）</option>
+            <option value="mp4">MP4 视频（H.264）</option>
+            <option value="webm">WebM 视频（浏览器原生 · 无需 FFmpeg）</option>
+            <option value="gif">GIF 动图</option>
+            <option value="lottie">Lottie 矢量 JSON</option>
+          </select>
+        </div>
+        <div class="form-grid">
+          <div class="field">
+            <label for="expRes">输出分辨率</label>
+            <select id="expRes">
+              <option value="orig">工程原始分辨率</option>
+              <option value="1920x1080">1080p (1920×1080)</option>
+              <option value="1280x720">720p (1280×720)</option>
+              <option value="854x480">480p (854×480)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="expFps">帧率 (FPS)</label>
+            <select id="expFps">
+              <option value="12">12 fps（轻量/GIF推荐）</option>
+              <option value="24" selected>24 fps（电影标准）</option>
+              <option value="30">30 fps（流畅视频）</option>
+              <option value="60">60 fps（高帧率）</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-grid" id="expVideoOpts">
+          <div class="field">
+            <label for="expBitrate">视频码率</label>
+            <select id="expBitrate">
+              <option value="8000000">高画质 (8 Mbps)</option>
+              <option value="4000000" selected>标准 (4 Mbps)</option>
+              <option value="2000000">轻量 (2 Mbps)</option>
+            </select>
+          </div>
+          <div class="field" style="justify-content:flex-end;">
+            <label class="checkbox-row">
+              <input id="expAudio" type="checkbox" checked />
+              <span>包含配乐与人声音轨</span>
+            </label>
+          </div>
+        </div>
+        <div id="expFfmpegSection" style="display:none;flex-direction:column;gap:8px;">
+          <div id="expFfmpegBanner" class="ffmpeg-banner">正在检测本机 FFmpeg...</div>
+          <div id="expFfmpegPathWrap" class="field" style="display:none;">
+            <label for="expFfmpegPath">可选：指定本机 ffmpeg.exe 路径（留空则自动使用浏览器原生无依赖编码）</label>
+            <input id="expFfmpegPath" type="text" placeholder="例如 C:\ffmpeg\bin\ffmpeg.exe" />
+          </div>
+        </div>
+        <div id="expProgress" class="exp-progress">
+          <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--muted);">
+            <span id="expProgressText">准备导出...</span>
+            <span id="expProgressPct">0%</span>
+          </div>
+          <div class="exp-bar-bg"><div id="expBarFill" class="exp-bar-fill"></div></div>
+        </div>
+      </div>
+      <div class="modal-footer" style="align-items:center;">
+        <span id="expHint" style="font-size:12px;color:var(--muted);">支持实时调整格式、分辨率与帧率</span>
+        <div style="display:flex;gap:8px;">
+          <button id="expCancelBtn" class="btn">取消</button>
+          <button id="expStartBtn" class="btn primary">开始导出</button>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- 单独查看素材弹窗 -->
   <div id="assetModal" class="modal-backdrop">
@@ -633,33 +741,180 @@ const VIEWER_HTML: &str = r#"<!doctype html>
       a.download = `${meta.project}_${currentTime.toFixed(2)}s.png`;
       a.click();
     };
-    const exportFormatSelect = document.getElementById('exportFormatSelect');
     const exportFilmBtn = document.getElementById('exportFilmBtn');
-    exportFilmBtn.onclick = async () => {
-      const fmt = exportFormatSelect.value || 'mp4';
-      const orig = exportFilmBtn.textContent;
-      exportFilmBtn.disabled = true;
-      exportFilmBtn.textContent = '导出中...';
+    const exportModal = document.getElementById('exportModal');
+    const exportModalClose = document.getElementById('exportModalClose');
+    const expCancelBtn = document.getElementById('expCancelBtn');
+    const expStartBtn = document.getElementById('expStartBtn');
+    const expFormat = document.getElementById('expFormat');
+    const expRes = document.getElementById('expRes');
+    const expFps = document.getElementById('expFps');
+    const expBitrate = document.getElementById('expBitrate');
+    const expAudio = document.getElementById('expAudio');
+    const expVideoOpts = document.getElementById('expVideoOpts');
+    const expFfmpegSection = document.getElementById('expFfmpegSection');
+    const expFfmpegBanner = document.getElementById('expFfmpegBanner');
+    const expFfmpegPathWrap = document.getElementById('expFfmpegPathWrap');
+    const expFfmpegPath = document.getElementById('expFfmpegPath');
+    const expProgress = document.getElementById('expProgress');
+    const expProgressText = document.getElementById('expProgressText');
+    const expProgressPct = document.getElementById('expProgressPct');
+    const expBarFill = document.getElementById('expBarFill');
+    const expHint = document.getElementById('expHint');
+    let serverHasFfmpeg = false;
+    let exportAbort = false;
+    let exportingNow = false;
+
+    async function refreshCapabilities() {
       try {
-        const res = await fetch(`/api/export?format=${encodeURIComponent(fmt)}`);
-        if (!res.ok) throw new Error(await res.text());
-        const blob = await res.blob();
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `${meta.project}.${fmt === 'lottie' ? 'lottie.json' : fmt}`;
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(url), 4000);
+        const res = await fetch('/api/capabilities');
+        const cap = await res.json();
+        serverHasFfmpeg = !!cap.ffmpeg;
+        if (serverHasFfmpeg) {
+          expFfmpegBanner.className = 'ffmpeg-banner ok';
+          expFfmpegBanner.textContent = `✓ 已检测到 FFmpeg (${cap.ffmpeg_path || 'ffmpeg'})，将使用后端极速封装 MP4`;
+          expFfmpegPathWrap.style.display = 'none';
+        } else {
+          expFfmpegBanner.className = 'ffmpeg-banner';
+          expFfmpegBanner.textContent = '未检测到本机 FFmpeg：已自动启用浏览器原生无依赖视频编码（直接导出 MP4 / WebM）；也可手动填写本机 ffmpeg.exe 路径';
+          expFfmpegPathWrap.style.display = 'flex';
+        }
+      } catch (_) {}
+    }
+
+    function updateExportModalFields() {
+      const fmt = expFormat.value;
+      const isVideo = (fmt === 'mp4' || fmt === 'webm');
+      expVideoOpts.style.display = isVideo ? 'grid' : 'none';
+      expFfmpegSection.style.display = (fmt === 'mp4') ? 'flex' : 'none';
+      if (fmt === 'gif') expFps.value = '12';
+      else if (fmt === 'html') expHint.textContent = '60fps 纯矢量 SWF 独立网页，约 70KB，毫秒级导出';
+      else if (fmt === 'mp4') expHint.textContent = serverHasFfmpeg ? '使用 FFmpeg 后端封装 MP4 + 音轨' : '无 FFmpeg 时自动使用浏览器原生 MediaRecorder 编码';
+      else if (fmt === 'webm') expHint.textContent = '浏览器原生 VP9/VP8 编码，无需安装 FFmpeg';
+      else if (fmt === 'lottie') expHint.textContent = '导出标准 Lottie JSON 矢量动效';
+    }
+    expFormat.onchange = updateExportModalFields;
+
+    exportFilmBtn.onclick = async () => {
+      exportAbort = false;
+      expProgress.classList.remove('show');
+      exportModal.classList.add('open');
+      await refreshCapabilities();
+      updateExportModalFields();
+    };
+    function closeExportModal() {
+      if (exportingNow) { exportAbort = true; return; }
+      exportModal.classList.remove('open');
+    }
+    exportModalClose.onclick = closeExportModal;
+    expCancelBtn.onclick = closeExportModal;
+    exportModal.onclick = (e) => { if (e.target === exportModal && !exportingNow) exportModal.classList.remove('open'); };
+
+    function setExpProgress(pct, msg) {
+      expProgress.classList.add('show');
+      const clamped = Math.max(0, Math.min(100, Math.round(pct)));
+      expBarFill.style.width = `${clamped}%`;
+      expProgressPct.textContent = `${clamped}%`;
+      expProgressText.textContent = msg;
+    }
+
+    function downloadBlob(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+    }
+
+    async function exportVideoInBrowser(targetFmt, width, height, fps, bitrate) {
+      const candidates = targetFmt === 'mp4'
+        ? ['video/mp4;codecs=avc1.42E01E', 'video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm']
+        : ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'];
+      const mimeType = candidates.find(m => window.MediaRecorder && MediaRecorder.isTypeSupported(m));
+      if (!mimeType) throw new Error('当前浏览器不支持原生 MediaRecorder 视频编码，请安装 FFmpeg 或导出 HTML5 矢量包');
+      const actualExt = mimeType.startsWith('video/mp4') ? 'mp4' : 'webm';
+
+      const off = document.createElement('canvas');
+      off.width = width;
+      off.height = height;
+      const octx = off.getContext('2d');
+      const stream = off.captureStream(fps);
+      const chunks = [];
+      const rec = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: bitrate });
+      rec.ondataavailable = (e) => { if (e.data && e.data.size > 0) chunks.push(e.data); };
+      const donePromise = new Promise(resolve => { rec.onstop = () => resolve(new Blob(chunks, { type: mimeType })); });
+
+      rec.start();
+      const totalFrames = Math.max(1, Math.round(meta.duration * fps));
+      const frameMs = Math.max(10, Math.round(1000 / fps));
+      for (let i = 0; i < totalFrames; i++) {
+        if (exportAbort) { rec.stop(); throw new Error('已取消导出'); }
+        const t = Math.min(meta.duration, i / fps);
+        const r = await fetch(`/api/frame?t=${t.toFixed(3)}`);
+        if (!r.ok) throw new Error('渲染帧失败');
+        const bmp = await createImageBitmap(await r.blob());
+        octx.clearRect(0, 0, width, height);
+        octx.drawImage(bmp, 0, 0, width, height);
+        bmp.close();
+        setExpProgress(((i + 1) / totalFrames) * 100, `浏览器原生编码第 ${i + 1} / ${totalFrames} 帧 (${actualExt.toUpperCase()})...`);
+        await new Promise(res => setTimeout(res, frameMs));
+      }
+      rec.stop();
+      const blob = await donePromise;
+      downloadBlob(blob, `${meta.project}.${actualExt}`);
+      if (targetFmt === 'mp4' && actualExt !== 'mp4') {
+        expHint.textContent = '浏览器已自动降级封装为 WebM（如需标准 H.264 MP4 可安装 FFmpeg）';
+      }
+    }
+
+    expStartBtn.onclick = async () => {
+      const fmt = expFormat.value || 'html';
+      const fps = parseInt(expFps.value, 10) || 24;
+      const bitrate = parseInt(expBitrate.value, 10) || 4000000;
+      const includeAudio = expAudio.checked ? '1' : '0';
+      const customFfmpeg = (expFfmpegPath.value || '').trim();
+      let reqW = meta.canvas.width, reqH = meta.canvas.height;
+      let resParams = '';
+      if (expRes.value && expRes.value !== 'orig') {
+        const parts = expRes.value.split('x');
+        reqW = parseInt(parts[0], 10) || reqW;
+        reqH = parseInt(parts[1], 10) || reqH;
+        resParams = `&w=${reqW}&h=${reqH}`;
+      }
+
+      exportingNow = true;
+      exportAbort = false;
+      expStartBtn.disabled = true;
+      expStartBtn.textContent = '导出中...';
+      try {
+        if (fmt === 'webm' || (fmt === 'mp4' && !serverHasFfmpeg && !customFfmpeg)) {
+          setExpProgress(2, '启动浏览器原生零依赖视频编码器...');
+          await exportVideoInBrowser(fmt, reqW, reqH, fps, bitrate);
+          setExpProgress(100, '导出完成，已触发浏览器下载！');
+        } else {
+          setExpProgress(18, `正在生成 ${fmt.toUpperCase()} 文件...`);
+          let url = `/api/export?format=${encodeURIComponent(fmt)}&fps=${fps}&audio=${includeAudio}${resParams}`;
+          if (customFfmpeg) url += `&ffmpeg=${encodeURIComponent(customFfmpeg)}`;
+          const res = await fetch(url);
+          if (!res.ok) throw new Error(await res.text());
+          setExpProgress(85, '打包完成，正在下载...');
+          const blob = await res.blob();
+          downloadBlob(blob, `${meta.project}.${fmt === 'lottie' ? 'lottie.json' : fmt}`);
+          setExpProgress(100, '导出完成！');
+        }
       } catch (e) {
-        alert('导出失败: ' + e.message);
+        if (e.message !== '已取消导出') alert('导出失败: ' + e.message);
+        setExpProgress(0, e.message);
       } finally {
-        exportFilmBtn.disabled = false;
-        exportFilmBtn.textContent = orig;
+        exportingNow = false;
+        expStartBtn.disabled = false;
+        expStartBtn.textContent = '开始导出';
       }
     };
     window.addEventListener('keydown', (e) => {
-      if (e.code === 'Escape') assetModal.classList.remove('open');
-      if (document.activeElement === assetSearch) return;
+      if (e.code === 'Escape') { assetModal.classList.remove('open'); if (!exportingNow) exportModal.classList.remove('open'); }
+      if (document.activeElement === assetSearch || document.activeElement === expFfmpegPath) return;
       if (e.code === 'Space') { e.preventDefault(); playBtn.click(); }
       if (e.code === 'ArrowLeft') { e.preventDefault(); prevBtn.click(); }
       if (e.code === 'ArrowRight') { e.preventDefault(); nextBtn.click(); }
@@ -820,11 +1075,32 @@ fn handle_client<R: VectorRenderer + ?Sized>(
             "text/html; charset=utf-8",
             VIEWER_HTML.as_bytes(),
         )?;
+    } else if path == "/api/capabilities" {
+        let ff = detect_ffmpeg_binary();
+        let payload = serde_json::json!({
+            "ffmpeg": ff.is_some(),
+            "ffmpeg_path": ff,
+        });
+        let json = serde_json::to_vec(&payload).unwrap_or_else(|_| b"{}".to_vec());
+        write_response(&mut stream, "200 OK", "application/json", &json)?;
     } else if path.starts_with("/api/export") {
-        let fmt = path
-            .split_once('?')
-            .and_then(|(_, q)| parse_query_param(q, "format"))
-            .unwrap_or_else(|| "mp4".to_string());
+        let query = path.split_once('?').map(|(_, q)| q).unwrap_or("");
+        let fmt = parse_query_param(query, "format").unwrap_or_else(|| "mp4".to_string());
+        let fps: f32 = parse_query_param(query, "fps")
+            .and_then(|s| s.parse::<f32>().ok())
+            .map(|v| v.clamp(1.0, 60.0))
+            .unwrap_or(if fmt == "gif" { 12.0 } else { 24.0 });
+        let req_size = match (
+            parse_query_param(query, "w").and_then(|s| s.parse::<u32>().ok()),
+            parse_query_param(query, "h").and_then(|s| s.parse::<u32>().ok()),
+        ) {
+            (Some(w), Some(h)) if w >= 160 && h >= 90 => Some((w.min(3840), h.min(2160))),
+            _ => override_size,
+        };
+        let include_audio = parse_query_param(query, "audio").as_deref() != Some("0");
+        let custom_ffmpeg = parse_query_param(query, "ffmpeg")
+            .filter(|s| !s.trim().is_empty())
+            .or_else(detect_ffmpeg_binary);
         let stamp = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_millis())
@@ -837,20 +1113,20 @@ fn handle_client<R: VectorRenderer + ?Sized>(
         };
         let tmp_path = std::env::temp_dir().join(format!("vectorfilm_studio_{stamp}.{ext}"));
         let export_res = match fmt.as_str() {
-            "gif" => vectorfilm_export::export_gif(project, renderer, 12.0, &tmp_path, override_size)
+            "gif" => vectorfilm_export::export_gif(project, renderer, fps, &tmp_path, req_size)
                 .map_err(|e| e.to_string()),
-            "lottie" => vectorfilm_export::export_lottie(project, 24.0, &tmp_path)
+            "lottie" => vectorfilm_export::export_lottie(project, fps, &tmp_path)
                 .map_err(|e| e.to_string()),
-            "html" => vectorfilm_export::export_web_bundle(project, base_dir, 24.0, &tmp_path)
+            "html" => vectorfilm_export::export_web_bundle(project, base_dir, fps, &tmp_path)
                 .map_err(|e| e.to_string()),
             _ => vectorfilm_export::export_video_ffmpeg(
                 project,
                 renderer,
-                24.0,
+                fps,
                 &tmp_path,
-                override_size,
-                None,
-                Some(base_dir),
+                req_size,
+                custom_ffmpeg.as_deref().map(Path::new),
+                if include_audio { Some(base_dir) } else { None },
             )
             .map_err(|e| e.to_string()),
         };
@@ -1113,12 +1389,65 @@ fn apply_natural_language_edit(
     }
 }
 
+fn detect_ffmpeg_binary() -> Option<String> {
+    if std::process::Command::new("ffmpeg")
+        .arg("-version")
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false)
+    {
+        return Some("ffmpeg".to_string());
+    }
+    let mut candidates: Vec<PathBuf> = vec![
+        PathBuf::from(r"C:\ffmpeg\bin\ffmpeg.exe"),
+        PathBuf::from(r"C:\Program Files\ffmpeg\bin\ffmpeg.exe"),
+    ];
+    if let Ok(local) = std::env::var("LOCALAPPDATA") {
+        candidates.push(PathBuf::from(&local).join(r"Microsoft\WinGet\Links\ffmpeg.exe"));
+    }
+    if let Ok(profile) = std::env::var("USERPROFILE") {
+        candidates.push(PathBuf::from(&profile).join(r"scoop\shims\ffmpeg.exe"));
+    }
+    for c in candidates {
+        if c.exists() {
+            return Some(c.to_string_lossy().to_string());
+        }
+    }
+    None
+}
+
+fn percent_decode(input: &str) -> String {
+    let bytes = input.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let Ok(hex) = std::str::from_utf8(&bytes[i + 1..i + 3]) {
+                if let Ok(b) = u8::from_str_radix(hex, 16) {
+                    out.push(b);
+                    i += 3;
+                    continue;
+                }
+            }
+        } else if bytes[i] == b'+' {
+            out.push(b' ');
+            i += 1;
+            continue;
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).to_string()
+}
+
 fn parse_query_param(query: &str, key: &str) -> Option<String> {
     let q = query.strip_prefix('?').unwrap_or(query);
     for pair in q.split('&') {
         if let Some((k, v)) = pair.split_once('=') {
             if k == key {
-                return Some(v.to_string());
+                return Some(percent_decode(v));
             }
         }
     }
