@@ -12,6 +12,9 @@ pub enum InteractiveAction {
     Play,
     Stop,
     TogglePlay,
+    NextFrame,
+    PrevFrame,
+    StopSounds,
     SetSpeed {
         speed: f32,
     },
@@ -45,6 +48,26 @@ pub enum InteractiveAction {
         name: String,
         expr: String,
     },
+    /// Sets a per-instance private variable on `layer` (supports `"$self"` and `"$other"`).
+    SetLocalVar {
+        layer: String,
+        name: String,
+        value: serde_json::Value,
+    },
+    /// Persists `vars[name]` into browser `localStorage`.
+    SaveVar {
+        name: String,
+        #[serde(default)]
+        key: Option<String>,
+    },
+    /// Restores `vars[name]` from browser `localStorage` (falling back to `default`).
+    LoadVar {
+        name: String,
+        #[serde(default)]
+        key: Option<String>,
+        #[serde(default)]
+        default: Option<serde_json::Value>,
+    },
     SetVisible {
         layer: String,
         visible: bool,
@@ -57,6 +80,20 @@ pub enum InteractiveAction {
         value: Option<f32>,
         #[serde(default)]
         expr: Option<String>,
+    },
+    /// Sets continuous physics velocity (`vx`, `vy` px/s) and optional `gravity` (px/s²) on `layer`.
+    SetVelocity {
+        layer: String,
+        vx: f32,
+        vy: f32,
+        #[serde(default)]
+        gravity: Option<f32>,
+    },
+    /// Adds an instantaneous velocity impulse (`vx`, `vy` px/s) on `layer` (ideal for jumps/bounces).
+    ApplyImpulse {
+        layer: String,
+        vx: f32,
+        vy: f32,
     },
     /// Smoothly tweens a live layer property over `duration` seconds (`linear`, `ease_out`, `ease_in_out`, `back_out`).
     TweenProp {
@@ -95,6 +132,16 @@ pub enum InteractiveAction {
     After {
         delay: f32,
         actions: Vec<InteractiveAction>,
+    },
+    /// Runs child actions repeatedly every `interval` seconds under identifier `id`.
+    Every {
+        id: String,
+        interval: f32,
+        actions: Vec<InteractiveAction>,
+    },
+    /// Cancels a running `Every` repeating timer by `id`.
+    CancelTimer {
+        id: String,
     },
     /// Conditional branching (`condition` or sandboxed `expr`).
     If {

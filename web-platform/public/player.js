@@ -65,11 +65,13 @@
       this._curLight = null;
       // VF-Action Native Interactive Engine State (zero-eval, 60fps)
       this.vars = {};
+      this.localVars = new Map(); // layerId -> { key: value }
       this.slotOverrides = new Map();
       this.visOverrides = new Map();
       this.propOverrides = new Map(); // layerId -> { x, y, dx, dy, scale_x, scale_y, rotation, opacity }
+      this.velocities = new Map(); // layerId -> { vx, vy, gravity }
       this.activeTweens = []; // { layer, prop, from, to, elapsed, duration, easing }
-      this.activeTimers = []; // { rem, actions }
+      this.activeTimers = []; // { id?, rem, interval?, actions }
       this.spawnedLayers = []; // dynamic runtime instances with optional ttl
       this.pressedKeys = new Set();
       this._collideCooldowns = new Map();
@@ -171,9 +173,10 @@
 
     _bindPointerEvents() {
       if (!this.canvas || typeof this.canvas.addEventListener !== "function") return;
-      this.canvas.addEventListener("mousemove", (ev) => {
+      try { this.canvas.style.touchAction = "none"; } catch (_) {}
+      const onMove = (ev) => {
         const pt = this._canvasPointFromEvent(ev);
-        // Handle active drag-and-drop first
+        // Handle active drag-and-drop first (works identically on mouse + touch + pen!)
         if (this._dragState && pt) {
           const { layer, startPt, startPos } = this._dragState;
           let nx = startPos[0] + (pt[0] - startPt[0]);
@@ -188,7 +191,7 @@
           if (!ov) { ov = {}; this.propOverrides.set(layer.id, ov); }
           ov.x = nx;
           ov.y = ny;
-          if (inter?.on_drag) this.executeActions(inter.on_drag, { x: nx, y: ny });
+          if (inter?.on_drag) this.executeActions(inter.on_drag, { x: nx, y: ny, selfId: layer.id });
           if (!this.playing) this.drawAt(this.curTime);
           return;
         }
@@ -200,20 +203,20 @@
           if (prev) {
             this._setButtonState(prev, "up");
             const pInter = this._getInteraction(prev);
-            if (pInter?.on_hover_out) this.executeActions(pInter.on_hover_out);
+            if (pInter?.on_hover_out) this.executeActions(pInter.on_hover_out, { selfId: prev.id });
           }
           this._hoveredLayerId = hitId;
           if (hit) {
             this._setButtonState(hit, this._pressedLayerId === hitId ? "down" : "over");
             const hInter = this._getInteraction(hit);
-            if (hInter?.on_hover_in) this.executeActions(hInter.on_hover_in);
+            if (hInter?.on_hover_in) this.executeActions(hInter.on_hover_in, { selfId: hit.id });
           }
           const hInter = this._getInteraction(hit);
           this.canvas.style.cursor = hit ? (hInter?.draggable ? "grab" : (hInter?.cursor || "pointer")) : "";
           if (!this.playing) this.drawAt(this.curTime);
         }
-      });
-      this.canvas.addEventListener("mousedown", (ev) => {
+      };
+      const onDown = (ev) => {
         if (!this._hitRegions.length) return;
         const pt = this._canvasPointFromEvent(ev);
         const hit = pt ? this._hitTestPoint(pt[0], pt[1]) : null;
@@ -222,6 +225,9 @@
           this._setButtonState(hit, "down");
           const inter = this._getInteraction(hit);
           if (inter?.draggable && pt) {
+            if (ev.pointerId !== undefined && this.canvas.setPointerCapture) {
+              try { this.canvas.setPointerCapture(ev.pointerId); } catch (_) {}
+            }
             const box = this._layerBoxes.get(hit.id);
             const ov = this.propOverrides.get(hit.id) || {};
             const basePos = box ? [(box[0] + box[2]) * 0.5, (box[1] + box[3]) * 0.5] : pt;
@@ -229,19 +235,22 @@
             const curY = ov.y !== undefined ? ov.y : (hit.transform?.position?.[1] ?? basePos[1]) + (ov.dy || 0);
             this._dragState = { layer: hit, startPt: pt, startPos: [curX, curY] };
             this.canvas.style.cursor = "grabbing";
-            if (inter.on_drag_start) this.executeActions(inter.on_drag_start, { x: curX, y: curY });
+            if (inter.on_drag_start) this.executeActions(inter.on_drag_start, { x: curX, y: curY, selfId: hit.id });
           }
-          if (inter?.on_press) this.executeActions(inter.on_press);
+          if (inter?.on_press) this.executeActions(inter.on_press, { selfId: hit.id });
           if (!this.playing) this.drawAt(this.curTime);
         }
-      });
-      this.canvas.addEventListener("mouseup", () => {
+      };
+      const onUp = (ev) => {
+        if (ev.pointerId !== undefined && this.canvas.releasePointerCapture) {
+          try { this.canvas.releasePointerCapture(ev.pointerId); } catch (_) {}
+        }
         if (this._dragState) {
           const { layer } = this._dragState;
           const inter = this._getInteraction(layer);
           this._dragState = null;
           this.canvas.style.cursor = inter?.draggable ? "grab" : "";
-          if (inter?.on_drag_end) this.executeActions(inter.on_drag_end);
+          if (inter?.on_drag_end) this.executeActions(inter.on_drag_end, { selfId: layer.id });
           if (!this.playing) this.drawAt(this.curTime);
         }
         if (this._pressedLayerId) {
@@ -249,12 +258,17 @@
           if (prev) {
             this._setButtonState(prev, this._hoveredLayerId === prev.id ? "over" : "up");
             const pInter = this._getInteraction(prev);
-            if (pInter?.on_release) this.executeActions(pInter.on_release);
+            if (pInter?.on_release) this.executeActions(pInter.on_release, { selfId: prev.id });
           }
           this._pressedLayerId = null;
           if (!this.playing) this.drawAt(this.curTime);
         }
-      });
+      };
+      // Pointer Events unify mouse, mobile touch & stylus cleanly
+      this.canvas.addEventListener("pointermove", onMove);
+      this.canvas.addEventListener("pointerdown", onDown);
+      this.canvas.addEventListener("pointerup", onUp);
+      this.canvas.addEventListener("pointercancel", onUp);
       this.canvas.addEventListener("click", (ev) => {
         if (!this._hitRegions.length) return;
         const pt = this._canvasPointFromEvent(ev);
@@ -262,7 +276,7 @@
         const inter = this._getInteraction(hit);
         if (hit && inter?.on_click) {
           ev.stopPropagation();
-          this.executeActions(inter.on_click, pt ? { x: pt[0], y: pt[1] } : undefined);
+          this.executeActions(inter.on_click, { x: pt ? pt[0] : 0, y: pt ? pt[1] : 0, selfId: hit.id });
           if (!this.playing) this.drawAt(this.curTime);
         }
       });
@@ -424,15 +438,30 @@
       return 0;
     }
 
+    _resolveTargetLayer(target, extraVars) {
+      if (target === "$self") return extraVars?.selfId || null;
+      if (target === "$other") return extraVars?.otherId || null;
+      return target || null;
+    }
+
+    emitEvent(eventName, payload) {
+      this.executeActions([{ action: "emit", event: eventName, payload }]);
+      if (!this.playing && this.project) this.drawAt(this.curTime);
+    }
+
     executeActions(actions, extraVars) {
       if (!Array.isArray(actions) || !actions.length) return;
       for (const act of actions) {
         if (!act || !act.action) continue;
         if (act.if && !this._evalCondition(act.if)) continue;
         const k = act.action;
+        const targetLayer = this._resolveTargetLayer(act.layer, extraVars);
         if (k === "play") this.play();
         else if (k === "stop") this.pause();
         else if (k === "toggle_play") this.toggle();
+        else if (k === "next_frame") { this.pause(); this.seek(this.curTime + 1 / 24); }
+        else if (k === "prev_frame") { this.pause(); this.seek(Math.max(0, this.curTime - 1 / 24)); }
+        else if (k === "stop_sounds") this._stopAudio();
         else if (k === "set_speed" && typeof act.speed === "number") this.setPlaybackRate(act.speed);
         else if (k === "goto_and_play" || k === "goto_and_stop") {
           const t = this._resolveShotTime(act.label, act.time);
@@ -441,9 +470,9 @@
             if (k === "goto_and_stop") { this.pause(); this.seek(t); }
             else { this.seek(t); this.play(); }
           }
-        } else if (k === "set_slot" && act.layer && act.slot) {
-          let ov = this.slotOverrides.get(act.layer);
-          if (!ov) { ov = {}; this.slotOverrides.set(act.layer, ov); }
+        } else if (k === "set_slot" && targetLayer && act.slot) {
+          let ov = this.slotOverrides.get(targetLayer);
+          if (!ov) { ov = {}; this.slotOverrides.set(targetLayer, ov); }
           ov[act.slot] = act.variant;
         } else if (k === "set_var" && act.name) {
           this.vars[act.name] = act.value;
@@ -451,22 +480,50 @@
           this.vars[act.name] = Number(this.vars[act.name] || 0) + Number(act.delta || 0);
         } else if (k === "eval_var" && act.name && act.expr) {
           this.vars[act.name] = Math.round(this._evalExpr(act.expr, extraVars) * 1000) / 1000;
-        } else if (k === "set_visible" && act.layer) {
-          this.visOverrides.set(act.layer, !!act.visible);
-        } else if (k === "set_prop" && act.layer && act.prop) {
-          let ov = this.propOverrides.get(act.layer);
-          if (!ov) { ov = {}; this.propOverrides.set(act.layer, ov); }
+        } else if (k === "set_local_var" && targetLayer && act.name) {
+          let lv = this.localVars.get(targetLayer);
+          if (!lv) { lv = {}; this.localVars.set(targetLayer, lv); }
+          lv[act.name] = act.value;
+        } else if (k === "save_var" && act.name && typeof localStorage !== "undefined") {
+          try {
+            const sk = `vf_save:${this.project?.project || "default"}:${act.key || act.name}`;
+            localStorage.setItem(sk, JSON.stringify(this.vars[act.name]));
+          } catch (_) {}
+        } else if (k === "load_var" && act.name && typeof localStorage !== "undefined") {
+          try {
+            const sk = `vf_save:${this.project?.project || "default"}:${act.key || act.name}`;
+            const raw = localStorage.getItem(sk);
+            this.vars[act.name] = raw !== null ? JSON.parse(raw) : (act.default ?? this.vars[act.name] ?? 0);
+          } catch (_) {
+            if (act.default !== undefined) this.vars[act.name] = act.default;
+          }
+        } else if (k === "set_visible" && targetLayer) {
+          this.visOverrides.set(targetLayer, !!act.visible);
+        } else if (k === "set_prop" && targetLayer && act.prop) {
+          let ov = this.propOverrides.get(targetLayer);
+          if (!ov) { ov = {}; this.propOverrides.set(targetLayer, ov); }
           const v = act.expr !== undefined && act.expr !== null ? this._evalExpr(act.expr, extraVars) : Number(act.value ?? 0);
           if (act.prop === "dx") ov.dx = (ov.dx || 0) + v;
           else if (act.prop === "dy") ov.dy = (ov.dy || 0) + v;
-          else if (act.prop === "drot") ov.rotation = (ov.rotation ?? this._getLiveProp(act.layer, "rotation")) + v;
+          else if (act.prop === "drot") ov.rotation = (ov.rotation ?? this._getLiveProp(targetLayer, "rotation")) + v;
           else ov[act.prop] = v;
-        } else if (k === "tween_prop" && act.layer && act.prop) {
-          const from = this._getLiveProp(act.layer, act.prop);
+        } else if (k === "set_velocity" && targetLayer) {
+          this.velocities.set(targetLayer, {
+            vx: Number(act.vx || 0),
+            vy: Number(act.vy || 0),
+            gravity: Number(act.gravity || 0),
+          });
+        } else if (k === "apply_impulse" && targetLayer) {
+          const cur = this.velocities.get(targetLayer) || { vx: 0, vy: 0, gravity: 0 };
+          cur.vx += Number(act.vx || 0);
+          cur.vy += Number(act.vy || 0);
+          this.velocities.set(targetLayer, cur);
+        } else if (k === "tween_prop" && targetLayer && act.prop) {
+          const from = this._getLiveProp(targetLayer, act.prop);
           const to = Number(act.to ?? from);
           const duration = Math.max(0.02, Number(act.duration ?? 0.35));
-          this.activeTweens = this.activeTweens.filter((tw) => !(tw.layer === act.layer && tw.prop === act.prop));
-          this.activeTweens.push({ layer: act.layer, prop: act.prop, from, to, elapsed: 0, duration, easing: act.easing || "ease_out" });
+          this.activeTweens = this.activeTweens.filter((tw) => !(tw.layer === targetLayer && tw.prop === act.prop));
+          this.activeTweens.push({ layer: targetLayer, prop: act.prop, from, to, elapsed: 0, duration, easing: act.easing || "ease_out" });
         } else if (k === "spawn" && act.symbol) {
           const id = act.id || `sp_${Date.now()}_${Math.floor(Math.random() * 999)}`;
           const x = typeof act.x === "string" ? this._evalExpr(act.x, extraVars) : Number(act.x ?? 0);
@@ -479,17 +536,32 @@
             transform: { position: [x, y], scale: [sc, sc], rotation: 0, opacity: 1 },
             _ttl: typeof act.ttl === "number" && act.ttl > 0 ? act.ttl : null,
           });
-        } else if (k === "destroy" && act.layer) {
+        } else if (k === "destroy" && targetLayer) {
           const before = this.spawnedLayers.length;
-          this.spawnedLayers = this.spawnedLayers.filter((sp) => sp.id !== act.layer);
-          if (this.spawnedLayers.length === before) this.visOverrides.set(act.layer, false);
+          this.spawnedLayers = this.spawnedLayers.filter((sp) => sp.id !== targetLayer);
+          this.velocities.delete(targetLayer);
+          if (this.spawnedLayers.length === before) this.visOverrides.set(targetLayer, false);
         } else if (k === "emit" && act.event) {
           const listeners = (this._activeShot && this._activeShot.on_event) || [];
           for (const ls of listeners) {
             if (ls && ls.event === act.event) this.executeActions(ls.actions, extraVars);
           }
+          // Bridge custom events outward to host webpage / <vf-player>
+          if (this.canvas && typeof CustomEvent !== "undefined") {
+            this.canvas.dispatchEvent(new CustomEvent("vf-event", {
+              bubbles: true,
+              composed: true,
+              detail: { event: act.event, payload: act.payload ?? null, vars: { ...this.vars } },
+            }));
+          }
         } else if (k === "after" && Array.isArray(act.actions)) {
           this.activeTimers.push({ rem: Math.max(0.01, Number(act.delay || 0.1)), actions: act.actions });
+        } else if (k === "every" && act.id && Array.isArray(act.actions)) {
+          const iv = Math.max(0.05, Number(act.interval || 1.0));
+          this.activeTimers = this.activeTimers.filter((tm) => tm.id !== act.id);
+          this.activeTimers.push({ id: act.id, rem: iv, interval: iv, actions: act.actions });
+        } else if (k === "cancel_timer" && act.id) {
+          this.activeTimers = this.activeTimers.filter((tm) => tm.id !== act.id);
         } else if (k === "if") {
           const pass = act.expr ? this._evalExpr(act.expr, extraVars) !== 0 : this._evalCondition(act.condition);
           this.executeActions(pass ? act.then_actions : act.else_actions, extraVars);
@@ -556,18 +628,37 @@
         dirty = true;
       }
 
-      // 4. `after` delayed timers
+      // 4. `after` & `every` timers
       if (this.activeTimers.length) {
         const keep = [];
         const ready = [];
         for (const tm of this.activeTimers) {
           tm.rem -= dt;
-          if (tm.rem <= 0) ready.push(tm.actions);
-          else keep.push(tm);
+          if (tm.rem <= 0) {
+            ready.push(tm.actions);
+            if (tm.interval) {
+              tm.rem = tm.interval;
+              keep.push(tm);
+            }
+          } else {
+            keep.push(tm);
+          }
         }
         this.activeTimers = keep;
         for (const acts of ready) {
           this.executeActions(acts, { dt });
+          dirty = true;
+        }
+      }
+
+      // 4b. Physics velocity & gravity integration (`set_velocity` / `apply_impulse`)
+      if (this.velocities.size > 0) {
+        for (const [lid, vel] of this.velocities.entries()) {
+          vel.vy += (vel.gravity || 0) * dt;
+          let ov = this.propOverrides.get(lid);
+          if (!ov) { ov = {}; this.propOverrides.set(lid, ov); }
+          ov.dx = (ov.dx || 0) + vel.vx * dt;
+          ov.dy = (ov.dy || 0) + vel.vy * dt;
           dirty = true;
         }
       }
@@ -583,7 +674,7 @@
         if (this.spawnedLayers.length !== before) dirty = true;
       }
 
-      // 6. AABB Collision detection (`on_collide`)
+      // 6. AABB Collision detection (`on_collide`, supports wildcard `prefix*` + `$self`/`$other`)
       for (const [k, cd] of this._collideCooldowns.entries()) {
         if (cd - dt <= 0) this._collideCooldowns.delete(k);
         else this._collideCooldowns.set(k, cd - dt);
@@ -595,15 +686,22 @@
         const b1 = this._layerBoxes.get(l.id);
         if (!b1) continue;
         for (const col of inter.on_collide) {
-          const b2 = this._layerBoxes.get(col.target);
-          if (!b2) continue;
-          const overlap = b1[0] <= b2[2] && b1[2] >= b2[0] && b1[1] <= b2[3] && b1[3] >= b2[1];
-          if (overlap) {
-            const key = `${l.id}->${col.target}`;
-            if (!this._collideCooldowns.has(key)) {
-              this._collideCooldowns.set(key, col.cooldown ?? 0.35);
-              this.executeActions(col.actions, { dt });
-              dirty = true;
+          const isWild = typeof col.target === "string" && col.target.endsWith("*");
+          const prefix = isWild ? col.target.slice(0, -1) : col.target;
+          const targets = isWild
+            ? Array.from(this._layerBoxes.keys()).filter((id) => id !== l.id && id.startsWith(prefix))
+            : [col.target];
+          for (const tid of targets) {
+            const b2 = this._layerBoxes.get(tid);
+            if (!b2) continue;
+            const overlap = b1[0] <= b2[2] && b1[2] >= b2[0] && b1[1] <= b2[3] && b1[3] >= b2[1];
+            if (overlap) {
+              const key = `${l.id}->${tid}`;
+              if (!this._collideCooldowns.has(key)) {
+                this._collideCooldowns.set(key, col.cooldown ?? 0.35);
+                this.executeActions(col.actions, { dt, selfId: l.id, otherId: tid });
+                dirty = true;
+              }
             }
           }
         }
@@ -670,9 +768,11 @@
       this.audioBuffers.clear();
       this.audioRawCache.clear();
       this.vars = { ...(project.variables || {}) };
+      this.localVars.clear();
       this.slotOverrides.clear();
       this.visOverrides.clear();
       this.propOverrides.clear();
+      this.velocities.clear();
       this.activeTweens = [];
       this.activeTimers = [];
       this.spawnedLayers = [];

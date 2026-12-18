@@ -326,6 +326,21 @@
       if (!this._player) return;
       this._player.seek(sec);
     }
+
+    emit(eventName, payload) {
+      if (!this._player) return;
+      this._player.emitEvent(eventName, payload);
+    }
+
+    setVar(name, value) {
+      if (!this._player) return;
+      this._player.vars[name] = value;
+      if (!this._player.playing && this._loaded) this._player.drawAt(this._player.curTime);
+    }
+
+    getVar(name) {
+      return this._player ? this._player.vars[name] : undefined;
+    }
   }
 
   if (typeof customElements !== "undefined" && !customElements.get("vf-player")) {

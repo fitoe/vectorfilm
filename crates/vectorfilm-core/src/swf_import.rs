@@ -1522,7 +1522,7 @@ fn stitch_edges_to_svg_d(mut edges: Vec<SwfEdge>, close_loops: bool) -> String {
         pen_h = start_h;
 
         let mut last_cmd = b'm';
-        let mut emit_edge = |out: &mut String, edge: &SwfEdge, pen_h: &mut [i32; 2], last_cmd: &mut u8| {
+        let emit_edge = |out: &mut String, edge: &SwfEdge, pen_h: &mut [i32; 2], last_cmd: &mut u8| {
             match *edge {
                 SwfEdge::Line(_, b) => {
                     let bh = [q_half(b[0]), q_half(b[1])];
@@ -2447,8 +2447,11 @@ fn parse_avm1_actions(bytes: &[u8], fps: f32) -> Vec<InteractiveAction> {
         };
 
         match code {
+            0x04 => out.push(InteractiveAction::NextFrame),
+            0x05 => out.push(InteractiveAction::PrevFrame),
             0x06 => out.push(InteractiveAction::Play),
             0x07 => out.push(InteractiveAction::Stop),
+            0x09 => out.push(InteractiveAction::StopSounds),
             0x81 => {
                 // ActionGotoFrame (u16 zero-based frame index)
                 if payload.len() >= 2 {
@@ -2689,15 +2692,16 @@ fn decompress_zws_body(bytes: &[u8]) -> Result<Vec<u8>, SwfImportError> {
     if bytes.len() < 17 {
         return Err(SwfImportError::InvalidHeader);
     }
-    let uncompressed_len = u32::from_le_bytes([bytes[4], bytes[5], bytes[6], bytes[7]]);
-    let body_uncompressed = uncompressed_len.saturating_sub(8) as u64;
+    let compressed_len = u32::from_le_bytes([bytes[8], bytes[9], bytes[10], bytes[11]]) as usize;
     let lzma_props = &bytes[12..17];
-    let lzma_payload = &bytes[17..];
+    let payload_end = (17 + compressed_len).min(bytes.len());
+    let lzma_payload = &bytes[17..payload_end];
 
-    // Standard 13-byte .lzma header: 5 bytes props + 8 bytes LE uncompressed size
+    // Standard 13-byte .lzma header: 5 bytes props + 8 bytes unknown size (u64::MAX)
+    // Using u64::MAX avoids EOF errors when SWF ZWS header length differs from LZMA end-of-stream marker.
     let mut lzma_stream = Vec::with_capacity(13 + lzma_payload.len());
     lzma_stream.extend_from_slice(lzma_props);
-    lzma_stream.extend_from_slice(&body_uncompressed.to_le_bytes());
+    lzma_stream.extend_from_slice(&u64::MAX.to_le_bytes());
     lzma_stream.extend_from_slice(lzma_payload);
 
     let mut child = std::process::Command::new("python")
