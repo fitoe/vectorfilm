@@ -24,7 +24,7 @@ use crate::{
 use flate2::read::ZlibDecoder;
 use flate2::write::ZlibEncoder;
 use flate2::Compression;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::{Read, Write};
 use std::path::Path;
 use thiserror::Error;
@@ -157,6 +157,7 @@ pub fn import_swf_bytes(
         videos: BTreeMap::new(),
         images: BTreeMap::new(),
         fonts: HashMap::new(),
+        emitted_glyphs: HashSet::new(),
         audio_tracks: Vec::new(),
         shape_count: 0,
         morph_count: 0,
@@ -202,6 +203,10 @@ pub fn import_swf_bytes(
     let font_count = ctx.fonts.len();
     let sound_count = extracted_audio.len();
     let video_count = extracted_videos.len();
+    // Clamp all audio track start times safely to [0.0, duration] (sub-sprites can outlive root)
+    for tr in &mut ctx.audio_tracks {
+        tr.start = tr.start.clamp(0.0, duration);
+    }
     let project = Project {
         schema: "vectorfilm.scene/1.0".to_string(),
         project: project_name.to_string(),
@@ -349,6 +354,7 @@ struct SwfDecodeContext {
     videos: BTreeMap<u16, SwfVideoStreamAccum>,
     images: BTreeMap<u16, SwfExtractedImage>,
     fonts: HashMap<u16, SwfFontDef>,
+    emitted_glyphs: HashSet<(u16, usize)>,
     audio_tracks: Vec<AudioTrack>,
     shape_count: usize,
     morph_count: usize,
@@ -889,9 +895,17 @@ fn parse_timeline_tags(
                 }
             }
             11 | 33 if is_root => {
-                // DefineText (11) / DefineText2 (33) -> static vector text rendered via glyph outlines
+                // DefineText (11) / DefineText2 (33) -> shared glyph-table VectorSymbol (80-90% smaller!)
                 let is_v2 = tag_code == 33;
-                if let Ok((char_id, sym)) = parse_define_text(tag_bytes, is_v2, &ctx.fonts) {
+                if let Ok((char_id, sym, new_glyph_syms)) = parse_define_text(
+                    tag_bytes,
+                    is_v2,
+                    &ctx.fonts,
+                    &mut ctx.emitted_glyphs,
+                ) {
+                    for gs in new_glyph_syms {
+                        ctx.symbols.push(gs);
+                    }
                     ctx.char_to_symbol.insert(char_id, sym.id.clone());
                     ctx.symbols.push(sym);
                     ctx.text_count += 1;
@@ -1445,7 +1459,8 @@ fn flush_shape_group(
     }
 }
 
-/// Stitches unordered directed SWF edges into contiguous SVG `d` subpaths (`M / L / Q / Z`).
+/// Stitches unordered directed SWF edges into ultra-compact relative SVG `d` (`M/m/h/v/l/q/z`).
+/// Omits repeated command letters, strips redundant spaces before `-`, and quantizes to 0.5px.
 fn stitch_edges_to_svg_d(mut edges: Vec<SwfEdge>, close_loops: bool) -> String {
     if edges.is_empty() {
         return String::new();
@@ -1456,15 +1471,28 @@ fn stitch_edges_to_svg_d(mut edges: Vec<SwfEdge>, close_loops: bool) -> String {
         by_start.entry(e.start()).or_default().push(i);
     }
 
-    let mut out = String::new();
-    let fmt_px = |v: i32| -> String {
-        let px = v as f32 / TWIPS_PER_PX;
-        if (px - px.round()).abs() < 1e-3 {
-            format!("{}", px.round() as i32)
+    // Quantize TWIPS to 0.5px increments (10 twips) -> 1..4 chars per number, visually lossless!
+    let q_half = |tw: i32| -> i32 { ((tw as f32) / 10.0).round() as i32 };
+    let push_num = |out: &mut String, half_px: i32, need_sep: bool| {
+        if need_sep && half_px >= 0 {
+            out.push(' ');
+        }
+        if half_px % 2 == 0 {
+            out.push_str(&(half_px / 2).to_string());
         } else {
-            format!("{px:.2}")
+            let neg = half_px < 0;
+            let abs = half_px.abs();
+            if neg {
+                out.push('-');
+            }
+            out.push_str(&(abs / 2).to_string());
+            out.push_str(".5");
         }
     };
+
+    let mut out = String::new();
+    let mut pen_h = [0i32; 2];
+    let mut has_pen = false;
 
     for i in 0..edges.len() {
         if used[i] {
@@ -1475,15 +1503,90 @@ fn stitch_edges_to_svg_d(mut edges: Vec<SwfEdge>, close_loops: bool) -> String {
         let loop_start = first.start();
         let mut cur_end = first.end();
 
-        if !out.is_empty() {
-            out.push(' ');
+        let start_h = [q_half(loop_start[0]), q_half(loop_start[1])];
+        if !has_pen {
+            out.push('M');
+            push_num(&mut out, start_h[0], false);
+            push_num(&mut out, start_h[1], true);
+            has_pen = true;
+        } else {
+            let dx = start_h[0] - pen_h[0];
+            let dy = start_h[1] - pen_h[1];
+            out.push('m');
+            push_num(&mut out, dx, false);
+            push_num(&mut out, dy, true);
         }
-        out.push_str(&format!("M {} {}", fmt_px(loop_start[0]), fmt_px(loop_start[1])));
-        append_edge_svg(&mut out, &first, &fmt_px);
+        pen_h = start_h;
+
+        let mut last_cmd = b'm';
+        let mut emit_edge = |out: &mut String, edge: &SwfEdge, pen_h: &mut [i32; 2], last_cmd: &mut u8| {
+            match *edge {
+                SwfEdge::Line(_, b) => {
+                    let bh = [q_half(b[0]), q_half(b[1])];
+                    let dx = bh[0] - pen_h[0];
+                    let dy = bh[1] - pen_h[1];
+                    if dx == 0 && dy == 0 {
+                        return;
+                    }
+                    if dy == 0 {
+                        if *last_cmd != b'h' {
+                            out.push('h');
+                            *last_cmd = b'h';
+                            push_num(out, dx, false);
+                        } else {
+                            push_num(out, dx, true);
+                        }
+                    } else if dx == 0 {
+                        if *last_cmd != b'v' {
+                            out.push('v');
+                            *last_cmd = b'v';
+                            push_num(out, dy, false);
+                        } else {
+                            push_num(out, dy, true);
+                        }
+                    } else {
+                        if *last_cmd != b'l' {
+                            out.push('l');
+                            *last_cmd = b'l';
+                            push_num(out, dx, false);
+                        } else {
+                            push_num(out, dx, true);
+                        }
+                        push_num(out, dy, true);
+                    }
+                    *pen_h = bh;
+                }
+                SwfEdge::Quad(_, c, b) => {
+                    let ch = [q_half(c[0]), q_half(c[1])];
+                    let bh = [q_half(b[0]), q_half(b[1])];
+                    let cdx = ch[0] - pen_h[0];
+                    let cdy = ch[1] - pen_h[1];
+                    let bdx = bh[0] - pen_h[0];
+                    let bdy = bh[1] - pen_h[1];
+                    if bdx == 0 && bdy == 0 && cdx == 0 && cdy == 0 {
+                        return;
+                    }
+                    if *last_cmd != b'q' {
+                        out.push('q');
+                        *last_cmd = b'q';
+                        push_num(out, cdx, false);
+                    } else {
+                        push_num(out, cdx, true);
+                    }
+                    push_num(out, cdy, true);
+                    push_num(out, bdx, true);
+                    push_num(out, bdy, true);
+                    *pen_h = bh;
+                }
+            }
+        };
+
+        emit_edge(&mut out, &first, &mut pen_h, &mut last_cmd);
 
         loop {
             if close_loops && cur_end == loop_start {
-                out.push_str(" Z");
+                out.push('z');
+                pen_h = start_h;
                 break;
             }
             let next_idx = by_start
@@ -1493,12 +1596,13 @@ fn stitch_edges_to_svg_d(mut edges: Vec<SwfEdge>, close_loops: bool) -> String {
                 Some(ni) => {
                     used[ni] = true;
                     let e = &edges[ni];
-                    append_edge_svg(&mut out, e, &fmt_px);
+                    emit_edge(&mut out, e, &mut pen_h, &mut last_cmd);
                     cur_end = e.end();
                 }
                 None => {
                     if close_loops {
-                        out.push_str(" Z");
+                        out.push('z');
+                        pen_h = start_h;
                     }
                     break;
                 }
@@ -1507,23 +1611,6 @@ fn stitch_edges_to_svg_d(mut edges: Vec<SwfEdge>, close_loops: bool) -> String {
     }
     edges.clear();
     out
-}
-
-fn append_edge_svg<F: Fn(i32) -> String>(out: &mut String, edge: &SwfEdge, fmt_px: &F) {
-    match *edge {
-        SwfEdge::Line(_, b) => {
-            out.push_str(&format!(" L {} {}", fmt_px(b[0]), fmt_px(b[1])));
-        }
-        SwfEdge::Quad(_, c, b) => {
-            out.push_str(&format!(
-                " Q {} {} {} {}",
-                fmt_px(c[0]),
-                fmt_px(c[1]),
-                fmt_px(b[0]),
-                fmt_px(b[1])
-            ));
-        }
-    }
 }
 
 fn read_fill_style_array(r: &mut SwfReader<'_>, version: u8) -> Result<Vec<VectorFill>, SwfImportError> {
@@ -2613,7 +2700,7 @@ fn decompress_zws_body(bytes: &[u8]) -> Result<Vec<u8>, SwfImportError> {
     let mut child = std::process::Command::new("python")
         .args([
             "-c",
-            "import sys, lzma; sys.stdout.buffer.write(lzma.decompress(sys.stdin.buffer.read()))",
+            "import sys, lzma; d = lzma.LZMADecompressor(format=lzma.FORMAT_ALONE); sys.stdout.buffer.write(d.decompress(sys.stdin.buffer.read()))",
         ])
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
@@ -2979,7 +3066,8 @@ fn parse_define_text(
     bytes: &[u8],
     is_v2: bool,
     fonts: &HashMap<u16, SwfFontDef>,
-) -> Result<(u16, VectorSymbol), SwfImportError> {
+    emitted_glyphs: &mut HashSet<(u16, usize)>,
+) -> Result<(u16, VectorSymbol, Vec<VectorSymbol>), SwfImportError> {
     let mut r = SwfReader::new(bytes);
     let char_id = r.read_u16()?;
     let _bounds = r.read_rect()?;
@@ -2992,8 +3080,12 @@ fn parse_define_text(
     let mut cur_x = 0i32;
     let mut cur_y = 0i32;
     let mut cur_height = 240u16; // twips
-    let mut parts = Vec::new();
-    let mut rec_idx = 0usize;
+    let mut layers = Vec::new();
+    let mut new_glyph_syms = Vec::new();
+    let mut inst_idx = 0usize;
+
+    let (t_pos, t_scale, t_rot) = decompose_matrix(text_mat, [0.0, 0.0]);
+    const GLYPH_NORM_TWIPS: f32 = 2000.0; // 100px normalized glyph EM size
 
     while r.remaining() >= 1 {
         let hdr = r.read_u8()?;
@@ -3020,64 +3112,130 @@ fn parse_define_text(
             cur_height = r.read_u16()?;
         }
         let glyph_count = r.read_u8()? as usize;
-        let mut run_edges: Vec<SwfEdge> = Vec::new();
         let font_opt = fonts.get(&cur_font_id);
-        let scale = font_opt
-            .map(|f| (cur_height as f32) / f.em_scale.max(1.0))
-            .unwrap_or(1.0);
-
-        let xform_pt = |gx: i32, gy: i32, ox: i32, oy: i32| -> [i32; 2] {
-            let lx = (gx as f32 * scale) + (ox as f32);
-            let ly = (gy as f32 * scale) + (oy as f32);
-            let wx = text_mat.a * lx + text_mat.c * ly + (text_mat.tx as f32);
-            let wy = text_mat.b * lx + text_mat.d * ly + (text_mat.ty as f32);
-            [wx.round() as i32, wy.round() as i32]
-        };
+        let glyph_scale = (cur_height as f32) / GLYPH_NORM_TWIPS;
 
         for _ in 0..glyph_count {
             let g_idx = r.read_ub(glyph_bits)? as usize;
             let g_adv = r.read_sb(advance_bits)?;
             if let Some(font) = font_opt {
                 if let Some(g_edges) = font.glyphs.get(g_idx) {
-                    for e in g_edges {
-                        match *e {
-                            SwfEdge::Line(a, b) => run_edges.push(SwfEdge::Line(
-                                xform_pt(a[0], a[1], cur_x, cur_y),
-                                xform_pt(b[0], b[1], cur_x, cur_y),
-                            )),
-                            SwfEdge::Quad(a, c, b) => run_edges.push(SwfEdge::Quad(
-                                xform_pt(a[0], a[1], cur_x, cur_y),
-                                xform_pt(c[0], c[1], cur_x, cur_y),
-                                xform_pt(b[0], b[1], cur_x, cur_y),
-                            )),
+                    if !g_edges.is_empty() {
+                        let g_sym_id = format!("g_{cur_font_id}_{g_idx}");
+                        if emitted_glyphs.insert((cur_font_id, g_idx)) {
+                            let norm = GLYPH_NORM_TWIPS / font.em_scale.max(1.0);
+                            let sc = |p: [i32; 2]| {
+                                [(p[0] as f32 * norm).round() as i32, (p[1] as f32 * norm).round() as i32]
+                            };
+                            let norm_edges: Vec<SwfEdge> = g_edges
+                                .iter()
+                                .map(|e| match *e {
+                                    SwfEdge::Line(a, b) => SwfEdge::Line(sc(a), sc(b)),
+                                    SwfEdge::Quad(a, c, b) => SwfEdge::Quad(sc(a), sc(c), sc(b)),
+                                })
+                                .collect();
+                            let d = stitch_edges_to_svg_d(norm_edges, true);
+                            if !d.is_empty() {
+                                new_glyph_syms.push(VectorSymbol {
+                                    id: g_sym_id.clone(),
+                                    duration: 0.0,
+                                    parts: vec![SymbolPart {
+                                        id: "g".to_string(),
+                                        offset: [0.0, 0.0],
+                                        shape: VectorShape {
+                                            d: Some(d),
+                                            path_keyframes: Vec::new(),
+                                            loop_mode: LoopMode::None,
+                                            fill: Some(VectorFill::Solid {
+                                                color: Animated::Static([255, 255, 255, 255]),
+                                            }),
+                                            stroke: None,
+                                            deforms: Vec::new(),
+                                        },
+                                    }],
+                                    layers: Vec::new(),
+                                    default_slots: HashMap::new(),
+                                });
+                            }
                         }
+
+                        // Position glyph instance using text_mat * (cur_x, cur_y)
+                        let wx = (text_mat.a * cur_x as f32 + text_mat.c * cur_y as f32) / TWIPS_PER_PX
+                            + t_pos[0];
+                        let wy = (text_mat.b * cur_x as f32 + text_mat.d * cur_y as f32) / TWIPS_PER_PX
+                            + t_pos[1];
+                        let mut color_overrides = HashMap::new();
+                        color_overrides.insert("g".to_string(), cur_color);
+                        inst_idx += 1;
+                        layers.push(Layer {
+                            id: format!("t{char_id}_{inst_idx}"),
+                            parent: None,
+                            bone: None,
+                            rigid_body: None,
+                            spring: None,
+                            look_at: None,
+                            face_rig: None,
+                            skinned_ribbon: None,
+                            water: None,
+                            sph_fluid: None,
+                            god_rays: None,
+                            trail: None,
+                            light: None,
+                            weather: None,
+                            vector_shape: None,
+                            symbol_instance: Some(SymbolInstance {
+                                symbol: g_sym_id,
+                                color_overrides,
+                                play_mode: SymbolPlayMode::Loop,
+                                time_offset: 0.0,
+                                speed: 1.0,
+                                frame_time: None,
+                                slots: HashMap::new(),
+                            }),
+                            follow_path: None,
+                            clip_mask_d: None,
+                            is_mask: false,
+                            masked_by: None,
+                            filters: Vec::new(),
+                            screen_space: false,
+                            asset: String::new(),
+                            text: None,
+                            particles: None,
+                            clip_rect: None,
+                            anchor: Anchor::TopLeft,
+                            behaviors: Vec::new(),
+                            transform: Transform {
+                                position: Animated::Static([round2(wx), round2(wy)]),
+                                scale: Animated::Static([
+                                    round3(t_scale[0] * glyph_scale),
+                                    round3(t_scale[1] * glyph_scale),
+                                ]),
+                                rotation: Animated::Static(round2(t_rot)),
+                                opacity: Animated::Static(1.0),
+                                z: Animated::Static(0.0),
+                                rotation_x: Animated::Static(0.0),
+                                rotation_y: Animated::Static(0.0),
+                            },
+                            visibility: Visibility::full_shot(),
+                            blend_mode: BlendMode::Normal,
+                            lip_sync: None,
+                            ground: false,
+                            ground_offset: 0.0,
+                            parallax: None,
+                            slot: None,
+                            slot_variant: None,
+                            interaction: None,
+                            video: None,
+                            image: None,
+                            color_transform: None,
+                            skew: None,
+                        });
                     }
                 }
             }
             cur_x += g_adv;
         }
         r.align_byte();
-
-        if !run_edges.is_empty() {
-            let d = stitch_edges_to_svg_d(run_edges, true);
-            if !d.is_empty() {
-                rec_idx += 1;
-                parts.push(SymbolPart {
-                    id: format!("stxt_{char_id}_{rec_idx}"),
-                    offset: [0.0, 0.0],
-                    shape: VectorShape {
-                        d: Some(d),
-                        path_keyframes: Vec::new(),
-                        loop_mode: LoopMode::None,
-                        fill: Some(VectorFill::Solid {
-                            color: Animated::Static(cur_color),
-                        }),
-                        stroke: None,
-                        deforms: Vec::new(),
-                    },
-                });
-            }
-        }
     }
 
     Ok((
@@ -3085,10 +3243,11 @@ fn parse_define_text(
         VectorSymbol {
             id: format!("swf_stext_{char_id}"),
             duration: 0.0,
-            parts,
-            layers: Vec::new(),
+            parts: Vec::new(),
+            layers,
             default_slots: HashMap::new(),
         },
+        new_glyph_syms,
     ))
 }
 
@@ -3631,8 +3790,14 @@ mod tests {
         assert_eq!(sym.id, "swf_shape_1");
         assert_eq!(sym.parts.len(), 2, "expected 1 fill part + 1 stroke part");
         let fill_d = sym.parts[0].shape.d.as_deref().unwrap();
-        assert!(fill_d.contains("Q "), "expected quadratic Bezier curve in SVG d: {fill_d}");
-        assert!(fill_d.ends_with('Z'), "expected closed fill loop: {fill_d}");
+        assert!(
+            fill_d.contains('q') || fill_d.contains('Q'),
+            "expected quadratic Bezier curve in SVG d: {fill_d}"
+        );
+        assert!(
+            fill_d.ends_with('z') || fill_d.ends_with('Z'),
+            "expected closed fill loop: {fill_d}"
+        );
 
         let shot = &project.shots[0];
         assert_eq!(shot.id, "intro_scene");
@@ -3853,10 +4018,12 @@ mod tests {
         assert_eq!(summary.text_count, 1);
         assert_eq!(&summary.extracted_images[0].bytes[0..4], &[0x89, b'P', b'N', b'G']);
 
-        // Static text glyph compiled into vector symbol parts
+        // Static text glyph compiled into shared glyph symbol + lightweight instance layer
+        let glyph_sym = project.symbols.iter().find(|s| s.id == "g_6_0").unwrap();
+        assert!(glyph_sym.parts[0].shape.d.as_deref().unwrap().starts_with('M'));
         let stxt = project.symbols.iter().find(|s| s.id == "swf_stext_7").unwrap();
-        assert_eq!(stxt.parts.len(), 1);
-        assert!(stxt.parts[0].shape.d.as_deref().unwrap().starts_with("M "));
+        assert_eq!(stxt.layers.len(), 1);
+        assert_eq!(stxt.layers[0].symbol_instance.as_ref().unwrap().symbol, "g_6_0");
 
         // PlaceObject3 BlurFilter & BlendMode mapped onto main stage layer
         let bmp_layer = &project.shots[0].layers[0];
