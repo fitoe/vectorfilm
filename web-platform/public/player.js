@@ -652,10 +652,23 @@
       }
     }
 
-    // Analytical 2-Bone IK Solver (returns joint poses for Linear-Blend Vector Skinning)
+    // Analytical 2-Bone IK Solver (supports both keyframed targets & procedural walk/run gait!)
     _solveIK2Bone(ik, t) {
       const root = this._sample(ik.root, t, [0, 0]);
-      const target = this._sample(ik.target, t, [root[0] + 60, root[1]]);
+      let target;
+      if (ik.gait) {
+        const g = ik.gait;
+        const freq = g.freq ?? (g.kind === "run" ? 8.4 : 4.8);
+        const stride = g.stride ?? (g.kind === "run" ? 56 : 34);
+        const lift = g.lift ?? (g.kind === "run" ? 32 : 16);
+        const phase = t * freq + (g.phase_offset || 0);
+        const groundY = g.ground_y ?? (root[1] + (ik.l1 || 50) + (ik.l2 || 50) - 8);
+        const fx = (g.center_x ?? root[0]) + Math.sin(phase) * stride;
+        const fy = groundY - Math.max(0, Math.cos(phase)) * lift;
+        target = [fx, fy];
+      } else {
+        target = this._sample(ik.target, t, [root[0] + 60, root[1]]);
+      }
       const l1 = Math.max(1, ik.l1 || 60);
       const l2 = Math.max(1, ik.l2 || 60);
       const bend = ik.bend_dir ?? 1;
@@ -977,6 +990,14 @@
     _resolveTf(layer, localT, byId, cache, rigVals) {
       if (cache.has(layer.id)) return cache.get(layer.id);
       const tf = this._tf(layer.transform, localT);
+
+      // Procedural Locomotion Torso Bounce & Forward Run Lean
+      if (layer.locomotion_bounce) {
+        const lb = layer.locomotion_bounce;
+        const freq = lb.freq ?? 8.4;
+        tf.position[1] -= Math.abs(Math.sin(localT * freq)) * (lb.amp_y ?? 10);
+        tf.rotation += (lb.lean_deg ?? 0) + Math.sin(localT * freq * 2) * (lb.sway_deg ?? 1.5);
+      }
 
       // 2.5D Rig Parameter Binding (head_turn, eye_look, etc.)
       if (layer.rig_bind && rigVals) {

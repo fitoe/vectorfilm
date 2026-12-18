@@ -163,6 +163,120 @@ symbols.push({
   ],
 });
 
+// Full-Body Procedural Running Snow White (uses 2-Bone IK Gait + locomotion_bounce + chain_skin ribbon!)
+symbols.push({
+  id: "snow_white_runner",
+  duration: 2.0,
+  parts: [],
+  layers: [
+    // Ground contact shadow
+    shapeLayer("swr_sh", "M -48,132 A 48,10 0 1,0 48,132 A 48,10 0 1,0 -48,132 Z", radGrad([0, 132], 48, [[0, [6, 10, 20, 175]], [1, [6, 10, 20, 0]]]), { z: 0 }),
+    // Back leg (2-Bone IK procedural run gait, phase = PI)
+    {
+      id: "swr_leg_b",
+      vector_shape: {
+        ik_skin: {
+          root: [-4, 44],
+          gait: { kind: "run", freq: 8.6, stride: 44, lift: 28, phase_offset: Math.PI, center_x: -2, ground_y: 128 },
+          l1: 44, l2: 44, bend_dir: -1, width_root: 10, width_elbow: 8, width_end: 7,
+        },
+        fill: solid([198, 174, 166, 255]),
+        stroke: stroke([38, 26, 36, 210], 1.5, true),
+      },
+      transform: { position: [0, 0], scale: [1, 1], rotation: 0, opacity: 1, z: 1 },
+    },
+    // Front leg (2-Bone IK procedural run gait, phase = 0)
+    {
+      id: "swr_leg_f",
+      vector_shape: {
+        ik_skin: {
+          root: [4, 44],
+          gait: { kind: "run", freq: 8.6, stride: 44, lift: 28, phase_offset: 0, center_x: 4, ground_y: 128 },
+          l1: 44, l2: 44, bend_dir: -1, width_root: 10, width_elbow: 8, width_end: 7,
+        },
+        fill: solid([236, 216, 206, 255]),
+        stroke: stroke([38, 26, 36, 210], 1.5, true),
+      },
+      transform: { position: [0, 0], scale: [1, 1], rotation: 0, opacity: 1, z: 2 },
+    },
+    // Torso root with procedural locomotion bounce & forward running lean!
+    {
+      id: "swr_torso",
+      locomotion_bounce: { freq: 8.6, amp_y: 11, lean_deg: 12, sway_deg: 2.0 },
+      vector_shape: { d: "M 0,0" },
+      transform: { position: [0, 0], scale: [1, 1], rotation: 0, opacity: 1, z: 3 },
+    },
+    // Streaming red ribbon trailing behind in wind (chain_skin!)
+    {
+      id: "swr_ribbon_trail",
+      parent: "swr_torso",
+      vector_shape: {
+        chain_skin: { root: [-12, -88], segments: 5, seg_len: 18, base_angle_deg: 174, wave_amp_deg: 18, wave_freq: 6.5, wave_phase_step: 0.75, widths: [5, 7, 7, 5, 3, 1] },
+        fill: solid([198, 36, 52, 245]),
+      },
+      transform: { position: [0, 0], scale: [1, 1], rotation: 0, opacity: 1, z: 3 },
+    },
+    // Flowing golden skirt billowing backward as she runs
+    shapeLayer("swr_skirt", "M -24,6 L 22,6 C 36,42 44,78 36,102 C 6,112 -32,110 -56,96 C -42,68 -32,36 -24,6 Z", linGrad([-40, 10], [36, 104], [[0, [242, 212, 126, 255]], [1, [172, 132, 52, 255]]]), { parent: "swr_torso", cel_shade: { rim: 0.85, shadow: 0.7 }, stroke: stroke([78, 54, 24, 210], 1.8, true), z: 4 }),
+    shapeLayer("swr_bodice", "M -22,-44 L 22,-44 L 24,10 L -24,10 Z", linGrad([-22, -44], [22, 10], [[0, [44, 68, 124, 255]], [1, [18, 28, 58, 255]]]), { parent: "swr_torso", cel_shade: { rim: 0.9, shadow: 0.65 }, stroke: stroke([14, 20, 42, 220], 1.8, true), z: 5 }),
+    shapeLayer("swr_head_hair", "M -26,-92 C -36,-72 -38,-46 -26,-34 C -4,-28 20,-34 26,-48 C 32,-70 24,-96 2,-98 C -12,-98 -22,-96 -26,-92 Z", solid([16, 18, 30, 255]), { parent: "swr_torso", z: 6 }),
+    shapeLayer("swr_face", "M 2,-90 C 20,-88 26,-72 24,-54 C 22,-40 12,-34 2,-36 C -10,-38 -14,-52 -12,-68 C -10,-82 -4,-90 2,-90 Z", solid([248, 232, 222, 255]), { parent: "swr_torso", cel_shade: { rim: 0.9, shadow: 0.55 }, z: 7 }),
+    shapeLayer("swr_bow", "M -14,-94 C -4,-104 8,-102 14,-92 C 4,-88 -6,-88 -14,-94 Z", solid([198, 34, 48, 255]), { parent: "swr_torso", z: 8 }),
+    // Pumping front arm (2-Bone IK!)
+    {
+      id: "swr_arm_f",
+      parent: "swr_torso",
+      vector_shape: {
+        ik_skin: {
+          root: [6, -36],
+          gait: { kind: "run", freq: 8.6, stride: 30, lift: 14, phase_offset: Math.PI, center_x: 12, ground_y: 8 },
+          l1: 26, l2: 24, bend_dir: 1, width_root: 9, width_elbow: 6, width_end: 5,
+        },
+        fill: solid([242, 224, 214, 255]),
+        stroke: stroke([54, 38, 42, 190], 1.4, true),
+      },
+      transform: { position: [0, 0], scale: [1, 1], rotation: 0, opacity: 1, z: 9 },
+    },
+  ],
+});
+
+// Cheerful Dwarf Friend Symbol (for Stage 4 cottage ensemble!)
+symbols.push({
+  id: "dwarf_friend",
+  duration: 2.0,
+  parts: [],
+  layers: [
+    shapeLayer("dw_body", "M -28,0 C -34,34 -30,72 -24,92 L 24,92 C 30,72 34,34 28,0 Z", linGrad([-28, 0], [28, 92], [[0, [132, 82, 48, 255]], [1, [74, 44, 26, 255]]]), { cel_shade: { rim: 0.8, shadow: 0.7 }, stroke: stroke([36, 22, 14, 220], 2, true), z: 2 }),
+    shapeLayer("dw_face", "M -22,-22 A 22,20 0 1,0 22,-22 A 22,20 0 1,0 -22,-22 Z", solid([244, 214, 196, 255]), { z: 4 }),
+    shapeLayer("dw_beard", "M -24,-12 C -26,18 -12,44 0,48 C 12,44 26,18 24,-12 C 12,-4 -12,-4 -24,-12 Z", linGrad([0, -12], [0, 48], [[0, [246, 244, 240, 255]], [1, [196, 192, 188, 255]]]), { stroke: stroke([124, 118, 114, 180], 1.5, true), z: 5 }),
+    shapeLayer("dw_cap", "M -28,-32 C -24,-68 -4,-96 14,-98 C 18,-76 26,-52 28,-32 C 10,-26 -10,-26 -28,-32 Z", linGrad([-24, -96], [24, -30], [[0, [188, 54, 46, 255]], [1, [118, 26, 24, 255]]]), { cel_shade: { rim: 0.85, shadow: 0.6 }, stroke: stroke([54, 16, 18, 220], 1.8, true), z: 6 }),
+    shapeLayer("dw_eyes", "M -11,-24 A 2.6,2.6 0 1,0 -5.8,-24 A 2.6,2.6 0 1,0 -11,-24 Z M 5.8,-24 A 2.6,2.6 0 1,0 11,-24 A 2.6,2.6 0 1,0 5.8,-24 Z", solid([24, 18, 20, 255]), { z: 7 }),
+  ],
+});
+
+// Royal Prince Symbol (with chain_skin royal cobalt cape for Stage 5 mountain dawn!)
+symbols.push({
+  id: "prince_hero",
+  duration: 3.0,
+  parts: [],
+  layers: [
+    {
+      id: "pr_cape",
+      cel_shade: { rim: 0.9, shadow: 0.7 },
+      vector_shape: {
+        chain_skin: { root: [-26, -88], segments: 6, seg_len: 36, base_angle_deg: 108, wave_amp_deg: 14, wave_freq: 2.2, wave_phase_step: 0.72, widths: [16, 26, 34, 38, 36, 28, 10] },
+        fill: linGrad([-110, -88], [-10, 140], [[0, [42, 74, 148, 255]], [1, [20, 36, 82, 255]]]),
+        stroke: stroke([16, 24, 52, 220], 1.8, true),
+      },
+      transform: { position: [0, 0], scale: [1, 1], rotation: 0, opacity: 1, z: 1 },
+    },
+    shapeLayer("pr_body", "M -34,-90 L 34,-90 L 28,96 L -28,96 Z", linGrad([-34, -90], [34, 96], [[0, [242, 240, 232, 255]], [0.6, [208, 212, 222, 255]], [1, [48, 56, 78, 255]]]), { cel_shade: { rim: 0.9, shadow: 0.65 }, stroke: stroke([28, 32, 46, 220], 2, true), z: 3 }),
+    shapeLayer("pr_sash", "M -34,-86 L 30,22 L 16,32 L -36,-64 Z", solid([218, 174, 78, 255]), { z: 4 }),
+    shapeLayer("pr_head", "M -22,-152 C -24,-126 -14,-104 2,-102 C 18,-104 26,-126 24,-152 C 20,-170 -18,-170 -22,-152 Z", solid([246, 224, 208, 255]), { cel_shade: { rim: 0.9, shadow: 0.55 }, z: 5 }),
+    shapeLayer("pr_hair", "M -28,-146 C -30,-176 -6,-186 12,-180 C 28,-174 30,-152 24,-138 C 18,-154 -8,-158 -28,-146 Z", solid([46, 34, 28, 255]), { z: 6 }),
+  ],
+});
+
 // ============================================================================
 // 5 SHARED PHYSICAL STAGES (Zero scene duplication across 20 shots!)
 // ============================================================================
@@ -226,7 +340,8 @@ const stages = {
       shapeLayer("df_cottage_sil", "M 1010,492 L 1075,436 L 1140,492 L 1134,548 L 1016,548 Z", solid([26, 22, 32, 255]), { z: 6 }),
       shapeLayer("df_cottage_win", "M 1058,498 L 1092,498 L 1092,526 L 1058,526 Z", solid([255, 214, 124, 255]), { z: 7 }),
       shapeLayer("df_cottage_halo", "M 935,512 A 140,140 0 1,0 1215,512 A 140,140 0 1,0 935,512 Z", radGrad([1075, 512], 140, [[0, [255, 198, 96, 125]], [1, [255, 168, 62, 0]]]), { blend_mode: "screen", z: 7 }),
-      symLayer("df_sw", "snow_white_hero", { pos: [420, 455], scale: [0.56, 0.56], z: 10 }),
+      symLayer("df_sw", "snow_white_hero", { pos: [420, 455], scale: [0.56, 0.56], opacity: 0, z: 10 }),
+      symLayer("df_runner", "snow_white_runner", { pos: [420, 465], scale: [1.0, 1.0], z: 10 }),
       { id: "df_mist", particles: { rate: 8, lifetime: 4.0, seed: 42, spread: [1200, 260], velocity: [-45, -8], velocity_jitter: [18, 8], scale_range: [0.8, 1.8] }, vector_shape: { d: "M -36,0 A 36,14 0 1,0 36,0 A 36,14 0 1,0 -36,0 Z", fill: solid([164, 196, 238, 34]) }, blend_mode: "screen", transform: { position: [640, 560], scale: [1, 1], rotation: 0, opacity: 1, z: 12 } },
       // Foreground dark branches (auto-blurred by DoF!)
       shapeLayer("df_fg_l", "M -20,0 L 145,0 L 105,720 L -20,720 Z", solid([8, 11, 20, 245]), { z: 20 }),
@@ -249,6 +364,9 @@ const stages = {
       // Wooden table foreground
       shapeLayer("c_table", `M 0,500 L ${W},500 L ${W},${H} L 0,${H} Z`, linGrad([0, 500], [0, H], [[0, [96, 62, 38, 255]], [1, [48, 30, 18, 255]]]), { stroke: stroke([142, 96, 62, 140], 2), z: 6 }),
       symLayer("c_sw", "snow_white_hero", { pos: [520, 390], scale: [0.85, 0.85], z: 8 }),
+      symLayer("c_dw1", "dwarf_friend", { pos: [280, 455], scale: [0.82, 0.82], z: 9 }),
+      symLayer("c_dw2", "dwarf_friend", { pos: [920, 458], scale: [0.84, 0.84], color_overrides: { dw_cap: [56, 128, 92, 255] }, z: 9 }),
+      symLayer("c_dw3", "dwarf_friend", { pos: [1040, 462], scale: [0.78, 0.78], color_overrides: { dw_cap: [62, 92, 158, 255] }, z: 9 }),
       symLayer("c_apple", "poison_apple", { pos: [760, 442], scale: [0.68, 0.68], z: 12 }),
     ],
   },
@@ -268,6 +386,7 @@ const stages = {
       // Stone bier & crystalline glass coffin
       shapeLayer("g_bier", "M 320,515 L 960,515 L 1010,640 L 270,640 Z", linGrad([0, 515], [0, 640], [[0, [132, 142, 148, 255]], [1, [62, 70, 78, 255]]]), { stroke: stroke([198, 210, 216, 120], 2), z: 6 }),
       symLayer("g_sw", "snow_white_hero", { pos: [640, 388], scale: [1.02, 1.02], slots: { eyes: "closed" }, z: 10 }),
+      symLayer("g_prince", "prince_hero", { pos: [295, 488], scale: [1.08, 1.08], opacity: 0, z: 11 }),
       shapeLayer("g_coffin_glass", "M 356,336 L 924,336 L 968,514 L 312,514 Z", linGrad([356, 336], [924, 514], [[0, [218, 246, 255, 68]], [0.5, [255, 255, 255, 28]], [1, [176, 224, 242, 72]]]), { blend_mode: "screen", stroke: stroke([232, 250, 255, 190], 3), z: 12 }),
       { id: "g_petals", particles: { rate: 11, lifetime: 4.0, seed: 2026, spread: [1100, 520], velocity: [-26, 22], velocity_jitter: [16, 14], scale_range: [0.45, 1.15] }, vector_shape: { d: "M -6,0 C -2,-5 4,-4 6,0 C 2,5 -4,4 -6,0 Z", fill: solid([255, 244, 212, 190]) }, blend_mode: "screen", transform: { position: [640, 280], scale: [1, 1], rotation: 0, opacity: 0.9, z: 15 } },
       shapeLayer("g_fg_l", "M 0,460 C 86,470 154,530 194,650 L 0,650 Z", solid([18, 34, 34, 215]), { z: 18 }),
@@ -352,6 +471,7 @@ const shots = [
       h_queen_cu: {
         transform: { opacity: 1, position: [560, 420] },
         symbol_instance: {
+          auto_lip_sync: true,
           slots: { eyes: "proud", brows: "proud", mouth: "speak" },
           rig_params: { head_turn: kf([[0, 0.15], [1.6, 0.55, "cubic_bezier(0.22,1,0.36,1)"], [3.2, 0.35]]) },
         },
@@ -418,9 +538,9 @@ const shots = [
     camera: { position: kf([[0, [-60, 0]], [2.8, [60, 0], "ease_in_out"]]), zoom: 1.04, roll: 0, z: 0, perspective: 0, focus_z: 10, aperture: 0.3 },
     transition_in: { kind: "fade", duration: 0.4 },
     overrides: {
-      df_sw: {
+      df_runner: {
         transform: {
-          position: kf([[0, [260, 458]], [0.7, [380, 442]], [1.4, [500, 458]], [2.1, [620, 442]], [2.8, [740, 456]]]),
+          position: kf([[0, [240, 462]], [2.8, [820, 462]]]),
         },
       },
     },
@@ -437,7 +557,10 @@ const shots = [
       shake: { intensity: 3.2, freq: 14, roll_deg: 0.5 },
       roll: 0, z: 0, perspective: 0, focus_z: 10, aperture: 0.35,
     },
-    overrides: { df_sw: { transform: { position: [580, 442] } } },
+    overrides: {
+      df_runner: { hidden: true },
+      df_sw: { transform: { opacity: 1, position: [580, 442] } },
+    },
     extra_layers: [...letterbox()],
   }),
   addShot({
@@ -446,7 +569,7 @@ const shots = [
     stage: "stage_dark_forest",
     duration: 2.6,
     camera: { position: kf([[0, [220, 80]], [2.6, [380, 118], "cubic_bezier(0.22,1,0.36,1)"]]), zoom: kf([[0, 1.3], [2.6, 1.95, "ease_in_out"]]), roll: 0, z: 0, perspective: 0, focus_z: 7, aperture: 0.32 },
-    overrides: { df_sw: { hidden: true } },
+    overrides: { df_sw: { hidden: true }, df_runner: { hidden: true } },
     extra_layers: [...letterbox(), ...subtitle("s11_sub", "深林尽头，一扇点着暖灯的小木屋出现在眼前。", 2.6)],
   }),
   addShot({
@@ -457,7 +580,7 @@ const shots = [
     camera: { position: kf([[0, [80, 16]], [2.6, [180, 24], "ease_in_out"]]), zoom: kf([[0, 1.05], [2.6, 1.2, "ease_in_out"]]), roll: 0, z: 0, perspective: 0, focus_z: 10, aperture: 0.25 },
     transition_out: { kind: "fade", duration: 0.45 },
     overrides: {
-      df_sw: { transform: { position: kf([[0, [680, 462]], [2.6, [950, 488], "ease_out"]]), scale: kf([[0, [0.54, 0.54]], [2.6, [0.36, 0.36]]]) } },
+      df_runner: { transform: { position: kf([[0, [620, 466]], [2.6, [950, 492], "ease_out"]]), scale: kf([[0, [0.92, 0.92]], [2.6, [0.58, 0.58]]]) } },
     },
     extra_layers: [...letterbox()],
   }),
@@ -479,7 +602,7 @@ const shots = [
     stage: "stage_cottage_apple",
     duration: 2.8,
     camera: { position: kf([[0, [118, 82]], [2.8, [120, 82], "ease_in_out"]]), zoom: kf([[0, 1.75], [2.8, 2.25, "cubic_bezier(0.22,1,0.36,1)"]]), roll: 0, z: 0, perspective: 0, focus_z: 12, aperture: 0.4 },
-    overrides: { c_sw: { hidden: true } },
+    overrides: { c_sw: { hidden: true }, c_dw1: { hidden: true }, c_dw2: { hidden: true }, c_dw3: { hidden: true } },
     extra_layers: [...letterbox(), ...subtitle("s14_sub", "直到伪装成农妇的王后，递出一枚半红半白的毒苹果。", 2.8)],
   }),
   addShot({
@@ -496,6 +619,9 @@ const shots = [
     },
     overrides: {
       c_sw: { hidden: true },
+      c_dw1: { hidden: true },
+      c_dw2: { hidden: true },
+      c_dw3: { hidden: true },
       c_apple: {
         transform: {
           position: kf([[0, [760, 390]], [0.55, [760, 505], "bounce_out"], [2.4, [820, 512], "ease_out"]]),
@@ -529,6 +655,7 @@ const shots = [
     transition_in: { kind: "fade", duration: 0.6 },
     overrides: {
       g_sw: { transform: { position: [640, 448], scale: [0.54, 0.54], rotation: -84 }, symbol_instance: { slots: { eyes: "closed" } } },
+      g_prince: { transform: { opacity: 1, position: kf([[0, [240, 492]], [3.2, [318, 492], "ease_out"]]) } },
     },
     extra_layers: [...letterbox(), ...subtitle("s17_sub", "小矮人舍不得将她埋入泥土，造了一口透明玻璃棺守在山巅。", 3.2)],
   }),
@@ -611,7 +738,17 @@ const project = {
   duration: Number(t.toFixed(2)),
   canvas: { width: W, height: H, background: [14, 16, 26, 255] },
   assets: [],
-  audio: [],
+  audio: [
+    { id: "v01", source: "/audio/v01_window.wav", start: 0.4, volume: 0.95, kind: "voice" },
+    { id: "v02", source: "/audio/v02_queen_ask.wav", start: 11.9, volume: 0.95, kind: "voice" },
+    { id: "v03", source: "/audio/v03_mirror.wav", start: 15.1, volume: 0.95, kind: "voice" },
+    { id: "v04", source: "/audio/v04_order.wav", start: 20.5, volume: 0.95, kind: "voice" },
+    { id: "v05", source: "/audio/v05_forest.wav", start: 23.0, volume: 0.95, kind: "voice" },
+    { id: "v06", source: "/audio/v06_cottage.wav", start: 33.4, volume: 0.95, kind: "voice" },
+    { id: "v07", source: "/audio/v07_apple.wav", start: 36.2, volume: 0.95, kind: "voice" },
+    { id: "v08", source: "/audio/v08_coffin.wav", start: 44.8, volume: 0.95, kind: "voice" },
+    { id: "v09", source: "/audio/v09_awake.wav", start: 50.6, volume: 0.95, kind: "voice" },
+  ],
   sound_cues: soundCues,
   symbols,
   stages,
