@@ -466,11 +466,11 @@ const VIEWER_HTML: &str = r#"<!doctype html>
         </div>
         <div class="form-grid" id="expVideoOpts">
           <div class="field">
-            <label for="expBitrate">视频画质</label>
+            <label for="expBitrate">视频画质（矢量优化）</label>
             <select id="expBitrate">
-              <option value="8000000">高画质</option>
-              <option value="4000000" selected>标准画质</option>
-              <option value="2000000">轻量体积</option>
+              <option value="2200000" data-qp="22">高画质（精细 · QP 22）</option>
+              <option value="1200000" data-qp="26" selected>标准画质（推荐 · QP 26）</option>
+              <option value="650000" data-qp="31">极轻体积（高压缩 · QP 31）</option>
             </select>
           </div>
           <div class="field" style="justify-content:flex-end;">
@@ -1321,20 +1321,31 @@ const VIEWER_HTML: &str = r#"<!doctype html>
       return await offline.startRendering();
     }
 
-    async function exportMp4WebCodecs(rawW, rawH, fps, bitrate, withAudio) {
+    async function exportMp4WebCodecs(rawW, rawH, fps, bitrate, withAudio, qp = 26) {
       const width = rawW & ~1;
       const height = rawH & ~1;
+      // Scale fallback VBR bitrate proportionally to pixel area relative to 720p
+      const areaScale = Math.max(0.45, Math.min(2.2, (width * height) / (1280 * 720)));
+      const scaledBitrate = Math.round(bitrate * areaScale);
       const codecs = ['avc1.640028', 'avc1.4d0028', 'avc1.420028', 'avc1.42001f'];
       let chosen = null;
+      let useQuantizer = false;
       for (const codec of codecs) {
-        const qualityCfg = { codec, width, height, bitrate, framerate: fps, bitrateMode: 'variable', latencyMode: 'quality', avc: { format: 'avc' } };
-        const supQ = await VideoEncoder.isConfigSupported(qualityCfg).catch(() => null);
-        if (supQ && supQ.supported) { chosen = qualityCfg; break; }
-        const basicCfg = { codec, width, height, bitrate, framerate: fps, avc: { format: 'avc' } };
-        const supB = await VideoEncoder.isConfigSupported(basicCfg).catch(() => null);
-        if (supB && supB.supported) { chosen = basicCfg; break; }
+        const qpCfg = { codec, width, height, framerate: fps, bitrateMode: 'quantizer', latencyMode: 'quality', avc: { format: 'avc' } };
+        const supQp = await VideoEncoder.isConfigSupported(qpCfg).catch(() => null);
+        if (supQp && supQp.supported) { chosen = qpCfg; useQuantizer = true; break; }
       }
-      if (!chosen) return false;
+      if (!chosen) {
+        for (const codec of codecs) {
+          const qualityCfg = { codec, width, height, bitrate: scaledBitrate, framerate: fps, bitrateMode: 'variable', latencyMode: 'quality', avc: { format: 'avc' } };
+          const supQ = await VideoEncoder.isConfigSupported(qualityCfg).catch(() => null);
+          if (supQ && supQ.supported) { chosen = qualityCfg; break; }
+          const basicCfg = { codec, width, height, bitrate: scaledBitrate, framerate: fps, avc: { format: 'avc' } };
+          const supB = await VideoEncoder.isConfigSupported(basicCfg).catch(() => null);
+          if (supB && supB.supported) { chosen = basicCfg; break; }
+        }
+      }
+      if (!chosen) return null;
 
       const vSamples = [];
       let avcC = null;
@@ -1403,7 +1414,8 @@ const VIEWER_HTML: &str = r#"<!doctype html>
         const isKey = shotKeyFrames.has(i) || framesSinceKey >= maxGop;
         framesSinceKey = isKey ? 1 : (framesSinceKey + 1);
         const vf = new VideoFrame(srcCanvas, { timestamp: i * frameDurUs, duration: frameDurUs });
-        venc.encode(vf, { keyFrame: isKey });
+        const encOpts = useQuantizer ? { keyFrame: isKey, avc: { quantizer: qp } } : { keyFrame: isKey };
+        venc.encode(vf, encOpts);
         vf.close();
         while (venc.encodeQueueSize > 6) await new Promise(res => setTimeout(res, 8));
         setExpProgress(((i + 1) / totalFrames) * 84, `正在渲染并编码第 ${i + 1} / ${totalFrames} 帧...`);
@@ -1424,7 +1436,7 @@ const VIEWER_HTML: &str = r#"<!doctype html>
           if (abuf) {
             aSampleRate = abuf.sampleRate;
             aChannels = Math.min(2, abuf.numberOfChannels);
-            const aCfg = { codec: 'mp4a.40.2', sampleRate: aSampleRate, numberOfChannels: aChannels, bitrate: 192000 };
+            const aCfg = { codec: 'mp4a.40.2', sampleRate: aSampleRate, numberOfChannels: aChannels, bitrate: 128000 };
             const aSup = await AudioEncoder.isConfigSupported(aCfg).catch(() => null);
             if (aSup && aSup.supported) {
               const aenc = new AudioEncoder({
@@ -1475,7 +1487,7 @@ const VIEWER_HTML: &str = r#"<!doctype html>
       setExpProgress(96, '正在封装 FastStart 标准 MP4 容器...');
       const blob = muxMp4(width, height, fps, vSamples, avcC, aSamples, aSampleRate, aChannels, aAsc);
       downloadBlob(blob, `${meta.project}.mp4`);
-      return true;
+      return { sizeBytes: blob.size, mode: useQuantizer ? `QP ${qp}` : `${(scaledBitrate / 1e6).toFixed(1)}Mbps VBR` };
     }
 
     async function exportVideoInBrowser(targetFmt, width, height, fps, bitrate) {
@@ -1522,7 +1534,8 @@ const VIEWER_HTML: &str = r#"<!doctype html>
     expStartBtn.onclick = async () => {
       const fmt = expFormat.value || 'html';
       const fps = parseInt(expFps.value, 10) || 24;
-      const bitrate = parseInt(expBitrate.value, 10) || 4000000;
+      const bitrate = parseInt(expBitrate.value, 10) || 1200000;
+      const qp = parseInt(expBitrate.selectedOptions?.[0]?.dataset?.qp || '26', 10) || 26;
       const includeAudio = expAudio.checked ? '1' : '0';
       let reqW = meta.canvas.width, reqH = meta.canvas.height;
       let resParams = '';
@@ -1542,9 +1555,10 @@ const VIEWER_HTML: &str = r#"<!doctype html>
       try {
         if (fmt === 'mp4' && (canUseFastVectorCanvas() || !serverHasFfmpeg) && typeof VideoEncoder !== 'undefined') {
           setExpProgress(2, '正在准备导出 MP4...');
-          const ok = await exportMp4WebCodecs(reqW, reqH, fps, bitrate, expAudio.checked);
-          if (ok) {
-            setExpProgress(100, '导出完成，已开始下载！');
+          const res = await exportMp4WebCodecs(reqW, reqH, fps, bitrate, expAudio.checked, qp);
+          if (res) {
+            const mb = (res.sizeBytes / (1024 * 1024)).toFixed(2);
+            setExpProgress(100, `导出完成（${mb} MB · ${res.mode}），已开始下载！`);
           } else {
             await exportVideoInBrowser(fmt, reqW, reqH, fps, bitrate);
             setExpProgress(100, '导出完成，已开始下载！');
