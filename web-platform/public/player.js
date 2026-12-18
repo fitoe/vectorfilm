@@ -328,12 +328,28 @@
         if (atTime >= endAt) continue;
         const src = ac.createBufferSource();
         src.buffer = buf;
+        if (tr.rate && tr.rate > 0.25 && tr.rate < 4) src.playbackRate.value = tr.rate;
+        if (tr.detune) src.detune.value = tr.detune;
         const g = ac.createGain();
         g.gain.value = tr.volume ?? 1.0;
-        src.connect(g);
-        if (tr.kind === "voice") g.connect(this.voiceAnalyser);
-        else if (tr.kind === "bgm") g.connect(this.bgmGain);
-        else g.connect(this._audioOut());
+        let head = src;
+        if (tr.lowpass && tr.lowpass > 80) {
+          const lp = ac.createBiquadFilter();
+          lp.type = "lowpass";
+          lp.frequency.value = tr.lowpass;
+          head.connect(lp);
+          head = lp;
+        }
+        head.connect(g);
+        const dest = tr.kind === "voice" ? this.voiceAnalyser : tr.kind === "bgm" ? this.bgmGain : this._audioOut();
+        g.connect(dest);
+        if (tr.echo && tr.echo > 0.01) {
+          const dl = ac.createDelay(1.0);
+          dl.delayTime.value = tr.echo_delay || 0.16;
+          const eg = ac.createGain();
+          eg.gain.value = Math.min(0.65, tr.echo);
+          g.connect(dl).connect(eg).connect(dest);
+        }
 
         if (atTime <= startAt) {
           src.start(now + (startAt - atTime), 0);
@@ -923,12 +939,14 @@
         ctx.fill(p2d, fillRule);
 
         // Scene-Light Auto Cel-Shading & Rim Light (clipped strictly to silhouette!)
-        if (celShade && this._curLight) {
+        const sp = this.project?.style_profile;
+        const effCel = celShade !== undefined ? celShade : sp?.default_cel_shade;
+        if (effCel && this._curLight) {
           const sl = this._curLight;
           const ang = ((sl.angle_deg ?? 35) * Math.PI) / 180;
           const lx = Math.cos(ang), ly = Math.sin(ang);
-          const rimStrength = typeof celShade === "object" ? (celShade.rim ?? 1) : 1;
-          const shStrength = typeof celShade === "object" ? (celShade.shadow ?? 0.85) : 0.85;
+          const rimStrength = typeof effCel === "object" ? (effCel.rim ?? 1) : 1;
+          const shStrength = typeof effCel === "object" ? (effCel.shadow ?? 0.85) : 0.85;
           ctx.save();
           ctx.clip(p2d, fillRule);
           if (shStrength > 0.01 && sl.shadow_color) {
@@ -958,7 +976,8 @@
       }
 
       if (vs.stroke) {
-        const w = this._sample(vs.stroke.width, t, 1);
+        const sp = this.project?.style_profile;
+        const w = this._sample(vs.stroke.width, t, 1) * (sp?.stroke_scale ?? 1);
         if (w > 0.05) {
           const col = this._rgba(this._sample(vs.stroke.color, t, [255, 255, 255, 255]), 1);
           if (vs.stroke.taper && !isDynamic) {
@@ -971,7 +990,7 @@
             ctx.strokeStyle = col;
             ctx.lineCap = "round";
             ctx.lineJoin = "round";
-            if (vs.stroke.ink) {
+            if (vs.stroke.ink || sp?.force_ink) {
               ctx.save();
               ctx.translate(0.7, 0.9);
               ctx.lineWidth = w * 1.18;
@@ -1373,8 +1392,11 @@
         ctx.restore();
       }
 
+      const sp = this.project?.style_profile || {};
       const pp = shot.post_process || {};
-      if (pp.bloom > 0.01) {
+      const bloomAmt = pp.bloom ?? sp.bloom ?? 0;
+      const grainAmt = pp.grain ?? sp.grain ?? 0;
+      if (bloomAmt > 0.01) {
         const bw = Math.max(64, Math.round(W / 8));
         const bh = Math.max(36, Math.round(H / 8));
         if (!this.bloomCanvas || this.bloomCanvas.width !== bw || this.bloomCanvas.height !== bh) {
@@ -1387,7 +1409,7 @@
         this.bloomCtx.drawImage(this.canvas, 0, 0, bw, bh);
         ctx.save();
         ctx.globalCompositeOperation = "screen";
-        ctx.globalAlpha = Math.min(0.42, pp.bloom);
+        ctx.globalAlpha = Math.min(0.42, bloomAmt);
         ctx.filter = "blur(8px)";
         ctx.drawImage(this.bloomCanvas, 0, 0, W, H);
         ctx.restore();
@@ -1399,7 +1421,7 @@
         ctx.fillStyle = vg;
         ctx.fillRect(0, 0, W, H);
       }
-      if (pp.grain > 0.005) {
+      if (grainAmt > 0.005) {
         const tile = this._ensureGrainCanvas();
         const pat = ctx.createPattern(tile, "repeat");
         if (pat) {
@@ -1408,7 +1430,7 @@
           const oy = (tick12 * 61) % 160;
           ctx.save();
           ctx.globalCompositeOperation = "overlay";
-          ctx.globalAlpha = Math.min(0.22, pp.grain);
+          ctx.globalAlpha = Math.min(0.22, grainAmt);
           ctx.translate(-ox, -oy);
           ctx.fillStyle = pat;
           ctx.fillRect(ox, oy, W + 160, H + 160);
