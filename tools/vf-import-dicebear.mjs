@@ -127,29 +127,89 @@ function parseDiceBearSvgToRiggedHead(svgText, { targetWidth = 148, headOriginY 
     }
   }
 
-  // Helper: compute exact bounding-box center of an SVG path `d` string in local space
-  function pathCenter(d) {
-    const nums = d.match(/-?\d+(?:\.\d+)?/g);
-    if (!nums || nums.length < 4) return [vbW * 0.5, vbH * 0.5];
+  // Exact SVG path bounding-box calculator supporting ALL absolute & relative commands (M/m/L/l/H/h/V/v/C/c/S/s/Q/q/T/t/A/a/Z/z)
+  function pathBBox(d) {
+    const tokens = d.match(/[a-zA-Z]|[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?/g);
+    if (!tokens) return null;
+    let i = 0, cmd = "", cx = 0, cy = 0, sx = 0, sy = 0;
     let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-    for (let i = 0; i + 1 < nums.length; i += 2) {
-      const x = parseFloat(nums[i]), y = parseFloat(nums[i + 1]);
-      if (x < minX) minX = x;
-      if (x > maxX) maxX = x;
-      if (y < minY) minY = y;
-      if (y > maxY) maxY = y;
+    const rec = (x, y) => {
+      if (!isFinite(x) || !isFinite(y)) return;
+      if (x < minX) minX = x; if (x > maxX) maxX = x;
+      if (y < minY) minY = y; if (y > maxY) maxY = y;
+    };
+    const nextNum = () => parseFloat(tokens[i++]);
+    const isNum = () => i < tokens.length && !/^[a-zA-Z]$/.test(tokens[i]);
+    while (i < tokens.length) {
+      if (/^[a-zA-Z]$/.test(tokens[i])) cmd = tokens[i++];
+      if (cmd === "M" || cmd === "m") {
+        let first = true;
+        while (isNum()) {
+          const x = nextNum(), y = nextNum();
+          cx = cmd === "m" ? cx + x : x;
+          cy = cmd === "m" ? cy + y : y;
+          if (first) { sx = cx; sy = cy; first = false; }
+          rec(cx, cy);
+        }
+        cmd = cmd === "m" ? "l" : "L";
+      } else if (cmd === "L" || cmd === "l" || cmd === "T" || cmd === "t") {
+        while (isNum()) {
+          const x = nextNum(), y = nextNum();
+          cx = (cmd === "l" || cmd === "t") ? cx + x : x;
+          cy = (cmd === "l" || cmd === "t") ? cy + y : y;
+          rec(cx, cy);
+        }
+      } else if (cmd === "H" || cmd === "h") {
+        while (isNum()) { cx = cmd === "h" ? cx + nextNum() : nextNum(); rec(cx, cy); }
+      } else if (cmd === "V" || cmd === "v") {
+        while (isNum()) { cy = cmd === "v" ? cy + nextNum() : nextNum(); rec(cx, cy); }
+      } else if (cmd === "C" || cmd === "c") {
+        while (isNum()) {
+          const x1 = nextNum(), y1 = nextNum(), x2 = nextNum(), y2 = nextNum(), x = nextNum(), y = nextNum();
+          const ox = cmd === "c" ? cx : 0, oy = cmd === "c" ? cy : 0;
+          rec(ox + x1, oy + y1); rec(ox + x2, oy + y2);
+          cx = ox + x; cy = oy + y; rec(cx, cy);
+        }
+      } else if (cmd === "S" || cmd === "s" || cmd === "Q" || cmd === "q") {
+        while (isNum()) {
+          const x1 = nextNum(), y1 = nextNum(), x = nextNum(), y = nextNum();
+          const rel = cmd === "s" || cmd === "q";
+          const ox = rel ? cx : 0, oy = rel ? cy : 0;
+          rec(ox + x1, oy + y1);
+          cx = ox + x; cy = oy + y; rec(cx, cy);
+        }
+      } else if (cmd === "A" || cmd === "a") {
+        while (isNum()) {
+          nextNum(); nextNum(); nextNum(); nextNum(); nextNum();
+          const x = nextNum(), y = nextNum();
+          cx = cmd === "a" ? cx + x : x;
+          cy = cmd === "a" ? cy + y : y;
+          rec(cx, cy);
+        }
+      } else if (cmd === "Z" || cmd === "z") {
+        cx = sx; cy = sy;
+      } else {
+        i++;
+      }
     }
-    return [(minX + maxX) * 0.5, (minY + maxY) * 0.5];
+    return isFinite(minX) ? { minX, maxX, minY, maxY, cx: (minX + maxX) * 0.5, cy: (minY + maxY) * 0.5 } : null;
   }
 
-  // Compute shared center per feature group (eyes, brows, mouth) so all paths in a group scale around the same exact center
+  // Compute true aggregate bounding-box center per feature group (eyes, brows, mouth)
   const groupCenter = new Map();
-  for (const p of rawPaths) {
-    if (p.groupIdx >= 1 && p.groupIdx <= 3 && !groupCenter.has(p.groupIdx)) {
-      const grpPaths = rawPaths.filter((q) => q.groupIdx === p.groupIdx);
-      let sx = 0, sy = 0;
-      for (const q of grpPaths) { const [cx, cy] = pathCenter(q.d); sx += cx; sy += cy; }
-      groupCenter.set(p.groupIdx, [sx / grpPaths.length, sy / grpPaths.length]);
+  for (const gIdx of [1, 2, 3]) {
+    const grpPaths = rawPaths.filter((q) => q.groupIdx === gIdx);
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (const q of grpPaths) {
+      const bb = pathBBox(q.d);
+      if (!bb) continue;
+      if (bb.minX < minX) minX = bb.minX;
+      if (bb.maxX > maxX) maxX = bb.maxX;
+      if (bb.minY < minY) minY = bb.minY;
+      if (bb.maxY > maxY) maxY = bb.maxY;
+    }
+    if (isFinite(minX)) {
+      groupCenter.set(gIdx, [(minX + maxX) * 0.5, (minY + maxY) * 0.5]);
     }
   }
 
