@@ -1,12 +1,8 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
-import {
-  generateStoryFilmWithAI,
-  patchFilmProjectLocally,
-} from "./ai_director";
 import { randomToken, randomUserCode, resolveAuthUser, sha256Hex } from "./auth";
 import { handleMcpJsonRpc } from "./mcp";
-import type { ByokConfig, Env, FilmRow, VfPackRow } from "./types";
+import type { Env, FilmRow, VfPackRow } from "./types";
 
 interface AppEnv {
   Bindings: Env & { PUBLIC_BASE_URL?: string };
@@ -22,14 +18,6 @@ function getOrigin(reqUrl: string, configuredBase?: string): string {
     return u.origin;
   }
   return configuredBase || "https://tianmadao.com";
-}
-
-function readByokHeaders(headers: Headers): ByokConfig | undefined {
-  const apiKey = headers.get("x-ai-key") || undefined;
-  const baseUrl = headers.get("x-ai-base-url") || undefined;
-  const model = headers.get("x-ai-model") || undefined;
-  if (!apiKey) return undefined;
-  return { apiKey, baseUrl, model };
 }
 
 /** No-op in production: real showcase films are seeded via migrations + R2 uploads */
@@ -117,7 +105,7 @@ app.get("/api/films/:id/scene", async (c) => {
   return new Response(obj.body, {
     headers: {
       "Content-Type": "application/json; charset=utf-8",
-      "Cache-Control": "public, max-age=300",
+      "Cache-Control": "public, max-age=3600",
     },
   });
 });
@@ -229,22 +217,13 @@ app.get("/api/packs", async (c) => {
   return c.json({ packs: filtered });
 });
 
-// 7. AI Studio: One-Sentence / Short-Story Generation (Workers AI + BYOK) & Conversational Patch
-app.post("/api/studio/generate", async (c) => {
-  const body = await c.req.json<{ prompt: string; channel?: string }>();
-  if (!body.prompt?.trim()) return c.json({ error: "请输入一句话灵感或短文故事" }, 400);
-  const byok = readByokHeaders(c.req.raw.headers);
-  const result = await generateStoryFilmWithAI(c.env, body.prompt.trim(), body.channel, byok);
-  return c.json({ ok: true, ...result });
+// 7. Online AI Studio disabled (use local VectorFilm + MCP to create and publish)
+app.post("/api/studio/generate", (c) => {
+  return c.json({ error: "在线创作功能当前已关闭，请通过本地 VectorFilm 工具创作并上传发布。" }, 503);
 });
 
-app.post("/api/studio/patch", async (c) => {
-  const body = await c.req.json<{ project: Record<string, unknown>; instruction: string }>();
-  if (!body.project || !body.instruction?.trim()) {
-    return c.json({ error: "project and instruction required" }, 400);
-  }
-  const patched = patchFilmProjectLocally(body.project, body.instruction.trim());
-  return c.json({ ok: true, ...patched });
+app.post("/api/studio/patch", (c) => {
+  return c.json({ error: "在线创作功能当前已关闭，请在本地修改工程后重新发布。" }, 503);
 });
 
 // 8. Local AI Agent Device Flow Authorization (Antigravity / Cursor / Claude Code / CLI)

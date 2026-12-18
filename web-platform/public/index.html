@@ -222,13 +222,10 @@
       </div>
       <nav>
         <button class="nav-btn active" data-view="discover">作品广场</button>
-        <button class="nav-btn" data-view="studio">新建作品</button>
         <button class="nav-btn" data-view="packs">素材库</button>
         <button class="nav-btn" data-view="agents">本地接入</button>
       </nav>
-      <div class="header-actions">
-        <button class="btn" id="openByokBtn">模型配置</button>
-      </div>
+      <div class="header-actions"></div>
     </div>
   </header>
 
@@ -238,9 +235,8 @@
       <div class="page-head">
         <div>
           <h1 class="page-title">纯矢量动画广场</h1>
-          <p class="page-desc">这里收录的作品全部由 VectorFilm 引擎实时渲染，无位图视频流、体积极小，支持直接播放、检视镜头结构或在此基础上二次创作。</p>
+          <p class="page-desc">这里收录的作品全部由 VectorFilm 引擎实时渲染，无位图视频流、体积极小，支持直接播放或下载纯矢量工程文件。</p>
         </div>
-        <button class="btn accent" id="gotoCreateBtn">新建一部动画</button>
       </div>
 
       <div class="filter-bar">
@@ -445,7 +441,6 @@
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             <button id="watchLikeBtn" class="btn">赞 (0)</button>
-            <button id="watchRemixBtn" class="btn primary">基于此作品二创</button>
             <button id="watchDownloadBtn" class="btn">下载 .vf.json</button>
           </div>
         </div>
@@ -535,7 +530,6 @@
 
     document.querySelectorAll(".nav-btn").forEach((btn) => btn.addEventListener("click", () => switchView(btn.dataset.view)));
     $("brandHome").addEventListener("click", () => switchView("discover"));
-    $("gotoCreateBtn").addEventListener("click", () => switchView("studio"));
 
     // Prompt chips
     document.querySelectorAll(".prompt-chip").forEach((ch) => {
@@ -800,21 +794,6 @@
       if (!state.watchScene || !state.watchFilm) return;
       downloadJson(state.watchScene, `${state.watchFilm.id}.vf.json`);
     });
-    $("watchRemixBtn").addEventListener("click", () => {
-      if (!state.watchScene || !state.watchFilm) return;
-      state.currentDraft = structuredClone(state.watchScene);
-      state.currentMeta = {
-        title: `${state.watchFilm.title}（二创）`,
-        summary: state.watchFilm.summary,
-        channel: state.watchFilm.channel,
-        engine_used: "基于社区作品二创",
-        picked_packs: [],
-      };
-      state.remixParentId = state.watchFilm.id;
-      closeWatchModal();
-      switchView("studio");
-      showStudioDraft(state.currentMeta);
-    });
     $("commentSubmitBtn").addEventListener("click", async () => {
       if (!state.watchFilm) return;
       const content = $("commentInput").value.trim();
@@ -908,8 +887,8 @@
     }
     $("refreshTokensBtn").addEventListener("click", loadTokens);
 
-    // BYOK Modal
-    $("openByokBtn").addEventListener("click", () => {
+    // BYOK Modal (hidden while online studio is disabled)
+    if ($("openByokBtn")) $("openByokBtn").addEventListener("click", () => {
       const b = getByok();
       $("byokBaseUrl").value = b.baseUrl || "";
       $("byokApiKey").value = b.apiKey || "";
