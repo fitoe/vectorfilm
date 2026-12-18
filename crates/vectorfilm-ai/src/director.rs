@@ -775,6 +775,9 @@ pub fn direct_film(
             camera_shake,
             on_enter: Vec::new(),
             on_exit: Vec::new(),
+            on_key: Vec::new(),
+            on_event: Vec::new(),
+            on_tick: Vec::new(),
             ground_y: None,
             transition_in: if idx == 0 {
                 Some(Transition { kind: TransitionKind::Fade, duration: 0.45 })

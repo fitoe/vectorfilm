@@ -309,6 +309,9 @@ impl ScenePlanner for RuleBasedPlanner {
                 camera_shake: None,
             on_enter: Vec::new(),
             on_exit: Vec::new(),
+            on_key: Vec::new(),
+            on_event: Vec::new(),
+            on_tick: Vec::new(),
                 ground_y: None,
                 transition_in: Some(Transition {
                     kind: TransitionKind::Fade,
@@ -456,6 +459,9 @@ impl ScenePlanner for RuleBasedPlanner {
                 camera_shake: None,
             on_enter: Vec::new(),
             on_exit: Vec::new(),
+            on_key: Vec::new(),
+            on_event: Vec::new(),
+            on_tick: Vec::new(),
                 ground_y: None,
                 transition_in: None,
                 transition_out: Some(Transition {
@@ -647,6 +653,9 @@ impl ScenePlanner for RuleBasedPlanner {
                 camera_shake: None,
             on_enter: Vec::new(),
             on_exit: Vec::new(),
+            on_key: Vec::new(),
+            on_event: Vec::new(),
+            on_tick: Vec::new(),
                 ground_y: None,
                 transition_in: Some(Transition {
                     kind: TransitionKind::Fade,

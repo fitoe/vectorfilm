@@ -234,6 +234,9 @@ pub fn import_swf_bytes(
             camera_shake: None,
             on_enter: main_timeline.on_enter,
             on_exit: Vec::new(),
+            on_key: Vec::new(),
+            on_event: Vec::new(),
+            on_tick: Vec::new(),
             layers: main_timeline.layers,
         }],
     };

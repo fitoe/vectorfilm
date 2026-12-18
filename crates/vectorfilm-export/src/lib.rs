@@ -1349,6 +1349,9 @@ mod tests {
                 camera_shake: None,
                 on_enter: Vec::new(),
                 on_exit: Vec::new(),
+            on_key: Vec::new(),
+            on_event: Vec::new(),
+            on_tick: Vec::new(),
                 layers: vec![Layer {
                     id: "l1".to_string(),
                     parent: None,
@@ -1494,6 +1497,9 @@ mod tests {
                 camera_shake: None,
                 on_enter: Vec::new(),
                 on_exit: Vec::new(),
+            on_key: Vec::new(),
+            on_event: Vec::new(),
+            on_tick: Vec::new(),
                 layers: vec![Layer {
                     id: "hero_inst".to_string(),
                     parent: None,

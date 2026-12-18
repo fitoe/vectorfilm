@@ -555,6 +555,9 @@ fn build_title_card_shot(
         camera_shake: None,
         on_enter: Vec::new(),
         on_exit: Vec::new(),
+            on_key: Vec::new(),
+            on_event: Vec::new(),
+            on_tick: Vec::new(),
         layers: vec![plate_layer, title_layer, sub_layer],
     }
 }

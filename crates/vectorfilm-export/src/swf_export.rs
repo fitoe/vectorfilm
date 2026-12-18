@@ -900,6 +900,9 @@ mod tests {
                 camera_shake: None,
                 on_enter: vec![InteractiveAction::Stop],
                 on_exit: Vec::new(),
+            on_key: Vec::new(),
+            on_event: Vec::new(),
+            on_tick: Vec::new(),
                 layers: vec![
                     Layer {
                         id: "orb".to_string(),

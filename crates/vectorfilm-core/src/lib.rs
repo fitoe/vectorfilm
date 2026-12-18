@@ -152,6 +152,12 @@ pub struct Shot {
     pub on_enter: Vec<interactive::InteractiveAction>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub on_exit: Vec<interactive::InteractiveAction>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub on_key: Vec<interactive::KeyTrigger>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub on_event: Vec<interactive::EventTrigger>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub on_tick: Vec<interactive::InteractiveAction>,
     pub layers: Vec<Layer>,
 }
 
@@ -2028,6 +2034,9 @@ mod tests {
                 camera_shake: None,
                 on_enter: Vec::new(),
                 on_exit: Vec::new(),
+            on_key: Vec::new(),
+            on_event: Vec::new(),
+            on_tick: Vec::new(),
                 layers: vec![Layer {
                     id: "fox-main".to_string(),
                     parent: None,

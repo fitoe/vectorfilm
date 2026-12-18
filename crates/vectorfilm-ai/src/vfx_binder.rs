@@ -506,6 +506,9 @@ mod tests {
             camera_shake: None,
             on_enter: Vec::new(),
             on_exit: Vec::new(),
+            on_key: Vec::new(),
+            on_event: Vec::new(),
+            on_tick: Vec::new(),
             layers: Vec::new(),
         };
         let rep = bind_semantic_vfx(&mut shot, "赛博朋克猫武士在雨夜屋顶挥剑决斗，月光洒下", "dramatic");

@@ -1,0 +1,171 @@
+{
+  "schema": "vectorfilm.scene/1.0",
+  "project": "vf-action-playground",
+  "duration": 10.0,
+  "canvas": { "width": 1280, "height": 720, "background": [10, 15, 30, 255] },
+  "assets": [],
+  "audio": [],
+  "variables": { "score": 0, "status": "WASD 移动飞船 / 拖拽能量球 / 点击脉冲按钮" },
+  "symbols": [
+    {
+      "id": "burst_ring",
+      "duration": 0.7,
+      "parts": [],
+      "layers": [
+        {
+          "id": "ring",
+          "vector_shape": {
+            "d": "M 0 -40 C 22 -40 40 -22 40 0 C 40 22 22 40 0 40 C -22 40 -40 22 -40 0 C -40 -22 -22 -40 0 -40 Z",
+            "stroke": { "color": [56, 189, 248, 255], "width": 4 }
+          },
+          "transform": {
+            "position": [0, 0],
+            "scale": { "keyframes": [[0.0, [0.4, 0.4]], [0.7, [2.6, 2.6], "ease_out"]] },
+            "opacity": { "keyframes": [[0.0, 1.0], [0.7, 0.0, "ease_out"]] }
+          }
+        }
+      ]
+    }
+  ],
+  "shots": [
+    {
+      "id": "playground",
+      "start": 0.0,
+      "duration": 10.0,
+      "background": [10, 15, 30, 255],
+      "camera": { "position": [0, 0], "zoom": 1.0 },
+      "on_enter": [
+        { "action": "stop" }
+      ],
+      "on_key": [
+        { "key": "ArrowRight", "event": "hold", "actions": [{ "action": "set_prop", "layer": "hero_ship", "prop": "dx", "expr": "360 * dt" }, { "action": "set_prop", "layer": "hero_ship", "prop": "rotation", "value": 90 }] },
+        { "key": "d", "event": "hold", "actions": [{ "action": "set_prop", "layer": "hero_ship", "prop": "dx", "expr": "360 * dt" }, { "action": "set_prop", "layer": "hero_ship", "prop": "rotation", "value": 90 }] },
+        { "key": "ArrowLeft", "event": "hold", "actions": [{ "action": "set_prop", "layer": "hero_ship", "prop": "dx", "expr": "-360 * dt" }, { "action": "set_prop", "layer": "hero_ship", "prop": "rotation", "value": -90 }] },
+        { "key": "a", "event": "hold", "actions": [{ "action": "set_prop", "layer": "hero_ship", "prop": "dx", "expr": "-360 * dt" }, { "action": "set_prop", "layer": "hero_ship", "prop": "rotation", "value": -90 }] },
+        { "key": "ArrowUp", "event": "hold", "actions": [{ "action": "set_prop", "layer": "hero_ship", "prop": "dy", "expr": "-360 * dt" }, { "action": "set_prop", "layer": "hero_ship", "prop": "rotation", "value": 0 }] },
+        { "key": "w", "event": "hold", "actions": [{ "action": "set_prop", "layer": "hero_ship", "prop": "dy", "expr": "-360 * dt" }, { "action": "set_prop", "layer": "hero_ship", "prop": "rotation", "value": 0 }] },
+        { "key": "ArrowDown", "event": "hold", "actions": [{ "action": "set_prop", "layer": "hero_ship", "prop": "dy", "expr": "360 * dt" }, { "action": "set_prop", "layer": "hero_ship", "prop": "rotation", "value": 180 }] },
+        { "key": "s", "event": "hold", "actions": [{ "action": "set_prop", "layer": "hero_ship", "prop": "dy", "expr": "360 * dt" }, { "action": "set_prop", "layer": "hero_ship", "prop": "rotation", "value": 180 }] },
+        { "key": " ", "event": "down", "actions": [{ "action": "emit", "event": "pulse_burst" }] }
+      ],
+      "on_event": [
+        {
+          "event": "goal_hit",
+          "actions": [
+            { "action": "eval_var", "name": "score", "expr": "clamp(score + 10, 0, 999)" },
+            { "action": "spawn", "symbol": "burst_ring", "id": "goal_fx", "x": 920, "y": 360, "scale": 1.2, "ttl": 0.7 },
+            { "action": "tween_prop", "layer": "goal_star", "prop": "scale_x", "to": 1.45, "duration": 0.16, "easing": "back_out" },
+            { "action": "tween_prop", "layer": "goal_star", "prop": "scale_y", "to": 1.45, "duration": 0.16, "easing": "back_out" },
+            { "action": "after", "delay": 0.18, "actions": [
+              { "action": "tween_prop", "layer": "goal_star", "prop": "scale_x", "to": 1.0, "duration": 0.25, "easing": "ease_out" },
+              { "action": "tween_prop", "layer": "goal_star", "prop": "scale_y", "to": 1.0, "duration": 0.25, "easing": "ease_out" }
+            ]},
+            {
+              "action": "if",
+              "expr": "score >= 30",
+              "then_actions": [{ "action": "set_var", "name": "status", "value": "能量满载！VF-Action 条件分支已触发" }],
+              "else_actions": [{ "action": "set_var", "name": "status", "value": "碰撞得分 +10！（继续冲刺到 30 分）" }]
+            }
+          ]
+        },
+        {
+          "event": "pulse_burst",
+          "actions": [
+            { "action": "eval_var", "name": "score", "expr": "score + 5" },
+            { "action": "spawn", "symbol": "burst_ring", "id": "pulse_fx", "x": 640, "y": 360, "scale": 1.5, "ttl": 0.7 },
+            { "action": "tween_prop", "layer": "btn_pulse", "prop": "scale_x", "to": 1.12, "duration": 0.12, "easing": "back_out" },
+            { "action": "after", "delay": 0.14, "actions": [
+              { "action": "tween_prop", "layer": "btn_pulse", "prop": "scale_x", "to": 1.0, "duration": 0.2, "easing": "ease_out" }
+            ]},
+            { "action": "set_var", "name": "status", "value": "释放全屏矢量脉冲（动态 Spawn + Tween）" }
+          ]
+        }
+      ],
+      "layers": [
+        {
+          "id": "bg_grid",
+          "vector_shape": {
+            "d": "M 0 0 L 1280 0 L 1280 720 L 0 720 Z",
+            "fill": { "kind": "radial_gradient", "center": [640, 360], "radius": 720, "color_inner": [24, 38, 72, 255], "color_outer": [8, 12, 24, 255] }
+          },
+          "transform": { "position": [0, 0] }
+        },
+        {
+          "id": "hud_title",
+          "text": { "content": "VectorFilm 原生 VF-Action 交互引擎", "font_size": 30, "color": [248, 250, 252, 255], "align": "left" },
+          "transform": { "position": [44, 34] }
+        },
+        {
+          "id": "hud_score",
+          "text": { "content": "SCORE: {{score}}", "font_size": 32, "color": [56, 189, 248, 255], "align": "right" },
+          "transform": { "position": [1236, 34] }
+        },
+        {
+          "id": "hud_status",
+          "text": { "content": "{{status}}", "font_size": 20, "color": [203, 213, 225, 255], "align": "center" },
+          "transform": { "position": [640, 660] }
+        },
+        {
+          "id": "goal_star",
+          "vector_shape": {
+            "d": "M 0 -58 L 16 -18 L 58 -18 L 24 8 L 36 50 L 0 24 L -36 50 L -24 8 L -58 -18 L -16 -18 Z",
+            "fill": { "kind": "solid", "color": [250, 204, 21, 255] },
+            "stroke": { "color": [254, 249, 195, 255], "width": 3 }
+          },
+          "filters": [{ "kind": "glow", "blur": 18, "color": [250, 204, 21, 180], "strength": 1.3 }],
+          "transform": { "position": [920, 360] }
+        },
+        {
+          "id": "energy_orb",
+          "vector_shape": {
+            "d": "M 0 -42 C 23 -42 42 -23 42 0 C 42 23 23 42 0 42 C -23 42 -42 23 -42 0 C -42 -23 -23 -42 0 -42 Z",
+            "fill": { "kind": "radial_gradient", "center": [-10, -10], "radius": 44, "color_inner": [253, 186, 116, 255], "color_outer": [234, 88, 12, 255] },
+            "stroke": { "color": [255, 237, 213, 255], "width": 3 }
+          },
+          "interaction": {
+            "draggable": true,
+            "drag_bounds": [80, 100, 1200, 620],
+            "on_drag_start": [{ "action": "set_var", "name": "status", "value": "正在拖拽能量球，拖向金色星星触发碰撞！" }],
+            "on_drag_end": [{ "action": "tween_prop", "layer": "energy_orb", "prop": "scale_x", "to": 1.0, "duration": 0.2 }],
+            "on_collide": [{ "target": "goal_star", "cooldown": 0.45, "actions": [{ "action": "emit", "event": "goal_hit" }] }]
+          },
+          "transform": { "position": [600, 360] }
+        },
+        {
+          "id": "hero_ship",
+          "vector_shape": {
+            "d": "M 0 -46 L 34 36 L 0 20 L -34 36 Z",
+            "fill": { "kind": "linear_gradient", "start": [0, -46], "end": [0, 36], "color_start": [56, 189, 248, 255], "color_end": [37, 99, 235, 255] },
+            "stroke": { "color": [224, 242, 254, 255], "width": 3 }
+          },
+          "filters": [{ "kind": "glow", "blur": 14, "color": [56, 189, 248, 180], "strength": 1.2 }],
+          "interaction": {
+            "cursor": "pointer",
+            "on_click": [{ "action": "tween_prop", "layer": "hero_ship", "prop": "rotation", "to": 360, "duration": 0.45, "easing": "ease_in_out" }],
+            "on_collide": [{ "target": "goal_star", "cooldown": 0.45, "actions": [{ "action": "emit", "event": "goal_hit" }] }]
+          },
+          "transform": { "position": [280, 360] }
+        },
+        {
+          "id": "btn_pulse",
+          "vector_shape": {
+            "d": "M -110 -28 L 110 -28 C 122 -28 130 -20 130 -8 L 130 8 C 130 20 122 28 110 28 L -110 28 C -122 28 -130 20 -130 8 L -130 -8 C -130 -20 -122 -28 -110 -28 Z",
+            "fill": { "kind": "solid", "color": [30, 64, 175, 255] },
+            "stroke": { "color": [96, 165, 250, 255], "width": 2.5 }
+          },
+          "interaction": {
+            "cursor": "pointer",
+            "on_click": [{ "action": "emit", "event": "pulse_burst" }]
+          },
+          "transform": { "position": [640, 560] }
+        },
+        {
+          "id": "btn_pulse_label",
+          "text": { "content": "⚡ 发射矢量脉冲 (+5)", "font_size": 20, "color": [255, 255, 255, 255], "align": "center" },
+          "anchor": "center",
+          "transform": { "position": [640, 560] }
+        }
+      ]
+    }
+  ]
+}
