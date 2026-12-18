@@ -372,6 +372,17 @@ pub struct BoneBinding {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ImageLayer {
+    pub source: String,
+    #[serde(default)]
+    pub width: Option<f32>,
+    #[serde(default)]
+    pub height: Option<f32>,
+    #[serde(default)]
+    pub anchor: Option<[f32; 2]>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct VideoLayer {
     pub source: String,
     #[serde(default = "default_video_width")]
@@ -482,6 +493,12 @@ pub struct Layer {
     pub interaction: Option<interactive::LayerInteraction>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub video: Option<VideoLayer>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<ImageLayer>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color_transform: Option<[f32; 8]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skew: Option<[f32; 2]>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -2062,6 +2079,9 @@ mod tests {
                     slot_variant: None,
                     interaction: None,
             video: None,
+            image: None,
+            color_transform: None,
+            skew: None,
                 }],
             }],
         }
@@ -2215,6 +2235,9 @@ mod tests {
             slot_variant: None,
             interaction: None,
             video: None,
+            image: None,
+            color_transform: None,
+            skew: None,
         });
 
         assert!(project.validate().is_ok());
@@ -2292,6 +2315,9 @@ mod tests {
             slot_variant: None,
             interaction: None,
             video: None,
+            image: None,
+            color_transform: None,
+            skew: None,
         });
 
         assert!(project.validate().is_ok());

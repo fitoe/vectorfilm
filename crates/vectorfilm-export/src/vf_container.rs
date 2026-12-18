@@ -54,6 +54,12 @@ pub fn inline_media_into_json(
             "audio/wav"
         } else if lower.ends_with(".webm") {
             "video/webm"
+        } else if lower.ends_with(".png") {
+            "image/png"
+        } else if lower.ends_with(".jpg") || lower.ends_with(".jpeg") {
+            "image/jpeg"
+        } else if lower.ends_with(".gif") {
+            "image/gif"
         } else {
             "video/mp4"
         };
@@ -71,7 +77,7 @@ pub fn inline_media_into_json(
         }
     }
 
-    let mut patch_layers = |layers: &mut Vec<serde_json::Value>| {
+    let patch_layers = |layers: &mut Vec<serde_json::Value>| {
         for l in layers.iter_mut() {
             if let Some(src) = l
                 .get("video")
@@ -82,6 +88,21 @@ pub fn inline_media_into_json(
                 if let Some(bytes) = media_bytes.get(&src) {
                     if let Some(vobj) = l.get_mut("video").and_then(|v| v.as_object_mut()) {
                         vobj.insert(
+                            "source".to_string(),
+                            serde_json::Value::String(encode_uri(&src, bytes)),
+                        );
+                    }
+                }
+            }
+            if let Some(src) = l
+                .get("image")
+                .and_then(|im| im.get("source"))
+                .and_then(|s| s.as_str())
+                .map(|s| s.to_string())
+            {
+                if let Some(bytes) = media_bytes.get(&src) {
+                    if let Some(iobj) = l.get_mut("image").and_then(|v| v.as_object_mut()) {
+                        iobj.insert(
                             "source".to_string(),
                             serde_json::Value::String(encode_uri(&src, bytes)),
                         );
@@ -160,7 +181,7 @@ pub fn export_vf_bytes(
         }
     }
 
-    // Inline any local video layers (`swf_video/*.mp4|webm`) as base64 data URIs too!
+    // Inline any local video (`swf_video/*.mp4|webm`) & image (`swf_images/*.png|jpg`) layers!
     let inline_video_layers = |layers: &mut Vec<serde_json::Value>| {
         for l in layers.iter_mut() {
             if let Some(src) = l
@@ -182,6 +203,34 @@ pub fn export_vf_bytes(
                     let b64 = base64::engine::general_purpose::STANDARD.encode(&vbytes);
                     if let Some(vobj) = l.get_mut("video").and_then(|v| v.as_object_mut()) {
                         vobj.insert(
+                            "source".to_string(),
+                            serde_json::Value::String(format!("data:{mime};base64,{b64}")),
+                        );
+                    }
+                }
+            }
+            if let Some(src) = l
+                .get("image")
+                .and_then(|im| im.get("source"))
+                .and_then(|s| s.as_str())
+                .map(|s| s.to_string())
+            {
+                if src.starts_with("data:") || src.starts_with("http://") || src.starts_with("https://") {
+                    continue;
+                }
+                let p = asset_base_dir.join(&src);
+                if let Ok(ibytes) = fs::read(&p) {
+                    let lower = src.to_ascii_lowercase();
+                    let mime = if lower.ends_with(".png") {
+                        "image/png"
+                    } else if lower.ends_with(".gif") {
+                        "image/gif"
+                    } else {
+                        "image/jpeg"
+                    };
+                    let b64 = base64::engine::general_purpose::STANDARD.encode(&ibytes);
+                    if let Some(iobj) = l.get_mut("image").and_then(|v| v.as_object_mut()) {
+                        iobj.insert(
                             "source".to_string(),
                             serde_json::Value::String(format!("data:{mime};base64,{b64}")),
                         );

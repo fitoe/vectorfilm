@@ -476,6 +476,9 @@ fn make_vfx_layer(
         slot_variant: None,
         interaction: None,
             video: None,
+            image: None,
+            color_transform: None,
+            skew: None,
     };
     configure(&mut layer);
     layer

@@ -48,6 +48,9 @@ fn blank_fx_layer(id: String, dur: f32) -> Layer {
         slot_variant: None,
         interaction: None,
             video: None,
+            image: None,
+            color_transform: None,
+            skew: None,
     }
 }
 

@@ -459,6 +459,9 @@ fn run(args: Args) -> Result<(), String> {
                 for a in &summary.extracted_audio {
                     media_map.insert(format!("swf_audio/{}", a.filename), a.bytes.clone());
                 }
+                for im in &summary.extracted_images {
+                    media_map.insert(format!("swf_images/{}", im.filename), im.bytes.clone());
+                }
                 for v in &summary.extracted_videos {
                     if let Some(transcoded) =
                         transcode_swf_flv_with_ffmpeg(&v.flv_bytes, v.has_alpha, ffmpeg.as_deref())
@@ -468,14 +471,16 @@ fn run(args: Args) -> Result<(), String> {
                 }
                 inline_media_into_json(&mut val, &media_map);
                 println!(
-                    "decoded SWF v{} ({}) in-memory: {}x{} @ {:.1}fps, {} frames, {} shapes, {} sounds, {} videos",
+                    "decoded SWF v{} ({}) in-memory: {}x{} @ {:.1}fps, {} frames, {} shapes, {} bitmaps, {} fonts, {} sounds, {} videos",
                     summary.version,
-                    if summary.compressed { "CWS" } else { "FWS" },
+                    if summary.compressed { "CWS/ZWS" } else { "FWS" },
                     summary.width,
                     summary.height,
                     summary.fps,
                     summary.frame_count,
                     summary.shape_count,
+                    summary.bitmap_count,
+                    summary.font_count,
                     summary.sound_count,
                     summary.video_count
                 );
@@ -717,6 +722,14 @@ fn run(args: Args) -> Result<(), String> {
                     fs::create_dir_all(&audio_dir).map_err(|e| e.to_string())?;
                     for a in &summary.extracted_audio {
                         fs::write(audio_dir.join(&a.filename), &a.bytes)
+                            .map_err(|e| e.to_string())?;
+                    }
+                }
+                if !summary.extracted_images.is_empty() {
+                    let img_dir = out_json.parent().unwrap_or(Path::new(".")).join("swf_images");
+                    fs::create_dir_all(&img_dir).map_err(|e| e.to_string())?;
+                    for im in &summary.extracted_images {
+                        fs::write(img_dir.join(&im.filename), &im.bytes)
                             .map_err(|e| e.to_string())?;
                     }
                 }
@@ -983,6 +996,13 @@ fn run(args: Args) -> Result<(), String> {
                 fs::create_dir_all(&audio_dir).map_err(|e| e.to_string())?;
                 for a in &summary.extracted_audio {
                     fs::write(audio_dir.join(&a.filename), &a.bytes).map_err(|e| e.to_string())?;
+                }
+            }
+            if !summary.extracted_images.is_empty() {
+                let img_dir = out.parent().unwrap_or(Path::new(".")).join("swf_images");
+                fs::create_dir_all(&img_dir).map_err(|e| e.to_string())?;
+                for im in &summary.extracted_images {
+                    fs::write(img_dir.join(&im.filename), &im.bytes).map_err(|e| e.to_string())?;
                 }
             }
             if !summary.extracted_videos.is_empty() {

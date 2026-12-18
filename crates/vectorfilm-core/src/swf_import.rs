@@ -14,16 +14,18 @@
 
 use crate::interactive::{InteractiveAction, LayerInteraction};
 use crate::vector::{
-    GradientStop, LoopMode, SymbolInstance, SymbolPart, SymbolPlayMode, VectorFill,
+    GradientStop, LayerFilter, LoopMode, SymbolInstance, SymbolPart, SymbolPlayMode, VectorFill,
     VectorPathKeyframe, VectorShape, VectorStroke, VectorSymbol,
 };
 use crate::{
-    Anchor, Animated, AudioTrack, BlendMode, Camera, Canvas, Easing, Keyframe, Keyframes, Layer,
-    Project, Shot, TextAlign, TextStyle, Transform, VideoLayer, Visibility,
+    Anchor, Animated, AudioTrack, BlendMode, Camera, Canvas, Easing, ImageLayer, Keyframe,
+    Keyframes, Layer, Project, Shot, TextAlign, TextStyle, Transform, VideoLayer, Visibility,
 };
 use flate2::read::ZlibDecoder;
+use flate2::write::ZlibEncoder;
+use flate2::Compression;
 use std::collections::{BTreeMap, HashMap};
-use std::io::Read;
+use std::io::{Read, Write};
 use std::path::Path;
 use thiserror::Error;
 
@@ -65,6 +67,15 @@ pub struct SwfExtractedVideo {
 }
 
 #[derive(Debug, Clone)]
+pub struct SwfExtractedImage {
+    pub char_id: u16,
+    pub filename: String,
+    pub width: u32,
+    pub height: u32,
+    pub bytes: Vec<u8>,
+}
+
+#[derive(Debug, Clone)]
 pub struct SwfImportSummary {
     pub version: u8,
     pub compressed: bool,
@@ -76,6 +87,8 @@ pub struct SwfImportSummary {
     pub morph_count: usize,
     pub button_count: usize,
     pub text_count: usize,
+    pub bitmap_count: usize,
+    pub font_count: usize,
     pub sprite_count: usize,
     pub sound_count: usize,
     pub video_count: usize,
@@ -84,6 +97,7 @@ pub struct SwfImportSummary {
     pub frame_labels: Vec<(u32, String)>,
     pub extracted_audio: Vec<SwfExtractedAudio>,
     pub extracted_videos: Vec<SwfExtractedVideo>,
+    pub extracted_images: Vec<SwfExtractedImage>,
 }
 
 /// Imports a `.swf` file from disk into a native VectorFilm `Project`.
@@ -107,24 +121,18 @@ pub fn import_swf_bytes(
 
     let sig = &bytes[0..3];
     let version = bytes[3];
-    let compressed = match sig {
-        b"FWS" => false,
-        b"CWS" => true,
-        b"ZWS" => {
-            return Err(SwfImportError::UnsupportedCompression("ZWS/LZMA".to_string()));
+    let (compressed, body): (bool, Vec<u8>) = match sig {
+        b"FWS" => (false, bytes[8..].to_vec()),
+        b"CWS" => {
+            let mut decoder = ZlibDecoder::new(&bytes[8..]);
+            let mut out = Vec::new();
+            decoder
+                .read_to_end(&mut out)
+                .map_err(|e| SwfImportError::DecompressFailed(e.to_string()))?;
+            (true, out)
         }
+        b"ZWS" => (true, decompress_zws_body(bytes)?),
         _ => return Err(SwfImportError::InvalidHeader),
-    };
-
-    let body: Vec<u8> = if compressed {
-        let mut decoder = ZlibDecoder::new(&bytes[8..]);
-        let mut out = Vec::new();
-        decoder
-            .read_to_end(&mut out)
-            .map_err(|e| SwfImportError::DecompressFailed(e.to_string()))?;
-        out
-    } else {
-        bytes[8..].to_vec()
     };
 
     let mut r = SwfReader::new(&body);
@@ -147,6 +155,8 @@ pub fn import_swf_bytes(
         sounds: HashMap::new(),
         stream_audio: None,
         videos: BTreeMap::new(),
+        images: BTreeMap::new(),
+        fonts: HashMap::new(),
         audio_tracks: Vec::new(),
         shape_count: 0,
         morph_count: 0,
@@ -187,6 +197,9 @@ pub fn import_swf_bytes(
         .into_values()
         .filter_map(|v| v.finalize(fps))
         .collect();
+    let extracted_images: Vec<SwfExtractedImage> = ctx.images.into_values().collect();
+    let bitmap_count = extracted_images.len();
+    let font_count = ctx.fonts.len();
     let sound_count = extracted_audio.len();
     let video_count = extracted_videos.len();
     let project = Project {
@@ -231,6 +244,8 @@ pub fn import_swf_bytes(
         morph_count: ctx.morph_count,
         button_count: ctx.button_count,
         text_count: ctx.text_count,
+        bitmap_count,
+        font_count,
         sprite_count: ctx.sprite_count,
         sound_count,
         video_count,
@@ -239,6 +254,7 @@ pub fn import_swf_bytes(
         frame_labels: main_timeline.frame_labels,
         extracted_audio,
         extracted_videos,
+        extracted_images,
     };
 
     Ok((project, summary))
@@ -317,6 +333,11 @@ impl SwfVideoStreamAccum {
     }
 }
 
+struct SwfFontDef {
+    em_scale: f32,
+    glyphs: Vec<Vec<SwfEdge>>,
+}
+
 struct SwfDecodeContext {
     fps: f32,
     background: [u8; 4],
@@ -326,6 +347,8 @@ struct SwfDecodeContext {
     sounds: HashMap<u16, SwfExtractedAudio>,
     stream_audio: Option<SwfStreamAudioAccum>,
     videos: BTreeMap<u16, SwfVideoStreamAccum>,
+    images: BTreeMap<u16, SwfExtractedImage>,
+    fonts: HashMap<u16, SwfFontDef>,
     audio_tracks: Vec<AudioTrack>,
     shape_count: usize,
     morph_count: usize,
@@ -349,6 +372,9 @@ struct ActiveInstance {
     depth: u16,
     clip_depth: Option<u16>,
     blend_mode: BlendMode,
+    filters: Vec<LayerFilter>,
+    color_transform: Option<[f32; 8]>,
+    skew: Option<[f32; 2]>,
     interaction: Option<LayerInteraction>,
     start_time: f32,
     end_time: f32,
@@ -416,7 +442,7 @@ impl ActiveInstance {
             clip_mask_d: None,
             is_mask: self.clip_depth.is_some(),
             masked_by,
-            filters: Vec::new(),
+            filters: self.filters,
             screen_space: false,
             asset: String::new(),
             text: None,
@@ -446,6 +472,9 @@ impl ActiveInstance {
             slot_variant: None,
             interaction: self.interaction,
             video: None,
+            image: None,
+            color_transform: self.color_transform,
+            skew: self.skew,
         }
     }
 }
@@ -725,6 +754,9 @@ fn parse_timeline_tags(
                             loop_video: false,
                             muted: true,
                         }),
+                        image: None,
+                        color_transform: None,
+                        skew: None,
                     };
                     ctx.char_to_symbol.insert(char_id, sym_id.clone());
                     ctx.symbols.push(VectorSymbol {
@@ -758,6 +790,44 @@ fn parse_timeline_tags(
                     }
                 }
             }
+            20 | 36 if is_root => {
+                // DefineBitsLossless (20) / DefineBitsLossless2 (36) -> pure-Rust PNG + ImageLayer symbol
+                let has_alpha = tag_code == 36;
+                if let Ok((img, sym)) = parse_define_bits_lossless(tag_bytes, has_alpha) {
+                    ctx.char_to_symbol.insert(img.char_id, sym.id.clone());
+                    ctx.symbols.push(sym);
+                    ctx.images.insert(img.char_id, img);
+                }
+            }
+            21 | 35 if is_root => {
+                // DefineBitsJPEG2 (21) / DefineBitsJPEG3 (35) -> JPEG/PNG + ImageLayer symbol
+                let is_v3 = tag_code == 35;
+                if let Ok((img, sym)) = parse_define_bits_jpeg(tag_bytes, is_v3) {
+                    ctx.char_to_symbol.insert(img.char_id, sym.id.clone());
+                    ctx.symbols.push(sym);
+                    ctx.images.insert(img.char_id, img);
+                }
+            }
+            10 | 48 | 75 if is_root => {
+                // DefineFont (10) / DefineFont2 (48) / DefineFont3 (75) -> glyph Bézier contours
+                let version = match tag_code {
+                    10 => 1,
+                    48 => 2,
+                    _ => 3,
+                };
+                if let Ok((font_id, font_def)) = parse_define_font(tag_bytes, version) {
+                    ctx.fonts.insert(font_id, font_def);
+                }
+            }
+            11 | 33 if is_root => {
+                // DefineText (11) / DefineText2 (33) -> static vector text rendered via glyph outlines
+                let is_v2 = tag_code == 33;
+                if let Ok((char_id, sym)) = parse_define_text(tag_bytes, is_v2, &ctx.fonts) {
+                    ctx.char_to_symbol.insert(char_id, sym.id.clone());
+                    ctx.symbols.push(sym);
+                    ctx.text_count += 1;
+                }
+            }
             39 if is_root => {
                 // DefineSprite (MovieClip)
                 let mut sr = SwfReader::new(tag_bytes);
@@ -783,21 +853,30 @@ fn parse_timeline_tags(
                 let is_v3 = tag_code == 70;
                 if let Ok(place) = parse_place_object(tag_bytes, is_v3) {
                     let t = frame_idx as f32 * frame_dt;
-                    let decomposed = place.matrix.map(|m| decompose_matrix(m, stage_offset));
+                    let decomposed = place.matrix.map(|m| decompose_matrix_with_skew(m, stage_offset));
 
                     if place.move_flag && place.character_id.is_none() {
                         // Modify existing instance at depth
                         if let Some(inst) = active_by_depth.get_mut(&place.depth) {
-                            if let Some((pos, scale, rot)) = decomposed {
+                            if let Some((pos, scale, rot, skew)) = decomposed {
                                 inst.current_pos = pos;
                                 inst.current_scale = scale;
                                 inst.current_rot = rot;
+                                if skew.is_some() {
+                                    inst.skew = skew;
+                                }
                             }
-                            if let Some(alpha) = place.alpha {
-                                inst.current_opacity = alpha;
+                            if let Some(cx) = place.cxform {
+                                inst.current_opacity = cx.alpha();
+                                if let Some(ct) = cx.to_rgb_tint() {
+                                    inst.color_transform = Some(ct);
+                                }
                             }
                             if let Some(bm) = place.blend_mode {
                                 inst.blend_mode = bm;
+                            }
+                            if !place.filters.is_empty() {
+                                inst.filters = place.filters;
                             }
                             if let Some(ratio) = place.ratio {
                                 inst.current_ratio = Some(ratio);
@@ -817,9 +896,10 @@ fn parse_timeline_tags(
                                 .filter(|s| !s.is_empty())
                                 .map(|s| format!("{s}_d{}_{}", place.depth, instance_seq))
                                 .unwrap_or_else(|| format!("d{}_{}_{}", place.depth, sym_id, instance_seq));
-                            let (pos, scale, rot) =
-                                decomposed.unwrap_or((stage_offset, [1.0, 1.0], 0.0));
-                            let opacity = place.alpha.unwrap_or(1.0);
+                            let (pos, scale, rot, skew) =
+                                decomposed.unwrap_or((stage_offset, [1.0, 1.0], 0.0, None));
+                            let opacity = place.cxform.map(|c| c.alpha()).unwrap_or(1.0);
+                            let color_transform = place.cxform.and_then(|c| c.to_rgb_tint());
                             let interaction = ctx.button_interactions.get(&char_id).cloned();
                             active_by_depth.insert(
                                 place.depth,
@@ -829,6 +909,9 @@ fn parse_timeline_tags(
                                     depth: place.depth,
                                     clip_depth: place.clip_depth,
                                     blend_mode: place.blend_mode.unwrap_or(BlendMode::Normal),
+                                    filters: place.filters,
+                                    color_transform,
+                                    skew,
                                     interaction,
                                     start_time: t,
                                     end_time: t,
@@ -922,11 +1005,12 @@ struct PlaceObjectData {
     depth: u16,
     character_id: Option<u16>,
     matrix: Option<SwfMatrix>,
-    alpha: Option<f32>,
+    cxform: Option<SwfColorTransform>,
     ratio: Option<f32>,
     name: Option<String>,
     clip_depth: Option<u16>,
     blend_mode: Option<BlendMode>,
+    filters: Vec<LayerFilter>,
 }
 
 fn parse_place_object(bytes: &[u8], is_v3: bool) -> Result<PlaceObjectData, SwfImportError> {
@@ -954,8 +1038,8 @@ fn parse_place_object(bytes: &[u8], is_v3: bool) -> Result<PlaceObjectData, SwfI
     }
     let character_id = if has_char { Some(r.read_u16()?) } else { None };
     let matrix = if has_matrix { Some(r.read_matrix()?) } else { None };
-    let alpha = if has_cxform {
-        Some(r.read_cxform_alpha()?)
+    let cxform = if has_cxform {
+        Some(r.read_cxform()?)
     } else {
         None
     };
@@ -970,10 +1054,11 @@ fn parse_place_object(bytes: &[u8], is_v3: bool) -> Result<PlaceObjectData, SwfI
     } else {
         None
     };
-    if is_v3 && has_filter_list {
-        // Filter list has variable length; we stop before blend_mode if complex filters appear
-        let _ = skip_filter_list(&mut r);
-    }
+    let filters = if is_v3 && has_filter_list {
+        parse_filter_list(&mut r).unwrap_or_default()
+    } else {
+        Vec::new()
+    };
     let blend_mode = if is_v3 && has_blend_mode && r.remaining() >= 1 {
         let bm = r.read_u8()?;
         Some(map_swf_blend_mode(bm))
@@ -987,42 +1072,72 @@ fn parse_place_object(bytes: &[u8], is_v3: bool) -> Result<PlaceObjectData, SwfI
         depth,
         character_id,
         matrix,
-        alpha,
+        cxform,
         ratio,
         name,
         clip_depth,
         blend_mode,
+        filters,
     })
 }
 
-fn skip_filter_list(r: &mut SwfReader<'_>) -> Result<(), SwfImportError> {
+fn parse_filter_list(r: &mut SwfReader<'_>) -> Result<Vec<LayerFilter>, SwfImportError> {
     let count = r.read_u8()?;
+    let mut filters = Vec::new();
     for _ in 0..count {
         let filter_id = r.read_u8()?;
         match filter_id {
             0 => {
-                // DropShadowFilter: 4 + 4 + 4 + 4 + 4 + 2 + 1 = 23 bytes
-                let _ = r.read_slice(23)?;
+                // DropShadowFilter: RGBA (4) + blurX (16.16) + blurY (16.16) + angle (16.16) + distance (16.16) + strength (8.8) + flags (1)
+                let color = r.read_rgba()?;
+                let blur_x = r.read_u32()? as i32 as f32 / 65536.0;
+                let blur_y = r.read_u32()? as i32 as f32 / 65536.0;
+                let angle = r.read_u32()? as i32 as f32 / 65536.0;
+                let distance = r.read_u32()? as i32 as f32 / 65536.0;
+                let _strength = r.read_u16()?;
+                let _flags = r.read_u8()?;
+                filters.push(LayerFilter::DropShadow {
+                    offset: [distance * angle.cos(), distance * angle.sin()],
+                    blur: ((blur_x + blur_y) * 0.5).max(0.0),
+                    color: Animated::Static(color),
+                });
             }
             1 => {
-                // BlurFilter: 4 + 4 + 1 = 9 bytes
-                let _ = r.read_slice(9)?;
+                // BlurFilter: blurX (16.16) + blurY (16.16) + flags (1)
+                let blur_x = r.read_u32()? as i32 as f32 / 65536.0;
+                let blur_y = r.read_u32()? as i32 as f32 / 65536.0;
+                let _flags = r.read_u8()?;
+                filters.push(LayerFilter::Blur {
+                    radius: ((blur_x + blur_y) * 0.5).max(0.0),
+                });
             }
             2 => {
-                // GlowFilter: 4 + 4 + 4 + 2 + 1 = 15 bytes
-                let _ = r.read_slice(15)?;
+                // GlowFilter: RGBA (4) + blurX (16.16) + blurY (16.16) + strength (8.8) + flags (1)
+                let color = r.read_rgba()?;
+                let blur_x = r.read_u32()? as i32 as f32 / 65536.0;
+                let blur_y = r.read_u32()? as i32 as f32 / 65536.0;
+                let strength = (r.read_u16()? as f32 / 256.0).clamp(0.1, 3.0);
+                let _flags = r.read_u8()?;
+                filters.push(LayerFilter::Glow {
+                    blur: ((blur_x + blur_y) * 0.5).max(0.0),
+                    color: Animated::Static(color),
+                    strength,
+                });
             }
             3 => {
-                // BevelFilter: 4 + 4 + 4 + 4 + 4 + 4 + 2 + 1 = 27 bytes
                 let _ = r.read_slice(27)?;
             }
             6 => {
-                // ColorMatrixFilter: 20 * 4 = 80 bytes
                 let _ = r.read_slice(80)?;
             }
             _ => return Err(SwfImportError::UnexpectedEof("unknown filter")),
         }
     }
+    Ok(filters)
+}
+
+fn skip_filter_list(r: &mut SwfReader<'_>) -> Result<(), SwfImportError> {
+    let _ = parse_filter_list(r)?;
     Ok(())
 }
 
@@ -1953,6 +2068,9 @@ fn parse_define_button2(
                     slot_variant: Some(variant.to_string()),
                     interaction: None,
             video: None,
+            image: None,
+            color_transform: None,
+            skew: None,
                 });
             }
         }
@@ -2124,6 +2242,9 @@ fn parse_define_edit_text(bytes: &[u8]) -> Result<(u16, VectorSymbol), SwfImport
         slot_variant: None,
         interaction: None,
             video: None,
+            image: None,
+            color_transform: None,
+            skew: None,
     };
 
     Ok((
@@ -2402,6 +2523,542 @@ fn pack_swf_video_as_flv(codec_id: u8, fps: f32, frames: &[(u16, Vec<u8>)]) -> V
 }
 
 // ============================================================================
+// ZWS (SWF 13+ LZMA) Decompression via Local Python stdlib `lzma`
+// ============================================================================
+
+fn decompress_zws_body(bytes: &[u8]) -> Result<Vec<u8>, SwfImportError> {
+    if bytes.len() < 17 {
+        return Err(SwfImportError::InvalidHeader);
+    }
+    let uncompressed_len = u32::from_le_bytes([bytes[4], bytes[5], bytes[6], bytes[7]]);
+    let body_uncompressed = uncompressed_len.saturating_sub(8) as u64;
+    let lzma_props = &bytes[12..17];
+    let lzma_payload = &bytes[17..];
+
+    // Standard 13-byte .lzma header: 5 bytes props + 8 bytes LE uncompressed size
+    let mut lzma_stream = Vec::with_capacity(13 + lzma_payload.len());
+    lzma_stream.extend_from_slice(lzma_props);
+    lzma_stream.extend_from_slice(&body_uncompressed.to_le_bytes());
+    lzma_stream.extend_from_slice(lzma_payload);
+
+    let mut child = std::process::Command::new("python")
+        .args([
+            "-c",
+            "import sys, lzma; sys.stdout.buffer.write(lzma.decompress(sys.stdin.buffer.read()))",
+        ])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .map_err(|e| SwfImportError::DecompressFailed(format!("ZWS LZMA spawn failed: {e}")))?;
+
+    if let Some(mut stdin) = child.stdin.take() {
+        stdin
+            .write_all(&lzma_stream)
+            .map_err(|e| SwfImportError::DecompressFailed(e.to_string()))?;
+    }
+    let output = child
+        .wait_with_output()
+        .map_err(|e| SwfImportError::DecompressFailed(e.to_string()))?;
+    if !output.status.success() {
+        return Err(SwfImportError::DecompressFailed(
+            String::from_utf8_lossy(&output.stderr).to_string(),
+        ));
+    }
+    Ok(output.stdout)
+}
+
+// ============================================================================
+// Embedded Bitmaps: DefineBitsLossless(2) (20/36) & DefineBitsJPEG2/3 (21/35)
+// ============================================================================
+
+fn build_bitmap_symbol(char_id: u16, filename: &str, width: u32, height: u32) -> VectorSymbol {
+    let layer = Layer {
+        id: format!("bmp_{char_id}"),
+        parent: None,
+        bone: None,
+        rigid_body: None,
+        spring: None,
+        look_at: None,
+        face_rig: None,
+        skinned_ribbon: None,
+        water: None,
+        sph_fluid: None,
+        god_rays: None,
+        trail: None,
+        light: None,
+        weather: None,
+        vector_shape: None,
+        symbol_instance: None,
+        follow_path: None,
+        clip_mask_d: None,
+        is_mask: false,
+        masked_by: None,
+        filters: Vec::new(),
+        screen_space: false,
+        asset: String::new(),
+        text: None,
+        particles: None,
+        clip_rect: None,
+        anchor: Anchor::TopLeft,
+        behaviors: Vec::new(),
+        transform: Transform::default(),
+        visibility: Visibility::full_shot(),
+        blend_mode: BlendMode::Normal,
+        lip_sync: None,
+        ground: false,
+        ground_offset: 0.0,
+        parallax: None,
+        slot: None,
+        slot_variant: None,
+        interaction: None,
+        video: None,
+        image: Some(ImageLayer {
+            source: format!("swf_images/{filename}"),
+            width: if width > 0 { Some(width as f32) } else { None },
+            height: if height > 0 { Some(height as f32) } else { None },
+            anchor: Some([0.0, 0.0]),
+        }),
+        color_transform: None,
+        skew: None,
+    };
+    VectorSymbol {
+        id: format!("swf_bitmap_{char_id}"),
+        duration: 0.0,
+        parts: Vec::new(),
+        layers: vec![layer],
+        default_slots: HashMap::new(),
+    }
+}
+
+fn parse_define_bits_lossless(
+    bytes: &[u8],
+    has_alpha: bool,
+) -> Result<(SwfExtractedImage, VectorSymbol), SwfImportError> {
+    let mut r = SwfReader::new(bytes);
+    let char_id = r.read_u16()?;
+    let format = r.read_u8()?;
+    let width = r.read_u16()? as usize;
+    let height = r.read_u16()? as usize;
+    let color_table_size = if format == 3 {
+        (r.read_u8()? as usize) + 1
+    } else {
+        0
+    };
+    let compressed = r.read_slice(r.remaining())?;
+    let mut decoder = ZlibDecoder::new(compressed);
+    let mut raw = Vec::new();
+    decoder
+        .read_to_end(&mut raw)
+        .map_err(|e| SwfImportError::DecompressFailed(e.to_string()))?;
+
+    let mut rgba = vec![0u8; width * height * 4];
+    match format {
+        3 => {
+            // 8-bit colormapped
+            let entry_bytes = if has_alpha { 4 } else { 3 };
+            let pal_len = color_table_size * entry_bytes;
+            let stride = (width + 3) & !3;
+            for y in 0..height {
+                for x in 0..width {
+                    let idx_pos = pal_len + y * stride + x;
+                    let ci = *raw.get(idx_pos).unwrap_or(&0) as usize;
+                    let pe = ci * entry_bytes;
+                    let dst = (y * width + x) * 4;
+                    if pe + entry_bytes <= raw.len() {
+                        rgba[dst] = raw[pe];
+                        rgba[dst + 1] = raw[pe + 1];
+                        rgba[dst + 2] = raw[pe + 2];
+                        rgba[dst + 3] = if has_alpha { raw[pe + 3] } else { 255 };
+                    }
+                }
+            }
+        }
+        4 => {
+            // 15-bit RGB (padded to 32-bit rows)
+            let stride = ((width * 2) + 3) & !3;
+            for y in 0..height {
+                for x in 0..width {
+                    let pos = y * stride + x * 2;
+                    if pos + 2 <= raw.len() {
+                        let px = u16::from_be_bytes([raw[pos], raw[pos + 1]]);
+                        let dst = (y * width + x) * 4;
+                        rgba[dst] = (((px >> 10) & 0x1F) as u8) << 3;
+                        rgba[dst + 1] = (((px >> 5) & 0x1F) as u8) << 3;
+                        rgba[dst + 2] = ((px & 0x1F) as u8) << 3;
+                        rgba[dst + 3] = 255;
+                    }
+                }
+            }
+        }
+        5 => {
+            // 24/32-bit XRGB or ARGB (big-endian channel order in SWF!)
+            for y in 0..height {
+                for x in 0..width {
+                    let pos = (y * width + x) * 4;
+                    if pos + 4 <= raw.len() {
+                        let a = if has_alpha { raw[pos] } else { 255 };
+                        let r_ch = raw[pos + 1];
+                        let g_ch = raw[pos + 2];
+                        let b_ch = raw[pos + 3];
+                        // Un-premultiply if alpha in (0, 255)
+                        let (ru, gu, bu) = if has_alpha && a > 0 && a < 255 {
+                            let af = 255.0 / a as f32;
+                            (
+                                (r_ch as f32 * af).min(255.0) as u8,
+                                (g_ch as f32 * af).min(255.0) as u8,
+                                (b_ch as f32 * af).min(255.0) as u8,
+                            )
+                        } else {
+                            (r_ch, g_ch, b_ch)
+                        };
+                        rgba[pos] = ru;
+                        rgba[pos + 1] = gu;
+                        rgba[pos + 2] = bu;
+                        rgba[pos + 3] = a;
+                    }
+                }
+            }
+        }
+        _ => return Err(SwfImportError::UnexpectedEof("unknown lossless bitmap format")),
+    }
+
+    let png_bytes = encode_rgba_png(width as u32, height as u32, &rgba);
+    let filename = format!("swf_bmp_{char_id}.png");
+    let sym = build_bitmap_symbol(char_id, &filename, width as u32, height as u32);
+    Ok((
+        SwfExtractedImage {
+            char_id,
+            filename,
+            width: width as u32,
+            height: height as u32,
+            bytes: png_bytes,
+        },
+        sym,
+    ))
+}
+
+fn parse_define_bits_jpeg(
+    bytes: &[u8],
+    is_v3: bool,
+) -> Result<(SwfExtractedImage, VectorSymbol), SwfImportError> {
+    let mut r = SwfReader::new(bytes);
+    let char_id = r.read_u16()?;
+    let img_data = if is_v3 {
+        let alpha_offset = r.read_u32()? as usize;
+        let len = alpha_offset.min(r.remaining());
+        r.read_slice(len)?
+    } else {
+        r.read_slice(r.remaining())?
+    };
+
+    // Strip legacy Flash 4-byte EOI/SOI prefix (`FF D9 FF D8`) if present
+    let clean = if img_data.len() >= 4
+        && img_data[0] == 0xFF
+        && img_data[1] == 0xD9
+        && img_data[2] == 0xFF
+        && img_data[3] == 0xD8
+    {
+        &img_data[4..]
+    } else {
+        img_data
+    };
+
+    let ext = if clean.starts_with(&[0x89, b'P', b'N', b'G']) {
+        "png"
+    } else if clean.starts_with(b"GIF8") {
+        "gif"
+    } else {
+        "jpg"
+    };
+    let filename = format!("swf_bmp_{char_id}.{ext}");
+    let sym = build_bitmap_symbol(char_id, &filename, 0, 0);
+    Ok((
+        SwfExtractedImage {
+            char_id,
+            filename,
+            width: 0,
+            height: 0,
+            bytes: clean.to_vec(),
+        },
+        sym,
+    ))
+}
+
+/// Pure-Rust minimal lossless RGBA PNG encoder (uses `flate2` zlib + IEEE CRC32, zero extra crates).
+fn encode_rgba_png(width: u32, height: u32, rgba: &[u8]) -> Vec<u8> {
+    fn crc32_ieee(data: &[u8]) -> u32 {
+        let mut crc = 0xFFFF_FFFFu32;
+        for &b in data {
+            crc ^= b as u32;
+            for _ in 0..8 {
+                crc = if (crc & 1) != 0 {
+                    (crc >> 1) ^ 0xEDB8_8320
+                } else {
+                    crc >> 1
+                };
+            }
+        }
+        !crc
+    }
+    fn write_chunk(out: &mut Vec<u8>, tag: &[u8; 4], data: &[u8]) {
+        out.extend_from_slice(&(data.len() as u32).to_be_bytes());
+        let start = out.len();
+        out.extend_from_slice(tag);
+        out.extend_from_slice(data);
+        let crc = crc32_ieee(&out[start..]);
+        out.extend_from_slice(&crc.to_be_bytes());
+    }
+
+    let mut png = Vec::new();
+    png.extend_from_slice(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]);
+
+    let mut ihdr = Vec::with_capacity(13);
+    ihdr.extend_from_slice(&width.to_be_bytes());
+    ihdr.extend_from_slice(&height.to_be_bytes());
+    ihdr.push(8); // bit depth
+    ihdr.push(6); // RGBA
+    ihdr.push(0); // compression
+    ihdr.push(0); // filter
+    ihdr.push(0); // interlace
+    write_chunk(&mut png, b"IHDR", &ihdr);
+
+    let row_bytes = (width as usize) * 4;
+    let mut scanlines = Vec::with_capacity((row_bytes + 1) * (height as usize));
+    for y in 0..(height as usize) {
+        scanlines.push(0); // filter type 0 (None)
+        let row_start = y * row_bytes;
+        let row_end = (row_start + row_bytes).min(rgba.len());
+        scanlines.extend_from_slice(&rgba[row_start..row_end]);
+    }
+    let mut enc = ZlibEncoder::new(Vec::new(), Compression::default());
+    let _ = enc.write_all(&scanlines);
+    let idat = enc.finish().unwrap_or_default();
+    write_chunk(&mut png, b"IDAT", &idat);
+    write_chunk(&mut png, b"IEND", &[]);
+    png
+}
+
+// ============================================================================
+// Static Vector Fonts (DefineFont 1/2/3) & Static Text (DefineText 1/2)
+// ============================================================================
+
+fn parse_define_font(bytes: &[u8], version: u8) -> Result<(u16, SwfFontDef), SwfImportError> {
+    let mut r = SwfReader::new(bytes);
+    let font_id = r.read_u16()?;
+    if version == 1 {
+        let table_start = r.pos;
+        if r.remaining() < 2 {
+            return Ok((font_id, SwfFontDef { em_scale: 1024.0, glyphs: Vec::new() }));
+        }
+        let first_off = r.read_u16()? as usize;
+        let num_glyphs = first_off / 2;
+        let mut offsets = Vec::with_capacity(num_glyphs);
+        offsets.push(first_off);
+        for _ in 1..num_glyphs {
+            offsets.push(r.read_u16()? as usize);
+        }
+        let mut glyphs = Vec::with_capacity(num_glyphs);
+        for off in offsets {
+            let abs = table_start + off;
+            if abs < bytes.len() {
+                let mut gr = SwfReader::new(&bytes[abs..]);
+                let (fills, _) = read_shape_records_only(&mut gr).unwrap_or_default();
+                let edges: Vec<SwfEdge> = fills.into_values().flatten().collect();
+                glyphs.push(edges);
+            } else {
+                glyphs.push(Vec::new());
+            }
+        }
+        return Ok((font_id, SwfFontDef { em_scale: 1024.0, glyphs }));
+    }
+
+    // DefineFont2 (48) / DefineFont3 (75)
+    let flags = r.read_u8()?;
+    let wide_offsets = (flags & 0x08) != 0;
+    let _lang_code = r.read_u8()?;
+    let name_len = r.read_u8()? as usize;
+    let _font_name = r.read_slice(name_len)?;
+    let num_glyphs = r.read_u16()? as usize;
+    let table_start = r.pos;
+    let mut offsets = Vec::with_capacity(num_glyphs);
+    for _ in 0..num_glyphs {
+        let off = if wide_offsets {
+            r.read_u32()? as usize
+        } else {
+            r.read_u16()? as usize
+        };
+        offsets.push(off);
+    }
+    let mut glyphs = Vec::with_capacity(num_glyphs);
+    for off in offsets {
+        let abs = table_start + off;
+        if abs < bytes.len() {
+            let mut gr = SwfReader::new(&bytes[abs..]);
+            let (fills, _) = read_shape_records_only(&mut gr).unwrap_or_default();
+            let edges: Vec<SwfEdge> = fills.into_values().flatten().collect();
+            glyphs.push(edges);
+        } else {
+            glyphs.push(Vec::new());
+        }
+    }
+    let em_scale = if version >= 3 { 20480.0 } else { 1024.0 };
+    Ok((font_id, SwfFontDef { em_scale, glyphs }))
+}
+
+fn parse_define_text(
+    bytes: &[u8],
+    is_v2: bool,
+    fonts: &HashMap<u16, SwfFontDef>,
+) -> Result<(u16, VectorSymbol), SwfImportError> {
+    let mut r = SwfReader::new(bytes);
+    let char_id = r.read_u16()?;
+    let _bounds = r.read_rect()?;
+    let text_mat = r.read_matrix()?;
+    let glyph_bits = r.read_u8()? as usize;
+    let advance_bits = r.read_u8()? as usize;
+
+    let mut cur_font_id = 0u16;
+    let mut cur_color = [255u8, 255, 255, 255];
+    let mut cur_x = 0i32;
+    let mut cur_y = 0i32;
+    let mut cur_height = 240u16; // twips
+    let mut parts = Vec::new();
+    let mut rec_idx = 0usize;
+
+    while r.remaining() >= 1 {
+        let hdr = r.read_u8()?;
+        if hdr == 0 {
+            break;
+        }
+        let has_font = (hdr & 0x08) != 0;
+        let has_color = (hdr & 0x04) != 0;
+        let has_y = (hdr & 0x02) != 0;
+        let has_x = (hdr & 0x01) != 0;
+        if has_font {
+            cur_font_id = r.read_u16()?;
+        }
+        if has_color {
+            cur_color = if is_v2 { r.read_rgba()? } else { r.read_rgb()? };
+        }
+        if has_x {
+            cur_x = r.read_u16()? as i16 as i32;
+        }
+        if has_y {
+            cur_y = r.read_u16()? as i16 as i32;
+        }
+        if has_font {
+            cur_height = r.read_u16()?;
+        }
+        let glyph_count = r.read_u8()? as usize;
+        let mut run_edges: Vec<SwfEdge> = Vec::new();
+        let font_opt = fonts.get(&cur_font_id);
+        let scale = font_opt
+            .map(|f| (cur_height as f32) / f.em_scale.max(1.0))
+            .unwrap_or(1.0);
+
+        let xform_pt = |gx: i32, gy: i32, ox: i32, oy: i32| -> [i32; 2] {
+            let lx = (gx as f32 * scale) + (ox as f32);
+            let ly = (gy as f32 * scale) + (oy as f32);
+            let wx = text_mat.a * lx + text_mat.c * ly + (text_mat.tx as f32);
+            let wy = text_mat.b * lx + text_mat.d * ly + (text_mat.ty as f32);
+            [wx.round() as i32, wy.round() as i32]
+        };
+
+        for _ in 0..glyph_count {
+            let g_idx = r.read_ub(glyph_bits)? as usize;
+            let g_adv = r.read_sb(advance_bits)?;
+            if let Some(font) = font_opt {
+                if let Some(g_edges) = font.glyphs.get(g_idx) {
+                    for e in g_edges {
+                        match *e {
+                            SwfEdge::Line(a, b) => run_edges.push(SwfEdge::Line(
+                                xform_pt(a[0], a[1], cur_x, cur_y),
+                                xform_pt(b[0], b[1], cur_x, cur_y),
+                            )),
+                            SwfEdge::Quad(a, c, b) => run_edges.push(SwfEdge::Quad(
+                                xform_pt(a[0], a[1], cur_x, cur_y),
+                                xform_pt(c[0], c[1], cur_x, cur_y),
+                                xform_pt(b[0], b[1], cur_x, cur_y),
+                            )),
+                        }
+                    }
+                }
+            }
+            cur_x += g_adv;
+        }
+        r.align_byte();
+
+        if !run_edges.is_empty() {
+            let d = stitch_edges_to_svg_d(run_edges, true);
+            if !d.is_empty() {
+                rec_idx += 1;
+                parts.push(SymbolPart {
+                    id: format!("stxt_{char_id}_{rec_idx}"),
+                    offset: [0.0, 0.0],
+                    shape: VectorShape {
+                        d: Some(d),
+                        path_keyframes: Vec::new(),
+                        loop_mode: LoopMode::None,
+                        fill: Some(VectorFill::Solid {
+                            color: Animated::Static(cur_color),
+                        }),
+                        stroke: None,
+                        deforms: Vec::new(),
+                    },
+                });
+            }
+        }
+    }
+
+    Ok((
+        char_id,
+        VectorSymbol {
+            id: format!("swf_stext_{char_id}"),
+            duration: 0.0,
+            parts,
+            layers: Vec::new(),
+            default_slots: HashMap::new(),
+        },
+    ))
+}
+
+#[derive(Debug, Clone, Copy)]
+struct SwfColorTransform {
+    mult: [f32; 4], // [r, g, b, a] normalized (1.0 = identity)
+    add: [f32; 4],  // [r, g, b, a] in [-255..255]
+}
+
+impl SwfColorTransform {
+    fn alpha(&self) -> f32 {
+        (self.mult[3] + self.add[3] / 255.0).clamp(0.0, 1.0)
+    }
+
+    fn to_rgb_tint(&self) -> Option<[f32; 8]> {
+        let is_identity_rgb = (self.mult[0] - 1.0).abs() < 1e-3
+            && (self.mult[1] - 1.0).abs() < 1e-3
+            && (self.mult[2] - 1.0).abs() < 1e-3
+            && self.add[0].abs() < 0.5
+            && self.add[1].abs() < 0.5
+            && self.add[2].abs() < 0.5;
+        if is_identity_rgb {
+            None
+        } else {
+            Some([
+                self.mult[0],
+                self.mult[1],
+                self.mult[2],
+                self.mult[3],
+                self.add[0],
+                self.add[1],
+                self.add[2],
+                self.add[3],
+            ])
+        }
+    }
+}
+
+// ============================================================================
 // Low-level SWF Bit / Byte Reader
 // ============================================================================
 
@@ -2424,6 +3081,14 @@ struct SwfMatrix {
 }
 
 fn decompose_matrix(m: SwfMatrix, stage_offset: [f32; 2]) -> ([f32; 2], [f32; 2], f32) {
+    let (pos, scale, rot, _) = decompose_matrix_with_skew(m, stage_offset);
+    (pos, scale, rot)
+}
+
+fn decompose_matrix_with_skew(
+    m: SwfMatrix,
+    stage_offset: [f32; 2],
+) -> ([f32; 2], [f32; 2], f32, Option<[f32; 2]>) {
     let pos = [
         m.tx as f32 / TWIPS_PER_PX + stage_offset[0],
         m.ty as f32 / TWIPS_PER_PX + stage_offset[1],
@@ -2431,8 +3096,17 @@ fn decompose_matrix(m: SwfMatrix, stage_offset: [f32; 2]) -> ([f32; 2], [f32; 2]
     let det = m.a * m.d - m.b * m.c;
     let sx = m.a.hypot(m.b).max(1e-4);
     let sy = m.c.hypot(m.d).max(1e-4) * if det < 0.0 { -1.0 } else { 1.0 };
-    let rot_deg = m.b.atan2(m.a).to_degrees();
-    (pos, [sx, sy], rot_deg)
+    let rot_rad = m.b.atan2(m.a);
+    let rot_deg = rot_rad.to_degrees();
+    // Detect non-orthogonal 2D skew between X-axis (a, b) and Y-axis (c, d)
+    let y_angle = (-m.c).atan2(m.d);
+    let skew_x_deg = (y_angle - rot_rad).to_degrees();
+    let skew = if skew_x_deg.abs() > 0.2 && skew_x_deg.abs() < 85.0 {
+        Some([skew_x_deg, 0.0])
+    } else {
+        None
+    };
+    (pos, [sx, sy], rot_deg, skew)
 }
 
 struct SwfReader<'a> {
@@ -2609,28 +3283,31 @@ impl<'a> SwfReader<'a> {
         Ok(SwfMatrix { a, b, c, d, tx, ty })
     }
 
-    fn read_cxform_alpha(&mut self) -> Result<f32, SwfImportError> {
+    fn read_cxform(&mut self) -> Result<SwfColorTransform, SwfImportError> {
         self.align_byte();
         let has_add = self.read_ub(1)? != 0;
         let has_mult = self.read_ub(1)? != 0;
         let nbits = self.read_ub(4)? as usize;
-        let mut alpha_mult = 256i32;
-        let mut alpha_add = 0i32;
+        let mut mult = [1.0_f32; 4];
+        let mut add = [0.0_f32; 4];
         if has_mult {
-            let _r = self.read_sb(nbits)?;
-            let _g = self.read_sb(nbits)?;
-            let _b = self.read_sb(nbits)?;
-            alpha_mult = self.read_sb(nbits)?;
+            mult[0] = self.read_sb(nbits)? as f32 / 256.0;
+            mult[1] = self.read_sb(nbits)? as f32 / 256.0;
+            mult[2] = self.read_sb(nbits)? as f32 / 256.0;
+            mult[3] = self.read_sb(nbits)? as f32 / 256.0;
         }
         if has_add {
-            let _r = self.read_sb(nbits)?;
-            let _g = self.read_sb(nbits)?;
-            let _b = self.read_sb(nbits)?;
-            alpha_add = self.read_sb(nbits)?;
+            add[0] = self.read_sb(nbits)? as f32;
+            add[1] = self.read_sb(nbits)? as f32;
+            add[2] = self.read_sb(nbits)? as f32;
+            add[3] = self.read_sb(nbits)? as f32;
         }
         self.align_byte();
-        let alpha = ((alpha_mult as f32 / 256.0) + (alpha_add as f32 / 255.0)).clamp(0.0, 1.0);
-        Ok(alpha)
+        Ok(SwfColorTransform { mult, add })
+    }
+
+    fn read_cxform_alpha(&mut self) -> Result<f32, SwfImportError> {
+        Ok(self.read_cxform()?.alpha())
     }
 }
 
@@ -2994,5 +3671,133 @@ mod tests {
         assert_eq!(vid_layer.height, 240);
 
         project.validate().expect("media swf project must pass validate");
+    }
+
+    #[test]
+    fn imports_bitmaps_static_font_text_and_placeobject3_filters() {
+        let mut body = BitWriter::new();
+        body.push_rect(0, 12800, 0, 7200);
+        body.push_u16(24 * 256);
+        body.push_u16(1);
+        let mut tags = body.bytes;
+
+        // Tag 36: DefineBitsLossless2 (id=5, format=5 32-bit ARGB, 2x2 pixels)
+        let raw_argb = vec![
+            255, 255, 0, 0, 255, 0, 255, 0,
+            255, 0, 0, 255, 128, 128, 128, 128,
+        ];
+        let mut zenc = ZlibEncoder::new(Vec::new(), Compression::default());
+        zenc.write_all(&raw_argb).unwrap();
+        let zdata = zenc.finish().unwrap();
+        let mut bmp = BitWriter::new();
+        bmp.push_u16(5); // char_id
+        bmp.push_u8(5); // format 5 (32-bit ARGB)
+        bmp.push_u16(2); // width
+        bmp.push_u16(2); // height
+        bmp.bytes.extend_from_slice(&zdata);
+        push_tag(&mut tags, 36, &bmp.bytes);
+
+        // Tag 10: DefineFont (id=6, 1 square glyph)
+        let mut fnt = BitWriter::new();
+        fnt.push_u16(6); // font_id
+        fnt.push_u16(2); // offset table: 1 glyph at byte offset 2
+        // Minimal glyph SHAPE: fill_bits=1, line_bits=0, move(0,0), fill1=1, 4 edges
+        fnt.write_ub(1, 4);
+        fnt.write_ub(0, 4);
+        fnt.write_ub(0, 1); // non-edge
+        fnt.write_ub(0, 1); // new_styles
+        fnt.write_ub(0, 1); // line
+        fnt.write_ub(1, 1); // fill1
+        fnt.write_ub(0, 1); // fill0
+        fnt.write_ub(1, 1); // move_to
+        fnt.write_ub(10, 5);
+        fnt.write_sb(0, 10);
+        fnt.write_sb(0, 10);
+        fnt.write_ub(1, 1); // fill1 = 1
+        // right +400
+        fnt.write_ub(1, 1); fnt.write_ub(1, 1); fnt.write_ub(9, 4); fnt.write_ub(0, 1); fnt.write_ub(0, 1); fnt.write_sb(400, 11);
+        // down +400
+        fnt.write_ub(1, 1); fnt.write_ub(1, 1); fnt.write_ub(9, 4); fnt.write_ub(0, 1); fnt.write_ub(1, 1); fnt.write_sb(400, 11);
+        // left -400
+        fnt.write_ub(1, 1); fnt.write_ub(1, 1); fnt.write_ub(9, 4); fnt.write_ub(0, 1); fnt.write_ub(0, 1); fnt.write_sb(-400, 11);
+        // up -400
+        fnt.write_ub(1, 1); fnt.write_ub(1, 1); fnt.write_ub(9, 4); fnt.write_ub(0, 1); fnt.write_ub(1, 1); fnt.write_sb(-400, 11);
+        fnt.write_ub(0, 6);
+        fnt.align();
+        push_tag(&mut tags, 10, &fnt.bytes);
+
+        // Tag 11: DefineText (id=7, uses font 6, glyph 0)
+        let mut txt = BitWriter::new();
+        txt.push_u16(7);
+        txt.push_rect(0, 2000, 0, 1000);
+        txt.push_matrix_translate(0, 0);
+        txt.push_u8(4); // glyph_bits
+        txt.push_u8(10); // advance_bits
+        txt.push_u8(0x80 | 0x08 | 0x04); // style record: has_font | has_color
+        txt.push_u16(6); // font_id
+        txt.push_u8(255); txt.push_u8(220); txt.push_u8(80); // gold RGB
+        txt.push_u16(512); // height twips
+        txt.push_u8(1); // 1 glyph
+        txt.write_ub(0, 4); // glyph_index = 0
+        txt.write_sb(300, 10); // advance
+        txt.align();
+        txt.push_u8(0); // end text records
+        push_tag(&mut tags, 11, &txt.bytes);
+
+        // Tag 70: PlaceObject3 bitmap 5 with BlurFilter (id=1) + BlendMode Multiply (3)
+        let mut p3 = BitWriter::new();
+        p3.push_u8(0x04 | 0x02); // has_matrix | has_char
+        p3.push_u8(0x02 | 0x01); // has_blend_mode | has_filter_list
+        p3.push_u16(1); // depth
+        p3.push_u16(5); // bitmap char_id
+        p3.push_matrix_translate(200, 200);
+        // FilterList: 1 BlurFilter (blurX=8.0, blurY=8.0)
+        p3.push_u8(1);
+        p3.push_u8(1); // BlurFilter
+        p3.bytes.extend_from_slice(&(8u32 << 16).to_le_bytes());
+        p3.bytes.extend_from_slice(&(8u32 << 16).to_le_bytes());
+        p3.push_u8(1); // passes
+        p3.push_u8(3); // BlendMode::Multiply
+        push_tag(&mut tags, 70, &p3.bytes);
+
+        // PlaceObject2 static text 7 at depth 2
+        let mut pt = BitWriter::new();
+        pt.push_u8(0x04 | 0x02);
+        pt.push_u16(2);
+        pt.push_u16(7);
+        pt.push_matrix_translate(600, 600);
+        push_tag(&mut tags, 26, &pt.bytes);
+
+        push_tag(&mut tags, 1, &[]);
+        push_tag(&mut tags, 0, &[]);
+
+        let total_len = (8 + tags.len()) as u32;
+        let mut swf = Vec::with_capacity(8 + tags.len());
+        swf.extend_from_slice(b"FWS");
+        swf.push(10);
+        swf.extend_from_slice(&total_len.to_le_bytes());
+        swf.extend_from_slice(&tags);
+
+        let (project, summary) = import_swf_bytes(&swf, "full_swf").expect("import full_swf");
+        assert_eq!(summary.bitmap_count, 1);
+        assert_eq!(summary.font_count, 1);
+        assert_eq!(summary.text_count, 1);
+        assert_eq!(&summary.extracted_images[0].bytes[0..4], &[0x89, b'P', b'N', b'G']);
+
+        // Static text glyph compiled into vector symbol parts
+        let stxt = project.symbols.iter().find(|s| s.id == "swf_stext_7").unwrap();
+        assert_eq!(stxt.parts.len(), 1);
+        assert!(stxt.parts[0].shape.d.as_deref().unwrap().starts_with("M "));
+
+        // PlaceObject3 BlurFilter & BlendMode mapped onto main stage layer
+        let bmp_layer = &project.shots[0].layers[0];
+        assert_eq!(bmp_layer.blend_mode, BlendMode::Multiply);
+        assert_eq!(bmp_layer.filters.len(), 1);
+        match bmp_layer.filters[0] {
+            LayerFilter::Blur { radius } => assert!((radius - 8.0).abs() < 0.01),
+            ref other => panic!("expected Blur filter, got {other:?}"),
+        }
+
+        project.validate().expect("full_swf must pass validate");
     }
 }

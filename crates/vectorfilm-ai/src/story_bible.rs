@@ -243,6 +243,9 @@ pub fn adapt_written_story(
                 slot_variant: None,
                 interaction: None,
             video: None,
+            image: None,
+            color_transform: None,
+            skew: None,
             });
         }
     }
@@ -408,6 +411,9 @@ fn build_title_card_shot(
         slot_variant: None,
         interaction: None,
             video: None,
+            image: None,
+            color_transform: None,
+            skew: None,
     };
 
     let title_layer = Layer {
@@ -471,6 +477,9 @@ fn build_title_card_shot(
         slot_variant: None,
         interaction: None,
             video: None,
+            image: None,
+            color_transform: None,
+            skew: None,
     };
 
     let sub_layer = Layer {
@@ -526,6 +535,9 @@ fn build_title_card_shot(
         slot_variant: None,
         interaction: None,
             video: None,
+            image: None,
+            color_transform: None,
+            skew: None,
     };
 
     Shot {

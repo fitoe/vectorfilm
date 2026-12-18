@@ -235,6 +235,9 @@ impl ScenePlanner for RuleBasedPlanner {
                     slot_variant: None,
                     interaction: None,
             video: None,
+            image: None,
+            color_transform: None,
+            skew: None,
                 });
             }
             day_layers.push(Layer {
@@ -290,6 +293,9 @@ impl ScenePlanner for RuleBasedPlanner {
                 slot_variant: None,
                 interaction: None,
             video: None,
+            image: None,
+            color_transform: None,
+            skew: None,
             });
 
             shots.push(Shot {
@@ -376,6 +382,9 @@ impl ScenePlanner for RuleBasedPlanner {
                     slot_variant: None,
                     interaction: None,
             video: None,
+            image: None,
+            color_transform: None,
+            skew: None,
                 });
             }
             night_layers.push(Layer {
@@ -431,6 +440,9 @@ impl ScenePlanner for RuleBasedPlanner {
                 slot_variant: None,
                 interaction: None,
             video: None,
+            image: None,
+            color_transform: None,
+            skew: None,
             });
 
             shots.push(Shot {
@@ -503,6 +515,9 @@ impl ScenePlanner for RuleBasedPlanner {
                         slot_variant: None,
                         interaction: None,
             video: None,
+            image: None,
+            color_transform: None,
+            skew: None,
                     });
                 }
             }
@@ -551,6 +566,9 @@ impl ScenePlanner for RuleBasedPlanner {
                         slot_variant: None,
                         interaction: None,
             video: None,
+            image: None,
+            color_transform: None,
+            skew: None,
                     });
                 }
             }
@@ -607,6 +625,9 @@ impl ScenePlanner for RuleBasedPlanner {
                 slot_variant: None,
                 interaction: None,
             video: None,
+            image: None,
+            color_transform: None,
+            skew: None,
             });
 
             let bg_color = if has_night {

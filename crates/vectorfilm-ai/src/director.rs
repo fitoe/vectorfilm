@@ -1243,6 +1243,9 @@ fn base_layer(id: String, asset: String, transform: Transform, dur: f32) -> Laye
         slot_variant: None,
         interaction: None,
             video: None,
+            image: None,
+            color_transform: None,
+            skew: None,
     }
 }
 

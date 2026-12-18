@@ -2486,6 +2486,11 @@
           tf.position = [tf.position[0] + cam.position[0] * (1 - px), tf.position[1] + cam.position[1] * (1 - py)];
         }
         this._apply25D(ctx, tf, cam, l.screen_space);
+        if (Array.isArray(l.skew) && l.skew.length === 2) {
+          const sx = Math.tan(((l.skew[0] || 0) * Math.PI) / 180);
+          const sy = Math.tan(((l.skew[1] || 0) * Math.PI) / 180);
+          ctx.transform(1, sy, sx, 1, 0, 0);
+        }
         if (l.clip_mask_d) ctx.clip(this._path2d(l.clip_mask_d), "evenodd");
         if (Array.isArray(l.clip_rect) && l.clip_rect.length === 4) {
           ctx.beginPath();
@@ -2493,6 +2498,14 @@
           ctx.clip();
         }
         this._filters(ctx, l.filters, localT);
+        if (Array.isArray(l.color_transform) && l.color_transform.length >= 7) {
+          const [rm, gm, bm, , ra, ga, ba] = l.color_transform;
+          const lumMult = Math.max(0.05, (rm + gm + bm) / 3);
+          const lumAdd = (ra + ga + ba) / (3 * 255);
+          const br = Math.max(0.05, Math.min(3.5, lumMult + lumAdd));
+          const prevF = ctx.filter && ctx.filter !== "none" ? ctx.filter + " " : "";
+          ctx.filter = `${prevF}brightness(${br.toFixed(2)})`;
+        }
         // Camera Auto Depth-of-Field Blur (foreground/background optical bokeh!)
         if (!l.screen_space && cam.aperture > 0.001 && cam.focus_z !== undefined) {
           const dofBlur = Math.min(10, Math.abs((tf.z || 0) - cam.focus_z) * cam.aperture);

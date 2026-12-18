@@ -124,6 +124,9 @@ pub fn build_prince_symbol() -> VectorSymbol {
         slot_variant: None,
         interaction: None,
             video: None,
+            image: None,
+            color_transform: None,
+            skew: None,
     };
     cape_layer.transform.z = Animated::Static(-1.0);
     VectorSymbol {

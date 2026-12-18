@@ -147,6 +147,9 @@ fn make_part_layer(
         slot_variant: None,
         interaction: None,
             video: None,
+            image: None,
+            color_transform: None,
+            skew: None,
     }
 }
 
@@ -296,6 +299,9 @@ pub fn compile_humanoid_to_symbol(
         slot_variant: None,
         interaction: None,
             video: None,
+            image: None,
+            color_transform: None,
+            skew: None,
     });
 
     // 2. Flowing Cape (z = -3, behind everything!)

@@ -1418,6 +1418,9 @@ mod tests {
                     slot_variant: None,
                     interaction: None,
             video: None,
+            image: None,
+            color_transform: None,
+            skew: None,
                 }],
             }],
         };
@@ -1538,6 +1541,9 @@ mod tests {
                     slot_variant: None,
                     interaction: None,
             video: None,
+            image: None,
+            color_transform: None,
+            skew: None,
                 }],
             }],
         };

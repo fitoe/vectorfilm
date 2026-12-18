@@ -619,6 +619,9 @@ fn blank_layer(id: impl Into<String>, dur: f32) -> Layer {
         slot_variant: None,
         interaction: None,
             video: None,
+            image: None,
+            color_transform: None,
+            skew: None,
     }
 }
 

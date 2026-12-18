@@ -216,6 +216,9 @@ pub fn generate_rigged_character(
             slot_variant: None,
             interaction: None,
             video: None,
+            image: None,
+            color_transform: None,
+            skew: None,
         },
         Layer {
             id: format!("{char_id}-head-layer"),
@@ -268,6 +271,9 @@ pub fn generate_rigged_character(
             slot_variant: None,
             interaction: None,
             video: None,
+            image: None,
+            color_transform: None,
+            skew: None,
         },
         Layer {
             id: format!("{char_id}-arm-layer"),
@@ -320,6 +326,9 @@ pub fn generate_rigged_character(
             slot_variant: None,
             interaction: None,
             video: None,
+            image: None,
+            color_transform: None,
+            skew: None,
         },
     ];
 
