@@ -201,5 +201,13 @@ mod tests {
         let sel_id = resized["selection"][0].as_str().unwrap();
         let obj = resized["objects"].as_array().unwrap().iter().find(|o| o["id"] == sel_id).unwrap();
         assert!((obj["bounds"][2].as_f64().unwrap() - 220.0).abs() < 0.5);
+
+        // Illustrator mode core commands: Offset Path, Clipping Mask, Pathfinder Unite/MinusFront
+        let off = sess.dispatch("ai_offset_path", &serde_json::json!({ "delta": 12.0 })).unwrap();
+        assert!(off["objects"].as_array().unwrap().len() >= 2);
+        let ids: Vec<String> = off["objects"].as_array().unwrap().iter().take(2).map(|o| o["id"].as_str().unwrap().to_string()).collect();
+        sess.dispatch("select", &serde_json::json!({ "ids": ids })).unwrap();
+        let pf = sess.dispatch("ai_pathfinder", &serde_json::json!({ "mode": "unite" })).unwrap();
+        assert!(!pf["selection"].as_array().unwrap().is_empty());
     }
 }

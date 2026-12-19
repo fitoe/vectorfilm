@@ -20,8 +20,9 @@ use crate::model::{
     ObjectKind, ObjectStyle, SceneObject, Unit,
 };
 use crate::ops::{
-    cycle_node_type, delete_node, distribute_selection, fit_freehand_stroke, insert_node_at_t,
-    knife_split_path, reverse_path, rotate_path, scale_path, skew_path, AlignMode, HandleSide,
+    boolean_op, cycle_node_type, delete_node, distribute_selection, fit_freehand_stroke,
+    insert_node_at_t, knife_split_path, offset_path, reverse_path, rotate_path, scale_path,
+    skew_path, AlignMode, BooleanOp, HandleSide,
 };
 use crate::pdf_export::export_pdf_bytes;
 use serde::{Deserialize, Serialize};
@@ -676,6 +677,118 @@ impl EditorSession {
                 for id in self.engine.doc.selection.clone() {
                     if let Some(obj) = self.engine.doc.objects.get_mut(&id) {
                         obj.powerclip_parent = None;
+                    }
+                }
+                Ok(self.snapshot_json())
+            }
+            // ===== Adobe Illustrator Mode Core Commands =====
+            "ai_offset_path" => {
+                let delta = params.get("delta").and_then(|v| v.as_f64()).unwrap_or(14.0) as f32;
+                if let Some(id) = self.engine.doc.selection.first().cloned() {
+                    if let Some(base) = self.engine.doc.objects.get(&id).cloned() {
+                        let p = offset_path(&base.kind.to_editable_path(), delta);
+                        let new_id = self.alloc_id("offset");
+                        self.engine.execute(EditorCommand::AddObject(SceneObject {
+                            id: new_id,
+                            name: format!("{} (Offset)", base.name),
+                            kind: ObjectKind::Path(p),
+                            style: base.style,
+                            visible: true,
+                            locked: false,
+                            group_id: None,
+                            powerclip_parent: None,
+                        }));
+                    }
+                }
+                Ok(self.snapshot_json())
+            }
+            "ai_clipping_mask" => {
+                // Illustrator convention: top-most selected object clips all lower selected objects
+                if self.engine.doc.selection.len() >= 2 {
+                    let top_mask = self.engine.doc.selection.last().cloned().unwrap();
+                    for id in self.engine.doc.selection.iter().take(self.engine.doc.selection.len() - 1).cloned().collect::<Vec<_>>() {
+                        if let Some(obj) = self.engine.doc.objects.get_mut(&id) {
+                            obj.powerclip_parent = Some(top_mask.clone());
+                        }
+                    }
+                }
+                Ok(self.snapshot_json())
+            }
+            "ai_release_clipping_mask" => {
+                for id in self.engine.doc.selection.clone() {
+                    if let Some(obj) = self.engine.doc.objects.get_mut(&id) {
+                        obj.powerclip_parent = None;
+                    }
+                }
+                Ok(self.snapshot_json())
+            }
+            "ai_compound_path" => {
+                if self.engine.doc.selection.len() >= 2 {
+                    let id_a = self.engine.doc.selection[0].clone();
+                    let id_b = self.engine.doc.selection[1].clone();
+                    if let (Some(a), Some(b)) = (
+                        self.engine.doc.objects.get(&id_a).cloned(),
+                        self.engine.doc.objects.get(&id_b).cloned(),
+                    ) {
+                        let path = boolean_op(
+                            &a.kind.to_editable_path(),
+                            &b.kind.to_editable_path(),
+                            BooleanOp::Xor,
+                        );
+                        let res_id = self.alloc_id("compound");
+                        self.engine.execute(EditorCommand::DeleteSelected);
+                        self.engine.execute(EditorCommand::AddObject(SceneObject {
+                            id: res_id,
+                            name: "Compound Path".into(),
+                            kind: ObjectKind::Path(path),
+                            style: a.style,
+                            visible: true,
+                            locked: false,
+                            group_id: None,
+                            powerclip_parent: None,
+                        }));
+                    }
+                }
+                Ok(self.snapshot_json())
+            }
+            "ai_pathfinder" => {
+                if self.engine.doc.selection.len() >= 2 {
+                    let mode = params.get("mode").and_then(|v| v.as_str()).unwrap_or("unite");
+                    let id_a = self.engine.doc.selection[0].clone();
+                    let id_b = self.engine.doc.selection[1].clone();
+                    if let (Some(a), Some(b)) = (
+                        self.engine.doc.objects.get(&id_a).cloned(),
+                        self.engine.doc.objects.get(&id_b).cloned(),
+                    ) {
+                        let pa = a.kind.to_editable_path();
+                        let pb = b.kind.to_editable_path();
+                        let (path, label) = match mode {
+                            "minus_front" => (boolean_op(&pa, &pb, BooleanOp::Difference), "Minus Front"),
+                            "minus_back" => (boolean_op(&pb, &pa, BooleanOp::Difference), "Minus Back"),
+                            "intersect" | "crop" => (boolean_op(&pa, &pb, BooleanOp::Intersect), "Intersect"),
+                            "exclude" | "divide" => (boolean_op(&pa, &pb, BooleanOp::Xor), "Exclude"),
+                            _ => (boolean_op(&pa, &pb, BooleanOp::Union), "Unite"),
+                        };
+                        let res_id = self.alloc_id("pf");
+                        let mut st = a.style;
+                        if mode == "outline" {
+                            st.fill = None;
+                            if st.stroke.is_none() {
+                                st.stroke = Some([15, 23, 42, 255]);
+                                st.stroke_width = 1.5;
+                            }
+                        }
+                        self.engine.execute(EditorCommand::DeleteSelected);
+                        self.engine.execute(EditorCommand::AddObject(SceneObject {
+                            id: res_id,
+                            name: format!("Pathfinder ({label})"),
+                            kind: ObjectKind::Path(path),
+                            style: st,
+                            visible: true,
+                            locked: false,
+                            group_id: None,
+                            powerclip_parent: None,
+                        }));
                     }
                 }
                 Ok(self.snapshot_json())
