@@ -617,6 +617,64 @@ impl VectorRenderer for ResvgRenderer {
                                     paint.shader = sh;
                                 }
                             }
+                            vectorfilm_core::vector::EvaluatedVectorFill::MatrixRadialGradient {
+                                matrix,
+                                color_inner,
+                                color_outer,
+                                stops,
+                                ..
+                            } => {
+                                let skia_stops: Vec<resvg::tiny_skia::GradientStop> = if stops.len() >= 2 {
+                                    stops
+                                        .iter()
+                                        .map(|s| {
+                                            let c = Color::from_rgba(
+                                                s.color[0] as f32 / 255.0,
+                                                s.color[1] as f32 / 255.0,
+                                                s.color[2] as f32 / 255.0,
+                                                (s.color[3] as f32 / 255.0) * layer.transform.opacity,
+                                            )
+                                            .unwrap_or(Color::TRANSPARENT);
+                                            resvg::tiny_skia::GradientStop::new(s.offset, c)
+                                        })
+                                        .collect()
+                                } else {
+                                    let c0 = Color::from_rgba(
+                                        color_inner[0] as f32 / 255.0,
+                                        color_inner[1] as f32 / 255.0,
+                                        color_inner[2] as f32 / 255.0,
+                                        (color_inner[3] as f32 / 255.0) * layer.transform.opacity,
+                                    )
+                                    .unwrap_or(Color::TRANSPARENT);
+                                    let c1 = Color::from_rgba(
+                                        color_outer[0] as f32 / 255.0,
+                                        color_outer[1] as f32 / 255.0,
+                                        color_outer[2] as f32 / 255.0,
+                                        (color_outer[3] as f32 / 255.0) * layer.transform.opacity,
+                                    )
+                                    .unwrap_or(Color::TRANSPARENT);
+                                    vec![
+                                        resvg::tiny_skia::GradientStop::new(0.0, c0),
+                                        resvg::tiny_skia::GradientStop::new(1.0, c1),
+                                    ]
+                                };
+                                let gtf = SkiaTransform::from_row(
+                                    matrix[0], matrix[1], matrix[2], matrix[3], matrix[4], matrix[5],
+                                );
+                                if let Some(sh) = resvg::tiny_skia::RadialGradient::new(
+                                    resvg::tiny_skia::Point::from_xy(0.0, 0.0),
+                                    resvg::tiny_skia::Point::from_xy(0.0, 0.0),
+                                    819.2,
+                                    skia_stops,
+                                    resvg::tiny_skia::SpreadMode::Pad,
+                                    gtf,
+                                ) {
+                                    paint.shader = sh;
+                                }
+                            }
+                            vectorfilm_core::vector::EvaluatedVectorFill::Bitmap { .. } => {
+                                paint.set_color_rgba8(200, 200, 200, (255.0 * layer.transform.opacity) as u8);
+                            }
                         }
                         pixmap.fill_path(
                             &path,

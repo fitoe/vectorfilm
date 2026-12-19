@@ -332,6 +332,8 @@ pub fn adapt_written_story(
                     start: 0.0,
                     volume: 1.0,
                     kind: "master".to_string(),
+                    loop_count: None,
+                    stop_at: None,
                 });
             }
         }

@@ -108,8 +108,32 @@ pub fn inline_media_into_json(
         }
     };
 
+    let patch_parts = |parts: &mut Vec<serde_json::Value>| {
+        for p in parts.iter_mut() {
+            if let Some(fill) = p
+                .get_mut("shape")
+                .and_then(|s| s.get_mut("fill"))
+                .and_then(|f| f.as_object_mut())
+            {
+                if fill.get("kind").and_then(|k| k.as_str()) == Some("bitmap") {
+                    if let Some(src) = fill.get("source").and_then(|s| s.as_str()).map(|s| s.to_string()) {
+                        if let Some((mime, bytes)) = media_bytes.get(&src) {
+                            fill.insert(
+                                "source".to_string(),
+                                serde_json::Value::String(encode_uri(mime, bytes)),
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    };
+
     if let Some(syms) = raw.get_mut("symbols").and_then(|v| v.as_array_mut()) {
         for sym in syms.iter_mut() {
+            if let Some(parts) = sym.get_mut("parts").and_then(|v| v.as_array_mut()) {
+                patch_parts(parts);
+            }
             if let Some(layers) = sym.get_mut("layers").and_then(|v| v.as_array_mut()) {
                 patch_layers(layers);
             }
@@ -251,6 +275,28 @@ pub fn export_vf_bytes_with_media(
         for shot in shots.iter_mut() {
             if let Some(layers) = shot.get_mut("layers").and_then(|v| v.as_array_mut()) {
                 pack_layers(layers);
+            }
+        }
+    }
+    drop(pack_layers);
+    if let Some(syms) = bundled.get_mut("symbols").and_then(|v| v.as_array_mut()) {
+        for sym in syms.iter_mut() {
+            if let Some(parts) = sym.get_mut("parts").and_then(|v| v.as_array_mut()) {
+                for p in parts.iter_mut() {
+                    if let Some(fill) = p
+                        .get_mut("shape")
+                        .and_then(|s| s.get_mut("fill"))
+                        .and_then(|f| f.as_object_mut())
+                    {
+                        if fill.get("kind").and_then(|k| k.as_str()) == Some("bitmap") {
+                            if let Some(src) = fill.get("source").and_then(|s| s.as_str()).map(|s| s.to_string()) {
+                                if let Some(ptr) = pack_source(&src) {
+                                    fill.insert("source".to_string(), serde_json::Value::String(ptr));
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }

@@ -483,9 +483,14 @@
         else if (k === "goto_and_play" || k === "goto_and_stop") {
           const t = this._resolveShotTime(act.label, act.time);
           if (t !== null) {
-            this._lastShotId = null;
-            if (k === "goto_and_stop") { this.pause(); this.seek(t); }
-            else { this.seek(t); this.play(); }
+            if (this._drawing) {
+              this.curTime = Math.max(0, Math.min(this.project?.duration || 1, t));
+              if (k === "goto_and_stop") this.pause();
+            } else {
+              this._lastShotId = null;
+              if (k === "goto_and_stop") { this.pause(); this.seek(t); }
+              else { this.seek(t); this.play(); }
+            }
           }
         } else if (k === "set_slot" && targetLayer && act.slot) {
           let ov = this.slotOverrides.get(targetLayer);
@@ -1145,12 +1150,21 @@
         const buf = this.audioBuffers.get(tr.source);
         if (!buf) continue;
         const startAt = tr.start || 0;
-        const trackDur = tr.duration > 0 ? tr.duration : (tr.loop ? Math.max(0.1, projDur - startAt) : buf.duration);
-        const endAt = startAt + trackDur;
+        const loops = tr.loop_count && tr.loop_count > 1 ? tr.loop_count : 0;
+        const isLoop = !!(tr.loop || loops > 1);
+        let trackDur = tr.duration > 0
+          ? tr.duration
+          : loops > 1
+            ? buf.duration * loops
+            : (tr.loop ? Math.max(0.1, projDur - startAt) : buf.duration);
+        let endAt = startAt + trackDur;
+        if (typeof tr.stop_at === "number" && tr.stop_at > startAt) {
+          endAt = Math.min(endAt, tr.stop_at);
+        }
         if (atTime >= endAt) continue;
         const src = ac.createBufferSource();
         src.buffer = buf;
-        src.loop = !!tr.loop;
+        src.loop = isLoop;
         const effRate = ((tr.rate && tr.rate > 0.25 && tr.rate < 4) ? tr.rate : 1.0) * playRate;
         src.playbackRate.value = Math.max(0.25, Math.min(4.0, effRate));
         if (tr.detune) src.detune.value = tr.detune;
@@ -1181,7 +1195,11 @@
           head = lp;
         }
         head.connect(g);
-        const dest = tr.kind === "voice" ? this.voiceAnalyser : tr.kind === "bgm" ? this.bgmGain : this._audioOut();
+        const dest = tr.kind === "voice"
+          ? this.voiceAnalyser
+          : tr.kind === "bgm"
+            ? this.bgmGain
+            : (this._audioBus ? this._audioBus(tr.kind) : this._audioOut());
         g.connect(dest);
         if (tr.echo && tr.echo > 0.01) {
           const dl = ac.createDelay(1.0);
@@ -1952,6 +1970,7 @@
       const fillRule = (d.match(/[Mm]/g) || []).length > 1 ? "evenodd" : "nonzero";
 
       if (vs.fill || ovColor) {
+        let customFilled = false;
         if (ovColor) {
           ctx.fillStyle = this._rgba(ovColor, 1);
         } else if (vs.fill.kind === "solid") {
@@ -1977,8 +1996,42 @@
             g.addColorStop(1, this._rgba(this._sample(vs.fill.color_outer, t, [0, 0, 0, 255]), 1));
           }
           ctx.fillStyle = g;
+        } else if (vs.fill.kind === "matrix_radial_gradient" && Array.isArray(vs.fill.matrix)) {
+          customFilled = true;
+          const [a, b, c, dM, tx, ty] = vs.fill.matrix;
+          const focal = Math.max(-0.98, Math.min(0.98, vs.fill.focal_point || 0));
+          ctx.save();
+          ctx.clip(p2d, fillRule);
+          ctx.transform(a, b, c, dM, tx, ty);
+          const g = ctx.createRadialGradient(focal * 819.2, 0, 0, 0, 0, 819.2);
+          if (vs.fill.stops && vs.fill.stops.length >= 2) {
+            for (const s of vs.fill.stops) g.addColorStop(s.offset, this._rgba(this._sample(s.color, t, [255, 255, 255, 255]), 1));
+          } else {
+            g.addColorStop(0, this._rgba(this._sample(vs.fill.color_inner, t, [255, 255, 255, 255]), 1));
+            g.addColorStop(1, this._rgba(this._sample(vs.fill.color_outer, t, [0, 0, 0, 255]), 1));
+          }
+          ctx.fillStyle = g;
+          ctx.fillRect(-16384, -16384, 32768, 32768);
+          ctx.restore();
+        } else if (vs.fill.kind === "bitmap" && vs.fill.source) {
+          customFilled = true;
+          const rec = this._getOrLoadImage(vs.fill.source);
+          if (rec && rec.loaded && !rec.failed && rec.img) {
+            ctx.save();
+            ctx.imageSmoothingEnabled = vs.fill.smoothed !== false;
+            const pat = ctx.createPattern(rec.img, vs.fill.repeat ? "repeat" : "no-repeat");
+            if (pat) {
+              if (Array.isArray(vs.fill.matrix) && vs.fill.matrix.length === 6 && typeof DOMMatrix !== "undefined" && pat.setTransform) {
+                const [a, b, c, dM, tx, ty] = vs.fill.matrix;
+                pat.setTransform(new DOMMatrix([a, b, c, dM, tx, ty]));
+              }
+              ctx.fillStyle = pat;
+              ctx.fill(p2d, fillRule);
+            }
+            ctx.restore();
+          }
         }
-        ctx.fill(p2d, fillRule);
+        if (!customFilled) ctx.fill(p2d, fillRule);
 
         // Scale-Aware Scene-Light Auto Cel-Shading & Rim Light
         // Skips tiny detail shapes (< 42px) and soft radial gradients (blush/glow/halo) so details never get haloed!
@@ -3065,6 +3118,16 @@
     }
 
     drawAt(t) {
+      if (this._drawing) return;
+      this._drawing = true;
+      try {
+        this._drawAtInner(t);
+      } finally {
+        this._drawing = false;
+      }
+    }
+
+    _drawAtInner(t) {
       const shots = this._compiledShots || this.project?.shots;
       if (!this.project || !shots?.length) return;
       const W = this.project.canvas.width, H = this.project.canvas.height;
@@ -3215,12 +3278,17 @@
         }
         this._filters(ctx, l.filters, localT);
         if (Array.isArray(l.color_transform) && l.color_transform.length >= 7) {
-          const [rm, gm, bm, , ra, ga, ba] = l.color_transform;
-          const lumMult = Math.max(0.05, (rm + gm + bm) / 3);
-          const lumAdd = (ra + ga + ba) / (3 * 255);
-          const br = Math.max(0.05, Math.min(3.5, lumMult + lumAdd));
+          const [rm, gm, bm, am = 1, ra, ga, ba, aa = 0] = l.color_transform;
           const prevF = ctx.filter && ctx.filter !== "none" ? ctx.filter + " " : "";
-          ctx.filter = `${prevF}brightness(${br.toFixed(2)})`;
+          const cxUrl = this._getCxformFilterUrl(rm, gm, bm, am, ra, ga, ba, aa);
+          if (cxUrl) {
+            ctx.filter = `${prevF}url(#${cxUrl})`;
+          } else {
+            const lumMult = Math.max(0.05, (rm + gm + bm) / 3);
+            const lumAdd = (ra + ga + ba) / (3 * 255);
+            const br = Math.max(0.05, Math.min(3.5, lumMult + lumAdd));
+            ctx.filter = `${prevF}brightness(${br.toFixed(2)})`;
+          }
         }
         // Camera Auto Depth-of-Field Blur (foreground/background optical bokeh!)
         if (!l.screen_space && cam.aperture > 0.001 && cam.focus_z !== undefined) {
@@ -3364,6 +3432,40 @@
       this._prof._lastFrameTs = _nowMs;
       this._prof.activeLayers = (shot.layers || []).length + this.spawnedLayers.length;
       this.onTimeUpdate(t, this.project.duration || 1, shot.id);
+    }
+
+    _getCxformFilterUrl(rm, gm, bm, am, ra, ga, ba, aa) {
+      if (typeof document === "undefined") return null;
+      const key = `${rm.toFixed(2)}_${gm.toFixed(2)}_${bm.toFixed(2)}_${am.toFixed(2)}_${Math.round(ra)}_${Math.round(ga)}_${Math.round(ba)}_${Math.round(aa)}`;
+      if (!this._cxFilters) this._cxFilters = new Map();
+      if (this._cxFilters.has(key)) return this._cxFilters.get(key);
+      if (!this._cxSvg) {
+        const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+        svg.setAttribute("width", "0");
+        svg.setAttribute("height", "0");
+        svg.style.cssText = "position:absolute;width:0;height:0;pointer-events:none;";
+        const defs = document.createElementNS("http://www.w3.org/2000/svg", "defs");
+        svg.appendChild(defs);
+        document.body.appendChild(svg);
+        this._cxSvg = defs;
+      }
+      const id = `vf_cx_${this._cxFilters.size + 1}`;
+      const flt = document.createElementNS("http://www.w3.org/2000/svg", "filter");
+      flt.setAttribute("id", id);
+      flt.setAttribute("color-interpolation-filters", "sRGB");
+      const mat = document.createElementNS("http://www.w3.org/2000/svg", "feColorMatrix");
+      mat.setAttribute("type", "matrix");
+      const vals = [
+        rm, 0, 0, 0, ra / 255,
+        0, gm, 0, 0, ga / 255,
+        0, 0, bm, 0, ba / 255,
+        0, 0, 0, am, aa / 255,
+      ].map((v) => Number(v).toFixed(4)).join(" ");
+      mat.setAttribute("values", vals);
+      flt.appendChild(mat);
+      this._cxSvg.appendChild(flt);
+      this._cxFilters.set(key, id);
+      return id;
     }
 
     _initStateMachines(project) {
@@ -3547,6 +3649,74 @@
         vars: { ...this.vars },
         eventLog: this._prof.eventLog.slice(-20),
       };
+    }
+
+    /** Decode a native VF01 or VF02 binary `.vf` container (with Zero-Base64 media table) or fallback to UTF-8 JSON. */
+    static async decodeVf(arrayBuffer) {
+      const bytes = new Uint8Array(arrayBuffer);
+      const isV1 = bytes.length >= 20 && bytes[0] === 0x56 && bytes[1] === 0x46 && bytes[2] === 0x30 && bytes[3] === 0x31;
+      const isV2 = bytes.length >= 20 && bytes[0] === 0x56 && bytes[1] === 0x46 && bytes[2] === 0x30 && bytes[3] === 0x32;
+      if (isV1 || isV2) {
+        const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+        const flags = bytes[4];
+        const payloadLen = view.getUint32(16, true);
+        const payload = bytes.subarray(20, 20 + payloadLen);
+        let text;
+        if (flags & 0x01) {
+          const ds = new DecompressionStream("deflate");
+          const stream = new Blob([payload]).stream().pipeThrough(ds);
+          text = await new Response(stream).text();
+        } else {
+          text = new TextDecoder().decode(payload);
+        }
+        const scene = JSON.parse(text);
+
+        if (isV2 && 20 + payloadLen + 2 <= bytes.length) {
+          let offset = 20 + payloadLen;
+          const mediaCount = view.getUint16(offset, true);
+          offset += 2;
+          if (mediaCount > 0) {
+            const decoder = new TextDecoder();
+            const blobUrls = new Array(mediaCount);
+            for (let i = 0; i < mediaCount && offset + 5 <= bytes.length; i++) {
+              const mimeLen = bytes[offset++];
+              const mime = decoder.decode(bytes.subarray(offset, offset + mimeLen)) || "application/octet-stream";
+              offset += mimeLen;
+              const dataLen = view.getUint32(offset, true);
+              offset += 4;
+              const chunk = bytes.subarray(offset, offset + dataLen);
+              offset += dataLen;
+              blobUrls[i] = URL.createObjectURL(new Blob([chunk], { type: mime }));
+            }
+            const patchRefs = (node) => {
+              if (!node || typeof node !== "object") return;
+              if (Array.isArray(node)) {
+                for (let i = 0; i < node.length; i++) {
+                  if (typeof node[i] === "string" && node[i].startsWith("vf://")) {
+                    const idx = Number(node[i].slice(5));
+                    if (blobUrls[idx]) node[i] = blobUrls[idx];
+                  } else {
+                    patchRefs(node[i]);
+                  }
+                }
+                return;
+              }
+              for (const k of Object.keys(node)) {
+                const v = node[k];
+                if (typeof v === "string" && v.startsWith("vf://")) {
+                  const idx = Number(v.slice(5));
+                  if (blobUrls[idx]) node[k] = blobUrls[idx];
+                } else if (v && typeof v === "object") {
+                  patchRefs(v);
+                }
+              }
+            };
+            patchRefs(scene);
+          }
+        }
+        return scene;
+      }
+      return JSON.parse(new TextDecoder().decode(bytes));
     }
   }
 

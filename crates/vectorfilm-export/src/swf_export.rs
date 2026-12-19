@@ -529,6 +529,41 @@ fn encode_fill_style(w: &mut SwfBitWriter, fill: &EvaluatedVectorFill) {
                 w.push_rgba(*color_outer);
             }
         }
+        EvaluatedVectorFill::MatrixRadialGradient {
+            matrix,
+            color_inner,
+            color_outer,
+            stops,
+            ..
+        } => {
+            w.push_u8(0x12);
+            w.push_matrix_full(
+                matrix[0],
+                matrix[1],
+                matrix[2],
+                matrix[3],
+                (matrix[4] * TWIPS_PER_PX).round() as i32,
+                (matrix[5] * TWIPS_PER_PX).round() as i32,
+            );
+            if stops.len() >= 2 {
+                let n = stops.len().min(15);
+                w.push_u8(n as u8);
+                for st in stops.iter().take(n) {
+                    w.push_u8((st.offset.clamp(0.0, 1.0) * 255.0).round() as u8);
+                    w.push_rgba(st.color);
+                }
+            } else {
+                w.push_u8(2);
+                w.push_u8(0);
+                w.push_rgba(*color_inner);
+                w.push_u8(255);
+                w.push_rgba(*color_outer);
+            }
+        }
+        EvaluatedVectorFill::Bitmap { .. } => {
+            w.push_u8(0x00);
+            w.push_rgba([200, 200, 200, 255]);
+        }
     }
 }
 

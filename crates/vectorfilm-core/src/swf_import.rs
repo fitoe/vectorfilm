@@ -156,6 +156,7 @@ pub fn import_swf_bytes(
         stream_audio: None,
         videos: BTreeMap::new(),
         images: BTreeMap::new(),
+        jpeg_tables: None,
         fonts: HashMap::new(),
         glyph_fonts: HashMap::new(),
         symbol_classes: HashMap::new(),
@@ -187,6 +188,7 @@ pub fn import_swf_bytes(
 
     // Apply transpiled AS3 DoABC actions (frame scripts, instance listeners, drag, tick, key)
     let mut main_on_enter = main_timeline.on_enter;
+    let main_on_exit = main_timeline.on_exit;
     let mut main_on_tick: Vec<InteractiveAction> = Vec::new();
     let mut main_on_key: Vec<crate::interactive::KeyTrigger> = Vec::new();
     let mut main_layers = main_timeline.layers;
@@ -296,7 +298,7 @@ pub fn import_swf_bytes(
             post_process: None,
             camera_shake: None,
             on_enter: main_on_enter,
-            on_exit: Vec::new(),
+            on_exit: main_on_exit,
             on_key: main_on_key,
             on_event: Vec::new(),
             on_tick: main_on_tick,
@@ -369,6 +371,8 @@ impl SwfStreamAudioAccum {
             start: start_sec,
             volume: 0.9,
             kind: "bgm".to_string(),
+            loop_count: None,
+            stop_at: None,
         };
         Some((audio, track))
     }
@@ -419,6 +423,7 @@ struct SwfDecodeContext {
     stream_audio: Option<SwfStreamAudioAccum>,
     videos: BTreeMap<u16, SwfVideoStreamAccum>,
     images: BTreeMap<u16, SwfExtractedImage>,
+    jpeg_tables: Option<Vec<u8>>,
     fonts: HashMap<u16, SwfFontDef>,
     glyph_fonts: HashMap<String, HashMap<String, String>>,
     symbol_classes: HashMap<u16, String>,
@@ -437,6 +442,7 @@ struct ParsedTimeline {
     frame_count: u32,
     frame_labels: Vec<(u32, String)>,
     on_enter: Vec<InteractiveAction>,
+    on_exit: Vec<InteractiveAction>,
 }
 
 #[derive(Debug, Clone)]
@@ -688,6 +694,7 @@ fn parse_timeline_tags(
     let mut frame_idx: u32 = 0;
     let mut frame_labels: Vec<(u32, String)> = Vec::new();
     let mut on_enter: Vec<InteractiveAction> = Vec::new();
+    let mut last_nonzero_actions: Option<(u32, Vec<InteractiveAction>)> = None;
     let mut active_by_depth: BTreeMap<u16, ActiveInstance> = BTreeMap::new();
     let mut finished_instances: Vec<ActiveInstance> = Vec::new();
     let mut instance_seq: usize = 0;
@@ -735,7 +742,7 @@ fn parse_timeline_tags(
                     32 => 3,
                     _ => 4,
                 };
-                if let Ok((char_id, symbol)) = parse_define_shape(tag_bytes, version) {
+                if let Ok((char_id, symbol)) = parse_define_shape(tag_bytes, version, &ctx.images) {
                     ctx.char_to_symbol.insert(char_id, symbol.id.clone());
                     ctx.symbols.push(symbol);
                     ctx.shape_count += 1;
@@ -771,9 +778,18 @@ fn parse_timeline_tags(
             }
             12 => {
                 // DoAction (AVM1 frame timeline actions -> native InteractiveAction)
-                let acts = parse_avm1_actions(tag_bytes, ctx.fps);
+                // Automatically bypasses classic Flash Loading Preloaders (`WaitForFrame` / `_framesloaded`)
+                // on frames 0-2 so movies never freeze on the Loading screen.
+                let acts = parse_avm1_actions(tag_bytes, ctx.fps, frame_idx);
                 ctx.action_count += acts.len();
-                on_enter.extend(acts);
+                if frame_idx == 0 {
+                    on_enter.extend(acts);
+                } else if !acts.is_empty() {
+                    match &mut last_nonzero_actions {
+                        Some((f, existing)) if *f == frame_idx => existing.extend(acts),
+                        _ => last_nonzero_actions = Some((frame_idx, acts)),
+                    }
+                }
             }
             72 | 82 => {
                 // DoABC (Tag 72) / DoABC2 (Tag 82) — AS3 AVM2 bytecode -> native VF-Action
@@ -796,17 +812,43 @@ fn parse_timeline_tags(
                 }
             }
             15 => {
-                // StartSound -> attach AudioTrack at current frame timestamp
+                // StartSound -> parse SoundInfo (SyncStop, HasInPoint, HasOutPoint, HasLoops)
                 let mut sr = SwfReader::new(tag_bytes);
                 if let Ok(sound_id) = sr.read_u16() {
-                    if let Some(audio) = ctx.sounds.get(&sound_id) {
-                        let t = frame_idx as f32 * frame_dt;
+                    let flags = sr.read_u8().unwrap_or(0);
+                    let sync_stop = (flags & 0x20) != 0;
+                    let has_in_point = (flags & 0x01) != 0;
+                    let has_out_point = (flags & 0x02) != 0;
+                    let has_loops = (flags & 0x04) != 0;
+                    if has_in_point {
+                        let _ = sr.read_u32();
+                    }
+                    if has_out_point {
+                        let _ = sr.read_u32();
+                    }
+                    let loop_count = if has_loops {
+                        sr.read_u16().ok().map(|v| v.max(1) as u32)
+                    } else {
+                        None
+                    };
+                    let t = frame_idx as f32 * frame_dt;
+                    if sync_stop {
+                        let prefix = format!("swf_sfx_{sound_id}_");
+                        for tr in ctx.audio_tracks.iter_mut().rev() {
+                            if tr.id.starts_with(&prefix) && tr.stop_at.is_none() {
+                                tr.stop_at = Some(t);
+                                break;
+                            }
+                        }
+                    } else if let Some(audio) = ctx.sounds.get(&sound_id) {
                         ctx.audio_tracks.push(AudioTrack {
                             id: format!("swf_sfx_{}_{}", sound_id, ctx.audio_tracks.len() + 1),
                             source: format!("swf_audio/{}", audio.filename),
                             start: t,
                             volume: 0.9,
                             kind: "sfx".to_string(),
+                            loop_count,
+                            stop_at: None,
                         });
                     }
                 }
@@ -946,6 +988,25 @@ fn parse_timeline_tags(
                     if let Some(acc) = ctx.videos.get_mut(&stream_id) {
                         acc.frames.push((frame_num, pkt));
                     }
+                }
+            }
+            8 if is_root => {
+                // JPEGTables (Tag 8): shared quantization/Huffman tables for Tag 6 DefineBits
+                if !tag_bytes.is_empty() {
+                    let mut tbl = tag_bytes.to_vec();
+                    // Strip trailing EOI (FF D9) so it splices cleanly with Tag 6 image scan data
+                    if tbl.len() >= 2 && tbl[tbl.len() - 2] == 0xFF && tbl[tbl.len() - 1] == 0xD9 {
+                        tbl.truncate(tbl.len() - 2);
+                    }
+                    ctx.jpeg_tables = Some(tbl);
+                }
+            }
+            6 if is_root => {
+                // DefineBits (Tag 6): legacy Flash 4/5/6 JPEG referencing global JPEGTables (Tag 8)
+                if let Ok((img, sym)) = parse_define_bits_v1(tag_bytes, ctx.jpeg_tables.as_deref()) {
+                    ctx.char_to_symbol.insert(img.char_id, sym.id.clone());
+                    ctx.symbols.push(sym);
+                    ctx.images.insert(img.char_id, img);
                 }
             }
             20 | 36 if is_root => {
@@ -1152,11 +1213,17 @@ fn parse_timeline_tags(
         layers.push(inst.into_layer(total_duration, masked_by, frame_dt));
     }
 
+    let on_exit = match last_nonzero_actions {
+        Some((f, acts)) if frame_idx > 0 && f + 1 >= frame_idx => acts,
+        _ => Vec::new(),
+    };
+
     Ok(ParsedTimeline {
         layers,
         frame_count: final_frames,
         frame_labels,
         on_enter,
+        on_exit,
     })
 }
 
@@ -1348,7 +1415,11 @@ impl SwfEdge {
     }
 }
 
-fn parse_define_shape(bytes: &[u8], version: u8) -> Result<(u16, VectorSymbol), SwfImportError> {
+fn parse_define_shape(
+    bytes: &[u8],
+    version: u8,
+    images: &BTreeMap<u16, SwfExtractedImage>,
+) -> Result<(u16, VectorSymbol), SwfImportError> {
     let mut r = SwfReader::new(bytes);
     let shape_id = r.read_u16()?;
     let _bounds = r.read_rect()?;
@@ -1357,8 +1428,8 @@ fn parse_define_shape(bytes: &[u8], version: u8) -> Result<(u16, VectorSymbol), 
         let _flags = r.read_u8()?;
     }
 
-    let mut fill_styles = read_fill_style_array(&mut r, version)?;
-    let mut line_styles = read_line_style_array(&mut r, version)?;
+    let mut fill_styles = read_fill_style_array(&mut r, version, images)?;
+    let mut line_styles = read_line_style_array(&mut r, version, images)?;
 
     r.align_byte();
     let mut num_fill_bits = r.read_ub(4)? as usize;
@@ -1419,8 +1490,8 @@ fn parse_define_shape(bytes: &[u8], version: u8) -> Result<(u16, VectorSymbol), 
                 );
                 group_idx += 1;
                 r.align_byte();
-                fill_styles = read_fill_style_array(&mut r, version)?;
-                line_styles = read_line_style_array(&mut r, version)?;
+                fill_styles = read_fill_style_array(&mut r, version, images)?;
+                line_styles = read_line_style_array(&mut r, version, images)?;
                 r.align_byte();
                 num_fill_bits = r.read_ub(4)? as usize;
                 num_line_bits = r.read_ub(4)? as usize;
@@ -1695,19 +1766,27 @@ fn stitch_edges_to_svg_d(mut edges: Vec<SwfEdge>, close_loops: bool) -> String {
     out
 }
 
-fn read_fill_style_array(r: &mut SwfReader<'_>, version: u8) -> Result<Vec<VectorFill>, SwfImportError> {
+fn read_fill_style_array(
+    r: &mut SwfReader<'_>,
+    version: u8,
+    images: &BTreeMap<u16, SwfExtractedImage>,
+) -> Result<Vec<VectorFill>, SwfImportError> {
     let mut count = r.read_u8()? as usize;
     if count == 0xFF && version >= 2 {
         count = r.read_u16()? as usize;
     }
     let mut styles = Vec::with_capacity(count);
     for _ in 0..count {
-        styles.push(read_single_fill_style(r, version)?);
+        styles.push(read_single_fill_style(r, version, images)?);
     }
     Ok(styles)
 }
 
-fn read_single_fill_style(r: &mut SwfReader<'_>, version: u8) -> Result<VectorFill, SwfImportError> {
+fn read_single_fill_style(
+    r: &mut SwfReader<'_>,
+    version: u8,
+    images: &BTreeMap<u16, SwfExtractedImage>,
+) -> Result<VectorFill, SwfImportError> {
     let fill_type = r.read_u8()?;
     match fill_type {
         0x00 => {
@@ -1729,9 +1808,11 @@ fn read_single_fill_style(r: &mut SwfReader<'_>, version: u8) -> Result<VectorFi
                     color: Animated::Static(color),
                 });
             }
-            if fill_type == 0x13 {
-                let _focal_point = r.read_u16()?; // 8.8 fixed
-            }
+            let focal_point = if fill_type == 0x13 {
+                (r.read_u16()? as i16) as f32 / 256.0
+            } else {
+                0.0
+            };
             let c0 = stops
                 .first()
                 .and_then(|s| s.color.sample(0.0))
@@ -1756,22 +1837,57 @@ fn read_single_fill_style(r: &mut SwfReader<'_>, version: u8) -> Result<VectorFi
                     stops,
                 })
             } else {
-                let radius = (mat.a.hypot(mat.b) * half).max(1.0);
-                Ok(VectorFill::RadialGradient {
-                    center: [tx, ty],
-                    radius,
-                    color_inner: Animated::Static(c0),
-                    color_outer: Animated::Static(c1),
-                    stops,
-                })
+                // Preserve exact 2x3 elliptical/rotated/focal gradient matrix!
+                let is_uniform_circle = focal_point.abs() < 1e-3
+                    && mat.b.abs() < 1e-3
+                    && mat.c.abs() < 1e-3
+                    && (mat.a - mat.d).abs() < 1e-3
+                    && mat.a > 0.0;
+                if is_uniform_circle {
+                    let radius = (mat.a * half).max(1.0);
+                    Ok(VectorFill::RadialGradient {
+                        center: [tx, ty],
+                        radius,
+                        color_inner: Animated::Static(c0),
+                        color_outer: Animated::Static(c1),
+                        stops,
+                    })
+                } else {
+                    Ok(VectorFill::MatrixRadialGradient {
+                        matrix: [mat.a, mat.b, mat.c, mat.d, tx, ty],
+                        focal_point,
+                        color_inner: Animated::Static(c0),
+                        color_outer: Animated::Static(c1),
+                        stops,
+                    })
+                }
             }
         }
         0x40..=0x43 => {
-            // Bitmap fill: skip bitmap_id + matrix and preserve geometry with neutral fill
-            let _bitmap_id = r.read_u16()?;
-            let _mat = r.read_matrix()?;
+            // Native SWF Bitmap Fill: map bitmap pixels -> local shape pixels via 2x3 matrix
+            let bitmap_id = r.read_u16()?;
+            let mat = r.read_matrix()?;
+            let repeat = fill_type == 0x40 || fill_type == 0x42;
+            let smoothed = fill_type == 0x40 || fill_type == 0x41;
+            if bitmap_id != 0xFFFF {
+                if let Some(img) = images.get(&bitmap_id) {
+                    return Ok(VectorFill::Bitmap {
+                        source: format!("swf_images/{}", img.filename),
+                        matrix: [
+                            mat.a / TWIPS_PER_PX,
+                            mat.b / TWIPS_PER_PX,
+                            mat.c / TWIPS_PER_PX,
+                            mat.d / TWIPS_PER_PX,
+                            mat.tx as f32 / TWIPS_PER_PX,
+                            mat.ty as f32 / TWIPS_PER_PX,
+                        ],
+                        repeat,
+                        smoothed,
+                    });
+                }
+            }
             Ok(VectorFill::Solid {
-                color: Animated::Static([180, 188, 200, 255]),
+                color: Animated::Static([180, 188, 200, 0]),
             })
         }
         _ => Ok(VectorFill::Solid {
@@ -1780,7 +1896,11 @@ fn read_single_fill_style(r: &mut SwfReader<'_>, version: u8) -> Result<VectorFi
     }
 }
 
-fn read_line_style_array(r: &mut SwfReader<'_>, version: u8) -> Result<Vec<VectorStroke>, SwfImportError> {
+fn read_line_style_array(
+    r: &mut SwfReader<'_>,
+    version: u8,
+    images: &BTreeMap<u16, SwfExtractedImage>,
+) -> Result<Vec<VectorStroke>, SwfImportError> {
     let mut count = r.read_u8()? as usize;
     if count == 0xFF && version >= 2 {
         count = r.read_u16()? as usize;
@@ -1799,14 +1919,16 @@ fn read_line_style_array(r: &mut SwfReader<'_>, version: u8) -> Result<Vec<Vecto
                 let _miter_limit = r.read_u16()?;
             }
             if has_fill_flag {
-                match read_single_fill_style(r, version)? {
+                match read_single_fill_style(r, version, images)? {
                     VectorFill::Solid { color } => color.sample(0.0).unwrap_or([0, 0, 0, 255]),
                     VectorFill::LinearGradient { color_start, .. } => {
                         color_start.sample(0.0).unwrap_or([0, 0, 0, 255])
                     }
-                    VectorFill::RadialGradient { color_inner, .. } => {
+                    VectorFill::RadialGradient { color_inner, .. }
+                    | VectorFill::MatrixRadialGradient { color_inner, .. } => {
                         color_inner.sample(0.0).unwrap_or([0, 0, 0, 255])
                     }
+                    VectorFill::Bitmap { .. } => [0, 0, 0, 255],
                 }
             } else {
                 r.read_rgba()?
@@ -2332,7 +2454,7 @@ fn parse_define_button2(
                 cond_size.saturating_sub(4).min(ar.remaining())
             };
             let act_bytes = ar.read_slice(action_len)?;
-            let acts = parse_avm1_actions(act_bytes, fps);
+            let acts = parse_avm1_actions(act_bytes, fps, u32::MAX);
 
             // Flash ButtonCondAction flags (little-endian u16):
             // 0x0008 = OverDownToOverUp (Release / Click)
@@ -2505,9 +2627,10 @@ fn parse_define_edit_text(bytes: &[u8]) -> Result<(u16, VectorSymbol), SwfImport
 // DoAction / ButtonCondAction AVM1 Bytecode -> Native InteractiveAction
 // ============================================================================
 
-fn parse_avm1_actions(bytes: &[u8], fps: f32) -> Vec<InteractiveAction> {
+fn parse_avm1_actions(bytes: &[u8], fps: f32, frame_idx: u32) -> Vec<InteractiveAction> {
     let mut r = SwfReader::new(bytes);
     let mut out = Vec::new();
+    let mut is_preloader = false;
     while r.remaining() >= 1 {
         let code = match r.read_u8() {
             Ok(c) => c,
@@ -2535,6 +2658,18 @@ fn parse_avm1_actions(bytes: &[u8], fps: f32) -> Vec<InteractiveAction> {
             0x06 => out.push(InteractiveAction::Play),
             0x07 => out.push(InteractiveAction::Stop),
             0x09 => out.push(InteractiveAction::StopSounds),
+            0x8A | 0x8D => {
+                // ActionWaitForFrame / ActionWaitForFrame2 (classic Flash Loading Preloader):
+                // All frames are already loaded locally -> mark as preloader and continue!
+                is_preloader = true;
+            }
+            0x88 | 0x96 => {
+                // ActionConstantPool / ActionPush: detect `_framesloaded` / `getBytesLoaded` preloaders
+                let s = String::from_utf8_lossy(payload).to_ascii_lowercase();
+                if s.contains("_framesloaded") || s.contains("getbytesloaded") || s.contains("bytesloaded") {
+                    is_preloader = true;
+                }
+            }
             0x81 => {
                 // ActionGotoFrame (u16 zero-based frame index)
                 if payload.len() >= 2 {
@@ -2568,6 +2703,20 @@ fn parse_avm1_actions(bytes: &[u8], fps: f32) -> Vec<InteractiveAction> {
             }
             _ => {}
         }
+    }
+    // Classic Flash Empire preloader trap on frames 0..=2:
+    // If a preloader checks `_framesloaded` / `WaitForFrame`, strip `Stop` and loop-back `GotoFrame(0/1)`
+    // so playback enters the real movie immediately instead of freezing on "Loading...".
+    if is_preloader && frame_idx <= 2 {
+        out.retain(|a| match a {
+            InteractiveAction::Stop => false,
+            InteractiveAction::GotoAndStop { time: Some(t), .. }
+                if (*t * fps.max(1.0)) <= (frame_idx as f32 + 0.5) =>
+            {
+                false
+            }
+            _ => true,
+        });
     }
     out
 }
@@ -2980,6 +3129,41 @@ fn parse_define_bits_lossless(
             width: width as u32,
             height: height as u32,
             bytes: png_bytes,
+        },
+        sym,
+    ))
+}
+
+/// Parses legacy Flash 4/5/6 `DefineBits` (Tag 6) by splicing global `JPEGTables` (Tag 8).
+fn parse_define_bits_v1(
+    bytes: &[u8],
+    jpeg_tables: Option<&[u8]>,
+) -> Result<(SwfExtractedImage, VectorSymbol), SwfImportError> {
+    let mut r = SwfReader::new(bytes);
+    let char_id = r.read_u16()?;
+    let img_data = r.read_slice(r.remaining())?;
+    let mut merged = Vec::new();
+    if let Some(tbl) = jpeg_tables {
+        merged.extend_from_slice(tbl);
+        // Strip leading SOI (FF D8) from image payload if JPEGTables already started with SOI
+        let scan = if img_data.len() >= 2 && img_data[0] == 0xFF && img_data[1] == 0xD8 {
+            &img_data[2..]
+        } else {
+            img_data
+        };
+        merged.extend_from_slice(scan);
+    } else {
+        merged.extend_from_slice(img_data);
+    }
+    let filename = format!("swf_bmp_{char_id}.jpg");
+    let sym = build_bitmap_symbol(char_id, &filename, 0, 0);
+    Ok((
+        SwfExtractedImage {
+            char_id,
+            filename,
+            width: 0,
+            height: 0,
+            bytes: merged,
         },
         sym,
     ))

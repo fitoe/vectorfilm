@@ -559,9 +559,11 @@ fn build_lottie_vector_shapes(
             vectorfilm_core::vector::EvaluatedVectorFill::LinearGradient { color_start, .. } => {
                 *color_start
             }
-            vectorfilm_core::vector::EvaluatedVectorFill::RadialGradient { color_inner, .. } => {
-                *color_inner
-            }
+            vectorfilm_core::vector::EvaluatedVectorFill::RadialGradient { color_inner, .. }
+            | vectorfilm_core::vector::EvaluatedVectorFill::MatrixRadialGradient {
+                color_inner, ..
+            } => *color_inner,
+            vectorfilm_core::vector::EvaluatedVectorFill::Bitmap { .. } => [200, 200, 200, 255],
         };
         group_items.push(serde_json::json!({
             "ty": "fl",

@@ -54,6 +54,12 @@ pub struct AudioTrack {
     pub volume: f32,
     #[serde(default = "default_audio_kind")]
     pub kind: String,
+    /// Optional loop count from SWF StartSound `HasLoops` (`None` = play once, `Some(n)` = loop `n` times).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub loop_count: Option<u32>,
+    /// Optional stop timestamp in seconds (from SWF StartSound `SyncStop`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stop_at: Option<f32>,
 }
 
 fn default_volume() -> f32 {
@@ -2209,6 +2215,8 @@ mod tests {
             start: 0.0,
             volume: 0.8,
             kind: "bgm".to_string(),
+            loop_count: None,
+            stop_at: None,
         });
         project.shots[0].layers[0].blend_mode = BlendMode::Multiply;
         let mut mouth_assets = HashMap::new();

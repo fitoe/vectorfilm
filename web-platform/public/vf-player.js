@@ -28,7 +28,14 @@
         if (l?.video?.source) l.video.source = resolvePtr(l.video.source);
       }
     };
-    for (const sym of project.symbols || []) patchLayers(sym.layers);
+    for (const sym of project.symbols || []) {
+      for (const p of sym.parts || []) {
+        if (p?.shape?.fill?.kind === "bitmap" && p.shape.fill.source) {
+          p.shape.fill.source = resolvePtr(p.shape.fill.source);
+        }
+      }
+      patchLayers(sym.layers);
+    }
     for (const sh of project.shots || []) patchLayers(sh.layers);
   }
 

@@ -564,6 +564,33 @@ pub enum VectorFill {
         #[serde(default)]
         stops: Vec<GradientStop>,
     },
+    /// Elliptical / rotated / focal radial gradient defined by a full 2×3 affine matrix
+    /// mapping the unit Flash gradient square `[-819.2..819.2]` into local shape pixels.
+    MatrixRadialGradient {
+        matrix: [f32; 6],
+        #[serde(default)]
+        focal_point: f32,
+        #[serde(default = "default_white_animated")]
+        color_inner: Animated<[u8; 4]>,
+        #[serde(default = "default_white_animated")]
+        color_outer: Animated<[u8; 4]>,
+        #[serde(default)]
+        stops: Vec<GradientStop>,
+    },
+    /// Native bitmap texture fill (SWF FillStyle `0x40..=0x43`) with full 2×3 affine matrix.
+    Bitmap {
+        source: String,
+        /// 2×3 affine matrix `[a, b, c, d, tx, ty]` mapping bitmap pixels into shape space.
+        matrix: [f32; 6],
+        #[serde(default)]
+        repeat: bool,
+        #[serde(default = "default_true_fill")]
+        smoothed: bool,
+    },
+}
+
+fn default_true_fill() -> bool {
+    true
 }
 
 fn default_white_animated() -> Animated<[u8; 4]> {
@@ -591,6 +618,21 @@ pub enum EvaluatedVectorFill {
         color_outer: [u8; 4],
         #[serde(default)]
         stops: Vec<EvaluatedGradientStop>,
+    },
+    MatrixRadialGradient {
+        matrix: [f32; 6],
+        #[serde(default)]
+        focal_point: f32,
+        color_inner: [u8; 4],
+        color_outer: [u8; 4],
+        #[serde(default)]
+        stops: Vec<EvaluatedGradientStop>,
+    },
+    Bitmap {
+        source: String,
+        matrix: [f32; 6],
+        repeat: bool,
+        smoothed: bool,
     },
 }
 
@@ -695,6 +737,48 @@ impl VectorFill {
                     stops: eval_stops,
                 }
             }
+            VectorFill::MatrixRadialGradient {
+                matrix,
+                focal_point,
+                color_inner,
+                color_outer,
+                stops,
+            } => {
+                let mut eval_stops: Vec<EvaluatedGradientStop> = stops
+                    .iter()
+                    .map(|s| EvaluatedGradientStop {
+                        offset: s.offset.clamp(0.0, 1.0),
+                        color: s.color.sample(t).unwrap_or([255, 255, 255, 255]),
+                    })
+                    .collect();
+                eval_stops.sort_by(|a, b| a.offset.partial_cmp(&b.offset).unwrap_or(std::cmp::Ordering::Equal));
+                let ci = eval_stops
+                    .first()
+                    .map(|s| s.color)
+                    .unwrap_or_else(|| color_inner.sample(t).unwrap_or([255, 255, 255, 255]));
+                let co = eval_stops
+                    .last()
+                    .map(|s| s.color)
+                    .unwrap_or_else(|| color_outer.sample(t).unwrap_or([255, 255, 255, 255]));
+                EvaluatedVectorFill::MatrixRadialGradient {
+                    matrix: *matrix,
+                    focal_point: *focal_point,
+                    color_inner: ci,
+                    color_outer: co,
+                    stops: eval_stops,
+                }
+            }
+            VectorFill::Bitmap {
+                source,
+                matrix,
+                repeat,
+                smoothed,
+            } => EvaluatedVectorFill::Bitmap {
+                source: source.clone(),
+                matrix: *matrix,
+                repeat: *repeat,
+                smoothed: *smoothed,
+            },
         }
     }
 
@@ -727,6 +811,23 @@ impl VectorFill {
                 ]),
                 stops: Vec::new(),
             },
+            VectorFill::MatrixRadialGradient {
+                matrix,
+                focal_point,
+                ..
+            } => VectorFill::MatrixRadialGradient {
+                matrix: *matrix,
+                focal_point: *focal_point,
+                color_inner: Animated::Static(color),
+                color_outer: Animated::Static([
+                    (color[0] as f32 * 0.65) as u8,
+                    (color[1] as f32 * 0.65) as u8,
+                    (color[2] as f32 * 0.72) as u8,
+                    color[3],
+                ]),
+                stops: Vec::new(),
+            },
+            VectorFill::Bitmap { .. } => self.clone(),
         }
     }
 }
@@ -1467,6 +1568,33 @@ pub fn sample_vector_fill_color(fill: &EvaluatedVectorFill, pos: [f32; 2]) -> [f
                 c[3] as f32 / 255.0,
             ]
         }
+        EvaluatedVectorFill::MatrixRadialGradient {
+            matrix,
+            color_inner,
+            color_outer,
+            stops,
+            ..
+        } => {
+            let [a, b, c, d, tx, ty] = *matrix;
+            let det = a * d - b * c;
+            let t = if det.abs() > 1e-6 {
+                let dx = pos[0] - tx;
+                let dy = pos[1] - ty;
+                let ux = (d * dx - c * dy) / det / 819.2;
+                let uy = (-b * dx + a * dy) / det / 819.2;
+                ux.hypot(uy).clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            let col = EvaluatedVectorFill::sample_stops(stops, *color_inner, *color_outer, t);
+            [
+                col[0] as f32 / 255.0,
+                col[1] as f32 / 255.0,
+                col[2] as f32 / 255.0,
+                col[3] as f32 / 255.0,
+            ]
+        }
+        EvaluatedVectorFill::Bitmap { .. } => [1.0, 1.0, 1.0, 1.0],
     }
 }
 
