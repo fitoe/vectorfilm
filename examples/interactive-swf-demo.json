@@ -1,0 +1,112 @@
+{
+  "schema": "vectorfilm.scene/v0",
+  "project": "interactive-swf-demo",
+  "duration": 9.0,
+  "canvas": { "width": 1280, "height": 720, "background": [14, 18, 34, 255] },
+  "variables": { "clicks": 0, "branch": "菜单" },
+  "assets": [],
+  "audio": [],
+  "symbols": [
+    {
+      "id": "swf_btn",
+      "duration": 1.0,
+      "default_slots": { "state": "up" },
+      "layers": [
+        {
+          "id": "bg_up", "slot": "state", "slot_variant": "up",
+          "vector_shape": { "d": "M -130,-32 Q -130,-42 -120,-42 L 120,-42 Q 130,-42 130,-32 L 130,32 Q 130,42 120,42 L -120,42 Q -130,42 -130,32 Z", "fill": { "kind": "linear_gradient", "start": [0, -42], "end": [0, 42], "color_start": [59, 130, 246, 255], "color_end": [37, 99, 235, 255] }, "stroke": { "color": [147, 197, 253, 220], "width": 2.5, "ink": false } },
+          "transform": { "position": [0, 0], "scale": [1, 1], "rotation": 0, "opacity": 1, "z": 1 }
+        },
+        {
+          "id": "bg_over", "slot": "state", "slot_variant": "over",
+          "vector_shape": { "d": "M -134,-34 Q -134,-44 -124,-44 L 124,-44 Q 134,-44 134,-34 L 134,34 Q 134,44 124,44 L -124,44 Q -134,44 -134,34 Z", "fill": { "kind": "linear_gradient", "start": [0, -44], "end": [0, 44], "color_start": [96, 165, 250, 255], "color_end": [59, 130, 246, 255] }, "stroke": { "color": [255, 255, 255, 255], "width": 3.0, "ink": false } },
+          "transform": { "position": [0, 0], "scale": [1, 1], "rotation": 0, "opacity": 1, "z": 1 }
+        },
+        {
+          "id": "bg_down", "slot": "state", "slot_variant": "down",
+          "vector_shape": { "d": "M -126,-30 Q -126,-38 -118,-38 L 118,-38 Q 126,-38 126,-30 L 126,30 Q 126,38 118,38 L -118,38 Q -126,38 -126,30 Z", "fill": { "kind": "solid", "color": [29, 78, 216, 255] }, "stroke": { "color": [191, 219, 254, 255], "width": 2.0, "ink": false } },
+          "transform": { "position": [0, 2], "scale": [1, 1], "rotation": 0, "opacity": 1, "z": 1 }
+        }
+      ]
+    }
+  ],
+  "shots": [
+    {
+      "id": "menu",
+      "label": "menu",
+      "start": 0.0,
+      "duration": 3.0,
+      "background": [14, 20, 42, 255],
+      "on_enter": [{ "action": "stop" }],
+      "camera": { "position": [0, 0], "zoom": 1.0 },
+      "layers": [
+        { "id": "title", "screen_space": true, "anchor": "center", "text": { "content": "VectorFilm SWF 交互能力演示", "font_size": 44, "color": [255, 252, 245, 255], "align": "center" }, "transform": { "position": [640, 170], "scale": [1, 1], "rotation": 0, "opacity": 1, "z": 10 } },
+        { "id": "hud", "screen_space": true, "anchor": "center", "text": { "content": "当前分支：{{branch}} ｜ 交互点击计数：{{clicks}}", "font_size": 22, "color": [147, 197, 253, 255], "align": "center" }, "transform": { "position": [640, 235], "scale": [1, 1], "rotation": 0, "opacity": 1, "z": 10 } },
+        {
+          "id": "btn_branch_a",
+          "symbol_instance": { "symbol": "swf_btn" },
+          "interactive": {
+            "cursor": "pointer", "hit_padding": 130,
+            "on_click": [
+              { "action": "add_var", "name": "clicks", "delta": 1 },
+              { "action": "set_var", "name": "branch", "value": "路线 A（森林）" },
+              { "action": "goto_and_stop", "label": "branch_a" }
+            ]
+          },
+          "transform": { "position": [440, 410], "scale": [1, 1], "rotation": 0, "opacity": 1, "z": 12 }
+        },
+        { "id": "btn_a_lbl", "screen_space": true, "anchor": "center", "text": { "content": "进入分支 A", "font_size": 22, "color": [255, 255, 255, 255], "align": "center" }, "transform": { "position": [440, 410], "scale": [1, 1], "rotation": 0, "opacity": 1, "z": 15 } },
+        {
+          "id": "btn_branch_b",
+          "symbol_instance": { "symbol": "swf_btn" },
+          "interactive": {
+            "cursor": "pointer", "hit_padding": 130,
+            "on_click": [
+              { "action": "add_var", "name": "clicks", "delta": 1 },
+              { "action": "set_var", "name": "branch", "value": "路线 B（星辰）" },
+              { "action": "goto_and_stop", "label": "branch_b" }
+            ]
+          },
+          "transform": { "position": [840, 410], "scale": [1, 1], "rotation": 0, "opacity": 1, "z": 12 }
+        },
+        { "id": "btn_b_lbl", "screen_space": true, "anchor": "center", "text": { "content": "进入分支 B", "font_size": 22, "color": [255, 255, 255, 255], "align": "center" }, "transform": { "position": [840, 410], "scale": [1, 1], "rotation": 0, "opacity": 1, "z": 15 } }
+      ]
+    },
+    {
+      "id": "branch_a",
+      "label": "branch_a",
+      "start": 3.0,
+      "duration": 3.0,
+      "background": [16, 48, 38, 255],
+      "camera": { "position": [0, 0], "zoom": 1.0 },
+      "layers": [
+        { "id": "a_txt", "screen_space": true, "anchor": "center", "text": { "content": "已跳转：{{branch}}（点击 {{clicks}} 次）", "font_size": 36, "color": [167, 243, 208, 255], "align": "center" }, "transform": { "position": [640, 260], "scale": [1, 1], "rotation": 0, "opacity": 1, "z": 10 } },
+        {
+          "id": "btn_back_a",
+          "symbol_instance": { "symbol": "swf_btn" },
+          "interactive": { "cursor": "pointer", "hit_padding": 130, "on_click": [{ "action": "goto_and_stop", "label": "menu" }] },
+          "transform": { "position": [640, 440], "scale": [1, 1], "rotation": 0, "opacity": 1, "z": 12 }
+        },
+        { "id": "back_a_lbl", "screen_space": true, "anchor": "center", "text": { "content": "返回主菜单", "font_size": 22, "color": [255, 255, 255, 255], "align": "center" }, "transform": { "position": [640, 440], "scale": [1, 1], "rotation": 0, "opacity": 1, "z": 15 } }
+      ]
+    },
+    {
+      "id": "branch_b",
+      "label": "branch_b",
+      "start": 6.0,
+      "duration": 3.0,
+      "background": [42, 18, 66, 255],
+      "camera": { "position": [0, 0], "zoom": 1.0 },
+      "layers": [
+        { "id": "b_txt", "screen_space": true, "anchor": "center", "text": { "content": "已跳转：{{branch}}（点击 {{clicks}} 次）", "font_size": 36, "color": [233, 213, 255, 255], "align": "center" }, "transform": { "position": [640, 260], "scale": [1, 1], "rotation": 0, "opacity": 1, "z": 10 } },
+        {
+          "id": "btn_back_b",
+          "symbol_instance": { "symbol": "swf_btn" },
+          "interactive": { "cursor": "pointer", "hit_padding": 130, "on_click": [{ "action": "goto_and_stop", "label": "menu" }] },
+          "transform": { "position": [640, 440], "scale": [1, 1], "rotation": 0, "opacity": 1, "z": 12 }
+        },
+        { "id": "back_b_lbl", "screen_space": true, "anchor": "center", "text": { "content": "返回主菜单", "font_size": 22, "color": [255, 255, 255, 255], "align": "center" }, "transform": { "position": [640, 440], "scale": [1, 1], "rotation": 0, "opacity": 1, "z": 15 } }
+      ]
+    }
+  ]
+}

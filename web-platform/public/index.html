@@ -4,6 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>天马岛 · VectorFilm 矢量动画社区</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23c94a2b'/><path d='M11 9l13 7-13 7V9z' fill='%23ffffff'/></svg>" />
   <style>
     :root {
       --bg: #f6f5f0;
@@ -662,7 +663,12 @@
       return json;
     }
 
+    let cardObserver = null;
     function cleanupCardPlayers() {
+      if (cardObserver) {
+        cardObserver.disconnect();
+        cardObserver = null;
+      }
       for (const p of cardPlayers.values()) p.destroy();
       cardPlayers.clear();
     }
@@ -703,9 +709,10 @@
         `;
       }).join("");
 
-      document.querySelectorAll(".film-card").forEach((card) => {
+      const loadCardPreview = (card) => {
+        if (card.dataset.loaded) return;
+        card.dataset.loaded = "1";
         const id = card.dataset.id;
-        card.addEventListener("click", () => openWatchModal(id));
         const canvas = card.querySelector("canvas");
         const loader = card.querySelector(`[data-load="${id}"]`);
 
@@ -725,6 +732,23 @@
         }).catch(() => {
           if (loader) loader.textContent = "预览暂不可用";
         });
+      };
+
+      if ("IntersectionObserver" in window) {
+        cardObserver = new IntersectionObserver((entries) => {
+          for (const entry of entries) {
+            if (!entry.isIntersecting) continue;
+            cardObserver.unobserve(entry.target);
+            loadCardPreview(entry.target);
+          }
+        }, { rootMargin: "120px" });
+      }
+
+      document.querySelectorAll(".film-card").forEach((card) => {
+        const id = card.dataset.id;
+        card.addEventListener("click", () => openWatchModal(id));
+        if (cardObserver) cardObserver.observe(card);
+        else loadCardPreview(card);
       });
     }
 
@@ -735,7 +759,11 @@
         loadFilms();
       });
     });
-    $("discoverSearch").addEventListener("input", () => loadFilms());
+    let searchTimer = null;
+    $("discoverSearch").addEventListener("input", () => {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => loadFilms(), 300);
+    });
     $("discoverSort").addEventListener("change", () => loadFilms());
 
     // Watch Modal

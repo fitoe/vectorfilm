@@ -71,38 +71,76 @@ if (process.argv.includes("--demo")) {
 
   const swHdSymbol = buildSpriteCharacterSymbol({
     id: "snow_white_spine_hd",
-    lipSyncSpeaker: "narrator",
+    skeleton: {
+      standard: "vectorfilm.rig/v1",
+      auto_breath: true,
+      bones: [
+        { id: "root", parent: null, x: 0, y: 0, rot: 0, len: 24 },
+        { id: "hip", parent: "root", x: 0, y: -30, rot: 0, len: 30 },
+        { id: "spine", parent: "hip", x: 0, y: -70, rot: 0, len: 36 },
+        { id: "chest", parent: "spine", x: 0, y: -75, rot: 0, len: 36 },
+        { id: "neck", parent: "chest", x: 0, y: -62, rot: 0, len: 22 },
+        { id: "head", parent: "neck", x: 0, y: -18, rot: 0, len: 55 },
+      ],
+    },
     parts: [
+      // Golden skirt waist tucked cleanly behind the bottom of the bodice (no floating torso!)
       {
-        id: "ground_shadow",
-        bone_bind: "root",
+        id: "skirt_waist",
+        bone_bind: "hip",
         vector_shape: {
-          d: "M -95,-4 C -95,-18 95,-18 95,-4 C 95,12 -95,12 -95,-4 Z",
-          fill: { kind: "radial_gradient", center: [0, -4], radius: 95, color_inner: [8, 12, 22, 130], color_outer: [8, 12, 22, 0] },
+          d: "M -84,-42 C -138,24 -178,120 -196,210 L 196,210 C 178,120 138,24 84,-42 Z",
+          fill: { kind: "linear_gradient", start: [0, -40], end: [0, 210], color_start: [242, 198, 92, 255], color_end: [178, 128, 38, 255] },
+          stroke: { color: [72, 46, 18, 210], width: 2.2, ink: false },
         },
-        z: 1,
+        z: 2,
       },
+      // Soft arms tucked naturally behind the puff sleeves
+      {
+        id: "arm_l_fill",
+        bone_bind: "chest",
+        vector_shape: {
+          d: "M -112,-142 C -138,-72 -142,20 -122,120 L -86,120 C -96,28 -94,-58 -76,-126 Z",
+          fill: { kind: "linear_gradient", start: [-120, -140], end: [-100, 110], color_start: [244, 206, 188, 255], color_end: [216, 168, 148, 255] },
+          stroke: { color: [110, 72, 62, 170], width: 1.6, ink: false },
+        },
+        z: 3,
+      },
+      {
+        id: "arm_r_fill",
+        bone_bind: "chest",
+        vector_shape: {
+          d: "M 112,-142 C 138,-72 142,20 122,120 L 86,120 C 96,28 94,-58 76,-126 Z",
+          fill: { kind: "linear_gradient", start: [120, -140], end: [100, 110], color_start: [244, 206, 188, 255], color_end: [216, 168, 148, 255] },
+          stroke: { color: [110, 72, 62, 170], width: 1.6, ink: false },
+        },
+        z: 3,
+      },
+      // Warm skin neck/décolletage bridge behind the bodice neckline (zero gap between head and collar!)
+      {
+        id: "neck_bridge",
+        bone_bind: "neck",
+        vector_shape: {
+          d: "M -46,-256 L 46,-256 L 68,-178 C 24,-154 -24,-154 -68,-178 Z",
+          fill: { kind: "linear_gradient", start: [0, -256], end: [0, -160], color_start: [232, 184, 162, 255], color_end: [248, 212, 192, 255] },
+        },
+        z: 4,
+      },
+      // High-res painted bodice bound to chest bone
       {
         id: "torso_hd",
         bone_bind: "chest",
-        image: { source: "assets/sw_torso_hd.png", width: 222, height: 256, anchor: [0.5, 0.92] },
+        image: { source: "assets/sw_torso_hd.png", width: 304, height: 350, anchor: [0.5, 0.92] },
         position: [0, 0],
-        z: 5,
+        z: 6,
       },
+      // High-res painted head bound strictly to head joint (proper anatomical ratio, zero neck slide!)
       {
         id: "head_hd",
         bone_bind: "head",
-        face_bind: "face_anchor",
-        image: { source: "assets/sw_head_hd.png", width: 232, height: 236, anchor: [0.5, 0.86] },
-        position: [0, -206],
+        image: { source: "assets/sw_head_hd.png", width: 204, height: 208, anchor: [0.48, 0.92] },
+        position: [-4, -228],
         z: 8,
-      },
-      {
-        id: "apple_prop_hd",
-        bone_bind: "arm_r",
-        image: { source: "assets/apple_hd.png", width: 78, height: 96, anchor: [0.5, 0.5] },
-        position: [92, -134],
-        z: 12,
       },
     ],
   });
@@ -126,7 +164,7 @@ if (process.argv.includes("--demo")) {
         fade_out: 1.8,
       },
     ],
-    style_profile: { stroke_scale: 1, force_ink: false, default_cel_shade: false, grain: 0.04, bloom: 0.14 },
+    style_profile: { stroke_scale: 1, force_ink: false, default_cel_shade: false, grain: 0.03, bloom: 0.12 },
     symbols: [swHdSymbol],
     shots: [
       {
@@ -134,10 +172,10 @@ if (process.argv.includes("--demo")) {
         start: 0,
         duration: 6,
         camera: {
-          position: { keyframes: [[0, [0, 0]], [6, [18, -12], "ease_in_out"]] },
-          zoom: { keyframes: [[0, 1.0], [6, 1.08, "ease_in_out"]] },
+          position: { keyframes: [[0, [0, 0]], [6, [14, -8], "ease_in_out"]] },
+          zoom: { keyframes: [[0, 1.0], [6, 1.06, "ease_in_out"]] },
         },
-        post_process: { vignette: 0.32, bloom: 0.14 },
+        post_process: { vignette: 0.28, bloom: 0.12 },
         layers: [
           {
             id: "bg_forest_hd",
@@ -157,17 +195,16 @@ if (process.argv.includes("--demo")) {
             symbol_instance: {
               symbol: "snow_white_spine_hd",
               rig_params: {
-                head_yaw: { keyframes: [[0, -0.35], [2.4, 0.4, "ease_in_out"], [4.8, -0.15, "ease_in_out"], [6, 0.2]] },
-                head_pitch: { keyframes: [[0, 0.1], [3, -0.25, "ease_in_out"], [6, 0.05]] },
-                bone_arm_r_rot: { keyframes: [[0, -8], [2, 10, "ease_in_out"], [4, -6, "ease_in_out"], [6, 8]] },
+                head_yaw: { keyframes: [[0, -0.35], [2.8, 0.45, "ease_in_out"], [6, -0.15, "ease_in_out"]] },
+                head_pitch: { keyframes: [[0, 0.15], [3, -0.25, "ease_in_out"], [6, 0.1]] },
               },
             },
-            transform: { position: [0, 290], scale: [1.18, 1.18], rotation: 0, opacity: 1, z: 10 },
+            transform: { position: [0, 295], scale: [1.18, 1.18], rotation: 0, opacity: 1, z: 10 },
           },
           {
             id: "petals",
             visibility: { from: 0, to: 6 },
-            weather: { kind: "snow", intensity: 0.45, wind: -45, color: [255, 230, 220, 175] },
+            weather: { kind: "snow", intensity: 0.4, wind: -40, color: [255, 238, 224, 165] },
             transform: { position: [0, 0], scale: [1, 1], rotation: 0, opacity: 1, z: 25 },
           },
           {
@@ -184,10 +221,10 @@ if (process.argv.includes("--demo")) {
         start: 6,
         duration: 6,
         camera: {
-          position: { keyframes: [[0, [0, -105]], [6, [12, -118], "ease_in_out"]] },
-          zoom: { keyframes: [[0, 1.55], [6, 1.72, "ease_in_out"]] },
+          position: { keyframes: [[0, [0, -85]], [6, [10, -96], "ease_in_out"]] },
+          zoom: { keyframes: [[0, 1.42], [6, 1.56, "ease_in_out"]] },
         },
-        post_process: { vignette: 0.36, bloom: 0.18 },
+        post_process: { vignette: 0.32, bloom: 0.14 },
         layers: [
           {
             id: "bg_forest_hd_cu",
@@ -201,17 +238,16 @@ if (process.argv.includes("--demo")) {
             symbol_instance: {
               symbol: "snow_white_spine_hd",
               rig_params: {
-                head_yaw: { keyframes: [[0, 0.3], [3, -0.45, "ease_in_out"], [6, 0.25, "ease_in_out"]] },
-                head_pitch: { keyframes: [[0, -0.15], [3, 0.25, "ease_in_out"], [6, -0.1]] },
-                bone_arm_r_rot: { keyframes: [[0, 14], [3, -12, "ease_in_out"], [6, 10]] },
+                head_yaw: { keyframes: [[0, 0.35], [3, -0.45, "ease_in_out"], [6, 0.2, "ease_in_out"]] },
+                head_pitch: { keyframes: [[0, -0.2], [3, 0.25, "ease_in_out"], [6, -0.1]] },
               },
             },
-            transform: { position: [0, 290], scale: [1.18, 1.18], rotation: 0, opacity: 1, z: 10 },
+            transform: { position: [0, 295], scale: [1.18, 1.18], rotation: 0, opacity: 1, z: 10 },
           },
           {
             id: "petals_cu",
             visibility: { from: 0, to: 6 },
-            weather: { kind: "snow", intensity: 0.55, wind: -55, color: [255, 232, 224, 190] },
+            weather: { kind: "snow", intensity: 0.45, wind: -50, color: [255, 240, 226, 175] },
             transform: { position: [0, 0], scale: [1, 1], rotation: 0, opacity: 1, z: 25 },
           },
           {

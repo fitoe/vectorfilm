@@ -25,88 +25,125 @@ async function ensureStarterFilms(_env: Env) {
   return;
 }
 
+async function withEdgeCache(
+  c: { req: { url: string }; executionCtx?: { waitUntil(promise: Promise<unknown>): void } },
+  edgeTtlSeconds: number,
+  browserTtlSeconds: number,
+  producer: () => Promise<Response>
+): Promise<Response> {
+  const cache = (caches as unknown as { default?: Cache }).default;
+  const cacheKey = new Request(c.req.url, { method: "GET" });
+  if (cache) {
+    const hit = await cache.match(cacheKey);
+    if (hit) return new Response(hit.body, hit);
+  }
+  const res = await producer();
+  if (cache && res.ok) {
+    const headers = new Headers(res.headers);
+    headers.set(
+      "Cache-Control",
+      `public, max-age=${browserTtlSeconds}, s-maxage=${edgeTtlSeconds}, stale-while-revalidate=${edgeTtlSeconds}`
+    );
+    const cacheable = new Response(res.clone().body, { status: res.status, headers });
+    try {
+      c.executionCtx?.waitUntil(cache.put(cacheKey, cacheable));
+    } catch {
+      await cache.put(cacheKey, cacheable);
+    }
+    return new Response(res.body, { status: res.status, headers });
+  }
+  return res;
+}
+
 // Health & Platform info
 app.get("/api/health", (c) => {
-  return c.json({
-    ok: true,
-    domain: "tianmadao.com",
-    platform: "VectorFilm AI Creator Platform",
-    mcp_endpoint: `${getOrigin(c.req.url, c.env.PUBLIC_BASE_URL)}/api/mcp`,
+  return withEdgeCache(c, 86400, 3600, async () =>
+    c.json({
+      ok: true,
+      domain: "tianmadao.com",
+      platform: "VectorFilm AI Creator Platform",
+      mcp_endpoint: `${getOrigin(c.req.url, c.env.PUBLIC_BASE_URL)}/api/mcp`,
+    })
+  );
+});
+
+// 1. Discover Feed: List Films (CDN 1h, Browser 5m)
+app.get("/api/films", async (c) => {
+  return withEdgeCache(c, 3600, 300, async () => {
+    await ensureStarterFilms(c.env);
+    const channel = c.req.query("channel") || "";
+    const q = (c.req.query("q") || "").trim().toLowerCase();
+    const sort = c.req.query("sort") === "hot" ? "f.likes_count DESC, f.created_at DESC" : "f.created_at DESC";
+
+    const sql = channel && channel !== "all"
+      ? `SELECT f.*, u.display_name as author_name, u.handle as author_handle
+         FROM films f JOIN users u ON u.id = f.author_id
+         WHERE f.visibility = 'public' AND f.channel = ?
+         ORDER BY ${sort} LIMIT 40`
+      : `SELECT f.*, u.display_name as author_name, u.handle as author_handle
+         FROM films f JOIN users u ON u.id = f.author_id
+         WHERE f.visibility = 'public'
+         ORDER BY ${sort} LIMIT 40`;
+
+    const stmt = channel && channel !== "all" ? c.env.DB.prepare(sql).bind(channel) : c.env.DB.prepare(sql);
+    const { results } = await stmt.all<FilmRow>();
+    const filtered = (results || []).filter(
+      (f) => !q || f.title.toLowerCase().includes(q) || f.summary.toLowerCase().includes(q)
+    );
+    return c.json({ films: filtered });
   });
 });
 
-// 1. Discover Feed: List Films
-app.get("/api/films", async (c) => {
-  await ensureStarterFilms(c.env);
-  const channel = c.req.query("channel") || "";
-  const q = (c.req.query("q") || "").trim().toLowerCase();
-  const sort = c.req.query("sort") === "hot" ? "f.likes_count DESC, f.created_at DESC" : "f.created_at DESC";
-
-  const sql = channel && channel !== "all"
-    ? `SELECT f.*, u.display_name as author_name, u.handle as author_handle
-       FROM films f JOIN users u ON u.id = f.author_id
-       WHERE f.visibility = 'public' AND f.channel = ?
-       ORDER BY ${sort} LIMIT 40`
-    : `SELECT f.*, u.display_name as author_name, u.handle as author_handle
-       FROM films f JOIN users u ON u.id = f.author_id
-       WHERE f.visibility = 'public'
-       ORDER BY ${sort} LIMIT 40`;
-
-  const stmt = channel && channel !== "all" ? c.env.DB.prepare(sql).bind(channel) : c.env.DB.prepare(sql);
-  const { results } = await stmt.all<FilmRow>();
-  const filtered = (results || []).filter(
-    (f) => !q || f.title.toLowerCase().includes(q) || f.summary.toLowerCase().includes(q)
-  );
-  return c.json({ films: filtered });
-});
-
-// 2. Get Single Film Detail + Referenced Packs + Comments
+// 2. Get Single Film Detail + Referenced Packs + Comments (CDN 30m, Browser 2m)
 app.get("/api/films/:id", async (c) => {
-  await ensureStarterFilms(c.env);
-  const id = c.req.param("id");
-  const film = await c.env.DB.prepare(
-    `SELECT f.*, u.display_name as author_name, u.handle as author_handle
-     FROM films f JOIN users u ON u.id = f.author_id
-     WHERE f.id = ?`
-  )
-    .bind(id)
-    .first<FilmRow>();
-  if (!film) return c.json({ error: "Film not found" }, 404);
+  return withEdgeCache(c, 1800, 120, async () => {
+    await ensureStarterFilms(c.env);
+    const id = c.req.param("id");
+    const film = await c.env.DB.prepare(
+      `SELECT f.*, u.display_name as author_name, u.handle as author_handle
+       FROM films f JOIN users u ON u.id = f.author_id
+       WHERE f.id = ?`
+    )
+      .bind(id)
+      .first<FilmRow>();
+    if (!film) return c.json({ error: "Film not found" }, 404);
 
-  await c.env.DB.prepare("UPDATE films SET views_count = views_count + 1 WHERE id = ?").bind(id).run();
+    await c.env.DB.prepare("UPDATE films SET views_count = views_count + 1 WHERE id = ?").bind(id).run();
 
-  const { results: packs } = await c.env.DB.prepare(
-    `SELECT p.* FROM vfpacks p JOIN film_pack_refs r ON r.pack_id = p.id WHERE r.film_id = ?`
-  )
-    .bind(id)
-    .all<VfPackRow>();
+    const { results: packs } = await c.env.DB.prepare(
+      `SELECT p.* FROM vfpacks p JOIN film_pack_refs r ON r.pack_id = p.id WHERE r.film_id = ?`
+    )
+      .bind(id)
+      .all<VfPackRow>();
 
-  const { results: comments } = await c.env.DB.prepare(
-    `SELECT cm.*, u.display_name as author_name, u.handle as author_handle
-     FROM comments cm JOIN users u ON u.id = cm.user_id
-     WHERE cm.film_id = ? ORDER BY cm.created_at DESC LIMIT 50`
-  )
-    .bind(id)
-    .all();
+    const { results: comments } = await c.env.DB.prepare(
+      `SELECT cm.*, u.display_name as author_name, u.handle as author_handle
+       FROM comments cm JOIN users u ON u.id = cm.user_id
+       WHERE cm.film_id = ? ORDER BY cm.created_at DESC LIMIT 50`
+    )
+      .bind(id)
+      .all();
 
-  return c.json({ film, packs: packs || [], comments: comments || [] });
+    return c.json({ film, packs: packs || [], comments: comments || [] });
+  });
 });
 
-// 3. Get Pure-Vector Scene JSON from R2
+// 3. Get Pure-Vector Scene JSON from R2 (CDN 7d, Browser 1d)
 app.get("/api/films/:id/scene", async (c) => {
-  await ensureStarterFilms(c.env);
-  const id = c.req.param("id");
-  const film = await c.env.DB.prepare("SELECT r2_scene_key FROM films WHERE id = ?")
-    .bind(id)
-    .first<{ r2_scene_key: string }>();
-  if (!film) return c.json({ error: "Film not found" }, 404);
-  const obj = await c.env.ASSETS_BUCKET.get(film.r2_scene_key);
-  if (!obj) return c.json({ error: "Scene payload missing in R2" }, 404);
-  return new Response(obj.body, {
-    headers: {
-      "Content-Type": "application/json; charset=utf-8",
-      "Cache-Control": "public, max-age=3600",
-    },
+  return withEdgeCache(c, 604800, 86400, async () => {
+    await ensureStarterFilms(c.env);
+    const id = c.req.param("id");
+    const film = await c.env.DB.prepare("SELECT r2_scene_key FROM films WHERE id = ?")
+      .bind(id)
+      .first<{ r2_scene_key: string }>();
+    if (!film) return c.json({ error: "Film not found" }, 404);
+    const obj = await c.env.ASSETS_BUCKET.get(film.r2_scene_key);
+    if (!obj) return c.json({ error: "Scene payload missing in R2" }, 404);
+    return new Response(obj.body, {
+      headers: {
+        "Content-Type": "application/json; charset=utf-8",
+      },
+    });
   });
 });
 
@@ -198,23 +235,25 @@ app.post("/api/films/:id/comments", async (c) => {
   return c.json({ ok: true, id: cid });
 });
 
-// 6. .vfpack Lego Asset Market
+// 6. .vfpack Lego Asset Market (CDN 1h, Browser 5m)
 app.get("/api/packs", async (c) => {
-  const category = c.req.query("category") || "";
-  const q = (c.req.query("q") || "").trim().toLowerCase();
-  const { results } = category && category !== "all"
-    ? await c.env.DB.prepare("SELECT * FROM vfpacks WHERE category = ? ORDER BY uses_count DESC LIMIT 50")
-        .bind(category)
-        .all<VfPackRow>()
-    : await c.env.DB.prepare("SELECT * FROM vfpacks ORDER BY uses_count DESC LIMIT 50").all<VfPackRow>();
-  const filtered = (results || []).filter(
-    (p) =>
-      !q ||
-      p.name.toLowerCase().includes(q) ||
-      p.ai_description.toLowerCase().includes(q) ||
-      p.ai_keywords_json.toLowerCase().includes(q)
-  );
-  return c.json({ packs: filtered });
+  return withEdgeCache(c, 3600, 300, async () => {
+    const category = c.req.query("category") || "";
+    const q = (c.req.query("q") || "").trim().toLowerCase();
+    const { results } = category && category !== "all"
+      ? await c.env.DB.prepare("SELECT * FROM vfpacks WHERE category = ? ORDER BY uses_count DESC LIMIT 50")
+          .bind(category)
+          .all<VfPackRow>()
+      : await c.env.DB.prepare("SELECT * FROM vfpacks ORDER BY uses_count DESC LIMIT 50").all<VfPackRow>();
+    const filtered = (results || []).filter(
+      (p) =>
+        !q ||
+        p.name.toLowerCase().includes(q) ||
+        p.ai_description.toLowerCase().includes(q) ||
+        p.ai_keywords_json.toLowerCase().includes(q)
+    );
+    return c.json({ packs: filtered });
+  });
 });
 
 // 7. Online AI Studio disabled (use local VectorFilm + MCP to create and publish)

@@ -1448,6 +1448,7 @@ dependencies = [
 name = "vectorfilm-core"
 version = "0.1.0"
 dependencies = [
+ "flate2",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
@@ -1457,6 +1458,8 @@ dependencies = [
 name = "vectorfilm-export"
 version = "0.1.0"
 dependencies = [
+ "base64",
+ "flate2",
  "gif",
  "serde_json",
  "thiserror 2.0.21",
