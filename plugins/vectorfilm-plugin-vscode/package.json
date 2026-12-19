@@ -1,0 +1,36 @@
+{
+  "name": "vectorfilm-vscode",
+  "displayName": "VectorFilm Live Preview",
+  "description": "60fps side-by-side live preview for VectorFilm (.vf / .vectorfilm.json) scenes in VS Code and Cursor",
+  "version": "0.1.0",
+  "publisher": "vectorfilm",
+  "license": "Apache-2.0",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": ["Visualization", "Other"],
+  "activationEvents": [
+    "onCommand:vectorfilm.preview",
+    "onCustomEditor:vectorfilm.vfPreview"
+  ],
+  "main": "./extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "vectorfilm.preview",
+        "title": "VectorFilm: Open 60fps Live Preview"
+      }
+    ],
+    "customEditors": [
+      {
+        "viewType": "vectorfilm.vfPreview",
+        "displayName": "VectorFilm Live Preview",
+        "selector": [
+          { "filenamePattern": "*.vf" },
+          { "filenamePattern": "*.vectorfilm.json" }
+        ],
+        "priority": "option"
+      }
+    ]
+  }
+}

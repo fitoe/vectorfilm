@@ -1,0 +1,12 @@
+[package]
+name = "vectorfilm-plugin-lottie"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Lottie JSON reverse-importer plugin for VectorFilm (Shape/Precomp/Solid/Text layers -> native Project)"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+vectorfilm-core = { path = "../../crates/vectorfilm-core" }

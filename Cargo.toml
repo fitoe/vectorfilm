@@ -9,6 +9,15 @@ members = [
     "crates/vectorfilm-ffi",
     "crates/vectorfilm-wasm",
     "plugins/vectorfilm-plugin-swf",
+    "plugins/vectorfilm-plugin-lottie",
+    "plugins/vectorfilm-plugin-spine",
+    "plugins/vectorfilm-plugin-svga",
+    "plugins/vectorfilm-plugin-subtitle",
+    "plugins/vectorfilm-plugin-psd",
+    "plugins/vectorfilm-plugin-tts",
+    "plugins/vectorfilm-plugin-vtracer",
+    "plugins/vectorfilm-plugin-physics",
+    "plugins/vectorfilm-plugin-figma",
 ]
 resolver = "2"
 

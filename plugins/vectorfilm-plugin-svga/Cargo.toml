@@ -1,0 +1,13 @@
+[package]
+name = "vectorfilm-plugin-svga"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Bidirectional SVGA 2.0 (zlib + Protobuf wire format) plugin for VectorFilm"
+
+[dependencies]
+flate2 = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+vectorfilm-core = { path = "../../crates/vectorfilm-core" }

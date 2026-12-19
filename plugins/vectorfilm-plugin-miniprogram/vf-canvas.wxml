@@ -1,0 +1,9 @@
+<canvas
+  id="vf-canvas"
+  type="2d"
+  class="vf-canvas"
+  style="width: {{width}}px; height: {{height}}px;"
+  bindtouchstart="onTouchStart"
+  bindtouchmove="onTouchMove"
+  bindtouchend="onTouchEnd"
+></canvas>

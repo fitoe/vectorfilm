@@ -1477,6 +1477,75 @@ dependencies = [
 ]
 
 [[package]]
+name = "vectorfilm-plugin-figma"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "vectorfilm-core",
+]
+
+[[package]]
+name = "vectorfilm-plugin-lottie"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "vectorfilm-core",
+]
+
+[[package]]
+name = "vectorfilm-plugin-physics"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "vectorfilm-core",
+]
+
+[[package]]
+name = "vectorfilm-plugin-psd"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "vectorfilm-core",
+]
+
+[[package]]
+name = "vectorfilm-plugin-spine"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "vectorfilm-core",
+]
+
+[[package]]
+name = "vectorfilm-plugin-subtitle"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "vectorfilm-core",
+]
+
+[[package]]
+name = "vectorfilm-plugin-svga"
+version = "0.1.0"
+dependencies = [
+ "flate2",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "vectorfilm-core",
+]
+
+[[package]]
 name = "vectorfilm-plugin-swf"
 version = "0.1.0"
 dependencies = [
@@ -1486,6 +1555,24 @@ dependencies = [
  "thiserror 2.0.21",
  "vectorfilm-core",
  "zune-jpeg",
+]
+
+[[package]]
+name = "vectorfilm-plugin-tts"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "vectorfilm-core",
+]
+
+[[package]]
+name = "vectorfilm-plugin-vtracer"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "vectorfilm-core",
 ]
 
 [[package]]

@@ -1,0 +1,12 @@
+[package]
+name = "vectorfilm-plugin-figma"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Figma REST/JSON node tree bridge plugin for VectorFilm (FRAME/RECTANGLE/ELLIPSE/VECTOR/TEXT -> native Project)"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+vectorfilm-core = { path = "../../crates/vectorfilm-core" }

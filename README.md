@@ -11,7 +11,7 @@ AI 时代的原生纯矢量 2.5D 物理与交互动画引擎（**Rust + WebGPU**
 - **纯矢量 2.5D GPU 物理与角色内核**：`wgpu` 4x MSAA 硬件抗锯齿、2.5D 透视摄像机、硬件 Stencil 遮罩、17-tap 两遍 GPU 高斯模糊、Verlet 布料、1D 浅水波、2D SPH 流体、2D 刚体、双骨 IK 与 `WeightedMesh` 多骨骼线性混合蒙皮。
 - **Rive 级 State Machine + Data Binding + `VF-Action`**：多层级动画状态机（Override/Additive 叠加、smoothstep 平滑过渡、1D 混合树）、`bindData()` 宿主业务数据直绑、零 `eval` 声明式交互（Pointer Events、拖拽、WASD、通配符 AABB 碰撞、输入表单、物理、定时、存档）以及 WebAudio 三轨总线（`bgm` / `sfx` / `voice`）与低延迟 SFX 池。
 - **`VF02` 二进制容器 + `<vf-player>`（npm `@vectorfilm/player`）**：零 Base64 紧凑容器（默认字段裁剪 + zlib 场景 + 多核并行 WebP/MP3/视频媒体表）；配套零依赖 `<vf-player>` Web Component（支持原生 HTML / React / Vue 3 / TypeScript，2× Retina `cacheAsBitmap`）。
-- **8-Crate 跨端架构（WASM + C-ABI FFI）**：`vectorfilm-wasm` 浏览器统一求值核心 + `vectorfilm-ffi` 标准 C-ABI 头文件（面向 iOS / Android / Flutter / React Native），全工作区 **51 项单元测试全绿**。
+- **8-Crate 跨端架构（WASM + C-ABI FFI）+ 12 个官方独立插件**：`vectorfilm-wasm` 浏览器统一求值核心 + `vectorfilm-ffi` 标准 C-ABI 头文件（面向 iOS / Android / Flutter / React Native），12 个独立官方扩展插件全量落地，全工作区 **61 项单元测试全绿**。
 - **14 工具原生 MCP Server & 开放格式互通**：AI Agent 通过标准 JSON-RPC 2.0 端到端完成剧本导演、SVG/PNG 矢量化、原子 `ScenePatch` 精修与多格式导出（`VF02` / HTML5 / Lottie / MP4 / GIF），同时支持传统 SWF（含 FWS/CWS/ZWS、AS1/2/3 与 Bitmap Fill/JPEG3 Alpha）无损互通。
 
 ---
@@ -62,7 +62,7 @@ AI 时代的原生纯矢量 2.5D 物理与交互动画引擎（**Rust + WebGPU**
 | `crates/vectorfilm-cli` | 统一 CLI 与 **14 工具原生 stdio MCP Server**（支持 `--no-default-features` 编译纯极简无插件版） |
 | `crates/vectorfilm-wasm` | 零外部依赖 WASM 线性内存统一核心（`runtime/vf-wasm-bridge.js`），默认不打包任何格式插件 |
 | `crates/vectorfilm-ffi` | 标准 C-ABI 动态/静态库与头文件（`include/vectorfilm.h`），面向 iOS / Android / Flutter / React Native |
-| `plugins/vectorfilm-plugin-swf` | **可选官方插件**（`--features plugin-swf`）：双向无损 Adobe Flash `.swf`（FWS/CWS/ZWS、AS1/2/3、Bitmap Fill、JPEG3 Alpha） |
+| `plugins/vectorfilm-plugin-*` | **12 个官方独立插件**（SWF、Lottie、Spine/DragonBones、SVGA 2.0、PSD、SRT/ASS 字幕、TTS/口型、VTracer 抠图矢量化、Figma 桥接、高级 2D 物理、微信/抖音小程序 Canvas 2D、VS Code 实时预览），详见 [docs/PLUGINS.md](docs/PLUGINS.md) |
 
 ---
 
@@ -90,4 +90,4 @@ cargo build --release --offline
 ./target/release/vectorfilm-cli mcp
 ```
 
-完整架构与演进路线见 [docs/ROADMAP.md](docs/ROADMAP.md)。
+完整架构与演进路线见 [docs/ROADMAP.md](docs/ROADMAP.md)，官方插件目录见 [docs/PLUGINS.md](docs/PLUGINS.md)。

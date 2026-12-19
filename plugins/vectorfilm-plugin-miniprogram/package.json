@@ -1,0 +1,8 @@
+{
+  "name": "@vectorfilm/plugin-miniprogram",
+  "version": "0.1.0",
+  "description": "WeChat & Douyin MiniProgram Canvas 2D runtime adapter (<vf-canvas>) for VectorFilm",
+  "main": "index.js",
+  "license": "Apache-2.0",
+  "keywords": ["vectorfilm", "miniprogram", "wechat", "douyin", "canvas2d", "animation"]
+}
