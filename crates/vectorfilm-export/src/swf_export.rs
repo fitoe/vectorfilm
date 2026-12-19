@@ -885,6 +885,7 @@ mod tests {
             assets: Vec::new(),
             audio: Vec::new(),
             symbols: Vec::new(),
+            glyph_fonts: std::collections::HashMap::new(),
             shots: vec![Shot {
                 id: "hero_shot".to_string(),
                 start: 0.0,

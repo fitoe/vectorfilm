@@ -344,6 +344,7 @@ pub fn trace_pixmap_as_symbol(
         parts,
         layers: Vec::new(),
         default_slots: std::collections::HashMap::new(),
+            glyph_runs: Vec::new(),
     }
 }
 
@@ -714,6 +715,7 @@ pub fn trace_png_to_breathing_rig_symbol(
         parts: Vec::new(),
         layers,
         default_slots: std::collections::HashMap::new(),
+            glyph_runs: Vec::new(),
     })
 }
 

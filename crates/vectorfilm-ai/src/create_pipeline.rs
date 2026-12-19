@@ -1276,6 +1276,7 @@ fn build_cyber_samurai_symbol() -> VectorSymbol {
         id: "cyber_samurai".to_string(),
         duration: 0.0,
         default_slots: std::collections::HashMap::new(),
+            glyph_runs: Vec::new(),
 parts: vec![
             // Billowing crimson-magenta scarf with live wind Wave deformation
             cel_part(
@@ -1400,6 +1401,7 @@ fn build_shadow_ronin_symbol() -> VectorSymbol {
         id: "shadow_ronin".to_string(),
         duration: 0.0,
         default_slots: std::collections::HashMap::new(),
+            glyph_runs: Vec::new(),
 parts: vec![
             // Tattered dark-crimson cape billowing behind
             cel_part(
@@ -1537,6 +1539,7 @@ fn build_celestial_sage_symbol() -> VectorSymbol {
         id: "celestial_sage".to_string(),
         duration: 0.0,
         default_slots: std::collections::HashMap::new(),
+            glyph_runs: Vec::new(),
 parts: vec![
             cel_part(
                 "celestial_ribbon",
@@ -1654,6 +1657,7 @@ fn build_astro_explorer_symbol() -> VectorSymbol {
         id: "astro_explorer".to_string(),
         duration: 0.0,
         default_slots: std::collections::HashMap::new(),
+            glyph_runs: Vec::new(),
 parts: vec![
             cel_part(
                 "backpack",
@@ -1708,6 +1712,7 @@ fn build_keepsake_lantern_symbol() -> VectorSymbol {
         id: "memory_lantern".to_string(),
         duration: 0.0,
         default_slots: std::collections::HashMap::new(),
+            glyph_runs: Vec::new(),
 parts: vec![
             // Soft outer warm halo aura
             solid_part(

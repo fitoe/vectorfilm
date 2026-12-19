@@ -189,6 +189,7 @@ fn build_vfx_magic_circle() -> VectorSymbol {
         duration: dur,
         parts: Vec::new(),
         default_slots: std::collections::HashMap::new(),
+            glyph_runs: Vec::new(),
         layers: vec![
             simple_vfx_layer(
                 "outer_ring",
@@ -250,6 +251,7 @@ fn build_vfx_fire_flame() -> VectorSymbol {
         duration: dur,
         parts: Vec::new(),
         default_slots: std::collections::HashMap::new(),
+            glyph_runs: Vec::new(),
         layers: vec![simple_vfx_layer(
             "flame_body",
             dur,
@@ -287,6 +289,7 @@ fn build_vfx_speed_lines() -> VectorSymbol {
         duration: dur,
         parts: Vec::new(),
         default_slots: std::collections::HashMap::new(),
+            glyph_runs: Vec::new(),
         layers: vec![simple_vfx_layer(
             "lines",
             dur,
@@ -323,6 +326,7 @@ fn build_vfx_lens_flare() -> VectorSymbol {
         duration: dur,
         parts: Vec::new(),
         default_slots: std::collections::HashMap::new(),
+            glyph_runs: Vec::new(),
         layers: vec![simple_vfx_layer(
             "anamorphic_streak",
             dur,
@@ -357,6 +361,7 @@ fn build_title_plate_symbol() -> VectorSymbol {
         duration: dur,
         parts: Vec::new(),
         default_slots: std::collections::HashMap::new(),
+            glyph_runs: Vec::new(),
         layers: vec![
             simple_vfx_layer(
                 "accent_bar",
@@ -456,6 +461,7 @@ mod tests {
             assets: Vec::new(),
             audio: Vec::new(),
             symbols: Vec::new(),
+            glyph_fonts: std::collections::HashMap::new(),
             shots: Vec::new(),
         };
         assert_eq!(loaded.mount_into(&mut proj), 5);

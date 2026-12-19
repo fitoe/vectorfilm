@@ -268,6 +268,7 @@ pub fn compile_screenplay_to_project(screenplay: &Screenplay) -> Project {
         assets: Vec::new(),
         audio: Vec::new(),
         symbols,
+        glyph_fonts: std::collections::HashMap::new(),
         shots,
     }
 }
@@ -673,6 +674,7 @@ fn build_story_symbol_library() -> Vec<VectorSymbol> {
         id: "pine_tree".to_string(),
         duration: 0.0,
         default_slots: std::collections::HashMap::new(),
+            glyph_runs: Vec::new(),
 parts: vec![
             SymbolPart {
                 id: "trunk".to_string(),
@@ -813,6 +815,7 @@ parts: vec![
         id: "walking_dwarf".to_string(),
         duration: 0.9,
         default_slots: std::collections::HashMap::new(),
+            glyph_runs: Vec::new(),
 parts: Vec::new(),
         layers: vec![boot_l, boot_r, body_bob, tunic, belt, buckle, face, d_eyes, d_nose, beard, hat],
     };
@@ -852,6 +855,7 @@ parts: Vec::new(),
         id: "sw_mouth_frames".to_string(),
         duration: 1.0,
         default_slots: std::collections::HashMap::new(),
+            glyph_runs: Vec::new(),
 parts: Vec::new(),
         layers: vec![mouth],
     };
@@ -2210,6 +2214,7 @@ mod tests {
             id: "cyber_drone".to_string(),
             duration: 1.0,
             default_slots: std::collections::HashMap::new(),
+            glyph_runs: Vec::new(),
 parts: vec![SymbolPart {
                 id: "hull".to_string(),
                 offset: [0.0, 0.0],

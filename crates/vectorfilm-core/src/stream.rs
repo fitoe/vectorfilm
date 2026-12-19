@@ -282,6 +282,7 @@ impl StreamingProject {
             assets: self.manifest.assets.clone(),
             audio: Vec::new(),
             symbols: active_symbols,
+            glyph_fonts: std::collections::HashMap::new(),
             shots: active_shots,
         };
         Ok(temp_project.evaluate_at(time))
@@ -379,6 +380,7 @@ mod tests {
             assets: Vec::new(),
             audio: Vec::new(),
             symbols: Vec::new(),
+            glyph_fonts: std::collections::HashMap::new(),
             shots,
         };
 

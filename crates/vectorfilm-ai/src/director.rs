@@ -808,6 +808,7 @@ pub fn direct_film(
         assets,
         audio: Vec::new(),
         symbols: Vec::new(),
+        glyph_fonts: std::collections::HashMap::new(),
         shots,
     };
 

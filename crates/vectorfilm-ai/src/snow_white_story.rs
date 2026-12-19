@@ -134,6 +134,7 @@ pub fn build_prince_symbol() -> VectorSymbol {
         duration: 1.6,
         layers: vec![cape_layer],
         default_slots: std::collections::HashMap::new(),
+            glyph_runs: Vec::new(),
 parts: vec![
             static_part(
                 "prince_legs",
@@ -223,6 +224,7 @@ pub fn build_huntsman_symbol() -> VectorSymbol {
         duration: 1.5,
         layers: Vec::new(),
         default_slots: std::collections::HashMap::new(),
+            glyph_runs: Vec::new(),
 parts: vec![
             static_part(
                 "huntsman_cloak",
@@ -319,6 +321,7 @@ pub fn build_snow_white_sleeping_symbol() -> VectorSymbol {
         duration: 2.0,
         layers: Vec::new(),
         default_slots: std::collections::HashMap::new(),
+            glyph_runs: Vec::new(),
 parts: vec![
             // Velvet pillow inside left end of coffin
             static_part(
@@ -386,6 +389,7 @@ pub fn build_glass_coffin_symbol() -> VectorSymbol {
         duration: 2.0,
         layers: Vec::new(),
         default_slots: std::collections::HashMap::new(),
+            glyph_runs: Vec::new(),
 parts: vec![
             static_part(
                 "coffin_base",
@@ -423,6 +427,7 @@ pub fn build_blood_snow_drop_symbol() -> VectorSymbol {
         duration: 2.0,
         layers: Vec::new(),
         default_slots: std::collections::HashMap::new(),
+            glyph_runs: Vec::new(),
 parts: vec![
             static_part(
                 "snow_mound",
@@ -463,6 +468,7 @@ pub fn build_fairy_props_symbols() -> Vec<VectorSymbol> {
         duration: 1.5,
         layers: Vec::new(),
         default_slots: std::collections::HashMap::new(),
+            glyph_runs: Vec::new(),
 parts: vec![
             static_part(
                 "ribbon_wave",
@@ -483,6 +489,7 @@ parts: vec![
         duration: 1.5,
         layers: Vec::new(),
         default_slots: std::collections::HashMap::new(),
+            glyph_runs: Vec::new(),
 parts: vec![
             static_part(
                 "comb_spine",
@@ -506,6 +513,7 @@ parts: vec![
         duration: 1.0,
         layers: Vec::new(),
         default_slots: std::collections::HashMap::new(),
+            glyph_runs: Vec::new(),
 parts: vec![
             static_part(
                 "shoe_left",

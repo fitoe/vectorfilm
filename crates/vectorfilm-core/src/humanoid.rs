@@ -795,6 +795,7 @@ pub fn compile_humanoid_to_symbol(
         parts: Vec::new(),
         layers,
         default_slots: std::collections::HashMap::new(),
+            glyph_runs: Vec::new(),
     }
 }
 

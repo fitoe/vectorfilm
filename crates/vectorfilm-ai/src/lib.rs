@@ -685,6 +685,7 @@ impl ScenePlanner for RuleBasedPlanner {
             assets,
             audio: Vec::new(),
             symbols: Vec::new(),
+        glyph_fonts: std::collections::HashMap::new(),
             shots,
         })
     }

@@ -2587,10 +2587,38 @@
       return true;
     }
 
+    _drawGlyphRuns(ctx, runs) {
+      const fonts = this.project && this.project.glyph_fonts;
+      if (!fonts || !Array.isArray(runs) || !runs.length) return;
+      for (const run of runs) {
+        const ftable = fonts[String(run.font)];
+        if (!ftable || !Array.isArray(run.g)) continue;
+        ctx.fillStyle = this._rgba(run.color || [255, 255, 255, 255], 1);
+        let cx = run.x || 0;
+        const cy = run.y || 0;
+        const sc = run.scale || 1;
+        const g = run.g;
+        for (let i = 0; i + 1 < g.length; i += 2) {
+          const d = ftable[String(g[i])];
+          if (d) {
+            ctx.save();
+            ctx.translate(cx, cy);
+            ctx.scale(sc, sc);
+            ctx.fill(this._path2d(d), "evenodd");
+            ctx.restore();
+          }
+          cx += g[i + 1] * 0.1;
+        }
+      }
+    }
+
     _drawSymbol(ctx, inst, localT, depth) {
       if (depth > 4) return;
       const sym = this.symMap.get(inst.symbol);
       if (!sym) return;
+      if (sym.glyph_runs && sym.glyph_runs.length) {
+        this._drawGlyphRuns(ctx, sym.glyph_runs);
+      }
       if (this._tryDrawCachedStaticSymbol(ctx, sym, inst)) return;
       const dur = Math.max(0.05, sym.duration || 1.0);
       let st = localT * (inst.speed ?? 1.0) + (inst.time_offset || 0);

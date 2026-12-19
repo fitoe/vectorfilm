@@ -30,6 +30,9 @@ pub struct Project {
     /// Reusable vector symbols/prefabs instantiated via `Layer.symbol_instance`.
     #[serde(default)]
     pub symbols: Vec<vector::VectorSymbol>,
+    /// Shared compact font glyph tables (`font_id -> glyph_idx -> compact SVG d`) used by `GlyphRun`.
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    pub glyph_fonts: HashMap<String, HashMap<String, String>>,
     pub shots: Vec<Shot>,
 }
 
@@ -2016,6 +2019,7 @@ mod tests {
             }],
             audio: Vec::new(),
             symbols: Vec::new(),
+            glyph_fonts: std::collections::HashMap::new(),
             shots: vec![Shot {
                 id: "shot-001".to_string(),
                 start: 0.0,

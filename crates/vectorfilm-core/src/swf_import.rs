@@ -14,8 +14,8 @@
 
 use crate::interactive::{InteractiveAction, LayerInteraction};
 use crate::vector::{
-    GradientStop, LayerFilter, LoopMode, SymbolInstance, SymbolPart, SymbolPlayMode, VectorFill,
-    VectorPathKeyframe, VectorShape, VectorStroke, VectorSymbol,
+    GlyphRun, GradientStop, LayerFilter, LoopMode, SymbolInstance, SymbolPart, SymbolPlayMode,
+    VectorFill, VectorPathKeyframe, VectorShape, VectorStroke, VectorSymbol,
 };
 use crate::{
     Anchor, Animated, AudioTrack, BlendMode, Camera, Canvas, Easing, ImageLayer, Keyframe,
@@ -24,7 +24,7 @@ use crate::{
 use flate2::read::ZlibDecoder;
 use flate2::write::ZlibEncoder;
 use flate2::Compression;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 use std::io::{Read, Write};
 use std::path::Path;
 use thiserror::Error;
@@ -157,7 +157,7 @@ pub fn import_swf_bytes(
         videos: BTreeMap::new(),
         images: BTreeMap::new(),
         fonts: HashMap::new(),
-        emitted_glyphs: HashSet::new(),
+        glyph_fonts: HashMap::new(),
         audio_tracks: Vec::new(),
         shape_count: 0,
         morph_count: 0,
@@ -219,6 +219,7 @@ pub fn import_swf_bytes(
         assets: Vec::new(),
         audio: ctx.audio_tracks,
         symbols: ctx.symbols,
+        glyph_fonts: ctx.glyph_fonts,
         shots: vec![Shot {
             id: shot_id,
             start: 0.0,
@@ -357,7 +358,7 @@ struct SwfDecodeContext {
     videos: BTreeMap<u16, SwfVideoStreamAccum>,
     images: BTreeMap<u16, SwfExtractedImage>,
     fonts: HashMap<u16, SwfFontDef>,
-    emitted_glyphs: HashSet<(u16, usize)>,
+    glyph_fonts: HashMap<String, HashMap<String, String>>,
     audio_tracks: Vec<AudioTrack>,
     shape_count: usize,
     morph_count: usize,
@@ -843,6 +844,7 @@ fn parse_timeline_tags(
                         parts: Vec::new(),
                         layers: vec![vid_layer],
                         default_slots: HashMap::new(),
+            glyph_runs: Vec::new(),
                     });
                     ctx.videos.insert(
                         char_id,
@@ -898,17 +900,14 @@ fn parse_timeline_tags(
                 }
             }
             11 | 33 if is_root => {
-                // DefineText (11) / DefineText2 (33) -> shared glyph-table VectorSymbol (80-90% smaller!)
+                // DefineText (11) / DefineText2 (33) -> ultra-compact GlyphRun + shared Project.glyph_fonts!
                 let is_v2 = tag_code == 33;
-                if let Ok((char_id, sym, new_glyph_syms)) = parse_define_text(
+                if let Ok((char_id, sym)) = parse_define_text(
                     tag_bytes,
                     is_v2,
                     &ctx.fonts,
-                    &mut ctx.emitted_glyphs,
+                    &mut ctx.glyph_fonts,
                 ) {
-                    for gs in new_glyph_syms {
-                        ctx.symbols.push(gs);
-                    }
                     ctx.char_to_symbol.insert(char_id, sym.id.clone());
                     ctx.symbols.push(sym);
                     ctx.text_count += 1;
@@ -930,6 +929,7 @@ fn parse_timeline_tags(
                         parts: Vec::new(),
                         layers: sub.layers,
                         default_slots: HashMap::new(),
+            glyph_runs: Vec::new(),
                     });
                     ctx.sprite_count += 1;
                 }
@@ -1408,6 +1408,7 @@ fn parse_define_shape(bytes: &[u8], version: u8) -> Result<(u16, VectorSymbol), 
         parts,
         layers: Vec::new(),
         default_slots: HashMap::new(),
+            glyph_runs: Vec::new(),
     };
     Ok((shape_id, sym))
 }
@@ -2026,6 +2027,7 @@ fn parse_define_morph_shape(bytes: &[u8], is_v2: bool) -> Result<(u16, VectorSym
             parts,
             layers: Vec::new(),
             default_slots: HashMap::new(),
+            glyph_runs: Vec::new(),
         },
     ))
 }
@@ -2287,6 +2289,7 @@ fn parse_define_button2(
             duration: 0.0,
             parts: Vec::new(),
             layers,
+            glyph_runs: Vec::new(),
             default_slots,
         },
         interaction,
@@ -2414,6 +2417,7 @@ fn parse_define_edit_text(bytes: &[u8]) -> Result<(u16, VectorSymbol), SwfImport
             parts: Vec::new(),
             layers: vec![layer],
             default_slots: HashMap::new(),
+            glyph_runs: Vec::new(),
         },
     ))
 }
@@ -2791,6 +2795,7 @@ fn build_bitmap_symbol(char_id: u16, filename: &str, width: u32, height: u32) ->
         parts: Vec::new(),
         layers: vec![layer],
         default_slots: HashMap::new(),
+            glyph_runs: Vec::new(),
     }
 }
 
@@ -3073,8 +3078,8 @@ fn parse_define_text(
     bytes: &[u8],
     is_v2: bool,
     fonts: &HashMap<u16, SwfFontDef>,
-    emitted_glyphs: &mut HashSet<(u16, usize)>,
-) -> Result<(u16, VectorSymbol, Vec<VectorSymbol>), SwfImportError> {
+    glyph_fonts: &mut HashMap<String, HashMap<String, String>>,
+) -> Result<(u16, VectorSymbol), SwfImportError> {
     let mut r = SwfReader::new(bytes);
     let char_id = r.read_u16()?;
     let _bounds = r.read_rect()?;
@@ -3087,11 +3092,9 @@ fn parse_define_text(
     let mut cur_x = 0i32;
     let mut cur_y = 0i32;
     let mut cur_height = 240u16; // twips
-    let mut layers = Vec::new();
-    let mut new_glyph_syms = Vec::new();
-    let mut inst_idx = 0usize;
+    let mut glyph_runs: Vec<GlyphRun> = Vec::new();
 
-    let (t_pos, t_scale, t_rot) = decompose_matrix(text_mat, [0.0, 0.0]);
+    let (t_pos, t_scale, _t_rot) = decompose_matrix(text_mat, [0.0, 0.0]);
     const GLYPH_NORM_TWIPS: f32 = 2000.0; // 100px normalized glyph EM size
 
     while r.remaining() >= 1 {
@@ -3120,7 +3123,11 @@ fn parse_define_text(
         }
         let glyph_count = r.read_u8()? as usize;
         let font_opt = fonts.get(&cur_font_id);
-        let glyph_scale = (cur_height as f32) / GLYPH_NORM_TWIPS;
+        let glyph_scale = ((cur_height as f32) / GLYPH_NORM_TWIPS) * t_scale[0];
+
+        let run_start_x = (text_mat.a * cur_x as f32 + text_mat.c * cur_y as f32) / TWIPS_PER_PX + t_pos[0];
+        let run_start_y = (text_mat.b * cur_x as f32 + text_mat.d * cur_y as f32) / TWIPS_PER_PX + t_pos[1];
+        let mut g_pairs: Vec<i32> = Vec::with_capacity(glyph_count * 2);
 
         for _ in 0..glyph_count {
             let g_idx = r.read_ub(glyph_bits)? as usize;
@@ -3128,8 +3135,10 @@ fn parse_define_text(
             if let Some(font) = font_opt {
                 if let Some(g_edges) = font.glyphs.get(g_idx) {
                     if !g_edges.is_empty() {
-                        let g_sym_id = format!("g_{cur_font_id}_{g_idx}");
-                        if emitted_glyphs.insert((cur_font_id, g_idx)) {
+                        let fkey = cur_font_id.to_string();
+                        let gkey = g_idx.to_string();
+                        let ftable = glyph_fonts.entry(fkey).or_default();
+                        if !ftable.contains_key(&gkey) {
                             let norm = GLYPH_NORM_TWIPS / font.em_scale.max(1.0);
                             let sc = |p: [i32; 2]| {
                                 [(p[0] as f32 * norm).round() as i32, (p[1] as f32 * norm).round() as i32]
@@ -3143,106 +3152,29 @@ fn parse_define_text(
                                 .collect();
                             let d = stitch_edges_to_svg_d(norm_edges, true);
                             if !d.is_empty() {
-                                new_glyph_syms.push(VectorSymbol {
-                                    id: g_sym_id.clone(),
-                                    duration: 0.0,
-                                    parts: vec![SymbolPart {
-                                        id: "g".to_string(),
-                                        offset: [0.0, 0.0],
-                                        shape: VectorShape {
-                                            d: Some(d),
-                                            path_keyframes: Vec::new(),
-                                            loop_mode: LoopMode::None,
-                                            fill: Some(VectorFill::Solid {
-                                                color: Animated::Static([255, 255, 255, 255]),
-                                            }),
-                                            stroke: None,
-                                            deforms: Vec::new(),
-                                        },
-                                    }],
-                                    layers: Vec::new(),
-                                    default_slots: HashMap::new(),
-                                });
+                                ftable.insert(gkey, d);
                             }
                         }
-
-                        // Position glyph instance using text_mat * (cur_x, cur_y)
-                        let wx = (text_mat.a * cur_x as f32 + text_mat.c * cur_y as f32) / TWIPS_PER_PX
-                            + t_pos[0];
-                        let wy = (text_mat.b * cur_x as f32 + text_mat.d * cur_y as f32) / TWIPS_PER_PX
-                            + t_pos[1];
-                        let mut color_overrides = HashMap::new();
-                        color_overrides.insert("g".to_string(), cur_color);
-                        inst_idx += 1;
-                        layers.push(Layer {
-                            id: format!("t{char_id}_{inst_idx}"),
-                            parent: None,
-                            bone: None,
-                            rigid_body: None,
-                            spring: None,
-                            look_at: None,
-                            face_rig: None,
-                            skinned_ribbon: None,
-                            water: None,
-                            sph_fluid: None,
-                            god_rays: None,
-                            trail: None,
-                            light: None,
-                            weather: None,
-                            vector_shape: None,
-                            symbol_instance: Some(SymbolInstance {
-                                symbol: g_sym_id,
-                                color_overrides,
-                                play_mode: SymbolPlayMode::Loop,
-                                time_offset: 0.0,
-                                speed: 1.0,
-                                frame_time: None,
-                                slots: HashMap::new(),
-                            }),
-                            follow_path: None,
-                            clip_mask_d: None,
-                            is_mask: false,
-                            masked_by: None,
-                            filters: Vec::new(),
-                            screen_space: false,
-                            asset: String::new(),
-                            text: None,
-                            particles: None,
-                            clip_rect: None,
-                            anchor: Anchor::TopLeft,
-                            behaviors: Vec::new(),
-                            transform: Transform {
-                                position: Animated::Static([round2(wx), round2(wy)]),
-                                scale: Animated::Static([
-                                    round3(t_scale[0] * glyph_scale),
-                                    round3(t_scale[1] * glyph_scale),
-                                ]),
-                                rotation: Animated::Static(round2(t_rot)),
-                                opacity: Animated::Static(1.0),
-                                z: Animated::Static(0.0),
-                                rotation_x: Animated::Static(0.0),
-                                rotation_y: Animated::Static(0.0),
-                            },
-                            visibility: Visibility::full_shot(),
-                            blend_mode: BlendMode::Normal,
-                            lip_sync: None,
-                            ground: false,
-                            ground_offset: 0.0,
-                            parallax: None,
-                            slot: None,
-                            slot_variant: None,
-                            interaction: None,
-                            video: None,
-                            image: None,
-                            color_transform: None,
-                            skew: None,
-                        });
                     }
+                    let adv_px_x10 = ((g_adv as f32 * text_mat.a) / TWIPS_PER_PX * 10.0).round() as i32;
+                    g_pairs.push(g_idx as i32);
+                    g_pairs.push(adv_px_x10);
                 }
             }
             cur_x += g_adv;
         }
         r.align_byte();
+
+        if !g_pairs.is_empty() {
+            glyph_runs.push(GlyphRun {
+                font: cur_font_id,
+                color: cur_color,
+                x: round2(run_start_x),
+                y: round2(run_start_y),
+                scale: round3(glyph_scale),
+                g: g_pairs,
+            });
+        }
     }
 
     Ok((
@@ -3251,10 +3183,10 @@ fn parse_define_text(
             id: format!("swf_stext_{char_id}"),
             duration: 0.0,
             parts: Vec::new(),
-            layers,
+            layers: Vec::new(),
+            glyph_runs,
             default_slots: HashMap::new(),
         },
-        new_glyph_syms,
     ))
 }
 
@@ -4025,12 +3957,12 @@ mod tests {
         assert_eq!(summary.text_count, 1);
         assert_eq!(&summary.extracted_images[0].bytes[0..4], &[0x89, b'P', b'N', b'G']);
 
-        // Static text glyph compiled into shared glyph symbol + lightweight instance layer
-        let glyph_sym = project.symbols.iter().find(|s| s.id == "g_6_0").unwrap();
-        assert!(glyph_sym.parts[0].shape.d.as_deref().unwrap().starts_with('M'));
+        // Static text compiled into compact GlyphRun + Project.glyph_fonts
+        assert!(project.glyph_fonts.get("6").unwrap().get("0").unwrap().starts_with('M'));
         let stxt = project.symbols.iter().find(|s| s.id == "swf_stext_7").unwrap();
-        assert_eq!(stxt.layers.len(), 1);
-        assert_eq!(stxt.layers[0].symbol_instance.as_ref().unwrap().symbol, "g_6_0");
+        assert_eq!(stxt.glyph_runs.len(), 1);
+        assert_eq!(stxt.glyph_runs[0].font, 6);
+        assert_eq!(stxt.glyph_runs[0].g.len(), 2);
 
         // PlaceObject3 BlurFilter & BlendMode mapped onto main stage layer
         let bmp_layer = &project.shots[0].layers[0];

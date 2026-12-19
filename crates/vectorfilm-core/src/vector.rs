@@ -1004,6 +1004,18 @@ pub struct SymbolPart {
     pub shape: VectorShape,
 }
 
+/// Compact static vector glyph run (replaces hundreds of per-letter Layer objects with 1 flat array).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct GlyphRun {
+    pub font: u16,
+    pub color: [u8; 4],
+    pub x: f32,
+    pub y: f32,
+    pub scale: f32,
+    /// Flat interleaved `[glyph_idx, advance_px_x10, ...]` pairs.
+    pub g: Vec<i32>,
+}
+
 /// Project-level reusable Adobe Flash MovieClip / Graphic Symbol definition!
 /// Supports both shorthand `parts` AND full nested `layers` with their own independent `duration` timeline!
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1017,6 +1029,9 @@ pub struct VectorSymbol {
     /// Full Flash MovieClip internal layers (keyframes, hierarchy, masks, filters, nested symbols!).
     #[serde(default)]
     pub layers: Vec<crate::Layer>,
+    /// Compact static vector text glyph runs referencing `Project.glyph_fonts`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub glyph_runs: Vec<GlyphRun>,
     /// Default active slot variants (e.g. `expression -> "neutral"`, `prop -> "none"`).
     #[serde(default)]
     pub default_slots: HashMap<String, String>,
