@@ -1500,6 +1500,7 @@ mod tests {
                 seed: 7,
             }],
             actions: Vec::new(),
+            weighted_meshes: Vec::new(),
         };
         let eval_a = evaluate_skeleton(&skel, 1.0);
         let eval_b = evaluate_skeleton(&skel, 1.0);

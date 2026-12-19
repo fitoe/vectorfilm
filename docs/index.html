@@ -401,7 +401,7 @@
         <div class="stat"><div class="num">78/78 SWF</div><div class="lbl">真实 Flash 存档 100% 通过，VF02 总体积比原 SWF 小 45.6%</div></div>
         <div class="stat"><div class="num">&lt;vf-player&gt;</div><div class="lbl">零依赖 HTML5 Web Component，一行嵌入 60fps 交互矢量</div></div>
         <div class="stat"><div class="num">VF-Action</div><div class="lbl">原生零 eval 交互：拖拽 / 碰撞 / 按键 / 物理 / 宿主通信</div></div>
-        <div class="stat"><div class="num">4x MSAA</div><div class="lbl">6 Crates 纯 Rust · wgpu 遮罩 / 模糊 / 14 MCP Tools</div></div>
+        <div class="stat"><div class="num">4x MSAA</div><div class="lbl">8 Crates 纯 Rust · WASM/FFI · 50 项测试 · 14 MCP</div></div>
       </div>
     </div>
   </section>
@@ -854,6 +854,16 @@ cd vectorfilm &amp;&amp; cargo build --release
             <li>VF02 零 Base64 二进制容器（总体积 -45.6%）</li>
             <li>&lt;vf-player&gt; Web Component + 2× Retina 缓存</li>
             <li>原生零 eval VF-Action 交互与 GlyphRun 字体</li>
+          </ul>
+        </div>
+        <div class="rm-card">
+          <span class="rm-status rm-done">已完成 · v0.4.0</span>
+          <h3>全端商业内核与 npm 生态</h3>
+          <ul>
+            <li>Rive 级多层级 State Machine + 1D 混合树</li>
+            <li>Data Binding + Weighted Mesh 多骨蒙皮</li>
+            <li>WebAudio 三轨总线 + Studio 性能面板</li>
+            <li>WASM / C-ABI FFI + npm 双包发布流水线</li>
           </ul>
         </div>
       </div>

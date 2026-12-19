@@ -809,6 +809,8 @@ pub fn direct_film(
         audio: Vec::new(),
         symbols: Vec::new(),
         glyph_fonts: std::collections::HashMap::new(),
+        state_machines: Vec::new(),
+        data_bindings: Vec::new(),
         shots,
     };
 
@@ -1048,6 +1050,7 @@ fn build_hero_skeleton(
                 intensity: 1.0,
             },
         ],
+        weighted_meshes: Vec::new(),
     }
 }
 

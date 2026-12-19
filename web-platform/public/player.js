@@ -43,8 +43,24 @@
       this.bloomCtx = null;
       this.audioCtx = null;
       this.masterGain = null;
+      this.audioBuses = null; // { bgm: GainNode, sfx: GainNode, voice: GainNode }
+      this.busVolumes = { bgm: 1.0, sfx: 1.0, voice: 1.0 };
       this.recordDest = null;
       this.muted = false;
+      // State Machines, Data Binding & Live Profiler Telemetry
+      this._stateMachines = [];
+      this._hostData = {};
+      this._textOverrides = new Map();
+      this._prof = {
+        fps: 60,
+        frameMs: 0,
+        drawCalls: 0,
+        cacheHits: 0,
+        cacheMisses: 0,
+        activeLayers: 0,
+        eventLog: [],
+        _lastFrameTs: 0,
+      };
       this.firedCues = new Set();
       this.activeNodes = [];
       this.audioBuffers = new Map();
@@ -774,6 +790,11 @@
       this.slotOverrides.clear();
       this.visOverrides.clear();
       this.propOverrides.clear();
+      this._textOverrides.clear();
+      this._initStateMachines(project);
+      if (this._hostData && Object.keys(this._hostData).length > 0) {
+        this.bindData(this._hostData);
+      }
       this.velocities.clear();
       this.activeTweens = [];
       this.activeTimers = [];
@@ -934,11 +955,67 @@
         this.masterGain = this.audioCtx.createGain();
         this.masterGain.gain.value = 1.0;
         this.masterGain.connect(this.audioCtx.destination);
+        this.audioBuses = {
+          bgm: this.audioCtx.createGain(),
+          sfx: this.audioCtx.createGain(),
+          voice: this.audioCtx.createGain(),
+        };
+        for (const k of ["bgm", "sfx", "voice"]) {
+          this.audioBuses[k].gain.value = this.busVolumes[k] ?? 1.0;
+          this.audioBuses[k].connect(this.masterGain);
+        }
       }
       if (this.audioCtx.state === "suspended") {
         this.audioCtx.resume().catch(() => {});
       }
       return this.audioCtx;
+    }
+
+    _audioBus(kind = "sfx") {
+      const ac = this._ensureAudio();
+      if (!ac) return null;
+      const key = kind === "bgm" || kind === "voice" ? kind : "sfx";
+      return (this.audioBuses && this.audioBuses[key]) || this.masterGain || ac.destination;
+    }
+
+    /** Set independent WebAudio bus volume (`"bgm" | "sfx" | "voice"`). */
+    setBusVolume(bus, volume) {
+      const key = bus === "bgm" || bus === "voice" ? bus : "sfx";
+      const v = Math.max(0, Math.min(2, Number(volume) || 0));
+      this.busVolumes[key] = v;
+      if (this.audioBuses && this.audioBuses[key] && this.audioCtx) {
+        this.audioBuses[key].gain.setValueAtTime(v, this.audioCtx.currentTime);
+      }
+    }
+
+    /** Smoothly fade a WebAudio bus (`"bgm" | "sfx" | "voice"`) over `durationSec`. */
+    fadeBus(bus, targetVolume, durationSec = 0.4) {
+      const key = bus === "bgm" || bus === "voice" ? bus : "sfx";
+      const v = Math.max(0, Math.min(2, Number(targetVolume) || 0));
+      this.busVolumes[key] = v;
+      if (this.audioBuses && this.audioBuses[key] && this.audioCtx) {
+        const g = this.audioBuses[key].gain;
+        const now = this.audioCtx.currentTime;
+        g.cancelScheduledValues(now);
+        g.setValueAtTime(g.value, now);
+        g.linearRampToValueAtTime(v, now + Math.max(0.01, Number(durationSec) || 0.01));
+      }
+    }
+
+    /** Low-latency overlapping SFX trigger using decoded AudioBuffer pool. */
+    playSfx(id, volume = 1.0) {
+      const ac = this._ensureAudio();
+      if (!ac) return false;
+      const buf = this.audioBuffers.get(id);
+      if (!buf) return false;
+      const src = ac.createBufferSource();
+      src.buffer = buf;
+      const g = ac.createGain();
+      g.gain.value = Math.max(0, Math.min(2, volume));
+      src.connect(g);
+      g.connect(this._audioBus("sfx"));
+      src.start(0);
+      return true;
     }
 
     _audioOut() {
@@ -3277,7 +3354,199 @@
         }
       }
       ctx.restore();
+      const _nowMs = typeof performance !== "undefined" ? performance.now() : Date.now();
+      if (this._prof._lastFrameTs > 0) {
+        const dtMs = Math.max(1, _nowMs - this._prof._lastFrameTs);
+        this._prof.frameMs = dtMs;
+        this._prof.fps = Math.round(1000 / dtMs);
+        this._stepStateMachines(Math.min(0.1, dtMs / 1000));
+      }
+      this._prof._lastFrameTs = _nowMs;
+      this._prof.activeLayers = (shot.layers || []).length + this.spawnedLayers.length;
       this.onTimeUpdate(t, this.project.duration || 1, shot.id);
+    }
+
+    _initStateMachines(project) {
+      this._stateMachines = [];
+      for (const sm of project.state_machines || []) {
+        const values = {};
+        for (const inp of sm.inputs || []) {
+          if (inp.type === "bool") values[inp.name] = inp.default ? 1 : 0;
+          else if (inp.type === "number") values[inp.name] = Number(inp.default) || 0;
+        }
+        const layerStates = (sm.layers || []).map((l) => ({
+          current: l.initial_state,
+          previous: null,
+          blendElapsed: 0,
+          blendDuration: 0,
+        }));
+        this._stateMachines.push({ def: sm, values, triggers: {}, layerStates });
+      }
+    }
+
+    setInput(name, value) {
+      const num = typeof value === "boolean" ? (value ? 1 : 0) : Number(value) || 0;
+      for (const sm of this._stateMachines) {
+        sm.values[name] = num;
+      }
+      this._stepStateMachines(0);
+      if (!this.playing && this.project) this.drawAt(this.curTime);
+    }
+
+    fireTrigger(name) {
+      for (const sm of this._stateMachines) {
+        sm.triggers[name] = true;
+      }
+      this._stepStateMachines(0.016);
+      if (!this.playing && this.project) this.drawAt(this.curTime);
+    }
+
+    getActiveStates() {
+      const out = {};
+      for (const sm of this._stateMachines) {
+        for (let i = 0; i < (sm.def.layers || []).length; i++) {
+          out[`${sm.def.id}.${sm.def.layers[i].name}`] = sm.layerStates[i]?.current || "";
+        }
+      }
+      return out;
+    }
+
+    _evalSmNodeProps(sm, node) {
+      const out = { ...(node.props || {}) };
+      const bt = node.blend_tree;
+      if (bt && Array.isArray(bt.stops) && bt.stops.length > 0) {
+        const x = sm.values[bt.input] ?? 0;
+        const stops = [...bt.stops].sort((a, b) => a.threshold - b.threshold);
+        if (x <= stops[0].threshold) Object.assign(out, stops[0].props);
+        else if (x >= stops[stops.length - 1].threshold) Object.assign(out, stops[stops.length - 1].props);
+        else {
+          for (let i = 0; i < stops.length - 1; i++) {
+            const a = stops[i], b = stops[i + 1];
+            if (x >= a.threshold && x <= b.threshold) {
+              const t = (x - a.threshold) / Math.max(1e-6, b.threshold - a.threshold);
+              const keys = new Set([...Object.keys(a.props || {}), ...Object.keys(b.props || {})]);
+              for (const k of keys) {
+                const v0 = a.props?.[k] ?? 0;
+                const v1 = b.props?.[k] ?? v0;
+                out[k] = v0 + (v1 - v0) * t;
+              }
+              break;
+            }
+          }
+        }
+      }
+      return out;
+    }
+
+    _stepStateMachines(dt) {
+      if (!this._stateMachines.length) return;
+      for (const sm of this._stateMachines) {
+        const layers = sm.def.layers || [];
+        for (let i = 0; i < layers.length; i++) {
+          const layer = layers[i];
+          const st = sm.layerStates[i];
+          let matched = null;
+          for (const tr of layer.transitions || []) {
+            if (tr.from !== "*" && tr.from !== st.current) continue;
+            if (tr.to === st.current) continue;
+            if (tr.trigger && !sm.triggers[tr.trigger]) continue;
+            const ok = (tr.conditions || []).every((c) => {
+              const v = sm.values[c.input] ?? 0;
+              if (c.op === "eq") return Math.abs(v - c.value) < 1e-4;
+              if (c.op === "ne") return Math.abs(v - c.value) >= 1e-4;
+              if (c.op === "gt") return v > c.value;
+              if (c.op === "gte") return v >= c.value;
+              if (c.op === "lt") return v < c.value;
+              if (c.op === "lte") return v <= c.value;
+              return false;
+            });
+            if (ok) { matched = tr; break; }
+          }
+          if (matched) {
+            st.previous = st.current;
+            st.current = matched.to;
+            st.blendElapsed = 0;
+            st.blendDuration = Math.max(0, matched.blend_duration ?? 0.2);
+          } else if (st.previous) {
+            st.blendElapsed += dt;
+            if (st.blendElapsed >= st.blendDuration) st.previous = null;
+          }
+          const curNode = (layer.states || []).find((s) => s.name === st.current);
+          if (!curNode) continue;
+          let props = this._evalSmNodeProps(sm, curNode);
+          if (st.previous) {
+            const prevNode = (layer.states || []).find((s) => s.name === st.previous);
+            if (prevNode) {
+              const rawT = st.blendDuration > 1e-5 ? Math.min(1, st.blendElapsed / st.blendDuration) : 1;
+              const w = rawT * rawT * (3 - 2 * rawT);
+              const prevProps = this._evalSmNodeProps(sm, prevNode);
+              const merged = {};
+              const keys = new Set([...Object.keys(prevProps), ...Object.keys(props)]);
+              for (const k of keys) {
+                const v0 = prevProps[k] ?? props[k] ?? 0;
+                const v1 = props[k] ?? 0;
+                merged[k] = v0 + (v1 - v0) * w;
+              }
+              props = merged;
+            }
+          }
+          const target = curNode.target_layer || layer.name;
+          const existing = this.propOverrides.get(target) || {};
+          for (const [k, v] of Object.entries(props)) {
+            existing[k] = layer.blend_mode === "additive" ? (existing[k] || 0) + v : v;
+          }
+          this.propOverrides.set(target, existing);
+        }
+        sm.triggers = {};
+      }
+    }
+
+    /** Commercial Data Binding: maps host business data paths directly onto vector layers. */
+    bindData(hostData) {
+      this._hostData = hostData || {};
+      const bindings = this.project?.data_bindings || [];
+      for (const b of bindings) {
+        let cur = this._hostData;
+        for (const seg of String(b.source || "").split(".")) {
+          if (cur == null) break;
+          cur = cur[seg];
+        }
+        if (cur === undefined) continue;
+        const scale = b.scale ?? 1;
+        const offset = b.offset ?? 0;
+        if (b.target_prop === "text") {
+          let s = typeof cur === "number" ? String(Math.round((cur * scale + offset) * 100) / 100) : String(cur);
+          if (b.format) s = b.format.replace("{}", s);
+          this._textOverrides.set(b.target_layer, s);
+          // Also patch live text layer content if present
+          for (const sh of this.project?.shots || []) {
+            for (const l of sh.layers || []) {
+              if (l.id === b.target_layer && l.text) l.text.content = s;
+            }
+          }
+        } else if (b.target_prop === "visible") {
+          this.visOverrides.set(b.target_layer, Boolean(cur));
+        } else if (typeof cur === "number") {
+          const ov = this.propOverrides.get(b.target_layer) || {};
+          ov[b.target_prop] = cur * scale + offset;
+          this.propOverrides.set(b.target_layer, ov);
+        }
+      }
+      if (!this.playing && this.project) this.drawAt(this.curTime);
+    }
+
+    getProfilerStats() {
+      return {
+        fps: this._prof.fps,
+        frameMs: Math.round(this._prof.frameMs * 100) / 100,
+        drawCalls: this._prof.drawCalls,
+        cacheHits: this._prof.cacheHits,
+        cacheMisses: this._prof.cacheMisses,
+        activeLayers: this._prof.activeLayers,
+        activeState: this.getActiveStates(),
+        vars: { ...this.vars },
+        eventLog: this._prof.eventLog.slice(-20),
+      };
     }
   }
 

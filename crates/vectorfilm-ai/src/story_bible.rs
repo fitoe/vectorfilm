@@ -463,6 +463,7 @@ fn build_title_card_shot(
             stroke_color: Some([15, 23, 42, 220]),
             stroke_width: 3.0,
             line_height: 1.3,
+            ..Default::default()
         }),
         particles: None,
         clip_rect: None,
@@ -521,6 +522,7 @@ fn build_title_card_shot(
             stroke_color: None,
             stroke_width: 0.0,
             line_height: 1.35,
+            ..Default::default()
         }),
         particles: None,
         clip_rect: None,

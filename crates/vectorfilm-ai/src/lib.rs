@@ -131,6 +131,13 @@ pub fn scene_dsl_contract() -> serde_json::Value {
             "glyph_runs": "Compact per-symbol text runs referencing glyph_fonts (g: [glyph_idx, adv_x10, ...])",
             "export_formats": "VF02 binary (.vf, zero-Base64 + <vf-player>), standalone 60fps HTML5 (.html), pure-Rust CWS SWF v10 (.swf), Lottie (.json), GIF (.gif), MP4/WebM"
         },
+        "state_machine_and_data_binding": {
+            "state_machines": "Vec<{ id, inputs: [Bool|Number|Trigger], layers: [{ name, initial_state, blend_mode: 'override'|'additive', states: [{ name, target_layer, props, blend_tree: { input, stops } }], transitions: [{ from, to, blend_duration, trigger, conditions }] }] }>",
+            "data_bindings": "Vec<{ source: 'dot.path', target_layer, target_prop, format, scale, offset }> (maps host data directly to vector layers)",
+            "weighted_meshes": "Skeleton.weighted_meshes: Vec<{ id, vertices: [{ rest_pos, uv, color, weights: [{ bone, weight }] }], indices }> (Linear Blend Skinning)",
+            "dynamic_text_input": "TextStyle supports input: bool, placeholder, var_name, multiline, font_fallback",
+            "cross_platform_crates": "8-crate workspace including vectorfilm-wasm (browser WASM unified core) and vectorfilm-ffi (C-ABI for iOS/Android/Flutter/RN)"
+        },
         "constraints": [
             "All asset, symbol, shot, and layer IDs must be globally unique.",
             "Shot start >= 0, duration >= 0.35, and start + duration <= project.duration.",
@@ -722,6 +729,8 @@ impl ScenePlanner for RuleBasedPlanner {
             audio: Vec::new(),
             symbols: Vec::new(),
         glyph_fonts: std::collections::HashMap::new(),
+        state_machines: Vec::new(),
+        data_bindings: Vec::new(),
             shots,
         })
     }

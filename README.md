@@ -6,13 +6,13 @@ AI 时代的原生纯矢量 2.5D 物理与交互动画引擎（**Rust + WebGPU**
 
 ---
 
-## 核心特性（v0.3.0）
+## 核心特性（v0.4.0）
 
 - **双向无损 SWF 编译（FWS / CWS / ZWS）**：纯 Rust 完整解析 `DefineShape 1–4`（双填充拼合相对路径量化）、`DefineMorphShape`、`DefineSprite`、`PlaceObject 2/3`（2D Skew / CXFORM / 混合模式 / `clip_depth` 遮罩 / DropShadow·Blur·Glow 滤镜）、`DefineButton2`、`DefineEditText`、`DefineFont 1–3 + GlyphRun` 紧凑共享字形、ADPCM/MP3 音频与内嵌 FLV/VP6 视频，并支持纯 Rust 反向导出标准 `CWS` SWF v10。
-- **`VF02` 零 Base64 二进制格式 + `<vf-player>`**：默认字段裁剪 + zlib 压缩场景 + 多核并行转码的裸二进制 WebP / MP3 / MP4·WebM 媒体表；配套零依赖 `<vf-player>` HTML5 Web Component（浏览器原生 `DecompressionStream` + 零拷贝 `Blob` URL + 2× Retina `cacheAsBitmap` 离屏加速）。
-- **原生零 `eval` `VF-Action` 交互引擎**：以声明式安全表达式原生实现 Pointer Events（鼠标/触屏/触控笔）、边界拖拽、WASD 键盘、通配符 AABB 碰撞（`$self` / `$other`）、动态 `spawn/destroy`、`tween_prop` 补间、`every/after` 定时器、`save_var/load_var` 本地存档、速度/重力物理及宿主网页双向事件桥。
-- **GPU 4x MSAA 2.5D 矢量与物理内核**：`wgpu` 硬件抗锯齿、`Depth24PlusStencil8` 任意 Bézier 遮罩、17-tap 两遍 GPU 高斯模糊、百万实例 `SpatialGrid` 空间剔除、Verlet 仿真布料、1D 浅水波、2D SPH 流体、2D 刚体与双骨解析 IK。
-- **14 工具原生 MCP Server**：让 AI Agent 通过标准 JSON-RPC 2.0 直接完成剧本分镜编译、长篇改编、SWF 无损导入（`vectorfilm_import_swf`）、`VF-Action` 交互编排、SVG/PNG 矢量化、原子 `ScenePatch` 精修以及一键导出 `VF02`/HTML5/SWF/Lottie/MP4（`vectorfilm_export`）。
+- **`VF02` 零 Base64 二进制格式 + `<vf-player>`（npm `@vectorfilm/player`）**：默认字段裁剪 + zlib 压缩场景 + 多核并行转码的裸二进制 WebP / MP3 / MP4·WebM 媒体表；配套零依赖 `<vf-player>` HTML5 Web Component（支持 ESM / IIFE / React / Vue 3 / TypeScript，原生 `DecompressionStream` + 零拷贝 `Blob` URL + 2× Retina `cacheAsBitmap`）。
+- **原生零 `eval` `VF-Action` + Rive 级 State Machine & Data Binding**：声明式交互（Pointer Events、拖拽、WASD、通配符 AABB 碰撞、物理、定时器、存档）+ 多层级状态机（Override/Additive 混合、平滑过渡、1D 混合树）+ 宿主业务数据绑定（`bindData`）+ `WeightedMesh` 多骨线性混合蒙皮 + WebAudio 三轨总线（`bgm` / `sfx` / `voice`）与低延迟 SFX 池。
+- **8-Crate 跨端 Rust 架构（WASM + C-ABI FFI）**：新增 `vectorfilm-wasm`（浏览器统一求值/SWF/迁移核心）与 `vectorfilm-ffi`（标准 C 头文件，面向 iOS / Android / Flutter / React Native），全工作区 **50 项单元测试全绿**。
+- **14 工具原生 MCP Server & Studio 实时性能面板**：AI Agent 可端到端调用创作、SWF 导入、交互编排与多格式导出；Studio 内置实时 Profiler、StateMachine/变量监视器、WebAudio 三轨推子与单镜微调器。
 
 ---
 
@@ -48,16 +48,18 @@ AI 时代的原生纯矢量 2.5D 物理与交互动画引擎（**Rust + WebGPU**
 
 ---
 
-## 6-Crate Workspace 架构
+## 8-Crate Workspace 架构
 
 | Crate | 核心职责 |
 |---|---|
-| `crates/vectorfilm-core` | 强类型场景 DSL、SWF 无损导入（`swf_import.rs`）、零 `eval` `VF-Action` 交互（`interactive.rs`）、`GlyphRun` 紧凑字形、SVG `d` / `EvenOdd` 孔洞、Shape Hints、MovieClip 嵌套时间轴、2D FK/IK、Verlet/水波/SPH/刚体、2.5D 摄像机与流式运行时 |
-| `crates/vectorfilm-render` | `wgpu` 4x MSAA GPU 后端 + `resvg` CPU 后端、2.5D 硬件 Stencil 遮罩、17-tap 两遍 GPU 高斯模糊、硬件混合模式、百万实例 `SpatialGrid` 剔除、GPU LRU、SVG 导入（`svg_import`）与原生 PNG 矢量化（`trace_image`） |
-| `crates/vectorfilm-export` | `VF02` 零 Base64 二进制容器（`vf_container.rs`）、纯 Rust `CWS` SWF v10 导出（`swf_export.rs`）、60fps 独立/流式 HTML5、真矢量 Lottie + `Precomp (ty:0)`、GIF、FFmpeg 多轨混音 MP4/WebM |
-| `crates/vectorfilm-viewer` | 零代码只读 Studio（60fps `VF-Action` 运行时、热更新、音画同步、骨骼调试视图与一键多格式导出） |
-| `crates/vectorfilm-ai` | 自描述 Schema、剧本与长篇改编编译、语义 VFX 自动绑定、多角色离线 TTS 配音与纯 Rust BGM/SFX、视觉自检与原子 `ScenePatch` |
+| `crates/vectorfilm-core` | 强类型场景 DSL（`v0/v1` 自动迁移）、SWF 无损导入、零 `eval` `VF-Action`、Rive 级 `StateMachine` / `DataBinding`、`WeightedMesh` 多骨蒙皮、`GlyphRun` 紧凑字形、SVG `d` / MovieClip / 物理 / 2.5D 摄像机 |
+| `crates/vectorfilm-render` | `wgpu` 4x MSAA GPU 后端 + `resvg` CPU 后端、2.5D 硬件 Stencil 遮罩、17-tap 两遍 GPU 高斯模糊、百万实例 `SpatialGrid` 剔除、SVG 导入与原生 PNG 矢量化 |
+| `crates/vectorfilm-export` | `VF02` 零 Base64 二进制容器、纯 Rust `CWS` SWF v10 导出、60fps 独立/流式 HTML5、真矢量 Lottie + `Precomp (ty:0)`、GIF、FFmpeg 多轨混音 MP4/WebM |
+| `crates/vectorfilm-viewer` | 零代码 Studio（60fps `VF-Action` + StateMachine 运行时、实时 Profiler/三轨音频总线 HUD、单镜微调、热更新与一键多格式导出） |
+| `crates/vectorfilm-ai` | 自描述 Schema（含 `VF-Action`/StateMachine/DataBinding）、剧本与长篇改编编译、语义 VFX、离线 TTS/BGM、视觉自检与原子 `ScenePatch` |
 | `crates/vectorfilm-cli` | 统一 CLI（一步 SWF 多核并行转码、批处理导出、Studio 预览）与 **14 工具原生 stdio MCP Server** |
+| `crates/vectorfilm-wasm` | 零外部依赖 WASM 线性内存统一核心（`runtime/vf-wasm-bridge.js`），浏览器端 100% 确定性场景求值、SWF 解码与 Schema 迁移 |
+| `crates/vectorfilm-ffi` | 标准 C-ABI 动态/静态库与头文件（`include/vectorfilm.h`），面向 iOS Swift / Android JNI / Flutter `dart:ffi` / React Native |
 
 ---
 

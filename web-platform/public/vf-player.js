@@ -341,6 +341,30 @@
     getVar(name) {
       return this._player ? this._player.vars[name] : undefined;
     }
+
+    setInput(name, value) {
+      if (this._player && this._player.setInput) this._player.setInput(name, value);
+    }
+
+    fireTrigger(name) {
+      if (this._player && this._player.fireTrigger) this._player.fireTrigger(name);
+    }
+
+    bindData(data) {
+      if (this._player && this._player.bindData) this._player.bindData(data);
+    }
+
+    setBusVolume(bus, volume) {
+      if (this._player && this._player.setBusVolume) this._player.setBusVolume(bus, volume);
+    }
+
+    fadeBus(bus, targetVolume, durationSec) {
+      if (this._player && this._player.fadeBus) this._player.fadeBus(bus, targetVolume, durationSec);
+    }
+
+    getProfilerStats() {
+      return this._player && this._player.getProfilerStats ? this._player.getProfilerStats() : null;
+    }
   }
 
   if (typeof customElements !== "undefined" && !customElements.get("vf-player")) {

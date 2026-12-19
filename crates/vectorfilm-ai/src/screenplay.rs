@@ -269,6 +269,8 @@ pub fn compile_screenplay_to_project(screenplay: &Screenplay) -> Project {
         audio: Vec::new(),
         symbols,
         glyph_fonts: std::collections::HashMap::new(),
+        state_machines: Vec::new(),
+        data_bindings: Vec::new(),
         shots,
     }
 }

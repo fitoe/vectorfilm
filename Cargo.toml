@@ -6,6 +6,8 @@ members = [
     "crates/vectorfilm-viewer",
     "crates/vectorfilm-ai",
     "crates/vectorfilm-cli",
+    "crates/vectorfilm-ffi",
+    "crates/vectorfilm-wasm",
 ]
 resolver = "2"
 

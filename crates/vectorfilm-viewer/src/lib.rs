@@ -343,6 +343,7 @@ const VIEWER_HTML: &str = r#"<!doctype html>
     <div class="header-actions">
       <button id="debugBonesBtn" class="btn" title="切换 2D 骨骼调试线框">骨骼视图</button>
       <button id="inspectorBtn" class="btn" title="单镜可视化微调面板">单镜微调</button>
+      <button id="profilerBtn" class="btn" title="实时引擎 Profiler / 状态机 / 音频总线">性能面板</button>
       <button id="exportFrameBtn" class="btn">导出当前帧</button>
       <button id="exportFilmBtn" class="btn primary">导出成片...</button>
     </div>
@@ -1767,6 +1768,66 @@ const VIEWER_HTML: &str = r#"<!doctype html>
 
     loadMeta();
     requestAnimationFrame(loop);
+
+    // Engine Live Profiler, State Machine Monitor & WebAudio Multi-Bus HUD
+    (function initProfilerHud() {
+      const btn = document.getElementById('profilerBtn');
+      if (!btn) return;
+      const hud = document.createElement('div');
+      hud.id = 'vfProfilerHud';
+      hud.style.cssText = 'display:none;position:fixed;top:56px;right:14px;width:290px;background:rgba(13,17,28,0.95);border:1px solid rgba(99,102,241,0.45);border-radius:12px;padding:12px 14px;z-index:120;color:#e2e8f0;font-size:12px;box-shadow:0 16px 40px rgba(0,0,0,0.6);backdrop-filter:blur(10px);';
+      hud.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-weight:700;color:#93c5fd;">
+          <span>⚡ Engine Profiler &amp; Mixer</span>
+          <button id="profClose" style="background:none;border:none;color:#94a3b8;cursor:pointer;font-size:14px;">✕</button>
+        </div>
+        <div id="profMetrics" style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px;font-family:Consolas,monospace;"></div>
+        <div style="margin-bottom:8px;border-top:1px solid rgba(148,163,184,0.16);padding-top:8px;">
+          <div style="color:#94a3b8;margin-bottom:4px;">WebAudio 分轨总线 (BGM / SFX / Voice)</div>
+          <label style="display:flex;align-items:center;gap:6px;margin-bottom:4px;"><span style="width:42px;">BGM</span><input id="busBgm" type="range" min="0" max="1.5" step="0.05" value="1" style="flex:1;"></label>
+          <label style="display:flex;align-items:center;gap:6px;margin-bottom:4px;"><span style="width:42px;">SFX</span><input id="busSfx" type="range" min="0" max="1.5" step="0.05" value="1" style="flex:1;"></label>
+          <label style="display:flex;align-items:center;gap:6px;"><span style="width:42px;">Voice</span><input id="busVoice" type="range" min="0" max="1.5" step="0.05" value="1" style="flex:1;"></label>
+        </div>
+        <div style="border-top:1px solid rgba(148,163,184,0.16);padding-top:8px;">
+          <div style="color:#94a3b8;margin-bottom:4px;">StateMachine / VF-Action 变量</div>
+          <pre id="profVars" style="margin:0;max-height:110px;overflow:auto;background:#070a12;padding:6px;border-radius:6px;font-size:11px;color:#a5b4fc;">{}</pre>
+        </div>
+      `;
+      document.body.appendChild(hud);
+      let open = false;
+      const toggle = () => {
+        open = !open;
+        hud.style.display = open ? 'block' : 'none';
+        btn.classList.toggle('active', open);
+      };
+      btn.onclick = toggle;
+      hud.querySelector('#profClose').onclick = toggle;
+      const bindBus = (id, bus) => {
+        hud.querySelector(id).oninput = (e) => {
+          if (typeof vfPlayer !== 'undefined' && vfPlayer && vfPlayer.setBusVolume) {
+            vfPlayer.setBusVolume(bus, Number(e.target.value));
+          }
+        };
+      };
+      bindBus('#busBgm', 'bgm');
+      bindBus('#busSfx', 'sfx');
+      bindBus('#busVoice', 'voice');
+      setInterval(() => {
+        if (!open) return;
+        const stats = (typeof vfPlayer !== 'undefined' && vfPlayer && vfPlayer.getProfilerStats)
+          ? vfPlayer.getProfilerStats()
+          : { fps: 0, frameMs: 0, activeLayers: 0, activeState: {}, vars: {} };
+        hud.querySelector('#profMetrics').innerHTML =
+          `<div>FPS: <b style="color:#34d399">${stats.fps}</b></div>` +
+          `<div>Frame: <b>${stats.frameMs}ms</b></div>` +
+          `<div>Layers: <b>${stats.activeLayers}</b></div>` +
+          `<div>States: <b>${Object.keys(stats.activeState || {}).length}</b></div>`;
+        hud.querySelector('#profVars').textContent = JSON.stringify({
+          states: stats.activeState,
+          vars: stats.vars,
+        }, null, 2);
+      }, 250);
+    })();
   </script>
 </body>
 </html>

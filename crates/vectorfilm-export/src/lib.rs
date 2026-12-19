@@ -1332,6 +1332,8 @@ mod tests {
             audio: Vec::new(),
             symbols: Vec::new(),
             glyph_fonts: std::collections::HashMap::new(),
+            state_machines: Vec::new(),
+            data_bindings: Vec::new(),
             shots: vec![Shot {
                 id: "s1".to_string(),
                 start: 0.0,
@@ -1483,6 +1485,8 @@ mod tests {
             glyph_runs: Vec::new(),
             }],
             glyph_fonts: Default::default(),
+            state_machines: Default::default(),
+            data_bindings: Default::default(),
             shots: vec![Shot {
                 id: "s1".to_string(),
                 start: 0.0,

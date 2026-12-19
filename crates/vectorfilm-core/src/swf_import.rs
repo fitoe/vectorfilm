@@ -220,6 +220,8 @@ pub fn import_swf_bytes(
         audio: ctx.audio_tracks,
         symbols: ctx.symbols,
         glyph_fonts: ctx.glyph_fonts,
+        state_machines: Vec::new(),
+        data_bindings: Vec::new(),
         shots: vec![Shot {
             id: shot_id,
             start: 0.0,
@@ -2388,6 +2390,7 @@ fn parse_define_edit_text(bytes: &[u8]) -> Result<(u16, VectorSymbol), SwfImport
             stroke_color: None,
             stroke_width: 0.0,
             line_height: 1.25,
+            ..Default::default()
         }),
         particles: None,
         clip_rect: None,

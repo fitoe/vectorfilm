@@ -1468,6 +1468,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "vectorfilm-ffi"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "vectorfilm-core",
+]
+
+[[package]]
 name = "vectorfilm-render"
 version = "0.1.0"
 dependencies = [
@@ -1491,6 +1499,14 @@ dependencies = [
  "vectorfilm-core",
  "vectorfilm-export",
  "vectorfilm-render",
+]
+
+[[package]]
+name = "vectorfilm-wasm"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "vectorfilm-core",
 ]
 
 [[package]]

@@ -1,0 +1,67 @@
+{
+  "name": "@vectorfilm/player",
+  "version": "0.3.0",
+  "description": "Zero-dependency 60fps pure-vector HTML5 & Web Component (<vf-player>) runtime for VectorFilm VF02 interactive animations",
+  "license": "MIT OR Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/fitoe/vectorfilm.git",
+    "directory": "packages/player"
+  },
+  "homepage": "https://fitoe.github.io/vectorfilm/",
+  "keywords": [
+    "vectorfilm",
+    "vector",
+    "animation",
+    "swf",
+    "flash",
+    "vf-player",
+    "web-component",
+    "interactive",
+    "state-machine",
+    "canvas"
+  ],
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.ts",
+  "browser": "./dist/vf-player.bundle.js",
+  "unpkg": "./dist/vf-player.bundle.js",
+  "jsdelivr": "./dist/vf-player.bundle.js",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.mjs",
+      "require": "./dist/index.cjs"
+    },
+    "./react": {
+      "types": "./dist/react.d.ts",
+      "import": "./dist/react.mjs"
+    },
+    "./vue": {
+      "types": "./dist/vue.d.ts",
+      "import": "./dist/vue.mjs"
+    },
+    "./bundle": "./dist/vf-player.bundle.js"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "node ./build.mjs",
+    "prepublishOnly": "npm run build"
+  },
+  "peerDependencies": {
+    "react": ">=17.0.0",
+    "vue": ">=3.2.0"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    },
+    "vue": {
+      "optional": true
+    }
+  }
+}

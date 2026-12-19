@@ -102,6 +102,92 @@ pub struct Skeleton {
     pub physics_chains: Vec<crate::physics::PhysicsChain>,
     #[serde(default)]
     pub actions: Vec<ActionClip>,
+    /// Arbitrary triangulated meshes skinned to multiple bones via Linear Blend Skinning (LBS).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub weighted_meshes: Vec<WeightedMesh>,
+}
+
+/// Bone influence weight for a vertex in a `WeightedMesh`.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct BoneWeight {
+    pub bone: String,
+    pub weight: f32,
+}
+
+/// Vertex in a multi-bone weighted mesh (Spine/Live2D-style linear blend skinning).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct WeightedVertex {
+    pub rest_pos: [f32; 2],
+    #[serde(default)]
+    pub uv: [f32; 2],
+    #[serde(default = "default_mesh_color")]
+    pub color: [u8; 4],
+    pub weights: Vec<BoneWeight>,
+}
+
+fn default_mesh_color() -> [u8; 4] {
+    [255, 255, 255, 255]
+}
+
+/// General-purpose 2D triangulated mesh deformed by weighted bone influences.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct WeightedMesh {
+    pub id: String,
+    pub vertices: Vec<WeightedVertex>,
+    pub indices: Vec<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outline_color: Option<[u8; 4]>,
+    #[serde(default = "default_outline_width")]
+    pub outline_width: f32,
+}
+
+/// Evaluate a general `WeightedMesh` against evaluated bones using normalized Linear Blend Skinning.
+pub fn evaluate_weighted_mesh(
+    mesh: &WeightedMesh,
+    bones: &HashMap<String, EvaluatedBone>,
+) -> DeformedMesh {
+    let mut out_verts = Vec::with_capacity(mesh.vertices.len());
+    for v in &mesh.vertices {
+        let mut sx = 0.0f32;
+        let mut sy = 0.0f32;
+        let mut total_w = 0.0f32;
+        for bw in &v.weights {
+            if bw.weight <= 0.0 {
+                continue;
+            }
+            if let Some(b) = bones.get(&bw.bone) {
+                let d_ang = (b.angle_deg - b.rest_angle_deg).to_radians();
+                let (sin_a, cos_a) = d_ang.sin_cos();
+                let lx = v.rest_pos[0] - b.rest_start[0];
+                let ly = v.rest_pos[1] - b.rest_start[1];
+                let wx = b.start[0] + lx * cos_a - ly * sin_a;
+                let wy = b.start[1] + lx * sin_a + ly * cos_a;
+                sx += wx * bw.weight;
+                sy += wy * bw.weight;
+                total_w += bw.weight;
+            }
+        }
+        let pos = if total_w > 1e-6 {
+            [sx / total_w, sy / total_w]
+        } else {
+            v.rest_pos
+        };
+        out_verts.push(DeformedVertex {
+            position: pos,
+            color: [
+                v.color[0] as f32 / 255.0,
+                v.color[1] as f32 / 255.0,
+                v.color[2] as f32 / 255.0,
+                v.color[3] as f32 / 255.0,
+            ],
+            uv: v.uv,
+        });
+    }
+    DeformedMesh {
+        vertices: out_verts,
+        indices: mesh.indices.clone(),
+        texture_source: None,
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
@@ -717,6 +803,7 @@ mod tests {
                 end: 2.0,
                 intensity: 1.0,
             }],
+            weighted_meshes: Vec::new(),
         };
 
         let eval = evaluate_skeleton(&skel, 0.0);
@@ -743,5 +830,41 @@ mod tests {
         let mesh = evaluate_skinned_ribbon(&ribbon, &eval).unwrap();
         assert_eq!(mesh.vertices.len(), 18);
         assert_eq!(mesh.indices.len(), 48);
+
+        let wmesh = WeightedMesh {
+            id: "cape_mesh".to_string(),
+            vertices: vec![
+                WeightedVertex {
+                    rest_pos: [100.0, 200.0],
+                    uv: [0.0, 0.0],
+                    color: [255, 255, 255, 255],
+                    weights: vec![BoneWeight { bone: "upper".into(), weight: 1.0 }],
+                },
+                WeightedVertex {
+                    rest_pos: [160.0, 200.0],
+                    uv: [0.5, 0.0],
+                    color: [255, 255, 255, 255],
+                    weights: vec![
+                        BoneWeight { bone: "upper".into(), weight: 0.5 },
+                        BoneWeight { bone: "lower".into(), weight: 0.5 },
+                    ],
+                },
+                WeightedVertex {
+                    rest_pos: [210.0, 200.0],
+                    uv: [1.0, 1.0],
+                    color: [255, 255, 255, 255],
+                    weights: vec![BoneWeight { bone: "lower".into(), weight: 1.0 }],
+                },
+            ],
+            indices: vec![0, 1, 2],
+            outline_color: None,
+            outline_width: 1.5,
+        };
+        let deformed = evaluate_weighted_mesh(&wmesh, &eval);
+        assert_eq!(deformed.vertices.len(), 3);
+        assert_eq!(deformed.indices, vec![0, 1, 2]);
+        // Tip vertex bound 100% to lower bone should track lower bone's IK end [180, 230]
+        assert!((deformed.vertices[2].position[0] - 180.0).abs() < 1e-1);
+        assert!((deformed.vertices[2].position[1] - 230.0).abs() < 1e-1);
     }
 }

@@ -886,6 +886,8 @@ mod tests {
             audio: Vec::new(),
             symbols: Vec::new(),
             glyph_fonts: std::collections::HashMap::new(),
+            state_machines: Vec::new(),
+            data_bindings: Vec::new(),
             shots: vec![Shot {
                 id: "hero_shot".to_string(),
                 start: 0.0,
@@ -1008,6 +1010,7 @@ mod tests {
                             stroke_color: None,
                             stroke_width: 0.0,
                             line_height: 1.2,
+                            ..Default::default()
                         }),
                         particles: None,
                         clip_rect: None,

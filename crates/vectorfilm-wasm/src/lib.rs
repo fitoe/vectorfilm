@@ -1,0 +1,92 @@
+use std::cell::RefCell;
+use std::slice;
+use vectorfilm_core::state_machine::migrate_project_json;
+use vectorfilm_core::swf_import::import_swf_bytes;
+use vectorfilm_core::Project;
+
+thread_local! {
+    static LAST_RESULT: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
+}
+
+fn store_result(bytes: Vec<u8>) -> *const u8 {
+    LAST_RESULT.with(|cell| {
+        let mut guard = cell.borrow_mut();
+        *guard = bytes;
+        guard.as_ptr()
+    })
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn vf_wasm_last_len() -> usize {
+    LAST_RESULT.with(|cell| cell.borrow().len())
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn vf_wasm_alloc(len: usize) -> *mut u8 {
+    let mut buf = Vec::<u8>::with_capacity(len);
+    let ptr = buf.as_mut_ptr();
+    std::mem::forget(buf);
+    ptr
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn vf_wasm_dealloc(ptr: *mut u8, len: usize) {
+    if !ptr.is_null() {
+        let _ = unsafe { Vec::from_raw_parts(ptr, 0, len) };
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn vf_wasm_evaluate(ptr: *const u8, len: usize, time_sec: f32) -> *const u8 {
+    let input = unsafe { slice::from_raw_parts(ptr, len) };
+    let out = match std::str::from_utf8(input)
+        .ok()
+        .and_then(|s| serde_json::from_str::<Project>(s).ok())
+    {
+        Some(project) => serde_json::to_vec(&project.evaluate_at(time_sec))
+            .unwrap_or_else(|e| format!("{{\"error\":\"{e}\"}}").into_bytes()),
+        None => b"{\"error\":\"invalid project json\"}".to_vec(),
+    };
+    store_result(out)
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn vf_wasm_migrate(ptr: *const u8, len: usize) -> *const u8 {
+    let input = unsafe { slice::from_raw_parts(ptr, len) };
+    let out = match std::str::from_utf8(input)
+        .ok()
+        .and_then(|s| serde_json::from_str::<serde_json::Value>(s).ok())
+        .and_then(|v| migrate_project_json(v).ok())
+    {
+        Some(v) => serde_json::to_vec(&v).unwrap_or_default(),
+        None => b"{\"error\":\"migration failed\"}".to_vec(),
+    };
+    store_result(out)
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn vf_wasm_import_swf(ptr: *const u8, len: usize) -> *const u8 {
+    let input = unsafe { slice::from_raw_parts(ptr, len) };
+    let out = match import_swf_bytes(input, "wasm_swf") {
+        Ok((proj, _)) => serde_json::to_vec(&proj).unwrap_or_default(),
+        Err(e) => serde_json::json!({ "error": e.to_string() })
+            .to_string()
+            .into_bytes(),
+    };
+    store_result(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wasm_linear_memory_migrate_works() {
+        let src = br#"{"schema":"vectorfilm.scene/v0","project":"wasm-demo","duration":1.0}"#;
+        let ptr = unsafe { vf_wasm_migrate(src.as_ptr(), src.len()) };
+        let len = vf_wasm_last_len();
+        let bytes = unsafe { slice::from_raw_parts(ptr, len) };
+        let s = std::str::from_utf8(bytes).unwrap();
+        assert!(s.contains("vectorfilm.scene/v1"));
+    }
+}

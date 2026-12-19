@@ -12,6 +12,7 @@ pub mod humanoid;
 pub mod interactive;
 pub mod physics;
 pub mod rig;
+pub mod state_machine;
 pub mod stream;
 pub mod swf_import;
 pub mod vector;
@@ -33,6 +34,12 @@ pub struct Project {
     /// Shared compact font glyph tables (`font_id -> glyph_idx -> compact SVG d`) used by `GlyphRun`.
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
     pub glyph_fonts: HashMap<String, HashMap<String, String>>,
+    /// Rive-style multi-layer animation state machines with crossfade & 1D blend trees.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub state_machines: Vec<state_machine::StateMachine>,
+    /// Commercial host data bindings mapping external data paths to layer properties.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub data_bindings: Vec<state_machine::DataBinding>,
     pub shots: Vec<Shot>,
 }
 
@@ -268,6 +275,21 @@ pub struct TextStyle {
     pub stroke_width: f32,
     #[serde(default = "default_line_height")]
     pub line_height: f32,
+    /// Interactive editable input box (HTML5 `<vf-player>` / Studio runtime).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub input: bool,
+    /// Placeholder text shown when `input` is true and content is empty.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub placeholder: Option<String>,
+    /// Optional VF-Action variable name bound bidirectionally to this text/input layer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub var_name: Option<String>,
+    /// Allow multi-line wrapping / editing.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub multiline: bool,
+    /// Ordered fallback font families for multilingual rendering.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub font_fallback: Vec<String>,
 }
 
 impl Default for TextStyle {
@@ -282,8 +304,17 @@ impl Default for TextStyle {
             stroke_color: None,
             stroke_width: 0.0,
             line_height: default_line_height(),
+            input: false,
+            placeholder: None,
+            var_name: None,
+            multiline: false,
+            font_fallback: Vec::new(),
         }
     }
+}
+
+fn is_false(v: &bool) -> bool {
+    !*v
 }
 
 fn default_line_height() -> f32 {
@@ -2020,6 +2051,8 @@ mod tests {
             audio: Vec::new(),
             symbols: Vec::new(),
             glyph_fonts: std::collections::HashMap::new(),
+            state_machines: Vec::new(),
+            data_bindings: Vec::new(),
             shots: vec![Shot {
                 id: "shot-001".to_string(),
                 start: 0.0,
