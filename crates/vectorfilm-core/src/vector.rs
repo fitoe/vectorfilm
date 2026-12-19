@@ -1119,42 +1119,190 @@ pub struct GlyphRun {
 
 /// Project-level reusable Adobe Flash MovieClip / Graphic Symbol definition!
 /// Supports both shorthand `parts` AND full nested `layers` with their own independent `duration` timeline!
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone)]
 pub struct VectorSymbol {
     pub id: String,
     /// Independent timeline duration in seconds (for Flash MovieClip looping / Graphic frame picking).
-    #[serde(default)]
     pub duration: f32,
-    #[serde(default)]
     pub parts: Vec<SymbolPart>,
     /// Full Flash MovieClip internal layers (keyframes, hierarchy, masks, filters, nested symbols!).
-    #[serde(default)]
     pub layers: Vec<crate::Layer>,
     /// Compact static vector text glyph runs referencing `Project.glyph_fonts`.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub glyph_runs: Vec<GlyphRun>,
     /// Default active slot variants (e.g. `expression -> "neutral"`, `prop -> "none"`).
-    #[serde(default)]
     pub default_slots: HashMap<String, String>,
 }
 
+#[derive(Serialize, Deserialize)]
+struct VectorSymbolWire {
+    id: String,
+    #[serde(default)]
+    duration: f32,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    parts: Vec<SymbolPart>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    layers: Vec<crate::Layer>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    glyph_runs: Vec<GlyphRun>,
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    default_slots: HashMap<String, String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    auto_lip_sync: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    lip_sync_speaker: Option<String>,
+}
+
+impl<'de> Deserialize<'de> for VectorSymbol {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let mut w = VectorSymbolWire::deserialize(deserializer)?;
+        if let Some(auto) = w.auto_lip_sync {
+            w.default_slots
+                .insert("__auto_lip_sync".to_string(), if auto { "true" } else { "false" }.to_string());
+        }
+        if let Some(spk) = w.lip_sync_speaker {
+            if !spk.is_empty() {
+                w.default_slots.insert("__lip_sync_speaker".to_string(), spk);
+            }
+        }
+        Ok(Self {
+            id: w.id,
+            duration: w.duration,
+            parts: w.parts,
+            layers: w.layers,
+            glyph_runs: w.glyph_runs,
+            default_slots: w.default_slots,
+        })
+    }
+}
+
+impl Serialize for VectorSymbol {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut clean_slots = self.default_slots.clone();
+        let auto_lip_sync = clean_slots
+            .remove("__auto_lip_sync")
+            .map(|v| v == "true");
+        let lip_sync_speaker = clean_slots.remove("__lip_sync_speaker");
+        let wire = VectorSymbolWire {
+            id: self.id.clone(),
+            duration: self.duration,
+            parts: self.parts.clone(),
+            layers: self.layers.clone(),
+            glyph_runs: self.glyph_runs.clone(),
+            default_slots: clean_slots,
+            auto_lip_sync,
+            lip_sync_speaker,
+        };
+        wire.serialize(serializer)
+    }
+}
+
+impl VectorSymbol {
+    pub fn auto_lip_sync(&self) -> Option<bool> {
+        self.default_slots.get("__auto_lip_sync").map(|v| v == "true")
+    }
+    pub fn lip_sync_speaker(&self) -> Option<&str> {
+        self.default_slots.get("__lip_sync_speaker").map(|s| s.as_str())
+    }
+}
+
 /// Instantiates a reusable `VectorSymbol` (MovieClip / Graphic) on a layer!
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct SymbolInstance {
     pub symbol: String,
-    #[serde(default)]
     pub color_overrides: HashMap<String, [u8; 4]>,
-    #[serde(default)]
     pub play_mode: SymbolPlayMode,
-    #[serde(default)]
     pub time_offset: f32,
-    #[serde(default = "default_symbol_speed")]
     pub speed: f32,
-    #[serde(default)]
     pub frame_time: Option<Animated<f32>>,
     /// Per-instance active slot overrides (static string or `{ keyframes: [[t, "variant"], ...] }`).
-    #[serde(default)]
     pub slots: HashMap<String, serde_json::Value>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct SymbolInstanceWire {
+    symbol: String,
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    color_overrides: HashMap<String, [u8; 4]>,
+    #[serde(default)]
+    play_mode: SymbolPlayMode,
+    #[serde(default)]
+    time_offset: f32,
+    #[serde(default = "default_symbol_speed")]
+    speed: f32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    frame_time: Option<Animated<f32>>,
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    slots: HashMap<String, serde_json::Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    auto_lip_sync: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    lip_sync_speaker: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    expression: Option<serde_json::Value>,
+}
+
+impl<'de> Deserialize<'de> for SymbolInstance {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let mut w = SymbolInstanceWire::deserialize(deserializer)?;
+        if let Some(auto) = w.auto_lip_sync {
+            w.slots.insert("__auto_lip_sync".to_string(), serde_json::Value::Bool(auto));
+        }
+        if let Some(spk) = w.lip_sync_speaker {
+            if !spk.is_empty() {
+                w.slots.insert("__lip_sync_speaker".to_string(), serde_json::Value::String(spk));
+            }
+        }
+        if let Some(expr) = w.expression {
+            w.slots.insert("__expression".to_string(), expr);
+        }
+        Ok(Self {
+            symbol: w.symbol,
+            color_overrides: w.color_overrides,
+            play_mode: w.play_mode,
+            time_offset: w.time_offset,
+            speed: w.speed,
+            frame_time: w.frame_time,
+            slots: w.slots,
+        })
+    }
+}
+
+impl Serialize for SymbolInstance {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut clean_slots = self.slots.clone();
+        let auto_lip_sync = clean_slots.remove("__auto_lip_sync").and_then(|v| v.as_bool());
+        let lip_sync_speaker = clean_slots
+            .remove("__lip_sync_speaker")
+            .and_then(|v| v.as_str().map(|s| s.to_string()));
+        let expression = clean_slots.remove("__expression");
+        let wire = SymbolInstanceWire {
+            symbol: self.symbol.clone(),
+            color_overrides: self.color_overrides.clone(),
+            play_mode: self.play_mode,
+            time_offset: self.time_offset,
+            speed: self.speed,
+            frame_time: self.frame_time.clone(),
+            slots: clean_slots,
+            auto_lip_sync,
+            lip_sync_speaker,
+            expression,
+        };
+        wire.serialize(serializer)
+    }
+}
+
+impl SymbolInstance {
+    pub fn auto_lip_sync(&self) -> Option<bool> {
+        self.slots.get("__auto_lip_sync").and_then(|v| v.as_bool())
+    }
+    pub fn lip_sync_speaker(&self) -> Option<&str> {
+        self.slots.get("__lip_sync_speaker").and_then(|v| v.as_str())
+    }
+    pub fn expression_at(&self, local_time: f32) -> Option<String> {
+        self.slots
+            .get("__expression")
+            .and_then(|v| resolve_slot_value(v, local_time))
+    }
 }
 
 /// Resolves a static or keyframed slot variant value at `local_time`.

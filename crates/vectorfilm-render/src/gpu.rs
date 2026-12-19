@@ -2154,9 +2154,10 @@ fn tessellate_vector_shape(
     let mut fill_tess = FillTessellator::new();
     let mut stroke_tess = StrokeTessellator::new();
 
-    // 1. Fill tessellation (compound multi-subpath cubic Bézier -> GPU triangles with multi-stop gradient vertex colors)
+    // 1. Fill tessellation (compound multi-subpath cubic Bézier -> GPU triangles with adaptive gradient subdivision)
     if let Some(fill) = &vs.fill {
         let lyon_path = build_lyon_bezier_path(&vs.path);
+        let fill_start_idx = buffers.indices.len();
         let _ = fill_tess.tessellate_path(
             &lyon_path,
             &fill_options_for(&vs.path),
@@ -2170,6 +2171,26 @@ fn tessellate_vector_shape(
                 }
             }),
         );
+        let max_edge = match fill {
+            vectorfilm_core::vector::EvaluatedVectorFill::RadialGradient { radius, .. } => {
+                Some((*radius * 0.16).clamp(18.0, 56.0))
+            }
+            vectorfilm_core::vector::EvaluatedVectorFill::LinearGradient { stops, .. }
+                if stops.len() > 2 =>
+            {
+                Some(56.0)
+            }
+            _ => None,
+        };
+        if let Some(limit) = max_edge {
+            subdivide_gradient_range(
+                &mut buffers.vertices,
+                &mut buffers.indices,
+                fill_start_idx,
+                limit,
+                |pt| vectorfilm_core::vector::sample_vector_fill_color(fill, pt),
+            );
+        }
     }
 
     // 2. Stroke tessellation across primary path + all compound subpaths (with native Trim Paths & Tapering)
@@ -2250,6 +2271,78 @@ fn tessellate_vector_shape(
     }
 
     (buffers.vertices, buffers.indices)
+}
+
+/// Crack-free 1-to-4 conforming triangle subdivision for radial & multi-stop linear gradients on GPU.
+fn subdivide_gradient_range<F>(
+    vertices: &mut Vec<Vertex>,
+    indices: &mut Vec<u32>,
+    start_idx: usize,
+    max_edge: f32,
+    sample_color: F,
+) where
+    F: Fn([f32; 2]) -> [f32; 4],
+{
+    let max_edge_sq = max_edge * max_edge;
+    for _pass in 0..5 {
+        let tri_count = (indices.len().saturating_sub(start_idx)) / 3;
+        if tri_count == 0 || tri_count > 6000 {
+            break;
+        }
+        let mut any_long = false;
+        for t in 0..tri_count {
+            let base = start_idx + t * 3;
+            let a = vertices[indices[base] as usize].position;
+            let b = vertices[indices[base + 1] as usize].position;
+            let c = vertices[indices[base + 2] as usize].position;
+            let ab = (a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2);
+            let bc = (b[0] - c[0]).powi(2) + (b[1] - c[1]).powi(2);
+            let ca = (c[0] - a[0]).powi(2) + (c[1] - a[1]).powi(2);
+            if ab > max_edge_sq || bc > max_edge_sq || ca > max_edge_sq {
+                any_long = true;
+                break;
+            }
+        }
+        if !any_long {
+            break;
+        }
+        // Uniform 1-to-4 shared-edge midpoint subdivision preserves conforming mesh (zero T-junction cracks!)
+        let mut edge_mid: HashMap<(u32, u32), u32> = HashMap::with_capacity(tri_count * 2);
+        let mut get_mid = |i0: u32, i1: u32, verts: &mut Vec<Vertex>| -> u32 {
+            let key = if i0 < i1 { (i0, i1) } else { (i1, i0) };
+            if let Some(&m) = edge_mid.get(&key) {
+                return m;
+            }
+            let p0 = verts[i0 as usize].position;
+            let p1 = verts[i1 as usize].position;
+            let mp = [(p0[0] + p1[0]) * 0.5, (p0[1] + p1[1]) * 0.5];
+            let idx = verts.len() as u32;
+            verts.push(Vertex {
+                position: mp,
+                color: sample_color(mp),
+            });
+            edge_mid.insert(key, idx);
+            idx
+        };
+        let mut next_indices = Vec::with_capacity(tri_count * 12);
+        for t in 0..tri_count {
+            let base = start_idx + t * 3;
+            let i0 = indices[base];
+            let i1 = indices[base + 1];
+            let i2 = indices[base + 2];
+            let m01 = get_mid(i0, i1, vertices);
+            let m12 = get_mid(i1, i2, vertices);
+            let m20 = get_mid(i2, i0, vertices);
+            next_indices.extend_from_slice(&[
+                i0, m01, m20,
+                m01, i1, m12,
+                m20, m12, i2,
+                m01, m12, m20,
+            ]);
+        }
+        indices.truncate(start_idx);
+        indices.extend_from_slice(&next_indices);
+    }
 }
 
 fn mat4_mul(a: [[f32; 4]; 4], b: [[f32; 4]; 4]) -> [[f32; 4]; 4] {
@@ -2537,6 +2630,7 @@ fn tessellate_fill(
     };
     let paint = fill.paint();
     let opacity = fill.opacity().get();
+    let fill_start_idx = buffers.indices.len();
     let _ = fill_tess.tessellate_path(
         lyon_path,
         &FillOptions::default(),
@@ -2551,6 +2645,21 @@ fn tessellate_fill(
             }
         }),
     );
+    if matches!(paint, usvg::Paint::RadialGradient(_)) {
+        if let Some(inv_abs) = abs_t.invert() {
+            subdivide_gradient_range(
+                &mut buffers.vertices,
+                &mut buffers.indices,
+                fill_start_idx,
+                48.0,
+                |pt| {
+                    let lx = inv_abs.sx * pt[0] + inv_abs.kx * pt[1] + inv_abs.tx;
+                    let ly = inv_abs.ky * pt[0] + inv_abs.sy * pt[1] + inv_abs.ty;
+                    paint_rgba_at(paint, opacity, lx, ly)
+                },
+            );
+        }
+    }
 }
 
 fn tessellate_stroke(

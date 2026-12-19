@@ -150,6 +150,116 @@ pub unsafe extern "C" fn vf_free_string(ptr: *mut c_char) {
     }
 }
 
+/// Persistent native C-ABI runtime session for iOS (Swift), Android (JNI), macOS, and desktop hosts.
+/// Parses the `Project` ONCE at creation time so 60/120fps `vf_session_evaluate` never re-parses JSON!
+pub struct VfSession {
+    project: Project,
+    cur_time: f32,
+    playing: bool,
+    vars: HashMap<String, f64>,
+    pointer_xy: [f32; 2],
+    pointer_down: bool,
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn vf_session_create(project_json: *const c_char) -> *mut VfSession {
+    let Ok(text) = (unsafe { from_c_str(project_json) }) else {
+        return std::ptr::null_mut();
+    };
+    let Ok(project) = serde_json::from_str::<Project>(text) else {
+        return std::ptr::null_mut();
+    };
+    Box::into_raw(Box::new(VfSession {
+        project,
+        cur_time: 0.0,
+        playing: true,
+        vars: HashMap::new(),
+        pointer_xy: [0.0, 0.0],
+        pointer_down: false,
+    }))
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn vf_session_destroy(session: *mut VfSession) {
+    if !session.is_null() {
+        let _ = unsafe { Box::from_raw(session) };
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn vf_session_step(session: *mut VfSession, dt_sec: f32) -> *mut c_char {
+    let Some(s) = (unsafe { session.as_mut() }) else {
+        return into_c_string("{\"ok\":false,\"error\":\"null session\"}".to_string());
+    };
+    if s.playing && dt_sec.is_finite() && dt_sec > 0.0 {
+        let dur = s.project.duration.max(0.01);
+        s.cur_time = (s.cur_time + dt_sec) % dur;
+    }
+    let frame = s.project.evaluate_at(s.cur_time);
+    into_c_string(serde_json::to_string(&frame).unwrap_or_else(|e| {
+        serde_json::json!({ "ok": false, "error": e.to_string() }).to_string()
+    }))
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn vf_session_seek(session: *mut VfSession, time_sec: f32) {
+    if let Some(s) = unsafe { session.as_mut() } {
+        s.cur_time = time_sec.clamp(0.0, s.project.duration.max(0.0));
+    }
+}
+
+/// Feeds touch / pointer input (`kind`: 0 = move, 1 = down, 2 = up) from iOS UIKit / SwiftUI / Android.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn vf_session_pointer_event(
+    session: *mut VfSession,
+    kind: i32,
+    x: f32,
+    y: f32,
+) {
+    if let Some(s) = unsafe { session.as_mut() } {
+        s.pointer_xy = [x, y];
+        s.vars.insert("pointer_x".to_string(), x as f64);
+        s.vars.insert("pointer_y".to_string(), y as f64);
+        match kind {
+            1 => {
+                s.pointer_down = true;
+                s.vars.insert("pointer_down".to_string(), 1.0);
+            }
+            2 => {
+                s.pointer_down = false;
+                s.vars.insert("pointer_down".to_string(), 0.0);
+            }
+            _ => {}
+        }
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn vf_session_set_var(
+    session: *mut VfSession,
+    name: *const c_char,
+    value: f64,
+) {
+    let Some(s) = (unsafe { session.as_mut() }) else {
+        return;
+    };
+    if let Ok(k) = unsafe { from_c_str(name) } {
+        s.vars.insert(k.to_string(), value);
+    }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn vf_session_sample_mouth(
+    session: *const VfSession,
+    speaker: *const c_char,
+) -> f32 {
+    let Some(s) = (unsafe { session.as_ref() }) else {
+        return 0.0;
+    };
+    let spk = unsafe { from_c_str(speaker) }.unwrap_or("any");
+    s.project.sample_speaker_mouth(s.cur_time, spk).1
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -170,5 +280,16 @@ mod tests {
         let s = unsafe { CStr::from_ptr(migrated) }.to_str().unwrap().to_string();
         unsafe { vf_free_string(migrated) };
         assert!(s.contains("vectorfilm.scene/v1"));
+
+        // Verify stateful zero-reparse VfSession C ABI + touch pointer input
+        let sess = unsafe { vf_session_create(proj.as_ptr()) };
+        assert!(!sess.is_null());
+        unsafe { vf_session_pointer_event(sess, 1, 320.0, 640.0) };
+        let frame_ptr = unsafe { vf_session_step(sess, 0.5) };
+        assert!(!frame_ptr.is_null());
+        unsafe {
+            vf_free_string(frame_ptr);
+            vf_session_destroy(sess);
+        }
     }
 }

@@ -1,10 +1,13 @@
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::slice;
 use vectorfilm_core::state_machine::migrate_project_json;
 use vectorfilm_core::Project;
 
 thread_local! {
     static LAST_RESULT: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
+    static SESSIONS: RefCell<HashMap<u32, Project>> = RefCell::new(HashMap::new());
+    static NEXT_SESSION_ID: RefCell<u32> = const { RefCell::new(1) };
 }
 
 fn store_result(bytes: Vec<u8>) -> *const u8 {
@@ -133,6 +136,52 @@ pub unsafe extern "C" fn vf_wasm_import_swf(ptr: *const u8, len: usize) -> *cons
     store_result(out)
 }
 
+/// Parses a `Project` JSON once and caches it in WASM memory, returning a non-zero `session_id`
+/// (`0` on parse error) for zero-reparse 60fps `vf_wasm_session_evaluate` calls!
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn vf_wasm_session_create(ptr: *const u8, len: usize) -> u32 {
+    if ptr.is_null() || len == 0 {
+        return 0;
+    }
+    let input = unsafe { slice::from_raw_parts(ptr, len) };
+    let Some(project) = std::str::from_utf8(input)
+        .ok()
+        .and_then(|s| serde_json::from_str::<Project>(s).ok())
+    else {
+        return 0;
+    };
+    let id = NEXT_SESSION_ID.with(|c| {
+        let mut g = c.borrow_mut();
+        let cur = *g;
+        *g = g.wrapping_add(1).max(1);
+        cur
+    });
+    SESSIONS.with(|map| {
+        map.borrow_mut().insert(id, project);
+    });
+    id
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn vf_wasm_session_evaluate(session_id: u32, time_sec: f32) -> *const u8 {
+    let out = SESSIONS.with(|map| {
+        let guard = map.borrow();
+        match guard.get(&session_id) {
+            Some(project) => serde_json::to_vec(&project.evaluate_at(time_sec))
+                .unwrap_or_else(|e| format!("{{\"error\":\"{e}\"}}").into_bytes()),
+            None => b"{\"error\":\"unknown wasm session\"}".to_vec(),
+        }
+    });
+    store_result(out)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn vf_wasm_session_free(session_id: u32) {
+    SESSIONS.with(|map| {
+        map.borrow_mut().remove(&session_id);
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -145,6 +194,14 @@ mod tests {
         let bytes = unsafe { slice::from_raw_parts(ptr, len) };
         let s = std::str::from_utf8(bytes).unwrap();
         assert!(s.contains("vectorfilm.scene/v1"));
+
+        let sid = unsafe { vf_wasm_session_create(bytes.as_ptr(), bytes.len()) };
+        assert!(sid > 0);
+        let fptr = vf_wasm_session_evaluate(sid, 0.25);
+        let flen = vf_wasm_last_len();
+        let fstr = std::str::from_utf8(unsafe { slice::from_raw_parts(fptr, flen) }).unwrap();
+        assert!(fstr.contains("\"layers\""));
+        vf_wasm_session_free(sid);
     }
 
     #[test]

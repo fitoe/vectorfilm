@@ -10,6 +10,66 @@
 (function (root) {
   const SVG_NS = "http://www.w3.org/2000/svg";
 
+  // Zero-DOM Cross-Platform Adapter (Web Browser / WeChat Mini Program / iOS / Headless Worker)
+  const PLATFORM = {
+    createCanvas(w, h) {
+      if (typeof document !== "undefined" && document.createElement) {
+        const c = document.createElement("canvas");
+        if (w) c.width = w;
+        if (h) c.height = h;
+        return c;
+      }
+      if (typeof OffscreenCanvas !== "undefined") return new OffscreenCanvas(w || 1, h || 1);
+      if (typeof wx !== "undefined" && wx.createOffscreenCanvas) {
+        return wx.createOffscreenCanvas({ type: "2d", width: w || 1, height: h || 1 });
+      }
+      return null;
+    },
+    createImage(hostCanvas) {
+      if (hostCanvas && typeof hostCanvas.createImage === "function") return hostCanvas.createImage();
+      if (typeof Image !== "undefined") return new Image();
+      return null;
+    },
+    createPath2D(d, hostCanvas) {
+      if (typeof Path2D !== "undefined") {
+        return d ? new Path2D(d) : new Path2D();
+      }
+      if (hostCanvas && typeof hostCanvas.createPath2D === "function") {
+        const p = hostCanvas.createPath2D();
+        if (d) replaySvgPathCommands(p, d);
+        return p;
+      }
+      return null;
+    }
+  };
+
+  function replaySvgPathCommands(p, d) {
+    if (!p || !d) return;
+    const tokens = String(d).match(/[a-zA-Z]|[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/gi);
+    if (!tokens) return;
+    let i = 0, cmd = "", cx = 0, cy = 0, sx = 0, sy = 0;
+    const num = () => parseFloat(tokens[i++] || "0");
+    while (i < tokens.length) {
+      if (/^[a-zA-Z]$/.test(tokens[i])) cmd = tokens[i++];
+      switch (cmd) {
+        case "M": cx = num(); cy = num(); sx = cx; sy = cy; p.moveTo(cx, cy); cmd = "L"; break;
+        case "m": cx += num(); cy += num(); sx = cx; sy = cy; p.moveTo(cx, cy); cmd = "l"; break;
+        case "L": cx = num(); cy = num(); p.lineTo(cx, cy); break;
+        case "l": cx += num(); cy += num(); p.lineTo(cx, cy); break;
+        case "H": cx = num(); p.lineTo(cx, cy); break;
+        case "h": cx += num(); p.lineTo(cx, cy); break;
+        case "V": cy = num(); p.lineTo(cx, cy); break;
+        case "v": cy += num(); p.lineTo(cx, cy); break;
+        case "C": { const x1 = num(), y1 = num(), x2 = num(), y2 = num(); cx = num(); cy = num(); p.bezierCurveTo(x1, y1, x2, y2, cx, cy); break; }
+        case "c": { const x1 = cx + num(), y1 = cy + num(), x2 = cx + num(), y2 = cy + num(); cx += num(); cy += num(); p.bezierCurveTo(x1, y1, x2, y2, cx, cy); break; }
+        case "Q": { const x1 = num(), y1 = num(); cx = num(); cy = num(); p.quadraticCurveTo(x1, y1, cx, cy); break; }
+        case "q": { const x1 = cx + num(), y1 = cy + num(); cx += num(); cy += num(); p.quadraticCurveTo(x1, y1, cx, cy); break; }
+        case "Z": case "z": cx = sx; cy = sy; p.closePath(); break;
+        default: i++; break;
+      }
+    }
+  }
+
   function solveCubicBezier(x1, y1, x2, y2, u) {
     if (u <= 0) return 0;
     if (u >= 1) return 1;
@@ -222,18 +282,31 @@
       return res;
     }
 
+    _ctxMatrix(ctx) {
+      if (ctx && typeof ctx.getTransform === "function") return ctx.getTransform();
+      return { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
+    }
+
+    _xfPoint(m, x, y) {
+      if (m && typeof m.transformPoint === "function" && typeof DOMPoint !== "undefined") {
+        return m.transformPoint(new DOMPoint(x, y));
+      }
+      const a = m?.a ?? 1, b = m?.b ?? 0, c = m?.c ?? 0, d = m?.d ?? 1, e = m?.e ?? 0, f = m?.f ?? 0;
+      return { x: a * x + c * y + e, y: b * x + d * y + f };
+    }
+
     _symbolScreenBounds(ctx, symId, pad = 4) {
-      const m = ctx.getTransform();
+      const m = this._ctxMatrix(ctx);
       const lb = this._getSymbolLocalBounds(symId);
       const x0 = (lb ? lb[0] : -24) - pad;
       const y0 = (lb ? lb[1] : -24) - pad;
       const x1 = (lb ? lb[2] : 24) + pad;
       const y1 = (lb ? lb[3] : 24) + pad;
       const pts = [
-        m.transformPoint(new DOMPoint(x0, y0)),
-        m.transformPoint(new DOMPoint(x1, y0)),
-        m.transformPoint(new DOMPoint(x0, y1)),
-        m.transformPoint(new DOMPoint(x1, y1)),
+        this._xfPoint(m, x0, y0),
+        this._xfPoint(m, x1, y0),
+        this._xfPoint(m, x0, y1),
+        this._xfPoint(m, x1, y1),
       ];
       return [
         Math.min(pts[0].x, pts[1].x, pts[2].x, pts[3].x),
@@ -888,6 +961,14 @@
       this.pathCache.clear();
       this.taperCache.clear();
       this.extentCache.clear();
+      // Pre-seed O(1) binary Float32 Path2D & geometric extents when loaded from a VF_FLAG_PATH_POOL container!
+      if (project._vfCompiledPaths instanceof Map) {
+        for (const [k, rec] of project._vfCompiledPaths.entries()) {
+          const p2d = rec.path2d || VectorFilmPlayer._buildPath2DFromBytecode(rec.bytecode, this.canvas);
+          if (p2d) this.pathCache.set(k, p2d);
+          if (typeof rec.extent === "number") this.extentCache.set(k, rec.extent);
+        }
+      }
       this.symbolBitmapCache.clear();
       this._symbolBoundsCache.clear();
       this.firedCues.clear();
@@ -929,7 +1010,26 @@
       this.curTime = Math.min(initialTime, Math.max(0, (project.duration || 1) - 0.05));
       this.drawAt(this.curTime);
       this.onTimeUpdate(this.curTime, project.duration || 1);
-      if (!this.rafId) this.rafId = requestAnimationFrame(this._tick);
+      if (!this.rafId) this.rafId = this._reqFrame(this._tick);
+    }
+
+    _reqFrame(fn) {
+      if (this.canvas && typeof this.canvas.requestAnimationFrame === "function") {
+        return this.canvas.requestAnimationFrame(fn);
+      }
+      if (typeof requestAnimationFrame === "function") return requestAnimationFrame(fn);
+      return setTimeout(() => fn(Date.now()), 16);
+    }
+
+    _cancelFrame(id) {
+      if (!id) return;
+      if (this.canvas && typeof this.canvas.cancelAnimationFrame === "function") {
+        this.canvas.cancelAnimationFrame(id);
+      } else if (typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(id);
+      } else {
+        clearTimeout(id);
+      }
     }
 
     play() {
@@ -947,7 +1047,7 @@
       }
       this._startAudioTracks(this.curTime);
       this._syncAudio(Math.max(0, this.curTime - 0.05), this.curTime);
-      if (!this.rafId) this.rafId = requestAnimationFrame(this._tick);
+      if (!this.rafId) this.rafId = this._reqFrame(this._tick);
       if (typeof this.onPlayStateChange === "function") this.onPlayStateChange(true);
     }
 
@@ -976,7 +1076,7 @@
     destroy() {
       this.playing = false;
       this._stopAudio();
-      if (this.rafId) cancelAnimationFrame(this.rafId);
+      if (this.rafId) this._cancelFrame(this.rafId);
       this.rafId = null;
     }
 
@@ -1042,7 +1142,8 @@
 
     _ensureGrainCanvas() {
       if (this.grainCanvas) return this.grainCanvas;
-      const c = document.createElement("canvas");
+      const c = PLATFORM.createCanvas(160, 90);
+      if (!c) return null;
       c.width = 160;
       c.height = 160;
       const g = c.getContext("2d");
@@ -1514,14 +1615,14 @@
         this.lastTs = 0;
         if (actionDirty && this.project) this.drawAt(this.curTime);
       }
-      this.rafId = requestAnimationFrame(this._tick);
+      this.rafId = this._reqFrame(this._tick);
     }
 
     _path2d(d) {
       let p = this.pathCache.get(d);
       if (!p) {
-        p = new Path2D(d);
-        this.pathCache.set(d, p);
+        p = PLATFORM.createPath2D(d, this.canvas);
+        if (p) this.pathCache.set(d, p);
       }
       return p;
     }
@@ -1964,10 +2065,11 @@
     }
 
     _getOrLoadImage(src) {
-      if (!src || typeof Image === "undefined") return null;
+      if (!src) return null;
       const existing = this.imageCache.get(src);
       if (existing) return existing;
-      const img = new Image();
+      const img = PLATFORM.createImage(this.canvas);
+      if (!img) return null;
       img.crossOrigin = "anonymous";
       const rec = { img, loaded: false, failed: false };
       this.imageCache.set(src, rec);
@@ -2835,7 +2937,11 @@
           return false;
         }
         const dpr = Math.min(2, (w * h > 260000 ? 1 : 2));
-        const off = document.createElement("canvas");
+        const off = PLATFORM.createCanvas(Math.max(1, Math.round(w * dpr)), Math.max(1, Math.round(h * dpr)));
+        if (!off) {
+          this.symbolBitmapCache.set(sym.id, false);
+          return false;
+        }
         off.width = Math.max(1, Math.round(w * dpr));
         off.height = Math.max(1, Math.round(h * dpr));
         const octx = off.getContext("2d");
@@ -2977,7 +3083,7 @@
         rigVals.mouth_open = Math.max(rigVals.mouth_open || 0, Math.min(1, voiceLvl));
       }
       if (curExpr === "sleep") rigVals.mouth_open = 0;
-      if (lipEnabled) {
+      if (lipEnabled && !inst.slots?.mouth) {
         const mo = Math.max(0, rigVals.mouth_open || 0);
         activeSlots.mouth = mo >= 0.55 ? "gasp" : mo >= 0.15 ? "speak" : "idle";
       }
@@ -3038,7 +3144,7 @@
             const ml = sById.get(l.masked_by);
             if (ml?.vector_shape?.d) {
               const mtf = this._resolveTf(ml, st, sById, sCache, rigVals, skelMap);
-              const curM = ctx.getTransform();
+              const curM = typeof ctx.getTransform === "function" ? ctx.getTransform() : null;
               if (ml.bone_bind && skelMap && skelMap.has(ml.bone_bind)) {
                 const mb = skelMap.get(ml.bone_bind);
                 ctx.translate(mb.x, mb.y);
@@ -3052,7 +3158,7 @@
               ctx.scale(mtf.scale[0], mtf.scale[1]);
               if (mpx || mpy) ctx.translate(-mpx, -mpy);
               ctx.clip(this._path2d(ml.vector_shape.d), "evenodd");
-              ctx.setTransform(curM);
+              if (curM) ctx.setTransform(curM);
             }
           }
           // True Rigid-Body Joint-Pivot Bone Transform: P' = R(drot) * (P - P_joint) + P_joint + (dx, dy)
@@ -3479,11 +3585,11 @@
         } else if (l.vector_shape) {
           this._drawShape(ctx, l.vector_shape, localT, null, l.cel_shade);
           const inter = this._getInteraction(l);
-          const m = ctx.getTransform();
+          const m = this._ctxMatrix(ctx);
           const dStr = this._resolveShapeD(l.vector_shape, localT);
           const ext = Math.max(24, this._estimatePathExtent(dStr) * 0.5 || 40);
-          const p0 = m.transformPoint(new DOMPoint(-ext, -ext));
-          const p1 = m.transformPoint(new DOMPoint(ext, ext));
+          const p0 = this._xfPoint(m, -ext, -ext);
+          const p1 = this._xfPoint(m, ext, ext);
           const box = [Math.min(p0.x, p1.x), Math.min(p0.y, p1.y), Math.max(p0.x, p1.x), Math.max(p0.y, p1.y)];
           this._layerBoxes.set(l.id, box);
           if (inter) {
@@ -3509,8 +3615,8 @@
           ctx.font = `${tx.font_size}px ${famParts.join(", ")}`;
           ctx.textAlign = tx.align === "center" ? "center" : tx.align === "right" ? "right" : "left";
           ctx.textBaseline = l.anchor === "center" ? "middle" : "top";
-          if (tx.input) {
-            this._syncInputOverlay(l, tx, ctx.getTransform());
+          if (tx.input && typeof document !== "undefined") {
+            this._syncInputOverlay(l, tx, this._ctxMatrix(ctx));
           }
           // Live Flash-style variable interpolation in text (`{{varName}}`)
           const boundVal = tx.var_name && this.vars[tx.var_name] !== undefined ? String(this.vars[tx.var_name]) : null;
@@ -3542,7 +3648,8 @@
         const bw = Math.max(64, Math.round(W / 8));
         const bh = Math.max(36, Math.round(H / 8));
         if (!this.bloomCanvas || this.bloomCanvas.width !== bw || this.bloomCanvas.height !== bh) {
-          this.bloomCanvas = document.createElement("canvas");
+          this.bloomCanvas = PLATFORM.createCanvas(bw, bh);
+          if (!this.bloomCanvas) return;
           this.bloomCanvas.width = bw;
           this.bloomCanvas.height = bh;
           this.bloomCtx = this.bloomCanvas.getContext("2d");
@@ -4000,11 +4107,13 @@
       let targetCanvas = canvas;
       if (longest > maxDim) {
         const scale = maxDim / longest;
-        const c = document.createElement("canvas");
-        c.width = Math.max(2, Math.round(sw * scale) & ~1);
-        c.height = Math.max(2, Math.round(sh * scale) & ~1);
-        c.getContext("2d").drawImage(canvas, 0, 0, c.width, c.height);
-        targetCanvas = c;
+        const c = PLATFORM.createCanvas(Math.max(2, Math.round(sw * scale) & ~1), Math.max(2, Math.round(sh * scale) & ~1));
+        if (c) {
+          c.width = Math.max(2, Math.round(sw * scale) & ~1);
+          c.height = Math.max(2, Math.round(sh * scale) & ~1);
+          c.getContext("2d").drawImage(canvas, 0, 0, c.width, c.height);
+          targetCanvas = c;
+        }
       }
       const webpBlob = await new Promise((resolve) => targetCanvas.toBlob((b) => resolve(b), "image/webp", quality));
       if (!webpBlob || webpBlob.type !== "image/webp") {
@@ -4189,12 +4298,83 @@
             };
             patchRefs(scene);
           }
+
+          // Decode optional VF_FLAG_PATH_POOL (0x04) Zlib-compressed binary Float32 Bezier bytecode pool!
+          if ((flags & 0x04) !== 0 && mOff + 4 <= bytes.length) {
+            const poolZLen = view.getUint32(mOff, true);
+            mOff += 4;
+            if (mOff + poolZLen <= bytes.length && typeof DecompressionStream !== "undefined") {
+              const ds = new DecompressionStream("deflate");
+              const rawPoolBuf = await new Response(new Blob([bytes.subarray(mOff, mOff + poolZLen)]).stream().pipeThrough(ds)).arrayBuffer();
+              const rawPool = new Uint8Array(rawPoolBuf);
+              const pv = new DataView(rawPool.buffer);
+              if (rawPool.length >= 4) {
+                const pCount = pv.getUint32(0, true);
+                let pOff = 4;
+                const compiled = new Map();
+                for (let idx = 0; idx < pCount && pOff + 4 <= rawPool.length; idx++) {
+                  const bLen = pv.getUint32(pOff, true);
+                  pOff += 4;
+                  if (pOff + bLen > rawPool.length) break;
+                  const bc = rawPool.subarray(pOff, pOff + bLen);
+                  pOff += bLen;
+                  const { path2d, extent } = VectorFilmPlayer._decodePathBytecode(bc);
+                  compiled.set(`vfp://${idx}`, { path2d, extent, bytecode: bc });
+                }
+                scene._vfCompiledPaths = compiled;
+              }
+            }
+          }
         }
         return scene;
       }
       return JSON.parse(new TextDecoder().decode(bytes));
     }
+
+    static configurePlatform(overrides = {}) {
+      Object.assign(PLATFORM, overrides);
+    }
+
+    static _buildPath2DFromBytecode(bc, hostCanvas) {
+      return VectorFilmPlayer._decodePathBytecode(bc, hostCanvas).path2d;
+    }
+
+    static _decodePathBytecode(bc, hostCanvas) {
+      const p = PLATFORM.createPath2D(null, hostCanvas);
+      const dv = new DataView(bc.buffer, bc.byteOffset, bc.byteLength);
+      let i = 0, minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+      const track = (x, y) => {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      };
+      while (i < bc.length) {
+        const op = bc[i];
+        if (op === 0x01 && i + 9 <= bc.length) {
+          const x = dv.getFloat32(i + 1, true), y = dv.getFloat32(i + 5, true);
+          if (p) p.moveTo(x, y);
+          track(x, y);
+          i += 9;
+        } else if (op === 0x02 && i + 25 <= bc.length) {
+          const c1x = dv.getFloat32(i + 1, true), c1y = dv.getFloat32(i + 5, true);
+          const c2x = dv.getFloat32(i + 9, true), c2y = dv.getFloat32(i + 13, true);
+          const x = dv.getFloat32(i + 17, true), y = dv.getFloat32(i + 21, true);
+          if (p) p.bezierCurveTo(c1x, c1y, c2x, c2y, x, y);
+          track(c1x, c1y); track(c2x, c2y); track(x, y);
+          i += 25;
+        } else if (op === 0x03) {
+          if (p) p.closePath();
+          i += 1;
+        } else {
+          break;
+        }
+      }
+      const extent = isFinite(minX) ? Math.max(maxX - minX, maxY - minY) : 0;
+      return { path2d: p, extent };
+    }
   }
 
   if (root) root.VectorFilmPlayer = VectorFilmPlayer;
-})(typeof globalThis !== "undefined" ? globalThis : window);
+  if (typeof module !== "undefined" && module.exports) module.exports = { VectorFilmPlayer };
+})(typeof globalThis !== "undefined" ? globalThis : (typeof window !== "undefined" ? window : this));

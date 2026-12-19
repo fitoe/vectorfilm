@@ -234,6 +234,118 @@ pub fn export_gif<R: VectorRenderer + ?Sized>(
 }
 
 
+pub fn build_ffmpeg_audio_filter_complex(
+    tracks: &[&vectorfilm_core::AudioTrack],
+    project_duration: f32,
+) -> String {
+    let mut filters = Vec::new();
+    let mut bgm_labels = Vec::new();
+    let mut voice_labels = Vec::new();
+    let mut other_labels = Vec::new();
+
+    for (i, tr) in tracks.iter().enumerate() {
+        let input_idx = i + 1;
+        let label = format!("a{i}");
+        let mut chain = vec![
+            "aresample=48000".to_string(),
+            "aformat=sample_fmts=fltp:channel_layouts=stereo".to_string(),
+        ];
+        if let Some(loops) = tr.loop_count {
+            if loops > 1 {
+                chain.push(format!("aloop=loop={}:size=2000000000", loops - 1));
+            }
+        }
+        let clip_dur = tr
+            .duration
+            .filter(|&d| d > 0.02)
+            .or_else(|| tr.stop_at.map(|e| (e - tr.start).max(0.05)));
+        if let Some(d) = clip_dur {
+            chain.push(format!("atrim=0:{d:.3}"));
+            chain.push("asetpts=PTS-STARTPTS".to_string());
+        } else if tr.kind == "bgm" && project_duration > tr.start + 0.05 {
+            let max_d = (project_duration - tr.start).max(0.05);
+            chain.push(format!("atrim=0:{max_d:.3}"));
+            chain.push("asetpts=PTS-STARTPTS".to_string());
+        }
+        if let Some(fi) = tr.fade_in.filter(|&d| d > 0.005) {
+            chain.push(format!("afade=t=in:st=0:d={fi:.3}"));
+        }
+        let eff_dur = clip_dur.unwrap_or_else(|| (project_duration - tr.start).max(0.0));
+        let default_fo = if tr.kind == "bgm" && eff_dur > 1.2 { Some(0.45) } else { None };
+        if let Some(fo) = tr.fade_out.or(default_fo).filter(|&d| d > 0.01 && eff_dur > d) {
+            let st = (eff_dur - fo).max(0.0);
+            chain.push(format!("afade=t=out:st={st:.3}:d={fo:.3}"));
+        }
+        chain.push(format!("volume={:.4}", tr.volume.max(0.0)));
+        let delay_ms = (tr.start.max(0.0) * 1000.0).round() as u64;
+        if delay_ms > 0 {
+            chain.push(format!("adelay={delay_ms}|{delay_ms}"));
+        }
+        filters.push(format!("[{input_idx}:a]{}[{label}]", chain.join(",")));
+        match tr.kind.as_str() {
+            "bgm" => bgm_labels.push(format!("[{label}]")),
+            "voice" => voice_labels.push(format!("[{label}]")),
+            _ => other_labels.push(format!("[{label}]")),
+        }
+    }
+
+    if tracks.len() == 1 {
+        let only = bgm_labels
+            .pop()
+            .or_else(|| voice_labels.pop())
+            .or_else(|| other_labels.pop())
+            .unwrap();
+        filters.push(format!("{only}alimiter=limit=0.96[aout]"));
+        return filters.join(";");
+    }
+
+    // Broadcast Auto-Ducking: when both BGM and Voice tracks exist, sidechain-duck BGM under speech!
+    if !bgm_labels.is_empty() && !voice_labels.is_empty() {
+        let bgm_bus = if bgm_labels.len() == 1 {
+            bgm_labels[0].clone()
+        } else {
+            filters.push(format!(
+                "{}amix=inputs={}:duration=longest:dropout_transition=0:normalize=0[bgm_bus]",
+                bgm_labels.join(""),
+                bgm_labels.len()
+            ));
+            "[bgm_bus]".to_string()
+        };
+        let voice_bus = if voice_labels.len() == 1 {
+            voice_labels[0].clone()
+        } else {
+            filters.push(format!(
+                "{}amix=inputs={}:duration=longest:dropout_transition=0:normalize=0[voice_bus]",
+                voice_labels.join(""),
+                voice_labels.len()
+            ));
+            "[voice_bus]".to_string()
+        };
+        filters.push(format!("{voice_bus}asplit=2[voice_sc][voice_mix]"));
+        filters.push(format!(
+            "{bgm_bus}[voice_sc]sidechaincompress=threshold=0.025:ratio=5:attack=35:release=320[bgm_ducked]"
+        ));
+        let mut final_inputs = vec!["[bgm_ducked]".to_string(), "[voice_mix]".to_string()];
+        final_inputs.extend(other_labels);
+        filters.push(format!(
+            "{}amix=inputs={}:duration=longest:dropout_transition=0:normalize=0,alimiter=limit=0.96[aout]",
+            final_inputs.join(""),
+            final_inputs.len()
+        ));
+    } else {
+        let mut all = Vec::new();
+        all.extend(bgm_labels);
+        all.extend(voice_labels);
+        all.extend(other_labels);
+        filters.push(format!(
+            "{}amix=inputs={}:duration=longest:dropout_transition=0:normalize=0,alimiter=limit=0.96[aout]",
+            all.join(""),
+            all.len()
+        ));
+    }
+    filters.join(";")
+}
+
 pub fn export_video_ffmpeg<R: VectorRenderer + ?Sized>(
     project: &Project,
     renderer: &mut R,
@@ -300,43 +412,27 @@ where
     ]);
 
     let base_dir = asset_base_dir.unwrap_or_else(|| Path::new("."));
-    let mut audio_inputs = Vec::new();
+    let mut audio_tracks: Vec<&vectorfilm_core::AudioTrack> = Vec::new();
     let master_track = project
         .audio
         .iter()
         .find(|t| t.kind == "master" && base_dir.join(&t.source).exists());
     if let Some(track) = master_track {
         cmd.arg("-i").arg(base_dir.join(&track.source));
-        audio_inputs.push((track.start, track.volume));
+        audio_tracks.push(track);
     } else {
         for track in &project.audio {
             let p = base_dir.join(&track.source);
             if p.exists() {
                 cmd.arg("-i").arg(&p);
-                audio_inputs.push((track.start, track.volume));
+                audio_tracks.push(track);
             }
         }
     }
 
-    if !audio_inputs.is_empty() {
-        let mut filters = Vec::new();
-        let mut labels = Vec::new();
-        for (i, (start, vol)) in audio_inputs.iter().enumerate() {
-            let input_idx = i + 1;
-            let delay_ms = (start * 1000.0).round() as u64;
-            let label = format!("a{i}");
-            filters.push(format!(
-                "[{input_idx}:a]adelay={delay_ms}|{delay_ms},volume={vol}[{label}]"
-            ));
-            labels.push(format!("[{label}]"));
-        }
-        let mix = format!(
-            "{}amix=inputs={}:duration=longest[aout]",
-            labels.join(""),
-            audio_inputs.len()
-        );
-        filters.push(mix);
-        cmd.args(["-filter_complex", &filters.join(";")]);
+    if !audio_tracks.is_empty() {
+        let fc = build_ffmpeg_audio_filter_complex(&audio_tracks, project.duration);
+        cmd.args(["-filter_complex", &fc]);
         cmd.args(["-map", "0:v", "-map", "[aout]", "-shortest"]);
     }
 
@@ -378,7 +474,7 @@ where
             "-color_trc", "bt709",
             "-color_range", "tv",
         ]);
-        if !audio_inputs.is_empty() {
+        if !audio_tracks.is_empty() {
             cmd.args(["-c:a", "libopus", "-b:a", "64k"]);
         }
     } else {
@@ -443,7 +539,7 @@ where
                 "-movflags", "+faststart",
             ]);
         }
-        if !audio_inputs.is_empty() {
+        if !audio_tracks.is_empty() {
             cmd.args(["-c:a", "aac", "-b:a", &audio_bitrate]);
         }
     }
@@ -1815,5 +1911,44 @@ mod tests {
 
         let _ = fs::remove_file(lottie_out);
         let _ = fs::remove_file(html_out);
+    }
+
+    #[test]
+    fn builds_broadcast_autoducking_trim_and_fade_audio_filtergraph() {
+        let bgm = vectorfilm_core::AudioTrack {
+            id: "bgm".into(),
+            source: "bgm.mp3".into(),
+            start: 0.0,
+            volume: 0.35,
+            kind: "bgm".into(),
+            fade_in: Some(0.5),
+            ..Default::default()
+        };
+        let vo = vectorfilm_core::AudioTrack {
+            id: "vo1".into(),
+            source: "vo1.mp3".into(),
+            start: 1.25,
+            duration: Some(2.4),
+            fade_out: Some(0.15),
+            volume: 1.0,
+            kind: "voice".into(),
+            ..Default::default()
+        };
+        let sfx = vectorfilm_core::AudioTrack {
+            id: "sfx1".into(),
+            source: "hit.wav".into(),
+            start: 2.0,
+            volume: 0.8,
+            kind: "sfx".into(),
+            ..Default::default()
+        };
+        let fc = build_ffmpeg_audio_filter_complex(&[&bgm, &vo, &sfx], 6.0);
+        assert!(fc.contains("sidechaincompress=threshold=0.025:ratio=5"));
+        assert!(fc.contains("normalize=0"));
+        assert!(fc.contains("atrim=0:2.400"));
+        assert!(fc.contains("afade=t=in:st=0:d=0.500"));
+        assert!(fc.contains("afade=t=out:st=2.250:d=0.150"));
+        assert!(fc.contains("adelay=1250|1250"));
+        assert!(fc.contains("alimiter=limit=0.96[aout]"));
     }
 }

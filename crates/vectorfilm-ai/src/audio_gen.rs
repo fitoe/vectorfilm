@@ -322,8 +322,7 @@ pub fn attach_story_audio(
         start: 0.0,
         volume: 0.26,
         kind: "bgm".to_string(),
-        loop_count: None,
-        stop_at: None,
+        ..Default::default()
     });
 
     // 2. Multi-voice TTS dialogue + Audio-Driven Lip-Sync + Foley SFX per shot
@@ -349,8 +348,7 @@ pub fn attach_story_audio(
                     start: shot.start + (shot.duration * 0.25).min(0.8),
                     volume: 0.55,
                     kind: "sfx".to_string(),
-                    loop_count: None,
-                    stop_at: None,
+                    ..Default::default()
                 });
             }
         }
@@ -367,8 +365,9 @@ pub fn attach_story_audio(
                     start: shot.start + cue.from.max(0.0),
                     volume: 1.0,
                     kind: "voice".to_string(),
-                    loop_count: None,
-                    stop_at: None,
+                    speaker: if cue.speaker.is_empty() { None } else { Some(cue.speaker.clone()) },
+                    duration: Some(_dur),
+                    ..Default::default()
                 });
 
                 // Audio-Driven Lip-Sync: analyze WAV envelope and bind LipSyncTrack to speaker layer!
@@ -480,8 +479,8 @@ mod tests {
         synthesize_sfx_wav(SfxKind::SwordClang, &sfx).expect("sfx");
 
         let tracks = vec![
-            AudioTrack { id: "b".into(), source: "bgm.wav".into(), start: 0.0, volume: 0.6, kind: "bgm".into(), loop_count: None, stop_at: None },
-            AudioTrack { id: "v".into(), source: "sfx.wav".into(), start: 0.8, volume: 1.0, kind: "voice".into(), loop_count: None, stop_at: None },
+            AudioTrack { id: "b".into(), source: "bgm.wav".into(), start: 0.0, volume: 0.6, kind: "bgm".into(), ..Default::default() },
+            AudioTrack { id: "v".into(), source: "sfx.wav".into(), start: 0.8, volume: 1.0, kind: "voice".into(), ..Default::default() },
         ];
         mix_master_audio_wav(&tracks, &dir, 3.0, &master).expect("master mix");
         let dur = read_wav_duration_secs(&master).expect("master dur");

@@ -31,6 +31,9 @@ pub const VF_FLAG_ZLIB: u8 = 0x01;
 /// Header-embedded cover thumbnail (`mime_len: u8` + `mime_utf8` + `data_len: u32` + raw WebP/PNG bytes)
 /// stored immediately after the 20-byte header and BEFORE compressed scene JSON for O(1) zero-decompression extraction.
 pub const VF_FLAG_HAS_COVER: u8 = 0x02;
+/// Precompiled binary `Float32` Bezier path bytecode pool (`"vfp://0"`, `"vfp://1"`, ...) appended after
+/// the media table — eliminates string SVG `d` JSON bloat and browser regex/string parsing!
+pub const VF_FLAG_PATH_POOL: u8 = 0x04;
 pub const VF_HEADER_LEN: usize = 20;
 
 #[derive(Debug, Clone)]
@@ -340,6 +343,29 @@ pub fn export_vf_bytes_with_cover(
     // Strip all null/empty/default JSON fields before zlib compression (~60-75% raw JSON reduction!)
     strip_default_json_fields(&mut bundled);
 
+    // Compile & deduplicate static SVG `d` paths into binary Float32 Bezier bytecode pool (`vfp://N`)!
+    let enable_path_pool = std::env::var("VECTORFILM_VF_PATH_POOL")
+        .map(|v| v != "0" && !v.eq_ignore_ascii_case("false"))
+        .unwrap_or(true);
+    let mut path_pool: Vec<Vec<u8>> = Vec::new();
+    if enable_path_pool {
+        let mut path_dedup: HashMap<String, usize> = HashMap::new();
+        compile_paths_in_scene(&mut bundled, &mut path_pool, &mut path_dedup);
+    }
+    let compressed_path_pool = if !path_pool.is_empty() {
+        let mut raw_pool = Vec::with_capacity(4 + path_pool.len() * 64);
+        raw_pool.extend_from_slice(&(path_pool.len() as u32).to_le_bytes());
+        for bc in &path_pool {
+            raw_pool.extend_from_slice(&(bc.len() as u32).to_le_bytes());
+            raw_pool.extend_from_slice(bc);
+        }
+        let mut enc = ZlibEncoder::new(Vec::new(), Compression::best());
+        enc.write_all(&raw_pool)?;
+        Some(enc.finish()?)
+    } else {
+        None
+    };
+
     let raw_bytes = serde_json::to_vec(&bundled)
         .map_err(|e| ExportError::Io(std::io::Error::new(std::io::ErrorKind::InvalidData, e)))?;
 
@@ -349,8 +375,11 @@ pub fn export_vf_bytes_with_cover(
 
     let media_bytes_total: usize = media_chunks.iter().map(|(_, b)| b.len()).sum();
     let cover_extra = cover.map(|(m, b)| 1 + m.len().min(255) + 4 + b.len()).unwrap_or(0);
-    let mut out = Vec::with_capacity(VF_HEADER_LEN + cover_extra + compressed.len() + media_bytes_total + 64);
-    let flags = VF_FLAG_ZLIB | if cover.is_some() { VF_FLAG_HAS_COVER } else { 0 };
+    let pool_extra = compressed_path_pool.as_ref().map(|p| 4 + p.len()).unwrap_or(0);
+    let mut out = Vec::with_capacity(VF_HEADER_LEN + cover_extra + compressed.len() + media_bytes_total + pool_extra + 64);
+    let flags = VF_FLAG_ZLIB
+        | if cover.is_some() { VF_FLAG_HAS_COVER } else { 0 }
+        | if compressed_path_pool.is_some() { VF_FLAG_PATH_POOL } else { 0 };
     out.extend_from_slice(VF_MAGIC_V2);
     out.push(flags);
     out.push(0); // reserved
@@ -379,6 +408,12 @@ pub fn export_vf_bytes_with_cover(
         out.extend_from_slice(&mb[..mlen as usize]);
         out.extend_from_slice(&(raw.len() as u32).to_le_bytes());
         out.extend_from_slice(raw);
+    }
+
+    // Append Zlib-compressed Binary Float32 Path Bytecode Pool (when VF_FLAG_PATH_POOL is set)
+    if let Some(pool_z) = &compressed_path_pool {
+        out.extend_from_slice(&(pool_z.len() as u32).to_le_bytes());
+        out.extend_from_slice(pool_z);
     }
 
     let stats = VfExportStats {
@@ -705,8 +740,222 @@ pub fn decode_vf_bytes(bytes: &[u8]) -> Result<serde_json::Value, ExportError> {
     } else {
         payload.to_vec()
     };
-    serde_json::from_slice(&json_bytes)
-        .map_err(|e| ExportError::Io(std::io::Error::new(std::io::ErrorKind::InvalidData, e)))
+    let mut scene: serde_json::Value = serde_json::from_slice(&json_bytes)
+        .map_err(|e| ExportError::Io(std::io::Error::new(std::io::ErrorKind::InvalidData, e)))?;
+
+    // If VF_FLAG_PATH_POOL is present, skip media table and restore `"vfp://N"` back to SVG `d` strings
+    if (flags & VF_FLAG_PATH_POOL) != 0 {
+        let mut m_off = off + payload_len;
+        if m_off + 2 <= buf.len() {
+            let media_count = u16::from_le_bytes([buf[m_off], buf[m_off + 1]]) as usize;
+            m_off += 2;
+            for _ in 0..media_count {
+                if m_off >= buf.len() {
+                    break;
+                }
+                let mlen = buf[m_off] as usize;
+                m_off += 1 + mlen;
+                if m_off + 4 > buf.len() {
+                    break;
+                }
+                let dlen = u32::from_le_bytes([buf[m_off], buf[m_off + 1], buf[m_off + 2], buf[m_off + 3]]) as usize;
+                m_off += 4 + dlen;
+            }
+            if m_off + 4 <= buf.len() {
+                let pool_z_len =
+                    u32::from_le_bytes([buf[m_off], buf[m_off + 1], buf[m_off + 2], buf[m_off + 3]]) as usize;
+                m_off += 4;
+                if m_off + pool_z_len <= buf.len() {
+                    let mut dec = ZlibDecoder::new(&buf[m_off..m_off + pool_z_len]);
+                    let mut raw_pool = Vec::new();
+                    dec.read_to_end(&mut raw_pool)?;
+                    if raw_pool.len() >= 4 {
+                        let pcount =
+                            u32::from_le_bytes([raw_pool[0], raw_pool[1], raw_pool[2], raw_pool[3]]) as usize;
+                        let mut p_off = 4usize;
+                        let mut restored = Vec::with_capacity(pcount);
+                        for _ in 0..pcount {
+                            if p_off + 4 > raw_pool.len() {
+                                break;
+                            }
+                            let blen = u32::from_le_bytes([
+                                raw_pool[p_off],
+                                raw_pool[p_off + 1],
+                                raw_pool[p_off + 2],
+                                raw_pool[p_off + 3],
+                            ]) as usize;
+                            p_off += 4;
+                            if p_off + blen > raw_pool.len() {
+                                break;
+                            }
+                            restored.push(decode_bezier_bytecode_to_svg_d(&raw_pool[p_off..p_off + blen]));
+                            p_off += blen;
+                        }
+                        restore_vfp_refs(&mut scene, &restored);
+                    }
+                }
+            }
+        }
+    }
+    Ok(scene)
+}
+
+fn encode_bezier_bytecode(bp: &vectorfilm_core::vector::BezierPath) -> Vec<u8> {
+    let mut out = Vec::with_capacity(1 + 8 + bp.segments.len() * 25 + 1);
+    for sub in std::iter::once(bp).chain(bp.subpaths.iter()) {
+        out.push(0x01); // MoveTo
+        out.extend_from_slice(&sub.start[0].to_le_bytes());
+        out.extend_from_slice(&sub.start[1].to_le_bytes());
+        for seg in &sub.segments {
+            out.push(0x02); // CubicTo
+            out.extend_from_slice(&seg.ctrl1[0].to_le_bytes());
+            out.extend_from_slice(&seg.ctrl1[1].to_le_bytes());
+            out.extend_from_slice(&seg.ctrl2[0].to_le_bytes());
+            out.extend_from_slice(&seg.ctrl2[1].to_le_bytes());
+            out.extend_from_slice(&seg.to[0].to_le_bytes());
+            out.extend_from_slice(&seg.to[1].to_le_bytes());
+        }
+        if sub.closed {
+            out.push(0x03); // ClosePath
+        }
+    }
+    out
+}
+
+fn decode_bezier_bytecode_to_svg_d(bc: &[u8]) -> String {
+    let mut d = String::new();
+    let mut i = 0usize;
+    let rd = |b: &[u8], o: usize| f32::from_le_bytes([b[o], b[o + 1], b[o + 2], b[o + 3]]);
+    while i < bc.len() {
+        match bc[i] {
+            0x01 if i + 9 <= bc.len() => {
+                if !d.is_empty() {
+                    d.push(' ');
+                }
+                d.push_str(&format!("M {} {}", rd(bc, i + 1), rd(bc, i + 5)));
+                i += 9;
+            }
+            0x02 if i + 25 <= bc.len() => {
+                d.push_str(&format!(
+                    " C {} {} {} {} {} {}",
+                    rd(bc, i + 1),
+                    rd(bc, i + 5),
+                    rd(bc, i + 9),
+                    rd(bc, i + 13),
+                    rd(bc, i + 17),
+                    rd(bc, i + 21)
+                ));
+                i += 25;
+            }
+            0x03 => {
+                d.push_str(" Z");
+                i += 1;
+            }
+            _ => break,
+        }
+    }
+    d
+}
+
+fn compile_shape_d(
+    vs: &mut serde_json::Value,
+    pool: &mut Vec<Vec<u8>>,
+    dedup: &mut HashMap<String, usize>,
+) {
+    // Keep original string `d` if stroke uses trim/taper (which may inspect raw subpaths)
+    if let Some(st) = vs.get("stroke").and_then(|s| s.as_object()) {
+        if st.contains_key("trim_start")
+            || st.contains_key("trim_end")
+            || st.contains_key("taper_start")
+            || st.contains_key("taper_end")
+        {
+            return;
+        }
+    }
+    let Some(d_str) = vs.get("d").and_then(|d| d.as_str()).map(|s| s.to_string()) else {
+        return;
+    };
+    if d_str.starts_with("vfp://") || d_str.len() < 12 {
+        return;
+    }
+    if let Some(&idx) = dedup.get(&d_str) {
+        vs["d"] = serde_json::Value::String(format!("vfp://{idx}"));
+        return;
+    }
+    if let Ok(bp) = vectorfilm_core::vector::BezierPath::from_svg_d(&d_str) {
+        let idx = pool.len();
+        pool.push(encode_bezier_bytecode(&bp));
+        dedup.insert(d_str, idx);
+        vs["d"] = serde_json::Value::String(format!("vfp://{idx}"));
+    }
+}
+
+fn compile_paths_in_layers(
+    layers: &mut [serde_json::Value],
+    pool: &mut Vec<Vec<u8>>,
+    dedup: &mut HashMap<String, usize>,
+) {
+    for l in layers.iter_mut() {
+        if let Some(vs) = l.get_mut("vector_shape") {
+            compile_shape_d(vs, pool, dedup);
+        }
+    }
+}
+
+fn compile_paths_in_scene(
+    scene: &mut serde_json::Value,
+    pool: &mut Vec<Vec<u8>>,
+    dedup: &mut HashMap<String, usize>,
+) {
+    if let Some(shots) = scene.get_mut("shots").and_then(|v| v.as_array_mut()) {
+        for s in shots {
+            if let Some(layers) = s.get_mut("layers").and_then(|v| v.as_array_mut()) {
+                compile_paths_in_layers(layers, pool, dedup);
+            }
+        }
+    }
+    if let Some(syms) = scene.get_mut("symbols").and_then(|v| v.as_array_mut()) {
+        for sym in syms {
+            if let Some(layers) = sym.get_mut("layers").and_then(|v| v.as_array_mut()) {
+                compile_paths_in_layers(layers, pool, dedup);
+            }
+            if let Some(parts) = sym.get_mut("parts").and_then(|v| v.as_array_mut()) {
+                for p in parts {
+                    if let Some(vs) = p.get_mut("shape") {
+                        compile_shape_d(vs, pool, dedup);
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn restore_vfp_refs(node: &mut serde_json::Value, restored: &[String]) {
+    match node {
+        serde_json::Value::Array(arr) => {
+            for item in arr {
+                restore_vfp_refs(item, restored);
+            }
+        }
+        serde_json::Value::Object(map) => {
+            for (k, val) in map.iter_mut() {
+                if k == "d" {
+                    if let Some(s) = val.as_str() {
+                        if let Some(num) = s.strip_prefix("vfp://") {
+                            if let Ok(idx) = num.parse::<usize>() {
+                                if let Some(orig) = restored.get(idx) {
+                                    *val = serde_json::Value::String(orig.clone());
+                                    continue;
+                                }
+                            }
+                        }
+                    }
+                }
+                restore_vfp_refs(val, restored);
+            }
+        }
+        _ => {}
+    }
 }
 
 #[cfg(test)]
@@ -798,5 +1047,31 @@ mod tests {
         assert_eq!(&live_png[0..8], b"\x89PNG\r\n\x1a\n");
         let dec_png = decode_vf_bytes(&live_png).expect("decode live png");
         assert_eq!(dec_png["project"], "cover_live_demo");
+    }
+
+    #[test]
+    fn compiles_and_roundtrips_binary_float32_path_bytecode_pool() {
+        let sample = serde_json::json!({
+            "schema": "vectorfilm.scene/1.0",
+            "project": "bytecode_demo",
+            "duration": 2.0,
+            "canvas": { "width": 720, "height": 1280, "background": [0, 0, 0, 255] },
+            "shots": [{
+                "id": "s1",
+                "start": 0.0,
+                "duration": 2.0,
+                "layers": [
+                    { "id": "l1", "vector_shape": { "d": "M 0 -50 L 50 50 L -50 50 Z", "fill": { "kind": "solid", "color": [255, 0, 0, 255] } } },
+                    { "id": "l2_dup", "vector_shape": { "d": "M 0 -50 L 50 50 L -50 50 Z", "fill": { "kind": "solid", "color": [0, 255, 0, 255] } } }
+                ]
+            }]
+        });
+        let (vf_bytes, _) = export_vf_bytes_with_media(&sample, Path::new("."), &HashMap::new(), 24.0).expect("export");
+        assert_ne!(vf_bytes[4] & VF_FLAG_PATH_POOL, 0, "expected VF_FLAG_PATH_POOL (0x04)");
+        let decoded = decode_vf_bytes(&vf_bytes).expect("decode");
+        let d1 = decoded["shots"][0]["layers"][0]["vector_shape"]["d"].as_str().unwrap();
+        let d2 = decoded["shots"][0]["layers"][1]["vector_shape"]["d"].as_str().unwrap();
+        assert!(d1.starts_with("M 0 -50"), "got: {d1}");
+        assert_eq!(d1, d2);
     }
 }

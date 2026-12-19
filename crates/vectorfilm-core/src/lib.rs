@@ -25,6 +25,7 @@ pub struct Project {
     pub duration: f32,
     #[serde(default = "default_canvas")]
     pub canvas: Canvas,
+    #[serde(default)]
     pub assets: Vec<Asset>,
     #[serde(default)]
     pub audio: Vec<AudioTrack>,
@@ -56,9 +57,50 @@ pub struct AudioTrack {
     /// Optional loop count from SWF StartSound `HasLoops` (`None` = play once, `Some(n)` = loop `n` times).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub loop_count: Option<u32>,
-    /// Optional stop timestamp in seconds (from SWF StartSound `SyncStop`).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    /// Optional stop timestamp in seconds (from SWF StartSound `SyncStop` or explicit `end`).
+    #[serde(default, alias = "end", skip_serializing_if = "Option::is_none")]
     pub stop_at: Option<f32>,
+    /// Clip duration in seconds (used for speaker lip-sync windowing and BGM auto-ducking).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration: Option<f32>,
+    /// Optional fade-in duration in seconds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fade_in: Option<f32>,
+    /// Optional fade-out duration in seconds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fade_out: Option<f32>,
+    /// Dialogue speaker identifier (e.g. `"queen"`, `"snow_white"`) for speaker-isolated lip-sync.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub speaker: Option<String>,
+    /// Rhubarb / Preston Blair 8-Viseme phoneme cues (`[[local_sec, "X"|"A".."H"], ...]`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub visemes: Vec<(f32, String)>,
+    /// Optional precomputed amplitude envelope (`0..=9` or `0.0..=1.0`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub envelope: Vec<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub envelope_fps: Option<f32>,
+}
+
+impl Default for AudioTrack {
+    fn default() -> Self {
+        Self {
+            id: String::new(),
+            source: String::new(),
+            start: 0.0,
+            volume: 1.0,
+            kind: "bgm".to_string(),
+            loop_count: None,
+            stop_at: None,
+            duration: None,
+            fade_in: None,
+            fade_out: None,
+            speaker: None,
+            visemes: Vec::new(),
+            envelope: Vec::new(),
+            envelope_fps: None,
+        }
+    }
 }
 
 fn default_volume() -> f32 {
@@ -155,6 +197,7 @@ pub struct Shot {
     pub transition_in: Option<Transition>,
     #[serde(default)]
     pub transition_out: Option<Transition>,
+    #[serde(default)]
     pub camera: Camera,
     #[serde(default)]
     pub skeletons: Vec<rig::Skeleton>,
@@ -518,6 +561,7 @@ pub struct Layer {
     pub anchor: Anchor,
     #[serde(default)]
     pub behaviors: Vec<Behavior>,
+    #[serde(default)]
     pub transform: Transform,
     #[serde(default = "Visibility::full_shot")]
     pub visibility: Visibility,
@@ -1511,6 +1555,7 @@ impl Project {
                         inst,
                         &shot.id,
                         &layer.id,
+                        time,
                         local_time,
                         world_transform,
                         layer.blend_mode,
@@ -1655,12 +1700,80 @@ impl Project {
         }
     }
 
+    /// Samples speaker-isolated Rhubarb 8-Viseme / envelope mouth openness `(viseme_code, openness_0_to_1)`
+    /// at `global_time` — matching `VectorFilmPlayer` in `runtime/vectorfilm-player.js` 1-to-1!
+    pub fn sample_speaker_mouth(&self, global_time: f32, speaker: &str) -> (Option<String>, f32) {
+        let mut best_code: Option<String> = None;
+        let mut peak_open = 0.0_f32;
+        for tr in &self.audio {
+            if tr.kind != "voice" {
+                continue;
+            }
+            if speaker != "any" && tr.speaker.as_deref() != Some(speaker) {
+                continue;
+            }
+            let local = global_time - tr.start;
+            let end_rel = tr
+                .duration
+                .or_else(|| tr.stop_at.map(|e| (e - tr.start).max(0.0)))
+                .unwrap_or(0.0);
+            if local < 0.0 || (end_rel > 0.0 && local > end_rel) {
+                continue;
+            }
+            if !tr.visemes.is_empty() {
+                let mut code = "X";
+                for (ct, c) in &tr.visemes {
+                    if local >= *ct {
+                        code = c.as_str();
+                    } else {
+                        break;
+                    }
+                }
+                let open = match code {
+                    "X" | "A" => 0.0,
+                    "B" => 0.34,
+                    "F" => 0.36,
+                    "G" => 0.44,
+                    "H" => 0.50,
+                    "C" => 0.62,
+                    "E" => 0.72,
+                    "D" => 0.94,
+                    _ => 0.0,
+                };
+                best_code = Some(code.to_string());
+                if open > peak_open {
+                    peak_open = open;
+                }
+            } else if !tr.envelope.is_empty() {
+                let efps = tr.envelope_fps.unwrap_or(15.0).max(1.0);
+                let idx_f = local * efps;
+                let i0 = idx_f.floor() as usize;
+                if i0 < tr.envelope.len() {
+                    let i1 = (i0 + 1).min(tr.envelope.len() - 1);
+                    let f = idx_f - i0 as f32;
+                    let raw = tr.envelope[i0] * (1.0 - f) + tr.envelope[i1] * f;
+                    let norm = if raw > 1.05 { raw / 9.0 } else { raw };
+                    if norm > peak_open {
+                        peak_open = norm.clamp(0.0, 1.0);
+                    }
+                }
+            } else if end_rel > 0.0 {
+                let syll = ((local * 14.5).sin() * 0.55 + (local * 23.1).sin() * 0.3 + 0.35).max(0.0);
+                if syll > peak_open {
+                    peak_open = syll.min(1.0);
+                }
+            }
+        }
+        (best_code, peak_open)
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn expand_symbol_instance(
         &self,
         inst: &vector::SymbolInstance,
         shot_id: &str,
         prefix_id: &str,
+        global_time: f32,
         parent_time: f32,
         parent_world: EvaluatedTransform,
         parent_blend: BlendMode,
@@ -1727,13 +1840,60 @@ impl Project {
             HashMap::with_capacity(sym.layers.len());
         let mut parent_map: HashMap<&str, Option<&str>> =
             HashMap::with_capacity(sym.layers.len());
-        // Resolve active slots (symbol defaults overridden by instance slots)
+        // Resolve active slots (symbol defaults overridden by instance slots + speaker-isolated Rhubarb lip-sync!)
         let mut active_slots: HashMap<String, String> = sym.default_slots.clone();
         for (k, v) in &inst.slots {
-            if let Some(val) = vector::resolve_slot_value(v, parent_time) {
-                active_slots.insert(k.clone(), val);
+            if !k.starts_with("__") {
+                if let Some(val) = vector::resolve_slot_value(v, parent_time) {
+                    active_slots.insert(k.clone(), val);
+                }
             }
         }
+        let cur_expr = inst
+            .expression_at(parent_time)
+            .or_else(|| active_slots.get("expression").cloned())
+            .unwrap_or_default();
+        if !cur_expr.is_empty() && !active_slots.contains_key("expression") {
+            active_slots.insert("expression".to_string(), cur_expr.clone());
+        }
+        let lip_enabled = inst.auto_lip_sync().or_else(|| sym.auto_lip_sync()).unwrap_or(false);
+        let lip_speaker = if lip_enabled {
+            inst.lip_sync_speaker()
+                .or_else(|| sym.lip_sync_speaker())
+                .or(Some("any"))
+        } else {
+            inst.lip_sync_speaker()
+        };
+        let mut mouth_open = 0.0_f32;
+        if let Some(spk) = lip_speaker {
+            if cur_expr != "sleep" {
+                let (_vis, mo) = self.sample_speaker_mouth(global_time, spk);
+                mouth_open = mo;
+            }
+        }
+        if lip_enabled && !inst.slots.contains_key("mouth") {
+            let slot_val = if cur_expr == "sleep" || mouth_open < 0.15 {
+                "idle"
+            } else if mouth_open >= 0.55 {
+                "gasp"
+            } else {
+                "speak"
+            };
+            active_slots.insert("mouth".to_string(), slot_val.to_string());
+        }
+
+        // Deterministic per-actor blink phase so offline renders blink naturally like JS player
+        let actor_phase = prefix_id
+            .bytes()
+            .fold(0u32, |acc, b| acc.wrapping_mul(31).wrapping_add(b as u32)) as f32
+            * 0.17;
+        let blink_cycle = (global_time + actor_phase).rem_euclid(3.7);
+        let blink_scale_y = if cur_expr != "sleep" && blink_cycle < 0.13 {
+            let p = (blink_cycle / 0.13) * std::f32::consts::PI;
+            (1.0 - p.sin() * 0.88).max(0.12)
+        } else {
+            1.0
+        };
 
         for child in &sym.layers {
             if let (Some(sl), Some(sv)) = (&child.slot, &child.slot_variant) {
@@ -1753,19 +1913,17 @@ impl Project {
                 }
             }
             apply_behaviors(&mut eval, &child.behaviors, internal_time);
+            if blink_scale_y < 0.99 && (child.id.ends_with("_eye_l") || child.id.ends_with("_eye_r")) {
+                eval.scale[1] *= blink_scale_y;
+            }
+            if mouth_open > 0.03 && child.slot.is_none() && child.id.ends_with("_mouth") {
+                eval.scale[1] *= 1.0 + mouth_open * 1.15;
+            }
             local_evals.insert(child.id.as_str(), eval);
             parent_map.insert(child.id.as_str(), child.parent.as_deref());
         }
 
         let mut sym_masks: HashMap<&str, vector::EvaluatedClipMask> = HashMap::new();
-        // Resolve active slots (symbol defaults overridden by instance slots)
-        let mut active_slots: HashMap<String, String> = sym.default_slots.clone();
-        for (k, v) in &inst.slots {
-            if let Some(val) = vector::resolve_slot_value(v, parent_time) {
-                active_slots.insert(k.clone(), val);
-            }
-        }
-
         for child in &sym.layers {
             if let (Some(sl), Some(sv)) = (&child.slot, &child.slot_variant) {
                 if let Some(active) = active_slots.get(sl) {
@@ -1779,7 +1937,8 @@ impl Project {
                     if let Some(ev) = vector::evaluate_vector_shape(vs, internal_time) {
                         let child_local_world =
                             resolve_world_transform(child.id.as_str(), &local_evals, &parent_map);
-                        let combined_tf = compose_transform(parent_world, child_local_world);
+                        let mut combined_tf = compose_transform(parent_world, child_local_world);
+                        combined_tf.z = parent_world.z + child_local_world.z * 1e-3;
                         sym_masks.insert(
                             child.id.as_str(),
                             vector::EvaluatedClipMask {
@@ -1789,14 +1948,6 @@ impl Project {
                         );
                     }
                 }
-            }
-        }
-
-        // Resolve active slots (symbol defaults overridden by instance slots)
-        let mut active_slots: HashMap<String, String> = sym.default_slots.clone();
-        for (k, v) in &inst.slots {
-            if let Some(val) = vector::resolve_slot_value(v, parent_time) {
-                active_slots.insert(k.clone(), val);
             }
         }
 
@@ -1813,7 +1964,8 @@ impl Project {
             }
             let child_local_world =
                 resolve_world_transform(child.id.as_str(), &local_evals, &parent_map);
-            let combined_tf = compose_transform(parent_world, child_local_world);
+            let mut combined_tf = compose_transform(parent_world, child_local_world);
+            combined_tf.z = parent_world.z + child_local_world.z * 1e-3;
 
             let child_clip_mask = if let Some(mid) = &child.masked_by {
                 sym_masks.get(mid.as_str()).cloned().or_else(|| parent_clip_mask.cloned())
@@ -1844,6 +1996,7 @@ impl Project {
                     &merged_inst,
                     shot_id,
                     &child_prefix,
+                    global_time,
                     internal_time,
                     combined_tf,
                     child.blend_mode,
@@ -2242,8 +2395,7 @@ mod tests {
             start: 0.0,
             volume: 0.8,
             kind: "bgm".to_string(),
-            loop_count: None,
-            stop_at: None,
+            ..Default::default()
         });
         project.shots[0].layers[0].blend_mode = BlendMode::Multiply;
         let mut mouth_assets = HashMap::new();
@@ -2409,5 +2561,68 @@ mod tests {
         assert_eq!(first.layers.len(), second.layers.len());
         assert!(first.layers.len() > 15);
         assert_eq!(first.layers, second.layers);
+    }
+
+    #[test]
+    fn evaluates_speaker_isolated_rhubarb_lipsync_in_symbols() {
+        let json = serde_json::json!({
+            "schema": "vectorfilm.scene/v0",
+            "project": "lipsync_parity",
+            "duration": 4.0,
+            "canvas": { "width": 1280, "height": 720, "background": [0, 0, 0, 255] },
+            "audio": [{
+                "id": "vo_queen",
+                "kind": "voice",
+                "speaker": "queen",
+                "source": "vo_queen.mp3",
+                "start": 1.0,
+                "duration": 2.0,
+                "visemes": [[0.0, "X"], [0.2, "B"], [0.6, "D"], [1.4, "X"]]
+            }],
+            "symbols": [
+                {
+                    "id": "queen_sym",
+                    "duration": 2.0,
+                    "auto_lip_sync": true,
+                    "lip_sync_speaker": "queen",
+                    "default_slots": { "mouth": "idle" },
+                    "layers": [
+                        { "id": "m_idle", "slot": "mouth", "slot_variant": "idle", "vector_shape": { "d": "M 0 0 L 10 0", "stroke": { "color": [255,0,0,255], "width": 2.0 } }, "transform": { "position": [0.0, 0.0] } },
+                        { "id": "m_speak", "slot": "mouth", "slot_variant": "speak", "vector_shape": { "d": "M 0 0 L 10 4 L 0 4 Z", "fill": { "kind": "solid", "color": [200,0,0,255] } }, "transform": { "position": [0.0, 0.0] } },
+                        { "id": "m_gasp", "slot": "mouth", "slot_variant": "gasp", "vector_shape": { "d": "M 0 0 L 10 10 L 0 10 Z", "fill": { "kind": "solid", "color": [255,0,0,255] } }, "transform": { "position": [0.0, 0.0] } }
+                    ]
+                },
+                {
+                    "id": "dwarf_sym",
+                    "duration": 2.0,
+                    "auto_lip_sync": true,
+                    "lip_sync_speaker": "dwarf",
+                    "default_slots": { "mouth": "idle" },
+                    "layers": [
+                        { "id": "d_idle", "slot": "mouth", "slot_variant": "idle", "vector_shape": { "d": "M 0 0 L 10 0", "stroke": { "color": [0,255,0,255], "width": 2.0 } }, "transform": { "position": [0.0, 0.0] } },
+                        { "id": "d_gasp", "slot": "mouth", "slot_variant": "gasp", "vector_shape": { "d": "M 0 0 L 10 10 L 0 10 Z", "fill": { "kind": "solid", "color": [0,255,0,255] } }, "transform": { "position": [0.0, 0.0] } }
+                    ]
+                }
+            ],
+            "shots": [{
+                "id": "S01",
+                "start": 0.0,
+                "duration": 4.0,
+                "layers": [
+                    { "id": "queen_speaking", "symbol_instance": { "symbol": "queen_sym", "auto_lip_sync": true, "lip_sync_speaker": "queen" }, "transform": { "position": [400.0, 360.0] } },
+                    { "id": "queen_muted_clone", "symbol_instance": { "symbol": "queen_sym", "auto_lip_sync": false }, "transform": { "position": [600.0, 360.0] } },
+                    { "id": "dwarf_listener", "symbol_instance": { "symbol": "dwarf_sym" }, "transform": { "position": [800.0, 360.0] } }
+                ]
+            }]
+        });
+
+        let proj: Project = serde_json::from_value(json).expect("parse project");
+        // At t = 1.7s (local = 0.7s -> viseme "D" -> openness 0.94 -> "gasp"):
+        // ONLY queen_speaking opens to "gasp"; queen_muted_clone (auto_lip_sync=false) and dwarf_listener stay "idle"!
+        let ev = proj.evaluate_at(1.7);
+        let ids: Vec<&str> = ev.layers.iter().map(|l| l.layer_id.as_str()).collect();
+        assert!(ids.contains(&"queen_speaking_m_gasp"), "got: {ids:?}");
+        assert!(ids.contains(&"queen_muted_clone_m_idle"), "got: {ids:?}");
+        assert!(ids.contains(&"dwarf_listener_d_idle"), "got: {ids:?}");
     }
 }

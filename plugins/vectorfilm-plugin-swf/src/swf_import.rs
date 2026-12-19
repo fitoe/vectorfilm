@@ -400,8 +400,7 @@ impl SwfStreamAudioAccum {
             start: start_sec,
             volume: 0.9,
             kind: "bgm".to_string(),
-            loop_count: None,
-            stop_at: None,
+            ..Default::default()
         };
         Some((audio, track))
     }
@@ -945,7 +944,7 @@ fn parse_timeline_tags(
                             volume: 0.9,
                             kind: "sfx".to_string(),
                             loop_count,
-                            stop_at: None,
+                            ..Default::default()
                         });
                     }
                 }
@@ -1439,7 +1438,7 @@ fn parse_timeline_tags(
                             volume: 0.9,
                             kind: "sfx".to_string(),
                             loop_count,
-                            stop_at: None,
+                            ..Default::default()
                         });
                     }
                 }
@@ -1452,8 +1451,7 @@ fn parse_timeline_tags(
                     start: abs_t,
                     volume: 0.9,
                     kind: "bgm".to_string(),
-                    loop_count: None,
-                    stop_at: None,
+                    ..Default::default()
                 });
             }
         }

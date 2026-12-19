@@ -18,6 +18,7 @@ pub enum ViewerError {
 
 const UNIFIED_PLAYER_RUNTIME_JS: &str = include_str!("../../../runtime/vectorfilm-player.js");
 const STUDIO_VISUAL_EDITOR_JS: &str = include_str!("../../../runtime/studio-visual-editor.js");
+const STUDIO_PRO_TIMELINE_JS: &str = include_str!("../../../runtime/studio-pro-timeline.js");
 
 const VIEWER_HTML: &str = r#"<!doctype html>
 <html lang="zh-CN">
@@ -926,6 +927,10 @@ const VIEWER_HTML: &str = r#"<!doctype html>
 
     function applyProjectMeta(data) {
       meta = data.project;
+      if (meta?.canvas?.width && meta?.canvas?.height && stageCanvas) {
+        stageCanvas.width = meta.canvas.width;
+        stageCanvas.height = meta.canvas.height;
+      }
       if (unifiedPlayer) { unifiedPlayer.load(meta, 0); unifiedPlayer.pause(); }
       if (typeof data.revision === 'number') revision = data.revision;
       audioPlayers.forEach(p => p.el.pause());
@@ -1866,8 +1871,15 @@ const VIEWER_HTML: &str = r#"<!doctype html>
         }, null, 2);
       }, 250);
     })();
+    window.__vfStudio = {
+      getPlayer: () => (typeof vfPlayer !== 'undefined' ? vfPlayer : null),
+      getProject: () => (typeof vfPlayer !== 'undefined' && vfPlayer?.project) ? vfPlayer.project : (typeof meta !== 'undefined' ? meta : null),
+      getTime: () => (typeof currentTime !== 'undefined' ? currentTime : (vfPlayer?.curTime || 0)),
+      seek: (t) => { if (typeof seekTo === 'function') seekTo(t); else if (vfPlayer) vfPlayer.seek(t); },
+    };
   </script>
   <script src="/runtime/studio-visual-editor.js"></script>
+  <script src="/runtime/studio-pro-timeline.js"></script>
 </body>
 </html>
 "#;
@@ -1929,35 +1941,82 @@ pub fn serve_preview<R: VectorRenderer + ?Sized>(
     Ok(())
 }
 
+fn resolve_productions_root(base_dir: &Path) -> Option<PathBuf> {
+    let fname = base_dir.file_name().and_then(|n| n.to_str());
+    if fname == Some("05-master") {
+        base_dir.parent().and_then(|p| p.parent()).map(|p| p.to_path_buf())
+    } else if base_dir
+        .parent()
+        .and_then(|p| p.file_name())
+        .and_then(|n| n.to_str())
+        == Some("outputs")
+    {
+        base_dir.parent().map(|p| p.to_path_buf())
+    } else {
+        None
+    }
+}
+
 fn discover_projects(base_dir: &Path) -> Vec<serde_json::Value> {
-    let Ok(entries) = fs::read_dir(base_dir) else {
-        return Vec::new();
-    };
     let mut list = Vec::new();
+    if let Some(root) = resolve_productions_root(base_dir) {
+        if let Ok(prods) = fs::read_dir(&root) {
+            for prod in prods.flatten() {
+                let p = prod.path();
+                if p.is_dir() {
+                    let master_dir = p.join("05-master");
+                    if master_dir.is_dir() {
+                        scan_dir_projects(base_dir, &master_dir, &mut list);
+                    } else {
+                        scan_dir_projects(base_dir, &p, &mut list);
+                    }
+                }
+            }
+        }
+    } else {
+        scan_dir_projects(base_dir, base_dir, &mut list);
+    }
+    list.sort_by(|a, b| a.0.cmp(&b.0));
+    list.into_iter().map(|(_, v)| v).collect()
+}
+
+fn project_key_for_path(base_dir: &Path, path: &Path) -> String {
+    if let Some(root) = resolve_productions_root(base_dir) {
+        if let Ok(rel) = path.strip_prefix(&root) {
+            return rel.to_string_lossy().replace('\\', "/");
+        }
+    }
+    path.file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("")
+        .to_string()
+}
+
+fn scan_dir_projects(base_dir: &Path, dir: &Path, list: &mut Vec<(String, serde_json::Value)>) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
     for entry in entries.flatten() {
         let p = entry.path();
         if p.extension().and_then(|e| e.to_str()) == Some("json") {
             if let Ok(text) = fs::read_to_string(&p) {
                 if let Ok(proj) = serde_json::from_str::<Project>(&text) {
                     if proj.validate().is_ok() {
-                        if let Some(fname) = p.file_name().and_then(|n| n.to_str()) {
-                            list.push((
-                                fname.to_string(),
-                                serde_json::json!({
-                                    "file": fname,
-                                    "name": proj.project,
-                                    "shots": proj.shots.len(),
-                                    "duration": proj.duration
-                                }),
-                            ));
-                        }
+                        let key = project_key_for_path(base_dir, &p);
+                        list.push((
+                            key.clone(),
+                            serde_json::json!({
+                                "file": key,
+                                "name": proj.project,
+                                "shots": proj.shots.len(),
+                                "duration": proj.duration
+                            }),
+                        ));
                     }
                 }
             }
         }
     }
-    list.sort_by(|a, b| a.0.cmp(&b.0));
-    list.into_iter().map(|(_, v)| v).collect()
 }
 
 fn file_mtime_nanos(path: &Path) -> u128 {
@@ -2025,6 +2084,8 @@ fn handle_client<R: VectorRenderer + ?Sized>(
         write_response(&mut stream, "200 OK", "application/javascript; charset=utf-8", UNIFIED_PLAYER_RUNTIME_JS.as_bytes())?;
     } else if path == "/runtime/studio-visual-editor.js" {
         write_response(&mut stream, "200 OK", "application/javascript; charset=utf-8", STUDIO_VISUAL_EDITOR_JS.as_bytes())?;
+    } else if path == "/runtime/studio-pro-timeline.js" {
+        write_response(&mut stream, "200 OK", "application/javascript; charset=utf-8", STUDIO_PRO_TIMELINE_JS.as_bytes())?;
     } else if path.starts_with("/api/file?") {
         let query = path.split_once('?').map(|(_, q)| q).unwrap_or("");
         let rel_raw = parse_query_param(query, "path").unwrap_or_default();
@@ -2174,9 +2235,8 @@ fn handle_client<R: VectorRenderer + ?Sized>(
     } else if path == "/api/project" {
         let active_name = active_file
             .as_ref()
-            .and_then(|p| p.file_name())
-            .and_then(|n| n.to_str())
-            .unwrap_or("");
+            .map(|p| project_key_for_path(base_dir, p))
+            .unwrap_or_default();
         let raw_val = load_lossless_project_json(active_file.as_deref(), project);
         let payload = serde_json::json!({
             "backend": renderer.backend_name(),
@@ -2191,7 +2251,15 @@ fn handle_client<R: VectorRenderer + ?Sized>(
     } else if method == "POST" && path == "/api/switch_project" {
         let val: serde_json::Value = serde_json::from_slice(&body_bytes).unwrap_or_default();
         let fname = val["file"].as_str().unwrap_or("");
-        let target = base_dir.join(Path::new(fname).file_name().unwrap_or_default());
+        let target = if let Some(root) = resolve_productions_root(base_dir) {
+            if !fname.contains("..") && fname.contains('/') {
+                root.join(fname)
+            } else {
+                base_dir.join(Path::new(fname).file_name().unwrap_or_default())
+            }
+        } else {
+            base_dir.join(Path::new(fname).file_name().unwrap_or_default())
+        };
         let resp = if let Ok(text) = fs::read_to_string(&target) {
             if let Ok(parsed) = serde_json::from_str::<Project>(&text) {
                 if parsed.validate().is_ok() {
@@ -2323,7 +2391,8 @@ fn handle_client<R: VectorRenderer + ?Sized>(
     } else if let Some(query) = path.strip_prefix("/api/audio") {
         if let Some(track_id) = parse_query_param(query, "id") {
             if let Some(track) = project.audio.iter().find(|a| a.id == track_id) {
-                let audio_path = base_dir.join(&track.source);
+                let active_dir = active_file.as_deref().and_then(|p| p.parent()).unwrap_or(base_dir);
+                let audio_path = active_dir.join(&track.source);
                 if let Ok(bytes) = fs::read(&audio_path) {
                     let mime = match audio_path.extension().and_then(|e| e.to_str()) {
                         Some("mp3") => "audio/mpeg",
