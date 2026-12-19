@@ -5,8 +5,69 @@ pub use vf_container::{
     extract_vf_cover, extract_vf_from_live_image, inline_media_into_json, VfExportStats,
 };
 
-/// Renders a cover frame at `cover_time` (clamped to project duration) and writes a `VF02` `.vf`
-/// file with the PNG cover embedded right after the 20-byte header for O(1) thumbnail extraction.
+/// Renders a compact cover thumbnail (scaled to `max_dim` on longest edge) as lossy WebP
+/// (via FFmpeg `libwebp` q=76, typically 4–10 KB), falling back to scaled PNG if FFmpeg is unavailable.
+pub fn render_compact_cover<R: VectorRenderer + ?Sized>(
+    project: &Project,
+    renderer: &mut R,
+    cover_time: f32,
+    max_dim: u32,
+) -> Result<(String, Vec<u8>), ExportError> {
+    let t = cover_time.clamp(0.0, project.duration.max(0.0));
+    let scene = project.evaluate_at(t);
+    let (ow, oh) = (project.canvas.width.max(2), project.canvas.height.max(2));
+    let longest = ow.max(oh);
+    let (tw, th) = if longest > max_dim && max_dim >= 64 {
+        let scale = max_dim as f32 / longest as f32;
+        (((ow as f32 * scale).round() as u32).max(2) & !1, ((oh as f32 * scale).round() as u32).max(2) & !1)
+    } else {
+        (ow, oh)
+    };
+    let pixmap = renderer.render_scene(&scene, Some((tw, th)))?;
+
+    // Fast path: encode lossy WebP via ffmpeg libwebp (~8-15x smaller than PNG!)
+    let bin = discover_ffmpeg_binary();
+    if let Ok(mut child) = Command::new(&bin)
+        .args([
+            "-v", "error",
+            "-f", "rawvideo",
+            "-pix_fmt", "rgba",
+            "-s", &format!("{tw}x{th}"),
+            "-i", "-",
+            "-frames:v", "1",
+            "-c:v", "libwebp",
+            "-quality", "76",
+            "-compression_level", "6",
+            "-f", "webp",
+            "pipe:1",
+        ])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+    {
+        if let Some(mut stdin) = child.stdin.take() {
+            let _ = stdin.write_all(pixmap.data());
+        }
+        if let Ok(output) = child.wait_with_output() {
+            if output.status.success()
+                && output.stdout.len() >= 12
+                && &output.stdout[0..4] == b"RIFF"
+                && &output.stdout[8..12] == b"WEBP"
+            {
+                return Ok(("image/webp".to_string(), output.stdout));
+            }
+        }
+    }
+
+    let png = pixmap
+        .encode_png()
+        .map_err(|e| ExportError::Io(std::io::Error::new(std::io::ErrorKind::Other, e.to_string())))?;
+    Ok(("image/png".to_string(), png))
+}
+
+/// Renders a compact WebP cover frame at `cover_time` and writes a `VF02` `.vf`
+/// file with the cover embedded right after the 20-byte header for O(1) thumbnail extraction.
 pub fn export_vf_with_rendered_cover<R: VectorRenderer + ?Sized>(
     project: &Project,
     raw_project: &serde_json::Value,
@@ -16,18 +77,13 @@ pub fn export_vf_with_rendered_cover<R: VectorRenderer + ?Sized>(
     cover_time: f32,
     output_path: &Path,
 ) -> Result<VfExportStats, ExportError> {
-    let t = cover_time.clamp(0.0, project.duration.max(0.0));
-    let scene = project.evaluate_at(t);
-    let pixmap = renderer.render_scene(&scene, None)?;
-    let cover_png = pixmap
-        .encode_png()
-        .map_err(|e| ExportError::Io(std::io::Error::new(std::io::ErrorKind::Other, e.to_string())))?;
+    let (cover_mime, cover_bytes) = render_compact_cover(project, renderer, cover_time, 640)?;
     let (bytes, stats) = export_vf_bytes_with_cover(
         raw_project,
         asset_base_dir,
         &std::collections::HashMap::new(),
         fps,
-        Some(("image/png", &cover_png)),
+        Some((&cover_mime, &cover_bytes)),
     )?;
     if let Some(parent) = output_path.parent() {
         if !parent.as_os_str().is_empty() {
@@ -38,9 +94,41 @@ pub fn export_vf_with_rendered_cover<R: VectorRenderer + ?Sized>(
     Ok(stats)
 }
 
-/// Renders a cover frame at `cover_time` and writes a `.vf.png` Live Vector Image polyglot:
-/// displays as a normal crisp PNG image everywhere, and plays as 60fps interactive vector animation
-/// in VectorFilm / VectorReel.
+/// Renders a compact WebP cover frame at `cover_time` and writes a `.vf.webp` Live Vector Image
+/// (~6–15 KB total): displays as a normal WebP image everywhere, and plays as 60fps interactive
+/// vector animation in VectorFilm / VectorReel.
+pub fn export_live_webp_project<R: VectorRenderer + ?Sized>(
+    project: &Project,
+    raw_project: &serde_json::Value,
+    renderer: &mut R,
+    asset_base_dir: &Path,
+    fps: f32,
+    cover_time: f32,
+    output_path: &Path,
+) -> Result<VfExportStats, ExportError> {
+    let (cover_mime, cover_bytes) = render_compact_cover(project, renderer, cover_time, 720)?;
+    let (vf_bytes, mut stats) = export_vf_bytes_with_media(
+        raw_project,
+        asset_base_dir,
+        &std::collections::HashMap::new(),
+        fps,
+    )?;
+    let live_bytes = if cover_mime == "image/webp" {
+        encode_live_webp(&cover_bytes, &vf_bytes)?
+    } else {
+        encode_live_png(&cover_bytes, &vf_bytes)?
+    };
+    if let Some(parent) = output_path.parent() {
+        if !parent.as_os_str().is_empty() {
+            fs::create_dir_all(parent)?;
+        }
+    }
+    fs::write(output_path, &live_bytes)?;
+    stats.total_bytes = live_bytes.len();
+    Ok(stats)
+}
+
+/// Renders a cover frame at `cover_time` and writes a `.vf.png` Live Vector Image polyglot.
 pub fn export_live_png_project<R: VectorRenderer + ?Sized>(
     project: &Project,
     raw_project: &serde_json::Value,

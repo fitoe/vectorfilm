@@ -3972,6 +3972,65 @@
       return { mime, bytes: chunk, blob, blobUrl: URL.createObjectURL(blob) };
     }
 
+    /** Pack a compact WebP cover (max 720px, q=0.76, ~6–12 KB) + VF02 scene into a Live Vector WebP (`.vf.webp`).
+     *  Falls back to `.vf.png` only on browsers without WebP canvas encoding. */
+    static async packLiveWebp(canvas, project, opts = {}) {
+      const maxDim = opts.maxDim || 720;
+      const quality = opts.quality || 0.76;
+      const sw = canvas.width || 720, sh = canvas.height || 1280;
+      const longest = Math.max(sw, sh);
+      let targetCanvas = canvas;
+      if (longest > maxDim) {
+        const scale = maxDim / longest;
+        const c = document.createElement("canvas");
+        c.width = Math.max(2, Math.round(sw * scale) & ~1);
+        c.height = Math.max(2, Math.round(sh * scale) & ~1);
+        c.getContext("2d").drawImage(canvas, 0, 0, c.width, c.height);
+        targetCanvas = c;
+      }
+      const webpBlob = await new Promise((resolve) => targetCanvas.toBlob((b) => resolve(b), "image/webp", quality));
+      if (!webpBlob || webpBlob.type !== "image/webp") {
+        const pngBlob = await VectorFilmPlayer.packLivePng(targetCanvas, project, opts);
+        return { blob: pngBlob, ext: "vf.png", mime: "image/png" };
+      }
+      const webpBytes = new Uint8Array(await webpBlob.arrayBuffer());
+      const jsonBytes = new TextEncoder().encode(JSON.stringify(project));
+      let payload = jsonBytes;
+      let flags = 0x00;
+      if (typeof CompressionStream !== "undefined") {
+        const cs = new CompressionStream("deflate");
+        const compBuf = await new Response(new Blob([jsonBytes]).stream().pipeThrough(cs)).arrayBuffer();
+        payload = new Uint8Array(compBuf);
+        flags = 0x01;
+      }
+      const w = Math.min(65535, project.canvas?.width || sw);
+      const h = Math.min(65535, project.canvas?.height || sh);
+      const fps = Math.round(Math.max(1, Math.min(240, opts.fps || 24)) * 100);
+      const durMs = Math.round(Math.max(0.05, project.duration || 1) * 1000);
+      const vf = new Uint8Array(20 + payload.length + 2);
+      const dv = new DataView(vf.buffer);
+      vf.set([0x56, 0x46, 0x30, 0x32, flags, 0], 0);
+      dv.setUint16(6, w, true);
+      dv.setUint16(8, h, true);
+      dv.setUint16(10, fps, true);
+      dv.setUint32(12, durMs, true);
+      dv.setUint32(16, payload.length, true);
+      vf.set(payload, 20);
+      dv.setUint16(20 + payload.length, 0, true);
+
+      const basePad = webpBytes.length & 1;
+      const vfPad = vf.length & 1;
+      const out = new Uint8Array(webpBytes.length + basePad + 8 + vf.length + vfPad);
+      out.set(webpBytes, 0);
+      const chunkOff = webpBytes.length + basePad;
+      out.set([0x56, 0x46, 0x30, 0x32], chunkOff); // "VF02" RIFF chunk
+      const oView = new DataView(out.buffer);
+      oView.setUint32(chunkOff + 4, vf.length, true);
+      out.set(vf, chunkOff + 8);
+      oView.setUint32(4, out.length - 8, true); // update RIFF container size
+      return { blob: new Blob([out], { type: "image/webp" }), ext: "vf.webp", mime: "image/webp" };
+    }
+
     /** Pack a Canvas cover frame + VectorFilm project into a Live Vector Image (`.vf.png`) directly in browser! */
     static async packLivePng(canvas, project, opts = {}) {
       const pngBlob = await new Promise((resolve, reject) => {

@@ -17,8 +17,8 @@ use vectorfilm_ai::{
 };
 use vectorfilm_core::Project;
 use vectorfilm_export::{
-    export_gif, export_live_png_project, export_lottie, export_vf_bytes_with_cover,
-    export_video_ffmpeg,
+    export_gif, export_live_png_project, export_live_webp_project, export_lottie,
+    export_vf_bytes_with_cover, export_video_ffmpeg, render_compact_cover,
     export_web_bundle_json, inline_media_into_json,
 };
 use vectorfilm_render::gpu::WgpuRenderer;
@@ -549,6 +549,25 @@ fn run(args: Args) -> Result<(), String> {
                 {
                     return Err("SWF plugin is not enabled (rebuild with --features plugin-swf)".to_string());
                 }
+            } else if out.to_string_lossy().to_ascii_lowercase().ends_with(".vf.webp") {
+                let raw_val = load_raw();
+                let cover_t = (project.duration * 0.25).min(0.5);
+                let stats = export_live_webp_project(
+                    &project,
+                    &raw_val,
+                    renderer.as_mut(),
+                    project_base_dir(&file),
+                    fps,
+                    cover_t,
+                    &out,
+                )
+                .map_err(|e| e.to_string())?;
+                println!(
+                    "encoded Live Vector WebP (.vf.webp): compact WebP cover + {}B VF02 scene = {}B total",
+                    stats.compressed_bytes,
+                    stats.total_bytes
+                );
+                stats.frames
             } else if out.to_string_lossy().to_ascii_lowercase().ends_with(".vf.png") {
                 let raw_val = load_raw();
                 let cover_t = (project.duration * 0.25).min(0.5);
@@ -573,13 +592,9 @@ fn run(args: Args) -> Result<(), String> {
                 let include_cover = std::env::var("VECTORFILM_VF_COVER")
                     .map(|v| v != "0" && !v.eq_ignore_ascii_case("false"))
                     .unwrap_or(true);
-                let cover_png_opt = if include_cover {
+                let cover_opt = if include_cover {
                     let cover_t = (project.duration * 0.25).min(0.5);
-                    let scene = project.evaluate_at(cover_t);
-                    renderer
-                        .render_scene(&scene, None)
-                        .ok()
-                        .and_then(|pm| pm.encode_png().ok())
+                    render_compact_cover(&project, renderer.as_mut(), cover_t, 640).ok()
                 } else {
                     None
                 };
@@ -588,7 +603,7 @@ fn run(args: Args) -> Result<(), String> {
                     project_base_dir(&file),
                     &in_mem_media,
                     fps,
-                    cover_png_opt.as_deref().map(|b| ("image/png", b)),
+                    cover_opt.as_ref().map(|(m, b)| (m.as_str(), b.as_slice())),
                 )
                 .map_err(|e| e.to_string())?;
                 if let Some(parent) = out.parent() {
@@ -598,9 +613,10 @@ fn run(args: Args) -> Result<(), String> {
                 }
                 std::fs::write(&out, &vf_bytes).map_err(|e| e.to_string())?;
                 println!(
-                    "encoded VF02 binary container: {}B scene + cover({}) + {} media chunks ({}B raw) = {}B total",
+                    "encoded VF02 binary container: {}B scene + cover({}:{}B) + {} media chunks ({}B raw) = {}B total",
                     stats.compressed_bytes,
-                    cover_png_opt.as_ref().map(|b| b.len()).unwrap_or(0),
+                    cover_opt.as_ref().map(|(m, _)| m.as_str()).unwrap_or("none"),
+                    cover_opt.as_ref().map(|(_, b)| b.len()).unwrap_or(0),
                     stats.media_chunks,
                     stats.media_bytes,
                     stats.total_bytes
