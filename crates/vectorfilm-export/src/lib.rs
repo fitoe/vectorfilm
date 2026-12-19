@@ -198,8 +198,14 @@ where
 
     if is_webm {
         let crf = std::env::var("VECTORFILM_WEBM_CRF").unwrap_or_else(|_| "33".to_string());
+        let vf = if enable_vfr {
+            "scale=out_color_matrix=bt709:out_range=tv:flags=accurate_rnd+full_chroma_int,format=yuva420p,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv,mpdecimate=hi=64*10:lo=64*4:frac=0.33"
+        } else {
+            "scale=out_color_matrix=bt709:out_range=tv:flags=accurate_rnd+full_chroma_int,format=yuva420p,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv"
+        };
+        cmd.args(["-vf", vf]);
         if enable_vfr {
-            cmd.args(["-vf", "mpdecimate=hi=64*10:lo=64*4:frac=0.33", "-fps_mode", "vfr"]);
+            cmd.args(["-fps_mode", "vfr"]);
         }
         cmd.args([
             "-c:v", "libvpx-vp9",
@@ -208,6 +214,10 @@ where
             "-g", &gop,
             "-row-mt", "1",
             "-pix_fmt", "yuva420p",
+            "-colorspace", "bt709",
+            "-color_primaries", "bt709",
+            "-color_trc", "bt709",
+            "-color_range", "tv",
         ]);
         if !audio_inputs.is_empty() {
             cmd.args(["-c:a", "libopus", "-b:a", "64k"]);
@@ -216,8 +226,14 @@ where
         let codec = std::env::var("VECTORFILM_MP4_CODEC")
             .unwrap_or_default()
             .to_ascii_lowercase();
+        let vf = if enable_vfr {
+            "scale=out_color_matrix=bt709:out_range=tv:flags=accurate_rnd+full_chroma_int,format=yuv420p,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv,mpdecimate=hi=64*10:lo=64*4:frac=0.33"
+        } else {
+            "scale=out_color_matrix=bt709:out_range=tv:flags=accurate_rnd+full_chroma_int,format=yuv420p,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv"
+        };
+        cmd.args(["-vf", vf]);
         if enable_vfr {
-            cmd.args(["-vf", "mpdecimate=hi=64*10:lo=64*4:frac=0.33", "-fps_mode", "vfr"]);
+            cmd.args(["-fps_mode", "vfr"]);
         }
         if codec == "av1" || codec == "svtav1" {
             let crf = std::env::var("VECTORFILM_MP4_CRF").unwrap_or_else(|_| "35".to_string());
@@ -228,6 +244,10 @@ where
                 "-g", &gop,
                 "-svtav1-params", "tune=0:enable-overlays=1",
                 "-pix_fmt", "yuv420p",
+                "-colorspace", "bt709",
+                "-color_primaries", "bt709",
+                "-color_trc", "bt709",
+                "-color_range", "tv",
                 "-movflags", "+faststart",
             ]);
         } else if codec == "hevc" || codec == "h265" {
@@ -238,12 +258,16 @@ where
                 "-crf", &crf,
                 "-g", &gop,
                 "-tag:v", "hvc1",
-                "-x265-params", "aq-mode=3:bframes=8",
+                "-x265-params", "aq-mode=3:bframes=8:cbqpoffs=-2:crqpoffs=-2",
                 "-pix_fmt", "yuv420p",
+                "-colorspace", "bt709",
+                "-color_primaries", "bt709",
+                "-color_trc", "bt709",
+                "-color_range", "tv",
                 "-movflags", "+faststart",
             ]);
         } else {
-            let crf = std::env::var("VECTORFILM_MP4_CRF").unwrap_or_else(|_| "27".to_string());
+            let crf = std::env::var("VECTORFILM_MP4_CRF").unwrap_or_else(|_| "26".to_string());
             cmd.args([
                 "-c:v", "libx264",
                 "-preset", "slower",
@@ -251,11 +275,12 @@ where
                 "-crf", &crf,
                 "-g", &gop,
                 "-bf", "8",
-                "-x264-params", "ref=6:b-adapt=2:me=umh:subme=8:deblock=1,1:psy-rd=0.4,0:aq-mode=3:merange=24",
+                "-x264-params", "ref=6:b-adapt=2:me=umh:subme=8:deblock=1,1:psy-rd=0.4,0:aq-mode=3:merange=24:chroma-qp-offset=-2",
                 "-pix_fmt", "yuv420p",
                 "-colorspace", "bt709",
                 "-color_primaries", "bt709",
                 "-color_trc", "bt709",
+                "-color_range", "tv",
                 "-movflags", "+faststart",
             ]);
         }
