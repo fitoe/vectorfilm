@@ -189,30 +189,53 @@ where
         .map(|e| e.eq_ignore_ascii_case("webm"))
         .unwrap_or(false);
 
+    let gop = ((fps * 5.0).round() as u32).clamp(24, 300).to_string();
+
     if is_webm {
+        let crf = std::env::var("VECTORFILM_WEBM_CRF").unwrap_or_else(|_| "33".to_string());
         cmd.args([
             "-c:v", "libvpx-vp9",
-            "-crf", "28",
+            "-crf", &crf,
             "-b:v", "0",
+            "-g", &gop,
+            "-row-mt", "1",
             "-pix_fmt", "yuva420p",
         ]);
         if !audio_inputs.is_empty() {
-            cmd.args(["-c:a", "libopus", "-b:a", "128k"]);
+            cmd.args(["-c:a", "libopus", "-b:a", "64k"]);
         }
     } else {
-        cmd.args([
-            "-c:v", "libx264",
-            "-preset", "medium",
-            "-tune", "animation",
-            "-crf", "18",
-            "-pix_fmt", "yuv420p",
-            "-colorspace", "bt709",
-            "-color_primaries", "bt709",
-            "-color_trc", "bt709",
-            "-movflags", "+faststart",
-        ]);
+        let use_hevc = std::env::var("VECTORFILM_MP4_CODEC")
+            .map(|v| v.eq_ignore_ascii_case("hevc") || v.eq_ignore_ascii_case("h265"))
+            .unwrap_or(false);
+        if use_hevc {
+            let crf = std::env::var("VECTORFILM_MP4_CRF").unwrap_or_else(|_| "28".to_string());
+            cmd.args([
+                "-c:v", "libx265",
+                "-preset", "slow",
+                "-crf", &crf,
+                "-tag:v", "hvc1",
+                "-pix_fmt", "yuv420p",
+                "-movflags", "+faststart",
+            ]);
+        } else {
+            let crf = std::env::var("VECTORFILM_MP4_CRF").unwrap_or_else(|_| "26".to_string());
+            cmd.args([
+                "-c:v", "libx264",
+                "-preset", "slow",
+                "-tune", "animation",
+                "-crf", &crf,
+                "-g", &gop,
+                "-bf", "6",
+                "-pix_fmt", "yuv420p",
+                "-colorspace", "bt709",
+                "-color_primaries", "bt709",
+                "-color_trc", "bt709",
+                "-movflags", "+faststart",
+            ]);
+        }
         if !audio_inputs.is_empty() {
-            cmd.args(["-c:a", "aac", "-b:a", "192k"]);
+            cmd.args(["-c:a", "aac", "-b:a", "96k"]);
         }
     }
     cmd.arg(output_path);
