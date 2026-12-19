@@ -1,0 +1,8 @@
+{
+  "name": "@vectorfilm/react-native",
+  "version": "0.1.0",
+  "description": "React Native <VectorFilmView /> native C-ABI FFI wrapper for iOS and Android",
+  "main": "index.js",
+  "types": "index.d.ts",
+  "license": "Apache-2.0"
+}

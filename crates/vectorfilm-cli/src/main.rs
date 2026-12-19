@@ -5,6 +5,7 @@ use std::{
 };
 
 mod mcp;
+mod plugins;
 use std::time::Instant;
 use vectorfilm_ai::patch::{apply_patch_atomic, ScenePatch, VersionStore};
 use vectorfilm_ai::{
@@ -292,6 +293,17 @@ enum Command {
         fix: bool,
         #[arg(long, value_enum, default_value_t = RenderBackend::Gpu)]
         backend: RenderBackend,
+    },
+    /// List all enabled format plugins registered in this build.
+    Plugins,
+    /// Import any supported external format (.swf, .lottie.json, .spine.json, .svga, .psd, .srt, .ass, .figma.json) via FormatPlugin.
+    Import {
+        input: PathBuf,
+        #[arg(long)]
+        out: PathBuf,
+        /// Optional explicit plugin id (swf, lottie, spine, svga, psd, subtitle, figma).
+        #[arg(long)]
+        format: Option<String>,
     },
     /// Run a JSON-RPC 2.0 MCP server over stdio for AI agents.
     Mcp,
@@ -1445,6 +1457,22 @@ fn run(args: Args) -> Result<(), String> {
                     issue.message
                 );
             }
+            Ok(())
+        }
+        Command::Plugins => {
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&plugins::list_plugins_json())
+                    .map_err(|e| e.to_string())?
+            );
+            Ok(())
+        }
+        Command::Import { input, out, format } => {
+            let report = plugins::import_via_plugin(&input, &out, format.as_deref())?;
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?
+            );
             Ok(())
         }
         Command::Mcp => mcp::serve_stdio(),

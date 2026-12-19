@@ -5,8 +5,23 @@ edition.workspace = true
 license.workspace = true
 
 [features]
-default = ["plugin-swf"]
+default = ["all-plugins"]
+all-plugins = [
+    "plugin-swf",
+    "plugin-lottie",
+    "plugin-spine",
+    "plugin-svga",
+    "plugin-psd",
+    "plugin-subtitle",
+    "plugin-figma",
+]
 plugin-swf = ["dep:vectorfilm-plugin-swf", "vectorfilm-viewer/plugin-swf"]
+plugin-lottie = ["dep:vectorfilm-plugin-lottie"]
+plugin-spine = ["dep:vectorfilm-plugin-spine"]
+plugin-svga = ["dep:vectorfilm-plugin-svga"]
+plugin-psd = ["dep:vectorfilm-plugin-psd"]
+plugin-subtitle = ["dep:vectorfilm-plugin-subtitle"]
+plugin-figma = ["dep:vectorfilm-plugin-figma"]
 
 [dependencies]
 clap = { version = "4", features = ["derive"] }
@@ -18,3 +33,9 @@ vectorfilm-export = { path = "../vectorfilm-export" }
 vectorfilm-viewer = { path = "../vectorfilm-viewer", default-features = false }
 vectorfilm-ai = { path = "../vectorfilm-ai" }
 vectorfilm-plugin-swf = { path = "../../plugins/vectorfilm-plugin-swf", optional = true }
+vectorfilm-plugin-lottie = { path = "../../plugins/vectorfilm-plugin-lottie", optional = true }
+vectorfilm-plugin-spine = { path = "../../plugins/vectorfilm-plugin-spine", optional = true }
+vectorfilm-plugin-svga = { path = "../../plugins/vectorfilm-plugin-svga", optional = true }
+vectorfilm-plugin-psd = { path = "../../plugins/vectorfilm-plugin-psd", optional = true }
+vectorfilm-plugin-subtitle = { path = "../../plugins/vectorfilm-plugin-subtitle", optional = true }
+vectorfilm-plugin-figma = { path = "../../plugins/vectorfilm-plugin-figma", optional = true }

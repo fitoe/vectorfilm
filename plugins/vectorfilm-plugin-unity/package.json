@@ -1,0 +1,8 @@
+{
+  "name": "com.vectorfilm.unity",
+  "version": "0.1.0",
+  "displayName": "VectorFilm Unity Runtime",
+  "description": "C# P/Invoke binding over vectorfilm-ffi for 60fps pure-vector 2.5D animations in Unity",
+  "unity": "2021.3",
+  "license": "Apache-2.0"
+}

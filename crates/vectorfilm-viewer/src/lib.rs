@@ -17,6 +17,7 @@ pub enum ViewerError {
 }
 
 const UNIFIED_PLAYER_RUNTIME_JS: &str = include_str!("../../../runtime/vectorfilm-player.js");
+const STUDIO_VISUAL_EDITOR_JS: &str = include_str!("../../../runtime/studio-visual-editor.js");
 
 const VIEWER_HTML: &str = r#"<!doctype html>
 <html lang="zh-CN">
@@ -1829,6 +1830,7 @@ const VIEWER_HTML: &str = r#"<!doctype html>
       }, 250);
     })();
   </script>
+  <script src="/runtime/studio-visual-editor.js"></script>
 </body>
 </html>
 "#;
@@ -1984,6 +1986,8 @@ fn handle_client<R: VectorRenderer + ?Sized>(
         )?;
     } else if path == "/runtime/vectorfilm-player.js" {
         write_response(&mut stream, "200 OK", "application/javascript; charset=utf-8", UNIFIED_PLAYER_RUNTIME_JS.as_bytes())?;
+    } else if path == "/runtime/studio-visual-editor.js" {
+        write_response(&mut stream, "200 OK", "application/javascript; charset=utf-8", STUDIO_VISUAL_EDITOR_JS.as_bytes())?;
     } else if path.starts_with("/api/file?") {
         let query = path.split_once('?').map(|(_, q)| q).unwrap_or("");
         let rel_raw = parse_query_param(query, "path").unwrap_or_default();

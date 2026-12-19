@@ -18,6 +18,8 @@ members = [
     "plugins/vectorfilm-plugin-vtracer",
     "plugins/vectorfilm-plugin-physics",
     "plugins/vectorfilm-plugin-figma",
+    "plugins/vectorfilm-plugin-live2d",
+    "plugins/vectorfilm-plugin-collab",
 ]
 resolver = "2"
 

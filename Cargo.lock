@@ -1440,6 +1440,12 @@ dependencies = [
  "vectorfilm-ai",
  "vectorfilm-core",
  "vectorfilm-export",
+ "vectorfilm-plugin-figma",
+ "vectorfilm-plugin-lottie",
+ "vectorfilm-plugin-psd",
+ "vectorfilm-plugin-spine",
+ "vectorfilm-plugin-subtitle",
+ "vectorfilm-plugin-svga",
  "vectorfilm-plugin-swf",
  "vectorfilm-render",
  "vectorfilm-viewer",
@@ -1477,12 +1483,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "vectorfilm-plugin-collab"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "vectorfilm-core",
+]
+
+[[package]]
 name = "vectorfilm-plugin-figma"
 version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.21",
+ "vectorfilm-core",
+]
+
+[[package]]
+name = "vectorfilm-plugin-live2d"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
  "vectorfilm-core",
 ]
 

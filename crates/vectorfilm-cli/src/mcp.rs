@@ -303,6 +303,27 @@ fn tool_definitions() -> Value {
                 },
                 "required": ["file", "out"]
             }
+        },
+        {
+            "name": "vectorfilm_plugins",
+            "description": "List all enabled FormatPlugin extensions registered in this VectorFilm runtime (swf, lottie, spine, svga, psd, subtitle, figma).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {}
+            }
+        },
+        {
+            "name": "vectorfilm_import",
+            "description": "Import any supported format file (.swf, .lottie.json, .spine.json, .svga, .psd, .srt, .ass, .figma.json) into a native VectorFilm scene JSON via FormatRegistry.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "input": { "type": "string", "description": "Path to source file" },
+                    "out": { "type": "string", "description": "Output .json scene path" },
+                    "format": { "type": "string", "description": "Optional explicit plugin id (e.g. lottie, spine, svga, psd, subtitle, figma, swf)" }
+                },
+                "required": ["input", "out"]
+            }
         }
     ])
 }
@@ -1052,6 +1073,21 @@ fn call_tool(name: &str, args: &Value) -> Result<String, String> {
 
             serde_json::to_string_pretty(&report).map_err(|e| e.to_string())
         }
+        "vectorfilm_plugins" => serde_json::to_string_pretty(&crate::plugins::list_plugins_json())
+            .map_err(|e| e.to_string()),
+        "vectorfilm_import" => {
+            let input = args
+                .get("input")
+                .and_then(|v| v.as_str())
+                .ok_or("missing required argument: input")?;
+            let out = args
+                .get("out")
+                .and_then(|v| v.as_str())
+                .ok_or("missing required argument: out")?;
+            let fmt = args.get("format").and_then(|v| v.as_str());
+            let report = crate::plugins::import_via_plugin(Path::new(input), Path::new(out), fmt)?;
+            serde_json::to_string_pretty(&report).map_err(|e| e.to_string())
+        }
         _ => Err(format!("unknown tool: {name}")),
     }
 }
@@ -1078,9 +1114,22 @@ mod tests {
         }))
         .unwrap();
         let tools = list["result"]["tools"].as_array().unwrap();
-        assert_eq!(tools.len(), 14);
+        assert_eq!(tools.len(), 16);
         assert!(tools.iter().any(|t| t["name"] == "vectorfilm_import_swf"));
         assert!(tools.iter().any(|t| t["name"] == "vectorfilm_export"));
+        assert!(tools.iter().any(|t| t["name"] == "vectorfilm_plugins"));
+        assert!(tools.iter().any(|t| t["name"] == "vectorfilm_import"));
+
+        let plugs = handle_request(&json!({
+            "jsonrpc": "2.0",
+            "id": 4,
+            "method": "tools/call",
+            "params": { "name": "vectorfilm_plugins", "arguments": {} }
+        }))
+        .unwrap();
+        assert_eq!(plugs["result"]["isError"], false);
+        let plug_text = plugs["result"]["content"][0]["text"].as_str().unwrap();
+        assert!(plug_text.contains("\"plugins\""));
 
         let schema = handle_request(&json!({
             "jsonrpc": "2.0",

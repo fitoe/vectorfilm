@@ -1,8 +1,8 @@
 # VectorFilm Official Plugins Catalog
 
-核心引擎（`crates/`）严格保持极简，所有格式互通、设计工具桥接、AI 音频扩展、物理扩展与跨端适配均以独立插件形式维护在 `plugins/` 目录下，统一遵循 [vectorfilm-core/src/plugin.rs](../crates/vectorfilm-core/src/plugin.rs) 的 `FormatPlugin` / 扩展规范。
+核心引擎（`crates/`）严格保持极简，所有格式互通、设计工具桥接、AI 音频扩展、物理扩展、实时面捕、多人协同与跨端 SDK 均以独立插件形式维护在 `plugins/` 目录下，统一遵循 [vectorfilm-core/src/plugin.rs](../crates/vectorfilm-core/src/plugin.rs) 的 `FormatPlugin` / 扩展规范，并已统一挂载到 CLI（`vectorfilm plugins` / `vectorfilm import`）与 MCP Server（16 个工具）。
 
-## 插件清单与状态（12 / 12 已完成）
+## 插件清单与状态（18 / 18 已完成）
 
 | # | 插件目录 | 类别 | 核心能力 | 状态 |
 |---|---|---|---|---|
@@ -18,14 +18,23 @@
 | 9 | `plugins/vectorfilm-plugin-vscode` | 开发工具 | VS Code / Cursor 侧栏 60fps 实时预览扩展（`.vf` / `.vectorfilm.json`，保存热重载） | ✅ 已完成 |
 | 10 | `plugins/vectorfilm-plugin-miniprogram` | 跨端运行时 | 微信（`wx`）/ 抖音（`tt`）小程序 Canvas 2D `<vf-canvas>` 运行时适配包 | ✅ 已完成 |
 | 11 | `plugins/vectorfilm-plugin-physics` | 物理扩展 | 高级 2D 冲量碰撞、地面弹跳与 `DistanceJoint` 距离关节约束求解插件 | ✅ 已完成 |
+| 12 | `plugins/vectorfilm-plugin-flutter` | 移动端 SDK | Flutter `dart:ffi` 原生绑定与 60/120fps `VectorFilmView` 组件 | ✅ 已完成 |
+| 13 | `plugins/vectorfilm-plugin-react-native` | 移动端 SDK | React Native 原生 FFI 桥接模块与 TypeScript 控制器 | ✅ 已完成 |
+| 14 | `plugins/vectorfilm-plugin-unity` | 游戏引擎 | Unity C# P/Invoke（`DllImport`）原生运行时插件 | ✅ 已完成 |
+| 15 | `plugins/vectorfilm-plugin-godot` | 游戏引擎 | Godot 4 `VectorFilmPlayer` Node2D 纯矢量播放节点插件 | ✅ 已完成 |
+| 16 | `plugins/vectorfilm-plugin-live2d` | 实时虚拟人 | Live2D 级摄像头面捕 + 语音流实时口型 + 头发/衣袖二级弹簧物理驱动插件 | ✅ 已完成 |
+| 17 | `plugins/vectorfilm-plugin-collab` | 组件与协同 | 参数化 `.vfpack` 组件模板实例化 + Lamport LWW-Map CRDT 多人实时协同同步引擎 | ✅ 已完成 |
 
 ## 验证命令
 
 ```powershell
-# 运行全工作区（8 个核心 crate + 10 个 Rust 官方插件）测试
-cargo test --workspace --offline
+# 查看当前 CLI 已注册的所有格式插件
+vectorfilm-cli plugins
 
-# 校验 JS/TS 生态插件语法
-node --check plugins/vectorfilm-plugin-miniprogram/index.js
-node --check plugins/vectorfilm-plugin-vscode/extension.js
+# 一行泛用导入任意外部格式为原生 VectorFilm 场景 JSON
+vectorfilm-cli import hero.figma.json --out hero.json
+vectorfilm-cli import anim.lottie.json --out anim.json
+
+# 运行全工作区（8 个核心 crate + 12 个 Rust 官方插件）测试
+cargo test --workspace --offline
 ```
