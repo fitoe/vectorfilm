@@ -102,6 +102,8 @@
       this._activeShot = null;
       this._mcClock = 0;
       this._actionLastTs = 0;
+      this._loadGen = 0;
+      this._audioPending = new Set();
       this._tick = this._tick.bind(this);
       this._bindPointerEvents();
       this._bindKeyboardEvents();
@@ -875,6 +877,11 @@
     }
 
     load(project, initialTime = 0) {
+      this._loadGen = (this._loadGen || 0) + 1;
+      const gen = this._loadGen;
+      this._stopAudio();
+      this._drawing = false;
+      this.lastTs = 0;
       this.project = project;
       this._compiledShots = this._compileStages(project);
       this.symMap = new Map((project.symbols || []).map((s) => [s.id, s]));
@@ -886,6 +893,9 @@
       this.firedCues.clear();
       this.audioBuffers.clear();
       this.audioRawCache.clear();
+      this._audioPending.clear();
+      this.imageCache?.clear?.();
+      this.videoCache?.clear?.();
       this.vars = { ...(project.variables || {}) };
       this.localVars.clear();
       this.slotOverrides.clear();
@@ -908,7 +918,7 @@
       this._pressedLayerId = null;
       this._lastShotId = null;
       this._activeShot = null;
-      this._preloadAudioTracks(project.audio || []);
+      this._preloadAudioTracks(project.audio || [], gen);
       this._preloadImages(project);
       const w = project.canvas?.width || 1280;
       const h = project.canvas?.height || 720;
@@ -918,6 +928,7 @@
       }
       this.curTime = Math.min(initialTime, Math.max(0, (project.duration || 1) - 0.05));
       this.drawAt(this.curTime);
+      this.onTimeUpdate(this.curTime, project.duration || 1);
       if (!this.rafId) this.rafId = requestAnimationFrame(this._tick);
     }
 
@@ -925,16 +936,18 @@
       this.playing = true;
       this.lastTs = performance.now();
       this._ensureAudio();
+      const gen = this._loadGen;
       const tracks = this.project?.audio || [];
       if (tracks.length && this.audioBuffers.size < tracks.length) {
-        this._preloadAudioTracks(tracks).then(() => {
-          if (this.playing && !this.muted && this.audioTrackNodes.length === 0) {
+        this._preloadAudioTracks(tracks, gen).then(() => {
+          if (gen === this._loadGen && this.playing && !this.muted && this.audioTrackNodes.length === 0) {
             this._startAudioTracks(this.curTime);
           }
         });
       }
       this._startAudioTracks(this.curTime);
       this._syncAudio(Math.max(0, this.curTime - 0.05), this.curTime);
+      if (!this.rafId) this.rafId = requestAnimationFrame(this._tick);
       if (typeof this.onPlayStateChange === "function") this.onPlayStateChange(true);
     }
 
@@ -1208,23 +1221,32 @@
       this.liveVoiceLevel = 0;
     }
 
-    async _preloadAudioTracks(tracks) {
+    async _preloadAudioTracks(tracks, gen) {
       if (!Array.isArray(tracks) || !tracks.length || typeof fetch === "undefined") return;
+      const myGen = gen !== undefined ? gen : this._loadGen;
       for (const tr of tracks) {
-        if (!tr?.source || this.audioBuffers.has(tr.source)) continue;
+        if (myGen !== this._loadGen) return;
+        if (!tr?.source || this.audioBuffers.has(tr.source) || this._audioPending.has(tr.source)) continue;
+        this._audioPending.add(tr.source);
         try {
           let raw = this.audioRawCache.get(tr.source);
           if (!raw) {
             const res = await fetch(tr.source);
+            if (myGen !== this._loadGen) return;
             if (!res.ok) continue;
             raw = await res.arrayBuffer();
+            if (myGen !== this._loadGen) return;
             this.audioRawCache.set(tr.source, raw);
           }
           const ac = this._ensureAudio();
-          if (!ac) continue;
+          if (!ac || myGen !== this._loadGen) return;
           const buf = await ac.decodeAudioData(raw.slice(0));
+          if (myGen !== this._loadGen) return;
           this.audioBuffers.set(tr.source, buf);
         } catch {}
+        finally {
+          if (myGen === this._loadGen) this._audioPending.delete(tr.source);
+        }
       }
     }
 
@@ -2928,15 +2950,18 @@
       const lipSpeaker = inst.lip_sync_speaker ?? sym.lip_sync_speaker ?? (inst.auto_lip_sync ? "any" : null);
       const visCode = (lipSpeaker && curExpr !== "sleep") ? this._sampleVoiceViseme(this.curTime, lipSpeaker) : null;
       if (visCode) rigVals.viseme = visCode;
-      const envLevel = (lipSpeaker && curExpr !== "sleep") ? this._sampleVoiceEnvelope(this.curTime, lipSpeaker) : 0;
-      const voiceLvl = curExpr === "sleep" ? 0 : Math.max(envLevel, lipSpeaker ? this.liveVoiceLevel : 0);
+      // Derive mouth openness directly from exact Rhubarb viseme code when present (never out-of-phase!)
+      const visOpenMap = { X: 0, A: 0, B: 0.34, F: 0.36, G: 0.44, H: 0.50, C: 0.62, E: 0.72, D: 0.94 };
+      const visLevel = visCode ? (visOpenMap[visCode] ?? 0) : null;
+      const envLevel = (visLevel === null && lipSpeaker && curExpr !== "sleep") ? this._sampleVoiceEnvelope(this.curTime, lipSpeaker) : 0;
+      const voiceLvl = curExpr === "sleep" ? 0 : Math.max(visLevel ?? envLevel, lipSpeaker ? this.liveVoiceLevel : 0);
       if (voiceLvl > 0.03) {
-        rigVals.mouth_open = Math.max(rigVals.mouth_open || 0, Math.min(1, voiceLvl * 1.15));
+        rigVals.mouth_open = Math.max(rigVals.mouth_open || 0, Math.min(1, voiceLvl));
       }
       if (curExpr === "sleep") rigVals.mouth_open = 0;
       if (inst.auto_lip_sync || sym.auto_lip_sync) {
         const mo = Math.max(0, rigVals.mouth_open || 0);
-        activeSlots.mouth = mo > 0.45 ? "gasp" : mo > 0.1 ? "speak" : "idle";
+        activeSlots.mouth = mo >= 0.55 ? "gasp" : mo >= 0.15 ? "speak" : "idle";
       }
 
       // Evaluate Keyframe Animation Clips & Smooth Crossfade Motion Tracks
@@ -3883,16 +3908,156 @@
       };
     }
 
-    /** Decode a native VF01 or VF02 binary `.vf` container (with Zero-Base64 media table) or fallback to UTF-8 JSON. */
+    /** Extract embedded VF02 bytes from a `.vf.png` (`vf02` chunk) or `.vf.webp` (`VF02` RIFF chunk). */
+    static extractVfFromLiveImage(arrayBuffer) {
+      const bytes = arrayBuffer instanceof Uint8Array ? arrayBuffer : new Uint8Array(arrayBuffer);
+      // PNG: 89 50 4E 47 0D 0A 1A 0A
+      if (bytes.length >= 20 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) {
+        const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+        let pos = 8;
+        while (pos + 12 <= bytes.length) {
+          const len = view.getUint32(pos, false);
+          if (pos + 12 + len > bytes.length) break;
+          if (bytes[pos + 4] === 0x76 && bytes[pos + 5] === 0x66 && bytes[pos + 6] === 0x30 && bytes[pos + 7] === 0x32) {
+            return bytes.subarray(pos + 8, pos + 8 + len);
+          }
+          if (bytes[pos + 4] === 0x49 && bytes[pos + 5] === 0x45 && bytes[pos + 6] === 0x4e && bytes[pos + 7] === 0x44) break;
+          pos += 12 + len;
+        }
+        return null;
+      }
+      // WebP: RIFF....WEBP
+      if (bytes.length >= 20 && bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 &&
+          bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50) {
+        const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+        let pos = 12;
+        while (pos + 8 <= bytes.length) {
+          const len = view.getUint32(pos + 4, true);
+          if (pos + 8 + len > bytes.length) break;
+          if (bytes[pos] === 0x56 && bytes[pos + 1] === 0x46 && bytes[pos + 2] === 0x30 && bytes[pos + 3] === 0x32) {
+            return bytes.subarray(pos + 8, pos + 8 + len);
+          }
+          pos += 8 + len + (len & 1);
+        }
+      }
+      return null;
+    }
+
+    /** Zero-decompression O(1) cover extractor for `.vf` (`VF02` with `0x02` flag) or `.vf.png`/`.vf.webp` live images. */
+    static extractCover(arrayBuffer) {
+      const bytes = arrayBuffer instanceof Uint8Array ? arrayBuffer : new Uint8Array(arrayBuffer);
+      if (bytes.length >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47) {
+        const blob = new Blob([bytes], { type: "image/png" });
+        return { mime: "image/png", bytes, blob, blobUrl: URL.createObjectURL(blob) };
+      }
+      if (bytes.length >= 12 && bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 &&
+          bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50) {
+        const blob = new Blob([bytes], { type: "image/webp" });
+        return { mime: "image/webp", bytes, blob, blobUrl: URL.createObjectURL(blob) };
+      }
+      if (bytes.length < 20 || bytes[0] !== 0x56 || bytes[1] !== 0x46 || bytes[2] !== 0x30 || bytes[3] !== 0x32) return null;
+      if ((bytes[4] & 0x02) === 0) return null;
+      const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      let off = 20;
+      if (off >= bytes.length) return null;
+      const mlen = bytes[off++];
+      if (off + mlen + 4 > bytes.length) return null;
+      const mime = new TextDecoder().decode(bytes.subarray(off, off + mlen)) || "image/webp";
+      off += mlen;
+      const dlen = view.getUint32(off, true);
+      off += 4;
+      if (off + dlen > bytes.length) return null;
+      const chunk = bytes.subarray(off, off + dlen);
+      const blob = new Blob([chunk], { type: mime });
+      return { mime, bytes: chunk, blob, blobUrl: URL.createObjectURL(blob) };
+    }
+
+    /** Pack a Canvas cover frame + VectorFilm project into a Live Vector Image (`.vf.png`) directly in browser! */
+    static async packLivePng(canvas, project, opts = {}) {
+      const pngBlob = await new Promise((resolve, reject) => {
+        canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("Canvas PNG capture failed"))), "image/png");
+      });
+      const pngBytes = new Uint8Array(await pngBlob.arrayBuffer());
+      const jsonBytes = new TextEncoder().encode(JSON.stringify(project));
+      let payload = jsonBytes;
+      let flags = 0x00;
+      if (typeof CompressionStream !== "undefined") {
+        const cs = new CompressionStream("deflate");
+        const compBuf = await new Response(new Blob([jsonBytes]).stream().pipeThrough(cs)).arrayBuffer();
+        payload = new Uint8Array(compBuf);
+        flags = 0x01;
+      }
+      const w = Math.min(65535, project.canvas?.width || canvas.width || 1280);
+      const h = Math.min(65535, project.canvas?.height || canvas.height || 720);
+      const fps = Math.round(Math.max(1, Math.min(240, opts.fps || 24)) * 100);
+      const durMs = Math.round(Math.max(0.05, project.duration || 1) * 1000);
+      const vf = new Uint8Array(20 + payload.length + 2);
+      const dv = new DataView(vf.buffer);
+      vf.set([0x56, 0x46, 0x30, 0x32, flags, 0], 0);
+      dv.setUint16(6, w, true);
+      dv.setUint16(8, h, true);
+      dv.setUint16(10, fps, true);
+      dv.setUint32(12, durMs, true);
+      dv.setUint32(16, payload.length, true);
+      vf.set(payload, 20);
+      dv.setUint16(20 + payload.length, 0, true); // media_count = 0
+
+      // Locate IEND chunk in PNG and inject valid CRC32 `vf02` ancillary chunk before IEND
+      const pView = new DataView(pngBytes.buffer, pngBytes.byteOffset, pngBytes.byteLength);
+      let pos = 8, iendPos = -1;
+      while (pos + 12 <= pngBytes.length) {
+        const len = pView.getUint32(pos, false);
+        if (pngBytes[pos + 4] === 0x49 && pngBytes[pos + 5] === 0x45 && pngBytes[pos + 6] === 0x4e && pngBytes[pos + 7] === 0x44) {
+          iendPos = pos; break;
+        }
+        pos += 12 + len;
+      }
+      if (iendPos < 0) throw new Error("Invalid PNG (missing IEND)");
+      let crc = 0xffffffff;
+      const typeBytes = [0x76, 0x66, 0x30, 0x32]; // "vf02"
+      const feedCrc = (b) => {
+        crc ^= b;
+        for (let k = 0; k < 8; k++) crc = (crc & 1) ? ((crc >>> 1) ^ 0xedb88320) : (crc >>> 1);
+      };
+      for (const b of typeBytes) feedCrc(b);
+      for (let i = 0; i < vf.length; i++) feedCrc(vf[i]);
+      crc = (crc ^ 0xffffffff) >>> 0;
+
+      const out = new Uint8Array(pngBytes.length + vf.length + 12);
+      out.set(pngBytes.subarray(0, iendPos), 0);
+      const oView = new DataView(out.buffer);
+      oView.setUint32(iendPos, vf.length, false);
+      out.set(typeBytes, iendPos + 4);
+      out.set(vf, iendPos + 8);
+      oView.setUint32(iendPos + 8 + vf.length, crc, false);
+      out.set(pngBytes.subarray(iendPos), iendPos + 12 + vf.length);
+      return new Blob([out], { type: "image/png" });
+    }
+
+    /** Decode a native VF01/VF02 `.vf` binary container (or `.vf.png`/`.vf.webp` live image), or fallback to UTF-8 JSON. */
     static async decodeVf(arrayBuffer) {
-      const bytes = new Uint8Array(arrayBuffer);
+      const rawBytes = arrayBuffer instanceof Uint8Array ? arrayBuffer : new Uint8Array(arrayBuffer);
+      const embedded = VectorFilmPlayer.extractVfFromLiveImage(rawBytes);
+      const bytes = embedded || rawBytes;
       const isV1 = bytes.length >= 20 && bytes[0] === 0x56 && bytes[1] === 0x46 && bytes[2] === 0x30 && bytes[3] === 0x31;
       const isV2 = bytes.length >= 20 && bytes[0] === 0x56 && bytes[1] === 0x46 && bytes[2] === 0x30 && bytes[3] === 0x32;
       if (isV1 || isV2) {
         const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
         const flags = bytes[4];
         const payloadLen = view.getUint32(16, true);
-        const payload = bytes.subarray(20, 20 + payloadLen);
+        let offset = 20;
+        let coverInfo = null;
+        if (isV2 && (flags & 0x02) !== 0 && offset < bytes.length) {
+          const mlen = bytes[offset++];
+          const mime = new TextDecoder().decode(bytes.subarray(offset, offset + mlen)) || "image/webp";
+          offset += mlen;
+          const dlen = view.getUint32(offset, true);
+          offset += 4;
+          const cchunk = bytes.subarray(offset, offset + dlen);
+          offset += dlen;
+          coverInfo = { mime, blobUrl: URL.createObjectURL(new Blob([cchunk], { type: mime })) };
+        }
+        const payload = bytes.subarray(offset, offset + payloadLen);
         let text;
         if (flags & 0x01) {
           const ds = new DecompressionStream("deflate");
@@ -3902,22 +4067,24 @@
           text = new TextDecoder().decode(payload);
         }
         const scene = JSON.parse(text);
+        if (coverInfo) scene._vfCover = coverInfo;
 
-        if (isV2 && 20 + payloadLen + 2 <= bytes.length) {
-          let offset = 20 + payloadLen;
-          const mediaCount = view.getUint16(offset, true);
-          offset += 2;
+        const mediaStart = offset + payloadLen;
+        if (isV2 && mediaStart + 2 <= bytes.length) {
+          let mOff = mediaStart;
+          const mediaCount = view.getUint16(mOff, true);
+          mOff += 2;
           if (mediaCount > 0) {
             const decoder = new TextDecoder();
             const blobUrls = new Array(mediaCount);
-            for (let i = 0; i < mediaCount && offset + 5 <= bytes.length; i++) {
-              const mimeLen = bytes[offset++];
-              const mime = decoder.decode(bytes.subarray(offset, offset + mimeLen)) || "application/octet-stream";
-              offset += mimeLen;
-              const dataLen = view.getUint32(offset, true);
-              offset += 4;
-              const chunk = bytes.subarray(offset, offset + dataLen);
-              offset += dataLen;
+            for (let i = 0; i < mediaCount && mOff + 5 <= bytes.length; i++) {
+              const mimeLen = bytes[mOff++];
+              const mime = decoder.decode(bytes.subarray(mOff, mOff + mimeLen)) || "application/octet-stream";
+              mOff += mimeLen;
+              const dataLen = view.getUint32(mOff, true);
+              mOff += 4;
+              const chunk = bytes.subarray(mOff, mOff + dataLen);
+              mOff += dataLen;
               blobUrls[i] = URL.createObjectURL(new Blob([chunk], { type: mime }));
             }
             const patchRefs = (node) => {

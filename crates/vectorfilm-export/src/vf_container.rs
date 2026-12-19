@@ -28,6 +28,9 @@ use std::path::Path;
 pub const VF_MAGIC_V1: &[u8; 4] = b"VF01";
 pub const VF_MAGIC_V2: &[u8; 4] = b"VF02";
 pub const VF_FLAG_ZLIB: u8 = 0x01;
+/// Header-embedded cover thumbnail (`mime_len: u8` + `mime_utf8` + `data_len: u32` + raw WebP/PNG bytes)
+/// stored immediately after the 20-byte header and BEFORE compressed scene JSON for O(1) zero-decompression extraction.
+pub const VF_FLAG_HAS_COVER: u8 = 0x02;
 pub const VF_HEADER_LEN: usize = 20;
 
 #[derive(Debug, Clone)]
@@ -192,6 +195,18 @@ pub fn export_vf_bytes_with_media(
     in_memory_media: &HashMap<String, (String, Vec<u8>)>,
     fps: f32,
 ) -> Result<(Vec<u8>, VfExportStats), ExportError> {
+    export_vf_bytes_with_cover(raw_project, asset_base_dir, in_memory_media, fps, None)
+}
+
+/// Encodes a VectorFilm scene JSON + in-memory media + optional header-embedded cover image
+/// (`(mime, raw_bytes)`, e.g. `("image/webp", bytes)` or `("image/png", bytes)`) into `VF02`.
+pub fn export_vf_bytes_with_cover(
+    raw_project: &serde_json::Value,
+    asset_base_dir: &Path,
+    in_memory_media: &HashMap<String, (String, Vec<u8>)>,
+    fps: f32,
+    cover: Option<(&str, &[u8])>,
+) -> Result<(Vec<u8>, VfExportStats), ExportError> {
     if !fps.is_finite() || fps <= 0.0 {
         return Err(ExportError::InvalidFps(fps));
     }
@@ -333,15 +348,25 @@ pub fn export_vf_bytes_with_media(
     let compressed = encoder.finish()?;
 
     let media_bytes_total: usize = media_chunks.iter().map(|(_, b)| b.len()).sum();
-    let mut out = Vec::with_capacity(VF_HEADER_LEN + compressed.len() + media_bytes_total + 64);
+    let cover_extra = cover.map(|(m, b)| 1 + m.len().min(255) + 4 + b.len()).unwrap_or(0);
+    let mut out = Vec::with_capacity(VF_HEADER_LEN + cover_extra + compressed.len() + media_bytes_total + 64);
+    let flags = VF_FLAG_ZLIB | if cover.is_some() { VF_FLAG_HAS_COVER } else { 0 };
     out.extend_from_slice(VF_MAGIC_V2);
-    out.push(VF_FLAG_ZLIB);
+    out.push(flags);
     out.push(0); // reserved
     out.extend_from_slice(&width.to_le_bytes());
     out.extend_from_slice(&height.to_le_bytes());
     out.extend_from_slice(&fps_x100.to_le_bytes());
     out.extend_from_slice(&duration_ms.to_le_bytes());
     out.extend_from_slice(&(compressed.len() as u32).to_le_bytes());
+    if let Some((cover_mime, cover_bytes)) = cover {
+        let mb = cover_mime.as_bytes();
+        let mlen = mb.len().min(255) as u8;
+        out.push(mlen);
+        out.extend_from_slice(&mb[..mlen as usize]);
+        out.extend_from_slice(&(cover_bytes.len() as u32).to_le_bytes());
+        out.extend_from_slice(cover_bytes);
+    }
     out.extend_from_slice(&compressed);
 
     // Append Zero-Base64 Raw Binary Media Table
@@ -459,9 +484,15 @@ pub fn strip_default_json_fields(v: &mut serde_json::Value) {
     }
 }
 
-/// Decodes a `VF01` or `VF02` `.vf` binary container back into its native scene JSON value
-/// (plus raw binary media chunks for `VF02`).
-pub fn decode_vf_bytes(bytes: &[u8]) -> Result<serde_json::Value, ExportError> {
+/// Extracts the header-embedded cover image `(mime, bytes)` from a `VF02` container
+/// in O(1) without decompressing the scene JSON. Also accepts `.vf.png` / `.vf.webp` live images.
+pub fn extract_vf_cover(bytes: &[u8]) -> Result<Option<(String, Vec<u8>)>, ExportError> {
+    if bytes.len() >= 8 && &bytes[0..8] == b"\x89PNG\r\n\x1a\n" {
+        return Ok(Some(("image/png".to_string(), bytes.to_vec())));
+    }
+    if bytes.len() >= 12 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        return Ok(Some(("image/webp".to_string(), bytes.to_vec())));
+    }
     if bytes.len() < VF_HEADER_LEN || (&bytes[0..4] != VF_MAGIC_V1 && &bytes[0..4] != VF_MAGIC_V2) {
         return Err(ExportError::Io(std::io::Error::new(
             std::io::ErrorKind::InvalidData,
@@ -469,14 +500,203 @@ pub fn decode_vf_bytes(bytes: &[u8]) -> Result<serde_json::Value, ExportError> {
         )));
     }
     let flags = bytes[4];
-    let payload_len = u32::from_le_bytes([bytes[16], bytes[17], bytes[18], bytes[19]]) as usize;
-    if VF_HEADER_LEN + payload_len > bytes.len() {
+    if (flags & VF_FLAG_HAS_COVER) == 0 {
+        return Ok(None);
+    }
+    let mut off = VF_HEADER_LEN;
+    if off >= bytes.len() {
+        return Err(ExportError::Io(std::io::Error::new(
+            std::io::ErrorKind::UnexpectedEof,
+            "truncated VF cover mime length",
+        )));
+    }
+    let mlen = bytes[off] as usize;
+    off += 1;
+    if off + mlen + 4 > bytes.len() {
+        return Err(ExportError::Io(std::io::Error::new(
+            std::io::ErrorKind::UnexpectedEof,
+            "truncated VF cover header",
+        )));
+    }
+    let mime = String::from_utf8_lossy(&bytes[off..off + mlen]).to_string();
+    off += mlen;
+    let dlen = u32::from_le_bytes([bytes[off], bytes[off + 1], bytes[off + 2], bytes[off + 3]]) as usize;
+    off += 4;
+    if off + dlen > bytes.len() {
+        return Err(ExportError::Io(std::io::Error::new(
+            std::io::ErrorKind::UnexpectedEof,
+            "truncated VF cover data",
+        )));
+    }
+    Ok(Some((mime, bytes[off..off + dlen].to_vec())))
+}
+
+fn png_crc32(chunk_type: &[u8; 4], data: &[u8]) -> u32 {
+    let mut crc: u32 = 0xFFFF_FFFF;
+    for &b in chunk_type.iter().chain(data.iter()) {
+        crc ^= b as u32;
+        for _ in 0..8 {
+            if (crc & 1) != 0 {
+                crc = (crc >> 1) ^ 0xEDB8_8320;
+            } else {
+                crc >>= 1;
+            }
+        }
+    }
+    !crc
+}
+
+/// Wraps a `VF02` binary inside a standard PNG image (`vf02` ancillary chunk before `IEND`).
+/// Displays as a normal PNG cover image everywhere (OS, Web `<img>`, WeChat, iOS Photos),
+/// and plays as 60fps interactive vector animation in VectorFilm / VectorReel.
+pub fn encode_live_png(png_bytes: &[u8], vf_bytes: &[u8]) -> Result<Vec<u8>, ExportError> {
+    if png_bytes.len() < 20 || &png_bytes[0..8] != b"\x89PNG\r\n\x1a\n" {
+        return Err(ExportError::Io(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "invalid PNG header for live vector image",
+        )));
+    }
+    let mut pos = 8usize;
+    let mut iend_pos = None;
+    while pos + 12 <= png_bytes.len() {
+        let len = u32::from_be_bytes([
+            png_bytes[pos],
+            png_bytes[pos + 1],
+            png_bytes[pos + 2],
+            png_bytes[pos + 3],
+        ]) as usize;
+        let ctype = &png_bytes[pos + 4..pos + 8];
+        if ctype == b"IEND" {
+            iend_pos = Some(pos);
+            break;
+        }
+        pos = pos.saturating_add(12 + len);
+    }
+    let insert_at = iend_pos.ok_or_else(|| {
+        ExportError::Io(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "PNG missing IEND chunk",
+        ))
+    })?;
+
+    let mut out = Vec::with_capacity(png_bytes.len() + vf_bytes.len() + 12);
+    out.extend_from_slice(&png_bytes[..insert_at]);
+    out.extend_from_slice(&(vf_bytes.len() as u32).to_be_bytes());
+    out.extend_from_slice(b"vf02");
+    out.extend_from_slice(vf_bytes);
+    out.extend_from_slice(&png_crc32(b"vf02", vf_bytes).to_be_bytes());
+    out.extend_from_slice(&png_bytes[insert_at..]);
+    Ok(out)
+}
+
+/// Wraps a `VF02` binary inside a standard WebP image (`VF02` RIFF chunk appended at tail).
+pub fn encode_live_webp(webp_bytes: &[u8], vf_bytes: &[u8]) -> Result<Vec<u8>, ExportError> {
+    if webp_bytes.len() < 12 || &webp_bytes[0..4] != b"RIFF" || &webp_bytes[8..12] != b"WEBP" {
+        return Err(ExportError::Io(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "invalid WebP RIFF header for live vector image",
+        )));
+    }
+    let pad = vf_bytes.len() & 1;
+    let mut out = Vec::with_capacity(webp_bytes.len() + 8 + vf_bytes.len() + pad);
+    out.extend_from_slice(webp_bytes);
+    // Ensure existing RIFF body is even-aligned before appending chunk
+    if (out.len() & 1) == 1 {
+        out.push(0);
+    }
+    out.extend_from_slice(b"VF02");
+    out.extend_from_slice(&(vf_bytes.len() as u32).to_le_bytes());
+    out.extend_from_slice(vf_bytes);
+    if pad == 1 {
+        out.push(0);
+    }
+    let riff_size = (out.len() - 8) as u32;
+    out[4..8].copy_from_slice(&riff_size.to_le_bytes());
+    Ok(out)
+}
+
+/// Extracts an embedded `VF02` binary from either a `.vf.png` (`vf02` chunk) or `.vf.webp` (`VF02` RIFF chunk).
+pub fn extract_vf_from_live_image(bytes: &[u8]) -> Option<Vec<u8>> {
+    if bytes.len() >= 20 && &bytes[0..8] == b"\x89PNG\r\n\x1a\n" {
+        let mut pos = 8usize;
+        while pos + 12 <= bytes.len() {
+            let len = u32::from_be_bytes([bytes[pos], bytes[pos + 1], bytes[pos + 2], bytes[pos + 3]]) as usize;
+            let ctype = &bytes[pos + 4..pos + 8];
+            if pos + 12 + len > bytes.len() {
+                break;
+            }
+            if ctype == b"vf02" {
+                return Some(bytes[pos + 8..pos + 8 + len].to_vec());
+            }
+            if ctype == b"IEND" {
+                break;
+            }
+            pos += 12 + len;
+        }
+        return None;
+    }
+    if bytes.len() >= 20 && &bytes[0..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        let mut pos = 12usize;
+        while pos + 8 <= bytes.len() {
+            let ctype = &bytes[pos..pos + 4];
+            let len = u32::from_le_bytes([bytes[pos + 4], bytes[pos + 5], bytes[pos + 6], bytes[pos + 7]]) as usize;
+            if pos + 8 + len > bytes.len() {
+                break;
+            }
+            if ctype == b"VF02" {
+                return Some(bytes[pos + 8..pos + 8 + len].to_vec());
+            }
+            pos += 8 + len + (len & 1);
+        }
+    }
+    None
+}
+
+/// Decodes a `VF01`/`VF02` `.vf` binary container (or `.vf.png`/`.vf.webp` live image)
+/// back into its native scene JSON value.
+pub fn decode_vf_bytes(bytes: &[u8]) -> Result<serde_json::Value, ExportError> {
+    let owned;
+    let buf = if let Some(inner) = extract_vf_from_live_image(bytes) {
+        owned = inner;
+        owned.as_slice()
+    } else {
+        bytes
+    };
+    if buf.len() < VF_HEADER_LEN || (&buf[0..4] != VF_MAGIC_V1 && &buf[0..4] != VF_MAGIC_V2) {
+        return Err(ExportError::Io(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "invalid VF01/VF02 container header",
+        )));
+    }
+    let flags = buf[4];
+    let payload_len = u32::from_le_bytes([buf[16], buf[17], buf[18], buf[19]]) as usize;
+    let mut off = VF_HEADER_LEN;
+    if (flags & VF_FLAG_HAS_COVER) != 0 {
+        if off >= buf.len() {
+            return Err(ExportError::Io(std::io::Error::new(
+                std::io::ErrorKind::UnexpectedEof,
+                "truncated VF cover",
+            )));
+        }
+        let mlen = buf[off] as usize;
+        off += 1;
+        if off + mlen + 4 > buf.len() {
+            return Err(ExportError::Io(std::io::Error::new(
+                std::io::ErrorKind::UnexpectedEof,
+                "truncated VF cover header",
+            )));
+        }
+        off += mlen;
+        let dlen = u32::from_le_bytes([buf[off], buf[off + 1], buf[off + 2], buf[off + 3]]) as usize;
+        off += 4 + dlen;
+    }
+    if off + payload_len > buf.len() {
         return Err(ExportError::Io(std::io::Error::new(
             std::io::ErrorKind::UnexpectedEof,
             "truncated VF payload",
         )));
     }
-    let payload = &bytes[VF_HEADER_LEN..VF_HEADER_LEN + payload_len];
+    let payload = &buf[off..off + payload_len];
     let json_bytes = if (flags & VF_FLAG_ZLIB) != 0 {
         let mut decoder = ZlibDecoder::new(payload);
         let mut out = Vec::new();
@@ -529,5 +749,54 @@ mod tests {
         let decoded = decode_vf_bytes(&bytes).expect("decode_vf");
         assert_eq!(decoded["project"], "vf02_demo");
         assert_eq!(decoded["audio"][0]["source"], "vf://0");
+        assert!(extract_vf_cover(&bytes).unwrap().is_none());
+    }
+
+    #[test]
+    fn encodes_vf02_with_cover_and_live_png_webp_polyglots() {
+        let sample = serde_json::json!({
+            "schema": "vectorfilm.scene/1.0",
+            "project": "cover_live_demo",
+            "duration": 2.0,
+            "canvas": { "width": 720, "height": 1280, "background": [0, 0, 0, 255] },
+            "shots": [{ "id": "s1", "start": 0.0, "duration": 2.0, "layers": [] }]
+        });
+        let fake_webp = b"RIFF\x10\x00\x00\x00WEBPVP8 \x04\x00\x00\x00ABCD";
+        let (vf_with_cover, _) = export_vf_bytes_with_cover(
+            &sample,
+            Path::new("."),
+            &HashMap::new(),
+            24.0,
+            Some(("image/webp", fake_webp)),
+        )
+        .expect("export with cover");
+        assert_eq!(vf_with_cover[4], VF_FLAG_ZLIB | VF_FLAG_HAS_COVER);
+
+        // Zero-decompression cover extraction
+        let (mime, cov) = extract_vf_cover(&vf_with_cover).unwrap().expect("cover");
+        assert_eq!(mime, "image/webp");
+        assert_eq!(cov, fake_webp);
+
+        // Decode scene transparently skipping cover
+        let decoded = decode_vf_bytes(&vf_with_cover).expect("decode with cover");
+        assert_eq!(decoded["project"], "cover_live_demo");
+
+        // Live WebP polyglot roundtrip
+        let live_webp = encode_live_webp(fake_webp, &vf_with_cover).expect("live webp");
+        assert_eq!(&live_webp[0..4], b"RIFF");
+        assert_eq!(&live_webp[8..12], b"WEBP");
+        let dec_webp = decode_vf_bytes(&live_webp).expect("decode live webp");
+        assert_eq!(dec_webp["project"], "cover_live_demo");
+
+        // Live PNG polyglot roundtrip (minimal valid 1x1 PNG header + IEND)
+        let mut min_png = Vec::new();
+        min_png.extend_from_slice(b"\x89PNG\r\n\x1a\n");
+        min_png.extend_from_slice(&0u32.to_be_bytes());
+        min_png.extend_from_slice(b"IEND");
+        min_png.extend_from_slice(&png_crc32(b"IEND", &[]).to_be_bytes());
+        let live_png = encode_live_png(&min_png, &vf_with_cover).expect("live png");
+        assert_eq!(&live_png[0..8], b"\x89PNG\r\n\x1a\n");
+        let dec_png = decode_vf_bytes(&live_png).expect("decode live png");
+        assert_eq!(dec_png["project"], "cover_live_demo");
     }
 }

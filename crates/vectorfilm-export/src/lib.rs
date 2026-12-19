@@ -1,8 +1,77 @@
 pub mod vf_container;
 pub use vf_container::{
-    decode_vf_bytes, export_vf, export_vf_bytes, export_vf_bytes_with_media, export_vf_with_media,
-    inline_media_into_json, VfExportStats,
+    decode_vf_bytes, encode_live_png, encode_live_webp, export_vf, export_vf_bytes,
+    export_vf_bytes_with_cover, export_vf_bytes_with_media, export_vf_with_media,
+    extract_vf_cover, extract_vf_from_live_image, inline_media_into_json, VfExportStats,
 };
+
+/// Renders a cover frame at `cover_time` (clamped to project duration) and writes a `VF02` `.vf`
+/// file with the PNG cover embedded right after the 20-byte header for O(1) thumbnail extraction.
+pub fn export_vf_with_rendered_cover<R: VectorRenderer + ?Sized>(
+    project: &Project,
+    raw_project: &serde_json::Value,
+    renderer: &mut R,
+    asset_base_dir: &Path,
+    fps: f32,
+    cover_time: f32,
+    output_path: &Path,
+) -> Result<VfExportStats, ExportError> {
+    let t = cover_time.clamp(0.0, project.duration.max(0.0));
+    let scene = project.evaluate_at(t);
+    let pixmap = renderer.render_scene(&scene, None)?;
+    let cover_png = pixmap
+        .encode_png()
+        .map_err(|e| ExportError::Io(std::io::Error::new(std::io::ErrorKind::Other, e.to_string())))?;
+    let (bytes, stats) = export_vf_bytes_with_cover(
+        raw_project,
+        asset_base_dir,
+        &std::collections::HashMap::new(),
+        fps,
+        Some(("image/png", &cover_png)),
+    )?;
+    if let Some(parent) = output_path.parent() {
+        if !parent.as_os_str().is_empty() {
+            fs::create_dir_all(parent)?;
+        }
+    }
+    fs::write(output_path, &bytes)?;
+    Ok(stats)
+}
+
+/// Renders a cover frame at `cover_time` and writes a `.vf.png` Live Vector Image polyglot:
+/// displays as a normal crisp PNG image everywhere, and plays as 60fps interactive vector animation
+/// in VectorFilm / VectorReel.
+pub fn export_live_png_project<R: VectorRenderer + ?Sized>(
+    project: &Project,
+    raw_project: &serde_json::Value,
+    renderer: &mut R,
+    asset_base_dir: &Path,
+    fps: f32,
+    cover_time: f32,
+    output_path: &Path,
+) -> Result<VfExportStats, ExportError> {
+    let t = cover_time.clamp(0.0, project.duration.max(0.0));
+    let scene = project.evaluate_at(t);
+    let pixmap = renderer.render_scene(&scene, None)?;
+    let cover_png = pixmap
+        .encode_png()
+        .map_err(|e| ExportError::Io(std::io::Error::new(std::io::ErrorKind::Other, e.to_string())))?;
+    let (vf_bytes, mut stats) = export_vf_bytes_with_media(
+        raw_project,
+        asset_base_dir,
+        &std::collections::HashMap::new(),
+        fps,
+    )?;
+    let live_png = encode_live_png(&cover_png, &vf_bytes)?;
+    if let Some(parent) = output_path.parent() {
+        if !parent.as_os_str().is_empty() {
+            fs::create_dir_all(parent)?;
+        }
+    }
+    fs::write(output_path, &live_png)?;
+    stats.total_bytes = live_png.len();
+    Ok(stats)
+}
 
 use gif::{Encoder, Frame, Repeat};
 use std::fs::{self, File};

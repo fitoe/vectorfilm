@@ -17,7 +17,8 @@ use vectorfilm_ai::{
 };
 use vectorfilm_core::Project;
 use vectorfilm_export::{
-    export_gif, export_lottie, export_vf_with_media, export_video_ffmpeg,
+    export_gif, export_live_png_project, export_lottie, export_vf_bytes_with_cover,
+    export_video_ffmpeg,
     export_web_bundle_json, inline_media_into_json,
 };
 use vectorfilm_render::gpu::WgpuRenderer;
@@ -548,19 +549,58 @@ fn run(args: Args) -> Result<(), String> {
                 {
                     return Err("SWF plugin is not enabled (rebuild with --features plugin-swf)".to_string());
                 }
-            } else if ext == "vf" {
+            } else if out.to_string_lossy().to_ascii_lowercase().ends_with(".vf.png") {
                 let raw_val = load_raw();
-                let stats = export_vf_with_media(
+                let cover_t = (project.duration * 0.25).min(0.5);
+                let stats = export_live_png_project(
+                    &project,
                     &raw_val,
+                    renderer.as_mut(),
                     project_base_dir(&file),
-                    &in_mem_media,
                     fps,
+                    cover_t,
                     &out,
                 )
                 .map_err(|e| e.to_string())?;
                 println!(
-                    "encoded VF02 binary container: {}B scene + {} media chunks ({}B raw) = {}B total",
+                    "encoded Live Vector PNG (.vf.png): cover + {}B VF02 scene = {}B total",
                     stats.compressed_bytes,
+                    stats.total_bytes
+                );
+                stats.frames
+            } else if ext == "vf" {
+                let raw_val = load_raw();
+                let include_cover = std::env::var("VECTORFILM_VF_COVER")
+                    .map(|v| v != "0" && !v.eq_ignore_ascii_case("false"))
+                    .unwrap_or(true);
+                let cover_png_opt = if include_cover {
+                    let cover_t = (project.duration * 0.25).min(0.5);
+                    let scene = project.evaluate_at(cover_t);
+                    renderer
+                        .render_scene(&scene, None)
+                        .ok()
+                        .and_then(|pm| pm.encode_png().ok())
+                } else {
+                    None
+                };
+                let (vf_bytes, stats) = export_vf_bytes_with_cover(
+                    &raw_val,
+                    project_base_dir(&file),
+                    &in_mem_media,
+                    fps,
+                    cover_png_opt.as_deref().map(|b| ("image/png", b)),
+                )
+                .map_err(|e| e.to_string())?;
+                if let Some(parent) = out.parent() {
+                    if !parent.as_os_str().is_empty() {
+                        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+                    }
+                }
+                std::fs::write(&out, &vf_bytes).map_err(|e| e.to_string())?;
+                println!(
+                    "encoded VF02 binary container: {}B scene + cover({}) + {} media chunks ({}B raw) = {}B total",
+                    stats.compressed_bytes,
+                    cover_png_opt.as_ref().map(|b| b.len()).unwrap_or(0),
                     stats.media_chunks,
                     stats.media_bytes,
                     stats.total_bytes
