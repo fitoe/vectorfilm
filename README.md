@@ -8,7 +8,7 @@ AI 时代的原生纯矢量 2.5D 物理与交互动画引擎（**Rust + WebGPU**
 
 ## 核心特性（v0.4.0）
 
-- **双向无损 SWF 编译（FWS / CWS / ZWS）**：纯 Rust 完整解析 `DefineShape 1–4`（双填充拼合相对路径量化）、`DefineMorphShape`、`DefineSprite`、`PlaceObject 2/3`（2D Skew / CXFORM / 混合模式 / `clip_depth` 遮罩 / DropShadow·Blur·Glow 滤镜）、`DefineButton2`、`DefineEditText`、`DefineFont 1–3 + GlyphRun` 紧凑共享字形、ADPCM/MP3 音频与内嵌 FLV/VP6 视频，并支持纯 Rust 反向导出标准 `CWS` SWF v10。
+- **双向无损 SWF 编译（FWS / CWS / ZWS · AS1/2/3 转译）**：纯 Rust 完整解析 `DefineShape 1–4`（双填充拼合相对路径量化）、`DefineMorphShape`、`DefineSprite`、`PlaceObject 2/3`（2D Skew / CXFORM / 混合模式 / `clip_depth` 遮罩 / DropShadow·Blur·Glow 滤镜）、`DefineButton2`、`DoAction`（AS1/2）与 **`DoABC` / `SymbolClass`（AS3 AVM2 静态转译 → 原生 `VF-Action`）**、`DefineEditText`、`DefineFont 1–3 + GlyphRun` 紧凑共享字形、ADPCM/MP3 音频与内嵌 FLV/VP6 视频，并支持纯 Rust 反向导出标准 `CWS` SWF v10。
 - **`VF02` 零 Base64 二进制格式 + `<vf-player>`（npm `@vectorfilm/player`）**：默认字段裁剪 + zlib 压缩场景 + 多核并行转码的裸二进制 WebP / MP3 / MP4·WebM 媒体表；配套零依赖 `<vf-player>` HTML5 Web Component（支持 ESM / IIFE / React / Vue 3 / TypeScript，原生 `DecompressionStream` + 零拷贝 `Blob` URL + 2× Retina `cacheAsBitmap`）。
 - **原生零 `eval` `VF-Action` + Rive 级 State Machine & Data Binding**：声明式交互（Pointer Events、拖拽、WASD、通配符 AABB 碰撞、物理、定时器、存档）+ 多层级状态机（Override/Additive 混合、平滑过渡、1D 混合树）+ 宿主业务数据绑定（`bindData`）+ `WeightedMesh` 多骨线性混合蒙皮 + WebAudio 三轨总线（`bgm` / `sfx` / `voice`）与低延迟 SFX 池。
 - **8-Crate 跨端 Rust 架构（WASM + C-ABI FFI）**：新增 `vectorfilm-wasm`（浏览器统一求值/SWF/迁移核心）与 `vectorfilm-ffi`（标准 C 头文件，面向 iOS / Android / Flutter / React Native），全工作区 **50 项单元测试全绿**。

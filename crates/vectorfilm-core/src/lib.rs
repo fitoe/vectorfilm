@@ -14,6 +14,7 @@ pub mod physics;
 pub mod rig;
 pub mod state_machine;
 pub mod stream;
+pub mod swf_abc;
 pub mod swf_import;
 pub mod vector;
 pub mod vfpack;

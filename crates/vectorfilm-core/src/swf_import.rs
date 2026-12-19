@@ -158,6 +158,8 @@ pub fn import_swf_bytes(
         images: BTreeMap::new(),
         fonts: HashMap::new(),
         glyph_fonts: HashMap::new(),
+        symbol_classes: HashMap::new(),
+        abc_blocks: Vec::new(),
         audio_tracks: Vec::new(),
         shape_count: 0,
         morph_count: 0,
@@ -183,7 +185,65 @@ pub fn import_swf_bytes(
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| "swf_stage".to_string());
 
-    let main_layer_count = main_timeline.layers.len();
+    // Apply transpiled AS3 DoABC actions (frame scripts, instance listeners, drag, tick, key)
+    let mut main_on_enter = main_timeline.on_enter;
+    let mut main_on_tick: Vec<InteractiveAction> = Vec::new();
+    let mut main_on_key: Vec<crate::interactive::KeyTrigger> = Vec::new();
+    let mut main_layers = main_timeline.layers;
+    for abc in ctx.abc_blocks {
+        if let Some(f0) = abc.frame_actions.get(&0) {
+            ctx.action_count += f0.len();
+            main_on_enter.extend(f0.clone());
+        }
+        if !abc.on_tick.is_empty() {
+            ctx.action_count += abc.on_tick.len();
+            main_on_tick.extend(abc.on_tick);
+        }
+        if !abc.on_key_down.is_empty() {
+            ctx.action_count += abc.on_key_down.len();
+            main_on_key.push(crate::interactive::KeyTrigger {
+                key: "*".to_string(),
+                event: "down".to_string(),
+                actions: abc.on_key_down,
+            });
+        }
+        for ((inst_name, ev_kind), acts) in abc.instance_events {
+            if acts.is_empty() {
+                continue;
+            }
+            if let Some(layer) = main_layers.iter_mut().find(|l| {
+                l.id == inst_name || l.id.ends_with(&format!("_{inst_name}"))
+            }) {
+                ctx.action_count += acts.len();
+                let inter = layer.interaction.get_or_insert_with(|| LayerInteraction {
+                    cursor: Some("pointer".to_string()),
+                    ..Default::default()
+                });
+                match ev_kind.as_str() {
+                    "click" => inter.on_click.extend(acts),
+                    "down" => inter.on_press.extend(acts),
+                    "up" => inter.on_release.extend(acts),
+                    "hover_in" => inter.on_hover_in.extend(acts),
+                    "hover_out" => inter.on_hover_out.extend(acts),
+                    _ => {}
+                }
+            }
+        }
+        for drag_inst in abc.draggable_instances {
+            if let Some(layer) = main_layers.iter_mut().find(|l| {
+                l.id == drag_inst || l.id.ends_with(&format!("_{drag_inst}"))
+            }) {
+                let inter = layer.interaction.get_or_insert_with(|| LayerInteraction {
+                    cursor: Some("grab".to_string()),
+                    ..Default::default()
+                });
+                inter.draggable = true;
+                ctx.action_count += 1;
+            }
+        }
+    }
+
+    let main_layer_count = main_layers.len();
     let mut extracted_audio: Vec<SwfExtractedAudio> = ctx.sounds.into_values().collect();
     // Finalize timeline Stream Sound (Tags 18/45 + 19)
     if let Some(stream) = ctx.stream_audio.take() {
@@ -235,12 +295,12 @@ pub fn import_swf_bytes(
             physics_world: None,
             post_process: None,
             camera_shake: None,
-            on_enter: main_timeline.on_enter,
+            on_enter: main_on_enter,
             on_exit: Vec::new(),
-            on_key: Vec::new(),
+            on_key: main_on_key,
             on_event: Vec::new(),
-            on_tick: Vec::new(),
-            layers: main_timeline.layers,
+            on_tick: main_on_tick,
+            layers: main_layers,
         }],
     };
 
@@ -361,6 +421,8 @@ struct SwfDecodeContext {
     images: BTreeMap<u16, SwfExtractedImage>,
     fonts: HashMap<u16, SwfFontDef>,
     glyph_fonts: HashMap<String, HashMap<String, String>>,
+    symbol_classes: HashMap<u16, String>,
+    abc_blocks: Vec<crate::swf_abc::TranspiledAbc>,
     audio_tracks: Vec<AudioTrack>,
     shape_count: usize,
     morph_count: usize,
@@ -712,6 +774,20 @@ fn parse_timeline_tags(
                 let acts = parse_avm1_actions(tag_bytes, ctx.fps);
                 ctx.action_count += acts.len();
                 on_enter.extend(acts);
+            }
+            72 | 82 => {
+                // DoABC (Tag 72) / DoABC2 (Tag 82) — AS3 AVM2 bytecode -> native VF-Action
+                let abc = crate::swf_abc::parse_and_transpile_do_abc(
+                    tag_bytes,
+                    tag_code == 82,
+                    ctx.fps,
+                );
+                ctx.abc_blocks.push(abc);
+            }
+            76 => {
+                // SymbolClass — maps SWF character IDs to AS3 class names
+                ctx.symbol_classes
+                    .extend(crate::swf_abc::parse_symbol_class(tag_bytes));
             }
             14 if is_root => {
                 // DefineSound (MP3 or uncompressed PCM -> WAV)
