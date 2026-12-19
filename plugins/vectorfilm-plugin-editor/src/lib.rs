@@ -7,16 +7,27 @@
 //! - Snapshot-backed unlimited Undo/Redo command engine
 //! - Direct export to standalone SVG and native `vectorfilm_core::Project`
 
+pub mod color;
 pub mod command;
+pub mod effects;
 pub mod model;
 pub mod ops;
+pub mod pdf_export;
+pub mod rpc;
 
+pub use color::{default_cmyk_palette, hex_to_rgba, lerp_rgba, rgba_to_hex, CmykColor, Swatch};
 pub use command::{EditorCommand, EditorEngine};
+pub use effects::{
+    apply_envelope_quad, apply_shaping, fit_text_to_path, generate_blend, generate_contour,
+    generate_extrude, PathGlyph, ShapingMode,
+};
 pub use model::{BezierNode, EditablePath, EditorDocument, NodeType, ObjectKind, ObjectStyle, SceneObject, Unit};
 pub use ops::{
     align_selection, boolean_op, fit_freehand_stroke, insert_node_at_t, move_node_anchor,
     move_node_handle, offset_path, snap_point, AlignMode, BooleanOp, HandleSide, SnapGuide,
 };
+pub use pdf_export::export_pdf_bytes;
+pub use rpc::{EditorSession, PageSlot};
 
 /// Embedded CorelDRAW-style Web Workbench HTML (zero external dependencies).
 pub const EDITOR_WEB_HTML: &str = include_str!("../web/index.html");
@@ -125,5 +136,29 @@ mod tests {
         assert_eq!(curve.nodes.len(), 4);
         let expanded = offset_path(&curve, 5.0);
         assert_eq!(expanded.nodes.len(), 4);
+    }
+
+    #[test]
+    fn coreldraw_effects_cmyk_pdf_and_rpc_session_work() {
+        let cmyk = CmykColor::from_rgba([0, 160, 233, 255]);
+        let back = cmyk.to_rgba(255);
+        assert!(back[0] <= 2 && (back[1] as i32 - 160).abs() <= 2);
+
+        let mut sess = EditorSession::default();
+        let snap = sess.dispatch("get_state", &serde_json::json!({})).unwrap();
+        assert_eq!(snap["objects"].as_array().unwrap().len(), 2);
+
+        // Blend & Contour & Extrude & Multi-page via RPC
+        sess.dispatch("select", &serde_json::json!({ "ids": ["obj_1", "obj_2"] })).unwrap();
+        let blended = sess.dispatch("effect_blend", &serde_json::json!({ "steps": 4 })).unwrap();
+        assert_eq!(blended["objects"].as_array().unwrap().len(), 6);
+
+        let pdf = export_pdf_bytes(&sess.engine.doc, true);
+        assert!(pdf.starts_with(b"%PDF-1.4"));
+        assert!(String::from_utf8_lossy(&pdf).contains("%%EOF"));
+
+        let p2 = sess.dispatch("add_page", &serde_json::json!({})).unwrap();
+        assert_eq!(p2["pages"].as_array().unwrap().len(), 2);
+        assert_eq!(p2["active_page"], 1);
     }
 }
