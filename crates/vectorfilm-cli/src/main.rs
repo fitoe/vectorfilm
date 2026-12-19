@@ -305,6 +305,11 @@ enum Command {
         #[arg(long)]
         format: Option<String>,
     },
+    /// Launch the optional CorelDRAW-style Vector Editor workbench in the browser (requires --features plugin-editor).
+    Draw {
+        #[arg(long, default_value_t = 7979)]
+        port: u16,
+    },
     /// Run a JSON-RPC 2.0 MCP server over stdio for AI agents.
     Mcp,
 }
@@ -1474,6 +1479,40 @@ fn run(args: Args) -> Result<(), String> {
                 serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?
             );
             Ok(())
+        }
+        Command::Draw { port } => {
+            #[cfg(feature = "plugin-editor")]
+            {
+                use std::io::{Read, Write};
+                let addr = format!("127.0.0.1:{port}");
+                let listener = std::net::TcpListener::bind(&addr)
+                    .map_err(|e| format!("bind {addr}: {e}"))?;
+                println!("VectorFilm Draw (CorelDRAW-style Editor) listening on http://{addr}");
+                for stream in listener.incoming().flatten() {
+                    let mut stream = stream;
+                    let mut buf = [0u8; 2048];
+                    let n = stream.read(&mut buf).unwrap_or(0);
+                    let req = String::from_utf8_lossy(&buf[..n]);
+                    let path = req.split_whitespace().nth(1).unwrap_or("/");
+                    let (ct, body) = if path.ends_with("editor-app.js") {
+                        ("application/javascript; charset=utf-8", vectorfilm_plugin_editor::EDITOR_WEB_JS)
+                    } else {
+                        ("text/html; charset=utf-8", vectorfilm_plugin_editor::EDITOR_WEB_HTML)
+                    };
+                    let resp = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: {ct}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                        body.len()
+                    );
+                    let _ = stream.write_all(resp.as_bytes());
+                    let _ = stream.write_all(body.as_bytes());
+                }
+                Ok(())
+            }
+            #[cfg(not(feature = "plugin-editor"))]
+            {
+                let _ = port;
+                Err("editor plugin not enabled (rebuild with --features plugin-editor)".to_string())
+            }
         }
         Command::Mcp => mcp::serve_stdio(),
     }

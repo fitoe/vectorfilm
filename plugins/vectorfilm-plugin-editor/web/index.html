@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>VectorFilm Draw — CorelDRAW-Style Vector Editor Framework</title>
+  <style>
+    :root {
+      --bg: #0f131c; --panel: #161b26; --panel-2: #1e2534;
+      --border: rgba(148,163,184,0.16); --accent: #3b82f6; --cyan: #38bdf8;
+      --text: #f1f5f9; --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+    body {
+      height: 100vh; display: grid; overflow: hidden;
+      grid-template-rows: 46px 1fr 26px;
+      grid-template-columns: 54px 1fr 248px;
+      background: var(--bg); color: var(--text);
+      font-family: "Inter", "Microsoft YaHei", system-ui, sans-serif; font-size: 12px;
+    }
+    header {
+      grid-column: 1 / -1; background: var(--panel); border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; padding: 0 12px; gap: 10px;
+    }
+    .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 13.5px; }
+    .logo {
+      width: 24px; height: 24px; border-radius: 6px; display: grid; place-items: center;
+      background: linear-gradient(135deg, #6366f1, #38bdf8); color: #fff; font-weight: 900;
+    }
+    .prop-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .sep { width: 1px; height: 20px; background: var(--border); margin: 0 2px; }
+    button.btn {
+      background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
+      border-radius: 6px; padding: 5px 9px; font-size: 11.5px; cursor: pointer;
+    }
+    button.btn:hover { border-color: var(--cyan); color: #fff; }
+    button.btn.primary { background: var(--accent); border-color: transparent; color: #fff; }
+    label.ctrl { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); }
+    input[type="color"] { width: 22px; height: 22px; border: none; background: transparent; cursor: pointer; }
+    input[type="number"] {
+      width: 48px; background: var(--bg); color: var(--text); border: 1px solid var(--border);
+      border-radius: 5px; padding: 3px 5px; font-size: 11.5px;
+    }
+    .toolbox {
+      background: var(--panel); border-right: 1px solid var(--border);
+      display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 0;
+    }
+    .tool-btn {
+      width: 36px; height: 36px; border-radius: 8px; border: 1px solid transparent;
+      background: transparent; color: var(--muted); font-size: 16px; cursor: pointer;
+      display: grid; place-items: center;
+    }
+    .tool-btn:hover { background: var(--panel-2); color: #fff; }
+    .tool-btn.active { background: rgba(59,130,246,0.22); border-color: var(--accent); color: #fff; }
+    .canvas-host { position: relative; overflow: hidden; background: #0b0e15; }
+    canvas#stage { width: 100%; height: 100%; display: block; cursor: crosshair; }
+    .inspector {
+      background: var(--panel); border-left: 1px solid var(--border);
+      display: flex; flex-direction: column; min-height: 0;
+    }
+    .panel-hd {
+      padding: 10px 12px; font-weight: 700; font-size: 11.5px; color: var(--muted);
+      border-bottom: 1px solid var(--border); display: flex; justify-content: space-between;
+    }
+    .layer-list { flex: 1; overflow: auto; padding: 8px; display: flex; flex-direction: column; gap: 5px; }
+    .layer-item {
+      padding: 7px 9px; border-radius: 7px; background: var(--panel-2); border: 1px solid transparent;
+      display: flex; align-items: center; justify-content: space-between; cursor: pointer;
+    }
+    .layer-item.sel { border-color: var(--cyan); background: rgba(56,189,248,0.14); }
+    .inspector-box { padding: 10px 12px; border-top: 1px solid var(--border); color: var(--muted); line-height: 1.7; }
+    footer {
+      grid-column: 1 / -1; background: #11151f; border-top: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; padding: 0 12px;
+      color: var(--muted); font-size: 11px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand"><div class="logo">V</div><span>VectorFilm Draw</span></div>
+    <div class="prop-bar">
+      <button class="btn" id="btnUndo" title="Ctrl+Z">↶ 撤销</button>
+      <button class="btn" id="btnRedo" title="Ctrl+Y">↷ 重做</button>
+      <div class="sep"></div>
+      <label class="ctrl">填充 <input type="color" id="fillColor" value="#6366f1" /></label>
+      <label class="ctrl">描边 <input type="color" id="strokeColor" value="#e2e8f0" /></label>
+      <label class="ctrl">线宽 <input type="number" id="strokeWidth" value="2" min="0" max="40" /></label>
+      <div class="sep"></div>
+      <button class="btn" id="btnToCurve" title="Ctrl+Q">转曲</button>
+      <button class="btn" id="btnWeld">布尔焊接</button>
+      <button class="btn" id="btnAlignL">左对齐</button>
+      <button class="btn" id="btnDelete">删除</button>
+      <div class="sep"></div>
+      <button class="btn" id="btnExportSvg">导出 SVG</button>
+      <button class="btn primary" id="btnExportVf">导出 VectorFilm</button>
+    </div>
+  </header>
+
+  <aside class="toolbox" id="toolbox">
+    <button class="tool-btn active" data-tool="select" title="选择工具 (V)">↖</button>
+    <button class="tool-btn" data-tool="node" title="节点/造型工具 (A)">❖</button>
+    <button class="tool-btn" data-tool="pen" title="钢笔工具 (P)">✒</button>
+    <button class="tool-btn" data-tool="rect" title="矩形工具 (R)">▭</button>
+    <button class="tool-btn" data-tool="ellipse" title="椭圆工具 (O)">◯</button>
+    <button class="tool-btn" data-tool="star" title="星形/多边形 (S)">★</button>
+    <button class="tool-btn" data-tool="freehand" title="自由手绘 (F)">〰</button>
+    <button class="tool-btn" data-tool="text" title="文字工具 (T)">T</button>
+    <button class="tool-btn" data-tool="pan" title="抓手平移 (H)">✋</button>
+  </aside>
+
+  <main class="canvas-host">
+    <canvas id="stage"></canvas>
+  </main>
+
+  <aside class="inspector">
+    <div class="panel-hd"><span>图层与对象</span><span id="objCount">0</span></div>
+    <div class="layer-list" id="layerList"></div>
+    <div class="inspector-box" id="propInfo">选择对象或在画布上拖拽绘制矢量图形。滚轮缩放画布，节点工具 (A) 可拖拽贝塞尔控制柄。</div>
+  </aside>
+
+  <footer>
+    <span id="statusTool">工具: 选择 (V)</span>
+    <span id="statusCoord">X: 0.0  Y: 0.0  |  缩放: 100%</span>
+  </footer>
+
+  <script src="./editor-app.js"></script>
+</body>
+</html>

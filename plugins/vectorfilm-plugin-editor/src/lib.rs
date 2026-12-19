@@ -1,0 +1,129 @@
+//! VectorFilm Editor Framework Plugin (CorelDRAW-style Headless Vector Graphics Kernel).
+//!
+//! Provides a UI-agnostic, pure-Rust vector design engine with:
+//! - Editable cubic Bezier paths (Cusp / Smooth / Symmetric nodes, de Casteljau subdivision)
+//! - Parametric shapes (Rect / Ellipse / Polygon / Star / Text) & Convert-to-Curves
+//! - Smart snapping with alignment guides, multi-object Align, Boolean ops, Path offset & Freehand fitting
+//! - Snapshot-backed unlimited Undo/Redo command engine
+//! - Direct export to standalone SVG and native `vectorfilm_core::Project`
+
+pub mod command;
+pub mod model;
+pub mod ops;
+
+pub use command::{EditorCommand, EditorEngine};
+pub use model::{BezierNode, EditablePath, EditorDocument, NodeType, ObjectKind, ObjectStyle, SceneObject, Unit};
+pub use ops::{
+    align_selection, boolean_op, fit_freehand_stroke, insert_node_at_t, move_node_anchor,
+    move_node_handle, offset_path, snap_point, AlignMode, BooleanOp, HandleSide, SnapGuide,
+};
+
+/// Embedded CorelDRAW-style Web Workbench HTML (zero external dependencies).
+pub const EDITOR_WEB_HTML: &str = include_str!("../web/index.html");
+/// Embedded CorelDRAW-style Web Workbench JS application.
+pub const EDITOR_WEB_JS: &str = include_str!("../web/editor-app.js");
+
+/// Extensible tool interface for building custom vertical CAD/design tools on top of `EditorEngine`.
+pub trait EditorTool: Send + Sync {
+    fn id(&self) -> &'static str;
+    fn label(&self) -> &'static str;
+    fn shortcut(&self) -> Option<char> {
+        None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bezier_node_continuity_and_subdivision_work() {
+        let mut path = EditablePath {
+            nodes: vec![
+                BezierNode {
+                    anchor: [0.0, 0.0],
+                    handle_in: [-20.0, 0.0],
+                    handle_out: [20.0, 0.0],
+                    node_type: NodeType::Symmetric,
+                },
+                BezierNode::corner(100.0, 0.0),
+            ],
+            closed: false,
+        };
+        assert!(move_node_handle(&mut path, 0, HandleSide::Out, [30.0, 10.0]));
+        assert_eq!(path.nodes[0].handle_in, [-30.0, -10.0]);
+
+        assert!(insert_node_at_t(&mut path, 0, 0.5));
+        assert_eq!(path.nodes.len(), 3);
+    }
+
+    #[test]
+    fn undo_redo_align_snap_boolean_and_exports_work() {
+        let mut eng = EditorEngine::default();
+        eng.execute(EditorCommand::AddObject(SceneObject {
+            id: "r1".into(),
+            name: "Rect 1".into(),
+            kind: ObjectKind::Rect {
+                x: 100.0,
+                y: 100.0,
+                w: 120.0,
+                h: 80.0,
+                radius: 0.0,
+            },
+            style: ObjectStyle::default(),
+            visible: true,
+            locked: false,
+        }));
+        eng.execute(EditorCommand::AddObject(SceneObject {
+            id: "r2".into(),
+            name: "Rect 2".into(),
+            kind: ObjectKind::Rect {
+                x: 160.0,
+                y: 120.0,
+                w: 120.0,
+                h: 80.0,
+                radius: 0.0,
+            },
+            style: ObjectStyle::default(),
+            visible: true,
+            locked: false,
+        }));
+
+        // Smart snap against r1 left edge (100.0)
+        eng.doc.selection = vec!["r2".into()];
+        let (snapped, guides) = snap_point(&eng.doc, 103.0, 102.0, None, 6.0);
+        assert_eq!(snapped, [100.0, 100.0]);
+        assert_eq!(guides.len(), 2);
+
+        // Boolean intersect
+        eng.doc.selection = vec!["r1".into(), "r2".into()];
+        eng.execute(EditorCommand::ApplyBoolean {
+            op: BooleanOp::Intersect,
+            result_id: "inter".into(),
+        });
+        assert!(eng.doc.objects.contains_key("inter"));
+        assert_eq!(eng.doc.objects["inter"].kind.bounds(), [160.0, 120.0, 220.0, 180.0]);
+
+        // Undo & Redo
+        assert!(eng.undo());
+        assert!(eng.doc.objects.contains_key("r1"));
+        assert!(eng.redo());
+        assert!(eng.doc.objects.contains_key("inter"));
+
+        // SVG & VectorFilm Project export
+        let svg = eng.export_svg();
+        assert!(svg.contains("<svg") && svg.contains("<path id=\"inter\""));
+        let proj = eng.export_vectorfilm_project();
+        assert_eq!(proj.symbols.len(), 1);
+        assert_eq!(proj.shots[0].layers.len(), 1);
+    }
+
+    #[test]
+    fn freehand_fit_and_offset_produce_valid_curves() {
+        let pts = vec![[0.0, 0.0], [20.0, 15.0], [50.0, 5.0], [80.0, 25.0]];
+        let curve = fit_freehand_stroke(&pts, false, 4.0);
+        assert_eq!(curve.nodes.len(), 4);
+        let expanded = offset_path(&curve, 5.0);
+        assert_eq!(expanded.nodes.len(), 4);
+    }
+}

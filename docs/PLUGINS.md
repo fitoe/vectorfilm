@@ -2,7 +2,7 @@
 
 核心引擎（`crates/`）严格保持极简，所有格式互通、设计工具桥接、AI 音频扩展、物理扩展、实时面捕、多人协同与跨端 SDK 均以独立插件形式维护在 `plugins/` 目录下，统一遵循 [vectorfilm-core/src/plugin.rs](../crates/vectorfilm-core/src/plugin.rs) 的 `FormatPlugin` / 扩展规范，并已统一挂载到 CLI（`vectorfilm plugins` / `vectorfilm import`）与 MCP Server（16 个工具）。
 
-## 插件清单与状态（18 / 18 已完成）
+## 插件清单与状态（19 / 19 已完成）
 
 | # | 插件目录 | 类别 | 核心能力 | 状态 |
 |---|---|---|---|---|
@@ -24,6 +24,7 @@
 | 15 | `plugins/vectorfilm-plugin-godot` | 游戏引擎 | Godot 4 `VectorFilmPlayer` Node2D 纯矢量播放节点插件 | ✅ 已完成 |
 | 16 | `plugins/vectorfilm-plugin-live2d` | 实时虚拟人 | Live2D 级摄像头面捕 + 语音流实时口型 + 头发/衣袖二级弹簧物理驱动插件 | ✅ 已完成 |
 | 17 | `plugins/vectorfilm-plugin-collab` | 组件与协同 | 参数化 `.vfpack` 组件模板实例化 + Lamport LWW-Map CRDT 多人实时协同同步引擎 | ✅ 已完成 |
+| 18 | `plugins/vectorfilm-plugin-editor` | 矢量编辑器框架 | CorelDRAW 级无头矢量编辑器框架（贝塞尔节点 Cusp/Smooth/Symmetric、智能吸附、布尔运算、无限 Undo/Redo、SVG/VectorFilm 互导 + Web 工作台 + `vectorfilm draw`） | ✅ 已完成 |
 
 ## 验证命令
 

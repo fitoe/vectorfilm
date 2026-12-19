@@ -14,6 +14,7 @@ all-plugins = [
     "plugin-psd",
     "plugin-subtitle",
     "plugin-figma",
+    "plugin-editor",
 ]
 plugin-swf = ["dep:vectorfilm-plugin-swf", "vectorfilm-viewer/plugin-swf"]
 plugin-lottie = ["dep:vectorfilm-plugin-lottie"]
@@ -22,6 +23,7 @@ plugin-svga = ["dep:vectorfilm-plugin-svga"]
 plugin-psd = ["dep:vectorfilm-plugin-psd"]
 plugin-subtitle = ["dep:vectorfilm-plugin-subtitle"]
 plugin-figma = ["dep:vectorfilm-plugin-figma"]
+plugin-editor = ["dep:vectorfilm-plugin-editor"]
 
 [dependencies]
 clap = { version = "4", features = ["derive"] }
@@ -39,3 +41,4 @@ vectorfilm-plugin-svga = { path = "../../plugins/vectorfilm-plugin-svga", option
 vectorfilm-plugin-psd = { path = "../../plugins/vectorfilm-plugin-psd", optional = true }
 vectorfilm-plugin-subtitle = { path = "../../plugins/vectorfilm-plugin-subtitle", optional = true }
 vectorfilm-plugin-figma = { path = "../../plugins/vectorfilm-plugin-figma", optional = true }
+vectorfilm-plugin-editor = { path = "../../plugins/vectorfilm-plugin-editor", optional = true }

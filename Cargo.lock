@@ -1440,6 +1440,7 @@ dependencies = [
  "vectorfilm-ai",
  "vectorfilm-core",
  "vectorfilm-export",
+ "vectorfilm-plugin-editor",
  "vectorfilm-plugin-figma",
  "vectorfilm-plugin-lottie",
  "vectorfilm-plugin-psd",
@@ -1488,6 +1489,16 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+ "vectorfilm-core",
+]
+
+[[package]]
+name = "vectorfilm-plugin-editor"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
  "vectorfilm-core",
 ]
 
