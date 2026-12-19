@@ -12,6 +12,7 @@ pub mod color;
 pub mod command;
 pub mod effects;
 pub mod eps_export;
+pub mod figma_core;
 pub mod model;
 pub mod ops;
 pub mod pdf_export;
