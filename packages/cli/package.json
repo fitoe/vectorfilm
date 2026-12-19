@@ -1,7 +1,7 @@
 {
   "name": "vectorfilm",
-  "version": "0.3.0",
-  "description": "VectorFilm CLI & 14-tool MCP Server — lossless bidirectional SWF compiler, VF02 binary packager, and 2.5D pure-vector animation engine",
+  "version": "0.4.0",
+  "description": "VectorFilm CLI & 14-tool MCP Server — AI-native pure-vector 2.5D interactive animation engine, VF02 packager & multi-format exporter",
   "license": "MIT OR Apache-2.0",
   "type": "module",
   "repository": {
@@ -13,11 +13,11 @@
   "keywords": [
     "vectorfilm",
     "mcp",
-    "swf",
-    "flash",
     "vf02",
     "vector",
     "animation",
+    "state-machine",
+    "interactive",
     "cli"
   ],
   "bin": {
@@ -28,11 +28,11 @@
     "README.md"
   ],
   "optionalDependencies": {
-    "@vectorfilm/cli-win32-x64": "0.3.0",
-    "@vectorfilm/cli-darwin-arm64": "0.3.0",
-    "@vectorfilm/cli-darwin-x64": "0.3.0",
-    "@vectorfilm/cli-linux-x64-gnu": "0.3.0",
-    "@vectorfilm/cli-linux-arm64-gnu": "0.3.0"
+    "@vectorfilm/cli-win32-x64": "0.4.0",
+    "@vectorfilm/cli-darwin-arm64": "0.4.0",
+    "@vectorfilm/cli-darwin-x64": "0.4.0",
+    "@vectorfilm/cli-linux-x64-gnu": "0.4.0",
+    "@vectorfilm/cli-linux-arm64-gnu": "0.4.0"
   },
   "engines": {
     "node": ">=18.0.0"

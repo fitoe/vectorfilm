@@ -1,6 +1,6 @@
 {
   "name": "@vectorfilm/player",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Zero-dependency 60fps pure-vector HTML5 & Web Component (<vf-player>) runtime for VectorFilm VF02 interactive animations",
   "license": "MIT OR Apache-2.0",
   "repository": {

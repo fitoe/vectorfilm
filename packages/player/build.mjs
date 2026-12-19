@@ -12,7 +12,7 @@ fs.mkdirSync(distDir, { recursive: true });
 const coreSrc = fs.readFileSync(path.join(runtimeDir, "vectorfilm-player.js"), "utf8");
 const wcSrc = fs.readFileSync(path.join(runtimeDir, "vf-player.js"), "utf8");
 
-const banner = `/*! @vectorfilm/player v0.3.0 | MIT OR Apache-2.0 | https://fitoe.github.io/vectorfilm/ */\n`;
+const banner = `/*! @vectorfilm/player v0.4.0 | MIT OR Apache-2.0 | https://fitoe.github.io/vectorfilm/ */\n`;
 
 // 1. Single-file IIFE bundle for <script> / CDN (jsDelivr / unpkg)
 const iifeBundle = `${banner}${coreSrc}\n${wcSrc}\n`;

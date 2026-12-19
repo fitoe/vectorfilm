@@ -2,17 +2,17 @@
 
 > 🌐 **官方网站（含 60fps 纯矢量 2.5D 实时物理实验室）**：https://fitoe.github.io/vectorfilm/
 
-AI 时代的原生纯矢量 2.5D 物理与交互动画引擎（**Rust + WebGPU**），现代 Adobe Flash 继任者：支持**双向无损 SWF 编译**、**`VF02` 零 Base64 二进制容器（比原版 SWF 总体积小 45.6%）**、一行 `<vf-player>` 网页直出、**原生零 `eval` `VF-Action` 交互引擎**、Verlet 布料 / SPH 流体 / 骨骼 IK / GPU 硬件遮罩，以及 **14 个原生 MCP 工具**。
+AI 时代的原生纯矢量 2.5D 物理与交互动画引擎（**Rust + WebGPU**）：内置 Verlet 仿真布料 / SPH 流体 / 多骨蒙皮、**Rive 级多层级 State Machine 与数据绑定**、**零 `eval` `VF-Action` 交互引擎**、**`VF02` 紧凑二进制格式与一行 `<vf-player>` 嵌入**、**WASM / C-ABI FFI 跨端内核**，以及 **14 个原生 MCP 工具**。
 
 ---
 
 ## 核心特性（v0.4.0）
 
-- **双向无损 SWF 编译（FWS / CWS / ZWS · AS1/2/3 转译）**：纯 Rust 完整解析 `DefineShape 1–4`（双填充拼合相对路径量化）、`DefineMorphShape`、`DefineSprite`、`PlaceObject 2/3`（2D Skew / CXFORM / 混合模式 / `clip_depth` 遮罩 / DropShadow·Blur·Glow 滤镜）、`DefineButton2`、`DoAction`（AS1/2）与 **`DoABC` / `SymbolClass`（AS3 AVM2 静态转译 → 原生 `VF-Action`）**、`DefineEditText`、`DefineFont 1–3 + GlyphRun` 紧凑共享字形、ADPCM/MP3 音频与内嵌 FLV/VP6 视频，并支持纯 Rust 反向导出标准 `CWS` SWF v10。
-- **`VF02` 零 Base64 二进制格式 + `<vf-player>`（npm `@vectorfilm/player`）**：默认字段裁剪 + zlib 压缩场景 + 多核并行转码的裸二进制 WebP / MP3 / MP4·WebM 媒体表；配套零依赖 `<vf-player>` HTML5 Web Component（支持 ESM / IIFE / React / Vue 3 / TypeScript，原生 `DecompressionStream` + 零拷贝 `Blob` URL + 2× Retina `cacheAsBitmap`）。
-- **原生零 `eval` `VF-Action` + Rive 级 State Machine & Data Binding**：声明式交互（Pointer Events、拖拽、WASD、通配符 AABB 碰撞、物理、定时器、存档）+ 多层级状态机（Override/Additive 混合、平滑过渡、1D 混合树）+ 宿主业务数据绑定（`bindData`）+ `WeightedMesh` 多骨线性混合蒙皮 + WebAudio 三轨总线（`bgm` / `sfx` / `voice`）与低延迟 SFX 池。
-- **8-Crate 跨端 Rust 架构（WASM + C-ABI FFI）**：新增 `vectorfilm-wasm`（浏览器统一求值/SWF/迁移核心）与 `vectorfilm-ffi`（标准 C 头文件，面向 iOS / Android / Flutter / React Native），全工作区 **50 项单元测试全绿**。
-- **14 工具原生 MCP Server & Studio 实时性能面板**：AI Agent 可端到端调用创作、SWF 导入、交互编排与多格式导出；Studio 内置实时 Profiler、StateMachine/变量监视器、WebAudio 三轨推子与单镜微调器。
+- **纯矢量 2.5D GPU 物理与角色内核**：`wgpu` 4x MSAA 硬件抗锯齿、2.5D 透视摄像机、硬件 Stencil 遮罩、17-tap 两遍 GPU 高斯模糊、Verlet 布料、1D 浅水波、2D SPH 流体、2D 刚体、双骨 IK 与 `WeightedMesh` 多骨骼线性混合蒙皮。
+- **Rive 级 State Machine + Data Binding + `VF-Action`**：多层级动画状态机（Override/Additive 叠加、smoothstep 平滑过渡、1D 混合树）、`bindData()` 宿主业务数据直绑、零 `eval` 声明式交互（Pointer Events、拖拽、WASD、通配符 AABB 碰撞、输入表单、物理、定时、存档）以及 WebAudio 三轨总线（`bgm` / `sfx` / `voice`）与低延迟 SFX 池。
+- **`VF02` 二进制容器 + `<vf-player>`（npm `@vectorfilm/player`）**：零 Base64 紧凑容器（默认字段裁剪 + zlib 场景 + 多核并行 WebP/MP3/视频媒体表）；配套零依赖 `<vf-player>` Web Component（支持原生 HTML / React / Vue 3 / TypeScript，2× Retina `cacheAsBitmap`）。
+- **8-Crate 跨端架构（WASM + C-ABI FFI）**：`vectorfilm-wasm` 浏览器统一求值核心 + `vectorfilm-ffi` 标准 C-ABI 头文件（面向 iOS / Android / Flutter / React Native），全工作区 **51 项单元测试全绿**。
+- **14 工具原生 MCP Server & 开放格式互通**：AI Agent 通过标准 JSON-RPC 2.0 端到端完成剧本导演、SVG/PNG 矢量化、原子 `ScenePatch` 精修与多格式导出（`VF02` / HTML5 / Lottie / MP4 / GIF），同时支持传统 SWF（含 FWS/CWS/ZWS、AS1/2/3 与 Bitmap Fill/JPEG3 Alpha）无损互通。
 
 ---
 
