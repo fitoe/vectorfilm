@@ -190,9 +190,11 @@ where
         .unwrap_or(false);
 
     let gop = ((fps * 8.0).round() as u32).clamp(24, 300).to_string();
+    // Default to CFR so static tails and audio sync never collapse duration;
+    // opt-in VFR duplicate-frame decimation via VECTORFILM_MP4_VFR=1.
     let enable_vfr = std::env::var("VECTORFILM_MP4_VFR")
-        .map(|v| v != "0" && !v.eq_ignore_ascii_case("false"))
-        .unwrap_or(true);
+        .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+        .unwrap_or(false);
     let audio_bitrate =
         std::env::var("VECTORFILM_MP4_AUDIO_BITRATE").unwrap_or_else(|_| "64k".to_string());
 
