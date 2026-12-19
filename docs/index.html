@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>VectorFilm — AI 时代的原生纯矢量 2.5D 物理与动画引擎</title>
-  <meta name="description" content="VectorFilm 是基于 Rust + WebGPU 的原生纯矢量 2.5D 动画引擎，现代 Adobe Flash 替代品：Verlet 仿真布料、浅水波与 SPH 流体、2D 刚体与骨骼 IK、GPU Stencil 硬件遮罩、两遍高斯模糊、9 个原生 MCP 工具与 60fps 现代 SWF 导出。" />
+  <meta name="description" content="VectorFilm 是基于 Rust + WebGPU 的原生纯矢量 2.5D 物理与交互动画引擎，现代 Adobe Flash 继任者：双向无损 SWF 导入导出、VF02 零 Base64 二进制容器（比原 SWF 小 45.6%）、<vf-player> 零依赖 Web Component、原生零 eval VF-Action 交互引擎、Verlet 布料/流体/IK 与 12 个原生 MCP 工具。" />
   <style>
     :root {
       --bg: #06080e;
@@ -265,7 +265,7 @@
     .cmt { color: #64748b; }
 
     /* Roadmap */
-    .roadmap { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+    .roadmap { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; }
     .rm-card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 20px; }
     .rm-status {
       display: inline-block; font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 999px; margin-bottom: 10px;
@@ -330,8 +330,9 @@
         <span>VectorFilm</span>
       </a>
       <div class="nav-links">
-        <a href="#lab">实时物理实验室</a>
+        <a href="#lab">物理实验室</a>
         <a href="#gallery">作品画廊</a>
+        <a href="#swf-vf">SWF · VF02 · 交互</a>
         <a href="#features">引擎能力</a>
         <a href="#arch">Rust 架构</a>
         <a href="#compare">定位对比</a>
@@ -349,15 +350,15 @@
   <!-- HERO + LIVE 5-TAB PHYSICS & VECTOR LAB -->
   <section class="hero" id="lab">
     <div class="container">
-      <div class="pill"><span class="dot"></span> Rust + WebGPU 4x MSAA · 现代 Adobe Flash 替代品</div>
-      <h1><span class="grad-text">AI 时代的原生纯矢量 2.5D 动画引擎</span></h1>
+      <div class="pill"><span class="dot"></span> v0.3 · Rust + WebGPU · 双向无损 SWF · VF02 现代格式 · 原生 VF-Action 交互</div>
+      <h1><span class="grad-text">AI 时代的原生纯矢量 2.5D 交互动画引擎</span></h1>
       <p class="hero-sub">
-        完整继承 Adobe Flash 的矢量元件与时间轴灵魂，内置 <strong>Verlet 仿真布料</strong>、<strong>浅水波与 SPH 流体</strong>、<strong>2D 刚体与双骨 IK</strong>、<strong>GPU Stencil 硬件遮罩</strong> 与 <strong>9 个原生 MCP 工具</strong>，让 AI 直接导演 60fps 无限清晰的纯矢量动画片。
+        完整继承并超越 Adobe Flash 的矢量元件、时间轴与交互灵魂：支持<strong>双向无损 SWF 编译</strong>、<strong>VF02 紧凑二进制格式（比原 SWF 小 45.6%）</strong>、一行 <code>&lt;vf-player&gt;</code> 网页直出、<strong>原生零 eval VF-Action 交互引擎</strong>，以及 Verlet 布料、SPH 流体、骨骼 IK、GPU 硬件遮罩与 <strong>12 个原生 MCP 工具</strong>。
       </p>
       <div class="hero-cta">
         <a class="btn primary" href="https://github.com/fitoe/vectorfilm" target="_blank" rel="noopener">前往 GitHub 仓库 →</a>
+        <a class="btn" href="#swf-vf">SWF 一键转 VF02 / HTML5</a>
         <a class="btn" href="#quickstart">30 秒本地运行</a>
-        <a class="btn" href="#compare">为什么选择纯矢量？</a>
       </div>
 
       <div class="demo-tabs" id="demoTabs">
@@ -397,10 +398,10 @@
       </div>
 
       <div class="stats">
-        <div class="stat"><div class="num">6 Crates</div><div class="lbl">纯 Rust 模块化内核，34 项单元测试全绿</div></div>
-        <div class="stat"><div class="num">4x MSAA</div><div class="lbl">wgpu 硬件抗锯齿 + Stencil + 高斯模糊 + LRU</div></div>
-        <div class="stat"><div class="num">11 MCP Tools</div><div class="lbl">一句话导演 / SVG&amp;PNG 矢量化 / 离线配音 / 补丁</div></div>
-        <div class="stat"><div class="num">HLS Stream</div><div class="lbl">流式分片 HTML5 · Lottie Precomp · MP4 · GIF</div></div>
+        <div class="stat"><div class="num">78/78 SWF</div><div class="lbl">真实 Flash 存档 100% 通过，VF02 总体积比原 SWF 小 45.6%</div></div>
+        <div class="stat"><div class="num">&lt;vf-player&gt;</div><div class="lbl">零依赖 HTML5 Web Component，一行嵌入 60fps 交互矢量</div></div>
+        <div class="stat"><div class="num">VF-Action</div><div class="lbl">原生零 eval 交互：拖拽 / 碰撞 / 按键 / 物理 / 宿主通信</div></div>
+        <div class="stat"><div class="num">4x MSAA</div><div class="lbl">6 Crates 纯 Rust · wgpu 遮罩 / 模糊 / 12 MCP Tools</div></div>
       </div>
     </div>
   </section>
@@ -453,6 +454,123 @@
             <h3>外部高精度 SVG 自动转原生可变形元件</h3>
             <p>通过 <code>vectorfilm-cli import-svg</code> 将 Figma / Illustrator 矢量插画自动拆解为带孔洞与多色标渐变的 <code>VectorSymbol</code>，直接参与物理变形与导出。</p>
           </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SWF / VF02 / <vf-player> / VF-ACTION SHOWCASE -->
+  <section class="section" id="swf-vf">
+    <div class="container">
+      <div class="sec-head">
+        <span class="sec-eyebrow">Modern Flash Successor · v0.3</span>
+        <h2>双向无损 SWF · VF02 二进制 · 原生 VF-Action 交互</h2>
+        <p>不是低效的兼容层，而是用 Rust + 现代浏览器原生能力彻底重写的下一代矢量交互格式：体积比原版 Flash 更小、画质无限清晰、全端 60fps 原生运行。</p>
+      </div>
+
+      <div class="grid-3" style="margin-bottom:26px;">
+        <div class="card">
+          <div class="icon-box">⚡</div>
+          <h3>双向无损 SWF 编译（FWS / CWS / ZWS）</h3>
+          <p>完整解析 <code>DefineShape 1–4</code>、<code>DefineMorphShape</code>、<code>DefineSprite</code>、2D Skew/CXFORM/混合模式、硬件遮罩与 DropShadow/Blur/Glow 滤镜、<code>DefineButton2</code>、<code>DefineFont 1–3</code> 紧凑 <code>GlyphRun</code> 字形、ADPCM/MP3 音频与内嵌 FLV/VP6 视频，并支持纯 Rust 反向导出 <code>CWS</code> SWF v10。</p>
+        </div>
+        <div class="card">
+          <div class="icon-box">📦</div>
+          <h3>VF02 零 Base64 容器 + &lt;vf-player&gt;</h3>
+          <p><code>VF02</code> 将默认裁剪后的场景 JSON（zlib 压缩）与多核并行转码的裸二进制 WebP / MP3 / MP4·WebM 媒体表合一，彻底消除 Base64 膨胀；<code>&lt;vf-player&gt;</code> 通过浏览器原生 <code>DecompressionStream</code> 与零拷贝 <code>Blob</code> URL 秒开，并内置 2× Retina <code>cacheAsBitmap</code> 离屏加速。</p>
+        </div>
+        <div class="card">
+          <div class="icon-box">🎮</div>
+          <h3>原生零 eval VF-Action 交互引擎</h3>
+          <p>摆脱 ActionScript 历史包袱，以声明式安全表达式原生支持 Pointer Events（鼠标/触屏/触控笔）、边界拖拽、WASD 键盘、通配符 AABB 碰撞（<code>$self</code>/<code>$other</code>）、动态 <code>spawn/destroy</code>、<code>tween_prop</code> 补间、定时器、本地存档、速度/重力物理及宿主网页双向事件桥。</p>
+        </div>
+      </div>
+
+      <div class="table-wrap" style="margin-bottom:26px;">
+        <table>
+          <thead>
+            <tr>
+              <th>真实 Flash 存档实测样本（80 个 SWF 语料库）</th>
+              <th>原版 .swf 体积</th>
+              <th class="hi">VectorFilm .vf (VF02)</th>
+              <th class="hi">体积变化</th>
+              <th>核心技术亮点</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>77 个常规 SWF 合计（有效样本 78/78 = 100% 通过）</strong></td>
+              <td>238.9 MB</td>
+              <td class="hi">129.9 MB</td>
+              <td class="hi"><span class="ok">-45.6%</span></td>
+              <td>64/77 单个文件即小于原版 Flash，零丢失</td>
+            </tr>
+            <tr>
+              <td><code>F1 Cars.swf</code>（赛车矢量动画 + 音频）</td>
+              <td>1,203 KB</td>
+              <td class="hi">160 KB</td>
+              <td class="hi"><span class="ok">-86.6%</span></td>
+              <td>单文件 <code>.html</code> 也压缩 77.8%（1,688 KB → 374 KB）</td>
+            </tr>
+            <tr>
+              <td><code>Phone directory.swf</code>（高频密集文字界面）</td>
+              <td>106 KB</td>
+              <td class="hi">27.4 KB</td>
+              <td class="hi"><span class="ok">-74.2%</span></td>
+              <td><code>GlyphRun</code> 共享字形表，8/8 重文字 SWF 全部小于原版</td>
+            </tr>
+            <tr>
+              <td><code>665992_complex.swf</code>（34.5 MB 超大型复杂作品）</td>
+              <td>34.5 MB</td>
+              <td class="hi">24.6 MB</td>
+              <td class="hi"><span class="ok">-28.6%</span></td>
+              <td>相对 SVG 路径量化 + 无损共线关键帧剪枝</td>
+            </tr>
+            <tr>
+              <td><code>plazma-burst-2.swf</code>（SWF 13+ ZWS LZMA + 101 位图）</td>
+              <td>7.5 MB</td>
+              <td class="hi">600 KB</td>
+              <td class="hi"><span class="ok">-92.0%</span></td>
+              <td>ZWS LZMA 解压 + 8 核并行 WebP 转码仅耗时 2.86 秒</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="grid-2">
+        <div class="code-box">
+          <div class="code-head">
+            <span>HTML5 · 一行 &lt;vf-player&gt; 嵌入网页 + 宿主事件双向通信</span>
+            <button class="btn sm" onclick="copyCode('vfEmbedCode', this)">复制代码</button>
+          </div>
+          <pre id="vfEmbedCode"><span class="cmt">&lt;!-- 1. 零依赖引入播放器，像 &lt;video&gt; 一样直接播放 .vf 交互动画 --&gt;</span>
+&lt;script src=<span class="str">"./vf-player.js"</span>&gt;&lt;/script&gt;
+&lt;vf-player id=<span class="str">"stage"</span> src=<span class="str">"demo.vf"</span> controls autoplay loop&gt;&lt;/vf-player&gt;
+
+<span class="cmt">&lt;!-- 2. 宿主网页与 VF-Action 交互状态双向联动 --&gt;</span>
+&lt;script&gt;
+  const p = document.getElementById(<span class="str">'stage'</span>);
+  p.addEventListener(<span class="str">'vf-event'</span>, (e) =&gt; console.log(<span class="str">'动画事件:'</span>, e.detail));
+  p.setVar(<span class="str">'score'</span>, 100);
+  p.emit(<span class="str">'level_start'</span>);
+&lt;/script&gt;</pre>
+        </div>
+        <div class="code-box">
+          <div class="code-head">
+            <span>CLI · 一步将经典 .swf 无损编译为现代 .vf / .html / .swf</span>
+            <button class="btn sm" onclick="copyCode('swfCliCode', this)">复制命令</button>
+          </div>
+          <pre id="swfCliCode"><span class="cmt"># 一步无损导出为极简 VF02 二进制格式（多核并行 WebP/MP3/视频转码）</span>
+./target/release/vectorfilm-cli export demo.swf --out demo.vf
+
+<span class="cmt"># 一步导出零依赖单文件 60fps HTML5 互动页面</span>
+./target/release/vectorfilm-cli export demo.swf --out demo.html
+
+<span class="cmt"># 启动 Studio 实时播放与调试（含 VF-Action 交互沙盒）</span>
+./target/release/vectorfilm-cli preview examples/vf-action-playground.json --port 7878
+
+<span class="cmt"># 纯 Rust 反向导出标准 CWS SWF v10 二进制文件</span>
+./target/release/vectorfilm-cli export film.json --out film.swf</pre>
         </div>
       </div>
     </div>
@@ -512,28 +630,28 @@
       <div class="arch-wrap">
         <div class="crate-list" id="crateList">
           <div class="crate-item active" data-crate="core">
-            <div><div class="crate-name">vectorfilm-core</div><div class="crate-sub">矢量内核 · 骨骼 · 物理 · 2.5D 场景图</div></div>
-            <span class="tag-chip">12 tests</span>
+            <div><div class="crate-name">vectorfilm-core</div><div class="crate-sub">矢量内核 · 双向 SWF · VF-Action · GlyphRun · 物理 · 2.5D</div></div>
+            <span class="tag-chip">23 tests</span>
           </div>
           <div class="crate-item" data-crate="render">
-            <div><div class="crate-name">vectorfilm-render</div><div class="crate-sub">wgpu 4x MSAA · Stencil · 高斯模糊 · SVG 导入</div></div>
+            <div><div class="crate-name">vectorfilm-render</div><div class="crate-sub">wgpu 4x MSAA · Stencil · 高斯模糊 · SVG/PNG 矢量化</div></div>
             <span class="tag-chip">GPU + CPU</span>
           </div>
           <div class="crate-item" data-crate="ai">
             <div><div class="crate-name">vectorfilm-ai</div><div class="crate-sub">剧本编译器 · 离线 TTS/BGM · 视觉自检 · 原子补丁</div></div>
-            <span class="tag-chip">8 tests</span>
+            <span class="tag-chip">AI Director</span>
           </div>
           <div class="crate-item" data-crate="export">
-            <div><div class="crate-name">vectorfilm-export</div><div class="crate-sub">60fps HTML5 SWF · 真矢量 Lottie · MP4 · GIF</div></div>
-            <span class="tag-chip">4 formats</span>
+            <div><div class="crate-name">vectorfilm-export</div><div class="crate-sub">VF02 二进制 · SWF v10 · 60fps HTML5 · Lottie · MP4</div></div>
+            <span class="tag-chip">6 formats</span>
           </div>
           <div class="crate-item" data-crate="viewer">
-            <div><div class="crate-name">vectorfilm-viewer</div><div class="crate-sub">纯净零代码 Studio · 热更新 · 音画同步 · 一键导出</div></div>
+            <div><div class="crate-name">vectorfilm-viewer</div><div class="crate-sub">零代码 Studio · 60fps VF-Action 运行时 · 热更新 · 一键导出</div></div>
             <span class="tag-chip">Studio UI</span>
           </div>
           <div class="crate-item" data-crate="cli">
-            <div><div class="crate-name">vectorfilm-cli</div><div class="crate-sub">统一命令行工具 + 11 工具原生 MCP Server</div></div>
-            <span class="tag-chip">11 MCP tools</span>
+            <div><div class="crate-name">vectorfilm-cli</div><div class="crate-sub">一步 SWF 转码 · 多核并行媒体优化 · 12 工具 MCP Server</div></div>
+            <span class="tag-chip">12 MCP tools</span>
           </div>
         </div>
         <div class="crate-detail" id="crateDetail"></div>
@@ -568,9 +686,15 @@
             </tr>
             <tr>
               <td>AI 自动化与 MCP 驱动</td>
-              <td class="hi"><span class="ok">✓</span> 原生 JSON DSL + 9 个 MCP 工具直连</td>
+              <td class="hi"><span class="ok">✓</span> 原生 JSON DSL + 12 个 MCP 工具直连</td>
               <td><span class="no">✗</span> 依赖纯手工拉关键帧</td>
               <td><span class="ok">✓</span> 提示词生成，但不可精准微调</td>
+            </tr>
+            <tr>
+              <td>SWF 遗产兼容与现代交互</td>
+              <td class="hi"><span class="ok">✓</span> 双向无损 SWF + 原生零 eval VF-Action（拖拽/碰撞/物理）</td>
+              <td><span class="warn">△</span> 闭源且浏览器已停止支持 Flash 插件</td>
+              <td><span class="no">✗</span> 无交互与事件逻辑</td>
             </tr>
             <tr>
               <td>角色一致性与可复用性</td>
@@ -592,7 +716,7 @@
             </tr>
             <tr>
               <td>分发体积与运行方式</td>
-              <td class="hi"><span class="ok">✓</span> 60fps HTML5 矢量包 / Lottie / MP4 / GIF</td>
+              <td class="hi"><span class="ok">✓</span> VF02 二进制（比原 SWF 小 45.6%）+ 一行 <code>&lt;vf-player&gt;</code> / HTML5 / Lottie / MP4</td>
               <td><span class="no">✗</span> SWF 已被浏览器淘汰</td>
               <td><span class="warn">△</span> 仅大体积 MP4 视频</td>
             </tr>
@@ -607,11 +731,12 @@
     <div class="container">
       <div class="sec-head">
         <span class="sec-eyebrow">AI Native &amp; MCP Server</span>
-        <h2>内置 11 个原生 MCP 工具，让任何大模型低成本讲故事</h2>
-        <p>零代码 Studio 专注观看与导出，所有剧本创作、SVG 元件导入、局部补丁精修与渲染验证全部通过标准 MCP 协议完成。</p>
+        <h2>内置 12 个原生 MCP 工具，让任何大模型低成本讲故事</h2>
+        <p>零代码 Studio 专注观看与导出，所有剧本创作、长篇改编、SVG 元件导入、局部补丁精修与渲染验证全部通过标准 MCP 协议完成。</p>
       </div>
       <div class="mcp-grid">
         <div class="mcp-card"><div class="fn">vectorfilm_story</div><div class="info">将结构化多幕 Screenplay JSON 编译为纯矢量 2.5D 成片，支持一键生成 BGM + TTS 配音。</div></div>
+        <div class="mcp-card"><div class="fn">vectorfilm_adapt_story</div><div class="info">长篇文本分场拆解与连续多镜导演改编，统一角色设定集与场景色彩连续性。</div></div>
         <div class="mcp-card"><div class="fn">vectorfilm_import_svg</div><div class="info">将外部高精度 SVG 插画自动解析为带孔洞与多色标渐变的原生可变形 VectorSymbol。</div></div>
         <div class="mcp-card"><div class="fn">vectorfilm_render</div><div class="info">调用 GPU 4x MSAA 或 CPU 后端渲染任意时刻单帧 PNG 或导出多帧动画 GIF。</div></div>
         <div class="mcp-card"><div class="fn">vectorfilm_patch</div><div class="info">原子化修改镜头、图层、关键帧与摄像机，校验失败自动回滚并支持历史版本快照。</div></div>
@@ -642,9 +767,11 @@ cd vectorfilm &amp;&amp; cargo build --release
 ./target/release/vectorfilm-cli preview \
   my-story.json --port 7878 --backend gpu
 
-<span class="cmt"># 4. 导出 60fps 独立纯矢量 HTML5（现代 SWF）</span>
+<span class="cmt"># 4. 一步导出极简 VF02 二进制包 / 60fps HTML5 / SWF</span>
 ./target/release/vectorfilm-cli export \
-  my-story.json --fps 24 --out story.html</pre>
+  my-story.json --out story.vf
+./target/release/vectorfilm-cli export \
+  demo.swf --out demo.vf</pre>
         </div>
         <div class="code-box">
           <div class="code-head">
@@ -714,7 +841,17 @@ cd vectorfilm &amp;&amp; cargo build --release
             <li>Shape Hints 防扭曲形变 + Camera.roll</li>
             <li>Lottie 嵌套预合成（Precomp ty:0）</li>
             <li>HLS 风格流式清单 + 滑动窗口 + GPU LRU</li>
-            <li>原生 PNG 矢量化与 11 工具 MCP Server</li>
+            <li>原生 PNG 矢量化与 12 工具 MCP Server</li>
+          </ul>
+        </div>
+        <div class="rm-card">
+          <span class="rm-status rm-done">已完成 · v0.3.0</span>
+          <h3>双向 SWF · VF02 · VF-Action</h3>
+          <ul>
+            <li>FWS/CWS/ZWS 双向 SWF（78/78 100% 通过）</li>
+            <li>VF02 零 Base64 二进制容器（总体积 -45.6%）</li>
+            <li>&lt;vf-player&gt; Web Component + 2× Retina 缓存</li>
+            <li>原生零 eval VF-Action 交互与 GlyphRun 字体</li>
           </ul>
         </div>
       </div>
@@ -730,6 +867,10 @@ cd vectorfilm &amp;&amp; cargo build --release
       </div>
       <div class="faq-list">
         <details class="faq" open>
+          <summary>如何在现代浏览器里直接播放传统 .swf 动画，且不需要 Flash 插件？</summary>
+          <p>只需一行命令 <code>vectorfilm-cli export demo.swf --out demo.vf</code>（或 <code>--out demo.html</code>），VectorFilm 会纯本地无损解析 FWS/CWS/ZWS 矢量图形、形变、遮罩、滤镜、按钮、紧凑 <code>GlyphRun</code> 字体与内嵌音视频，打包为比原版 .swf 平均还小 <strong>45.6%</strong> 的 <code>VF02</code> 二进制文件，再用一行 <code>&lt;vf-player src="demo.vf" controls&gt;&lt;/vf-player&gt;</code> 即可在任何现代桌面与手机浏览器中 60fps 流畅播放。</p>
+        </details>
+        <details class="faq">
           <summary>VectorFilm 和 Sora / Runway 这类 AI 视频生成工具有什么本质区别？</summary>
           <p>视频生成模型输出的是不可拆分的像素视频，跨镜头角色容易漂移，想改一个表情或走位只能重抽。VectorFilm 输出的是<strong>结构化纯矢量工程</strong>（MovieClip 元件、关键帧、2.5D 镜头、物理参数），任意放大永不模糊，每一帧都可精准修改、批量换色并复用，同时支持直接导出 60fps 几十 KB 的纯矢量网页动画。</p>
         </details>
@@ -779,6 +920,7 @@ cd vectorfilm &amp;&amp; cargo build --release
           <ul>
             <li><a href="#lab">实时物理实验室</a></li>
             <li><a href="#gallery">纯矢量画廊</a></li>
+            <li><a href="#swf-vf">SWF · VF02 · 交互</a></li>
             <li><a href="#features">引擎能力矩阵</a></li>
             <li><a href="#compare">定位对比</a></li>
           </ul>
@@ -787,7 +929,7 @@ cd vectorfilm &amp;&amp; cargo build --release
           <h4>开发者</h4>
           <ul>
             <li><a href="#arch">6-Crate 架构</a></li>
-            <li><a href="#mcp">9 个 MCP 工具</a></li>
+            <li><a href="#mcp">12 个 MCP 工具</a></li>
             <li><a href="#quickstart">CLI 快速上手</a></li>
             <li><a href="#roadmap">路线图</a></li>
           </ul>
@@ -824,13 +966,13 @@ cd vectorfilm &amp;&amp; cargo build --release
     const CRATE_INFO = {
       core: {
         name: 'vectorfilm-core',
-        desc: '零图形 API 依赖的纯数学与确定性场景求值内核，所有动画、物理、骨骼、2.5D 变换均按时间戳无状态或确定性求值。',
-        chips: ['vector.rs (SVG d / Morph / MovieClip)', 'physics.rs (Verlet / Water / SPH / RigidBody)', 'rig.rs (FK / TwoBoneIK / SkinnedRibbon)', 'lib.rs (2.5D Camera / Z-Sort / Validate)'],
+        desc: '零图形 API 依赖的纯数学与确定性场景求值内核，集成完整 SWF 解析器、VF-Action 零 eval 交互模型、GlyphRun 紧凑字形与 2.5D 物理。',
+        chips: ['swf_import.rs (FWS/CWS/ZWS)', 'interactive.rs (VF-Action)', 'vector.rs (SVG d / Morph / GlyphRun)', 'physics.rs (Verlet / Water / SPH / IK)'],
         bullets: [
-          '支持标准 SVG d 指令（M/L/H/V/C/S/Q/Z）与 EvenOdd 多子路径复合孔洞',
-          'MovieClip 独立时间轴递归展开（支持 loop / play_once / single_frame 帧选择器）',
-          '内置 Verlet 布料、1D 浅水波、2D SPH 流体、Curl Noise 粒子、2D 刚体世界与双骨 IK',
-          '原生 2.5D Z 深度、rotation_x / rotation_y、多平面透视摄像机与自动深度排序'
+          '纯 Rust 无损解析 SWF（FWS/CWS/ZWS）、双填充拼合相对路径量化、ADPCM/MP3 音频、FLV 视频与 GlyphRun 共享字形表',
+          '原生零 eval VF-Action 交互状态机：安全表达式求值、碰撞检测、拖拽约束、定时器、动态生成与宿主事件',
+          'MovieClip 独立时间轴递归展开（loop / play_once / single_frame）与 2.5D 多平面透视摄像机深度排序',
+          '内置 Verlet 布料、1D 浅水波、2D SPH 流体、2D 刚体世界与双骨解析 IK'
         ]
       },
       render: {
@@ -857,12 +999,13 @@ cd vectorfilm &amp;&amp; cargo build --release
       },
       export: {
         name: 'vectorfilm-export',
-        desc: '多形态生产级导出管线，覆盖现代网页矢量播放、移动端动效与高清视频交付。',
-        chips: ['export_web_bundle (60fps HTML5 SWF)', 'export_lottie (True Vector ty:4)', 'export_video_ffmpeg (Multi-track MP4)', 'export_gif'],
+        desc: '多形态生产级导出管线，覆盖 VF02 现代二进制格式、双向 SWF v10、单文件 HTML5、真矢量 Lottie 与多轨视频交付。',
+        chips: ['vf_container.rs (VF02 Zero-Base64)', 'swf_export.rs (Pure-Rust CWS SWF)', 'export_web_bundle (60fps HTML5)', 'export_lottie / MP4 / GIF'],
         bullets: [
-          '60fps 单文件纯矢量 HTML5 播放器：原生绘制 Bézier、多色标渐变、遮罩、滤镜与 2.5D 透视',
-          '真矢量 Lottie Shape Layer（ty:4）导出，完整包含路径 sh、填充 fl、描边 st 与修剪 tm',
-          'FFmpeg 视频导出自动多轨混音（BGM + 定时对白 adelay/amix）生成高清 MP4 / WebM'
+          'VF02 二进制容器：默认字段裁剪 + zlib 场景 + 裸二进制 WebP/MP3/MP4 媒体表，实测比原 SWF 总体积小 45.6%',
+          '纯 Rust 反向导出标准 CWS SWF v10（DefineShape3 / DefineEditText / FrameLabel / DoAction / PlaceObject2/3）',
+          '配套零依赖 <vf-player> Web Component（原生 DecompressionStream + 零拷贝 Blob URL + 2× Retina cacheAsBitmap）',
+          '同时支持单文件 60fps HTML5、Lottie Precomp（ty:0/ty:4）、GIF 与 FFmpeg 多轨混音 MP4/WebM'
         ]
       },
       viewer: {
@@ -877,11 +1020,12 @@ cd vectorfilm &amp;&amp; cargo build --release
       },
       cli: {
         name: 'vectorfilm-cli',
-        desc: '统一二进制入口，既可作为开发者 CLI 使用，也可作为标准 stdio MCP Server 直接接入各类 AI 编程与创作智能体。',
-        chips: ['story --with-audio', 'import-svg', 'preview --backend gpu', 'mcp (9 Native Tools)'],
+        desc: '统一二进制入口，支持一步 SWF 多核并行转码、CLI 批处理与标准 12 工具 stdio MCP Server。',
+        chips: ['export demo.swf --out demo.vf', 'import-swf / import-svg', 'preview --backend gpu', 'mcp (12 Native Tools)'],
         bullets: [
-          '单二进制集成 validate / render / export / preview / story / import-svg / bench-instancing / mcp',
-          'MCP Server 遵循标准 JSON-RPC 协议，暴露 9 个完整工具让 AI 直接规划、导入、修补与验证动画'
+          '单二进制集成 export / import-swf / import-svg / trace-image / preview / render / story / create / validate / mcp',
+          '一步 SWF 导出内置 8 核并行 WebP / MP3 / 视频转码管线，大文件转换秒级完成',
+          'MCP Server 遵循标准 JSON-RPC 2.0 协议，暴露 12 个原生工具供 AI Agent 直接导演与精修动画'
         ]
       }
     };
