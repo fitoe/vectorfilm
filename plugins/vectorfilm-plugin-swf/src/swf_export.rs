@@ -11,16 +11,24 @@
 //! - Frame-accurate `PlaceObject2` / `PlaceObject3` (Tags 26/70) + `RemoveObject2` (Tag 28) +
 //!   `ShowFrame` (Tag 1) with `MATRIX`, `CXFORMWITHALPHA` opacity, `BlendMode`, and `clip_depth` masks!
 
-use crate::ExportError;
 use flate2::write::ZlibEncoder;
 use flate2::Compression;
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::io::Write;
 use std::path::Path;
+use thiserror::Error;
 use vectorfilm_core::interactive::InteractiveAction;
 use vectorfilm_core::vector::{BezierPath, EvaluatedVectorFill, EvaluatedVectorShape};
 use vectorfilm_core::{BlendMode, Project, TextAlign, TextStyle};
+
+#[derive(Debug, Error)]
+pub enum SwfExportError {
+    #[error("invalid fps: {0}")]
+    InvalidFps(f32),
+    #[error("io error: {0}")]
+    Io(#[from] std::io::Error),
+}
 
 const TWIPS_PER_PX: f32 = 20.0;
 
@@ -37,7 +45,7 @@ pub fn export_swf(
     project: &Project,
     fps: f32,
     output_path: &Path,
-) -> Result<SwfExportStats, ExportError> {
+) -> Result<SwfExportStats, SwfExportError> {
     let (bytes, stats) = export_swf_bytes(project, fps)?;
     if let Some(parent) = output_path.parent() {
         if !parent.as_os_str().is_empty() {
@@ -52,9 +60,9 @@ pub fn export_swf(
 pub fn export_swf_bytes(
     project: &Project,
     fps: f32,
-) -> Result<(Vec<u8>, SwfExportStats), ExportError> {
+) -> Result<(Vec<u8>, SwfExportStats), SwfExportError> {
     if !fps.is_finite() || fps <= 0.0 {
-        return Err(ExportError::InvalidFps(fps));
+        return Err(SwfExportError::InvalidFps(fps));
     }
 
     let total_frames = ((project.duration * fps).round() as usize).max(1).min(u16::MAX as usize);
@@ -899,7 +907,7 @@ fn push_tag(out: &mut Vec<u8>, code: u16, payload: &[u8]) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use vectorfilm_core::swf_import::import_swf_bytes;
+    use crate::swf_import::import_swf_bytes;
     use vectorfilm_core::vector::{LoopMode, VectorFill, VectorShape, VectorStroke};
     use vectorfilm_core::{
         Anchor, Animated, Camera, Canvas, Easing, Keyframe, Keyframes, Layer, Shot, Transform,

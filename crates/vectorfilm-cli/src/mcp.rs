@@ -12,7 +12,7 @@ use vectorfilm_ai::{
 };
 use vectorfilm_core::Project;
 use vectorfilm_export::{
-    export_gif, export_lottie, export_swf, export_vf_with_media, export_video_ffmpeg,
+    export_gif, export_lottie, export_vf_with_media, export_video_ffmpeg,
     export_web_bundle_json, inline_media_into_json,
 };
 use vectorfilm_render::gpu::WgpuRenderer;
@@ -786,83 +786,91 @@ fn call_tool(name: &str, args: &Value) -> Result<String, String> {
             .map_err(|e| e.to_string())
         }
         "vectorfilm_import_swf" => {
-            let input = args
-                .get("input")
-                .and_then(|v| v.as_str())
-                .ok_or("missing required argument: input")?;
-            let out = args
-                .get("out")
-                .and_then(|v| v.as_str())
-                .ok_or("missing required argument: out")?;
-            let input_path = Path::new(input);
-            let out_path = Path::new(out);
+            #[cfg(not(feature = "plugin-swf"))]
+            {
+                let _ = args;
+                Err("SWF plugin is not enabled (rebuild with --features plugin-swf)".to_string())
+            }
+            #[cfg(feature = "plugin-swf")]
+            {
+                let input = args
+                    .get("input")
+                    .and_then(|v| v.as_str())
+                    .ok_or("missing required argument: input")?;
+                let out = args
+                    .get("out")
+                    .and_then(|v| v.as_str())
+                    .ok_or("missing required argument: out")?;
+                let input_path = Path::new(input);
+                let out_path = Path::new(out);
 
-            let (project, summary) = vectorfilm_core::swf_import::import_swf_file(input_path)
-                .map_err(|e| e.to_string())?;
-            project.validate().map_err(|errs| {
-                errs.into_iter()
-                    .map(|e| e.to_string())
-                    .collect::<Vec<_>>()
-                    .join("\n")
-            })?;
-            if let Some(parent) = out_path.parent() {
-                if !parent.as_os_str().is_empty() {
-                    fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-                }
-            }
-            let out_dir = out_path.parent().unwrap_or_else(|| Path::new("."));
-            if !summary.extracted_audio.is_empty() {
-                let audio_dir = out_dir.join("swf_audio");
-                fs::create_dir_all(&audio_dir).map_err(|e| e.to_string())?;
-                for a in &summary.extracted_audio {
-                    fs::write(audio_dir.join(&a.filename), &a.bytes).map_err(|e| e.to_string())?;
-                }
-            }
-            if !summary.extracted_images.is_empty() {
-                let img_dir = out_dir.join("swf_images");
-                fs::create_dir_all(&img_dir).map_err(|e| e.to_string())?;
-                for im in &summary.extracted_images {
-                    fs::write(img_dir.join(&im.filename), &im.bytes).map_err(|e| e.to_string())?;
-                }
-            }
-            if !summary.extracted_videos.is_empty() {
-                let vid_dir = out_dir.join("swf_video");
-                fs::create_dir_all(&vid_dir).map_err(|e| e.to_string())?;
-                for v in &summary.extracted_videos {
-                    if let Some(bytes) =
-                        crate::transcode_swf_flv_with_ffmpeg(&v.flv_bytes, v.has_alpha, None)
-                    {
-                        fs::write(vid_dir.join(&v.filename), bytes).map_err(|e| e.to_string())?;
+                let (project, summary) = vectorfilm_plugin_swf::import_swf_file(input_path)
+                    .map_err(|e| e.to_string())?;
+                project.validate().map_err(|errs| {
+                    errs.into_iter()
+                        .map(|e| e.to_string())
+                        .collect::<Vec<_>>()
+                        .join("\n")
+                })?;
+                if let Some(parent) = out_path.parent() {
+                    if !parent.as_os_str().is_empty() {
+                        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
                     }
                 }
-            }
-            fs::write(
-                out_path,
-                serde_json::to_string_pretty(&project).map_err(|e| e.to_string())?,
-            )
-            .map_err(|e| e.to_string())?;
+                let out_dir = out_path.parent().unwrap_or_else(|| Path::new("."));
+                if !summary.extracted_audio.is_empty() {
+                    let audio_dir = out_dir.join("swf_audio");
+                    fs::create_dir_all(&audio_dir).map_err(|e| e.to_string())?;
+                    for a in &summary.extracted_audio {
+                        fs::write(audio_dir.join(&a.filename), &a.bytes).map_err(|e| e.to_string())?;
+                    }
+                }
+                if !summary.extracted_images.is_empty() {
+                    let img_dir = out_dir.join("swf_images");
+                    fs::create_dir_all(&img_dir).map_err(|e| e.to_string())?;
+                    for im in &summary.extracted_images {
+                        fs::write(img_dir.join(&im.filename), &im.bytes).map_err(|e| e.to_string())?;
+                    }
+                }
+                if !summary.extracted_videos.is_empty() {
+                    let vid_dir = out_dir.join("swf_video");
+                    fs::create_dir_all(&vid_dir).map_err(|e| e.to_string())?;
+                    for v in &summary.extracted_videos {
+                        if let Some(bytes) =
+                            crate::transcode_swf_flv_with_ffmpeg(&v.flv_bytes, v.has_alpha, None)
+                        {
+                            fs::write(vid_dir.join(&v.filename), bytes).map_err(|e| e.to_string())?;
+                        }
+                    }
+                }
+                fs::write(
+                    out_path,
+                    serde_json::to_string_pretty(&project).map_err(|e| e.to_string())?,
+                )
+                .map_err(|e| e.to_string())?;
 
-            serde_json::to_string_pretty(&json!({
-                "out": out_path.display().to_string(),
-                "version": summary.version,
-                "compressed": summary.compressed,
-                "width": summary.width,
-                "height": summary.height,
-                "fps": summary.fps,
-                "frame_count": summary.frame_count,
-                "shape_count": summary.shape_count,
-                "morph_count": summary.morph_count,
-                "button_count": summary.button_count,
-                "text_count": summary.text_count,
-                "font_count": summary.font_count,
-                "sprite_count": summary.sprite_count,
-                "bitmap_count": summary.bitmap_count,
-                "sound_count": summary.sound_count,
-                "video_count": summary.video_count,
-                "action_count": summary.action_count,
-                "main_layer_count": summary.main_layer_count
-            }))
-            .map_err(|e| e.to_string())
+                serde_json::to_string_pretty(&json!({
+                    "out": out_path.display().to_string(),
+                    "version": summary.version,
+                    "compressed": summary.compressed,
+                    "width": summary.width,
+                    "height": summary.height,
+                    "fps": summary.fps,
+                    "frame_count": summary.frame_count,
+                    "shape_count": summary.shape_count,
+                    "morph_count": summary.morph_count,
+                    "button_count": summary.button_count,
+                    "text_count": summary.text_count,
+                    "font_count": summary.font_count,
+                    "sprite_count": summary.sprite_count,
+                    "bitmap_count": summary.bitmap_count,
+                    "sound_count": summary.sound_count,
+                    "video_count": summary.video_count,
+                    "action_count": summary.action_count,
+                    "main_layer_count": summary.main_layer_count
+                }))
+                .map_err(|e| e.to_string())
+            }
         }
         "vectorfilm_export" => {
             let file = args
@@ -897,22 +905,29 @@ fn call_tool(name: &str, args: &Value) -> Result<String, String> {
                 .unwrap_or(false);
 
             let (project, raw_val_opt, in_mem_media) = if is_swf_input {
-                let (proj, summary) = vectorfilm_core::swf_import::import_swf_file(file_path)
-                    .map_err(|e| e.to_string())?;
-                proj.validate().map_err(|errs| {
-                    errs.into_iter()
-                        .map(|e| e.to_string())
-                        .collect::<Vec<_>>()
-                        .join("\n")
-                })?;
-                let val = serde_json::to_value(&proj).map_err(|e| e.to_string())?;
-                let media_map = crate::transcode_swf_media_parallel(
-                    &summary.extracted_audio,
-                    &summary.extracted_images,
-                    &summary.extracted_videos,
-                    None,
-                );
-                (proj, Some(val), media_map)
+                #[cfg(feature = "plugin-swf")]
+                {
+                    let (proj, summary) = vectorfilm_plugin_swf::import_swf_file(file_path)
+                        .map_err(|e| e.to_string())?;
+                    proj.validate().map_err(|errs| {
+                        errs.into_iter()
+                            .map(|e| e.to_string())
+                            .collect::<Vec<_>>()
+                            .join("\n")
+                    })?;
+                    let val = serde_json::to_value(&proj).map_err(|e| e.to_string())?;
+                    let media_map = crate::transcode_swf_media_parallel(
+                        &summary.extracted_audio,
+                        &summary.extracted_images,
+                        &summary.extracted_videos,
+                        None,
+                    );
+                    (proj, Some(val), media_map)
+                }
+                #[cfg(not(feature = "plugin-swf"))]
+                {
+                    return Err("SWF plugin is not enabled (rebuild with --features plugin-swf)".to_string());
+                }
             } else {
                 let text = fs::read_to_string(file_path).map_err(|e| e.to_string())?;
                 let proj: Project = serde_json::from_str(&text).map_err(|e| e.to_string())?;
@@ -922,7 +937,7 @@ fn call_tool(name: &str, args: &Value) -> Result<String, String> {
                         .collect::<Vec<_>>()
                         .join("\n")
                 })?;
-                (proj, None, std::collections::HashMap::new())
+                (proj, None::<Value>, std::collections::HashMap::new())
             };
 
             let load_raw = || -> Value {
@@ -969,15 +984,23 @@ fn call_tool(name: &str, args: &Value) -> Result<String, String> {
                     "bytes": bytes
                 })
             } else if ext == "swf" {
-                let stats = export_swf(&project, fps, out_path).map_err(|e| e.to_string())?;
-                json!({
-                    "format": "swf",
-                    "out": out_path.display().to_string(),
-                    "frames": stats.frames,
-                    "shapes": stats.shapes,
-                    "texts": stats.texts,
-                    "bytes": stats.bytes
-                })
+                #[cfg(feature = "plugin-swf")]
+                {
+                    let stats = vectorfilm_plugin_swf::export_swf(&project, fps, out_path)
+                        .map_err(|e| e.to_string())?;
+                    json!({
+                        "format": "swf",
+                        "out": out_path.display().to_string(),
+                        "frames": stats.frames,
+                        "shapes": stats.shapes,
+                        "texts": stats.texts,
+                        "bytes": stats.bytes
+                    })
+                }
+                #[cfg(not(feature = "plugin-swf"))]
+                {
+                    return Err("SWF plugin is not enabled (rebuild with --features plugin-swf)".to_string());
+                }
             } else if ext == "json" {
                 let frames = export_lottie(&project, fps, out_path).map_err(|e| e.to_string())?;
                 let bytes = fs::metadata(out_path).map(|m| m.len()).unwrap_or(0);

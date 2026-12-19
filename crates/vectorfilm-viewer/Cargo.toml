@@ -4,6 +4,10 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[features]
+default = []
+plugin-swf = ["dep:vectorfilm-plugin-swf"]
+
 [dependencies]
 serde_json = "1"
 thiserror = "2"
@@ -11,3 +15,4 @@ vectorfilm-ai = { path = "../vectorfilm-ai" }
 vectorfilm-core = { path = "../vectorfilm-core" }
 vectorfilm-export = { path = "../vectorfilm-export" }
 vectorfilm-render = { path = "../vectorfilm-render" }
+vectorfilm-plugin-swf = { path = "../../plugins/vectorfilm-plugin-swf", optional = true }

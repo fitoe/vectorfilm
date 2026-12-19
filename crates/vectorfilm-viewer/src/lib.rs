@@ -2082,9 +2082,18 @@ fn handle_client<R: VectorRenderer + ?Sized>(
                 .map_err(|e| e.to_string()),
             "lottie" => vectorfilm_export::export_lottie(project, fps, &tmp_path)
                 .map_err(|e| e.to_string()),
-            "swf" => vectorfilm_export::export_swf(project, fps, &tmp_path)
-                .map(|s| s.frames)
-                .map_err(|e| e.to_string()),
+            "swf" => {
+                #[cfg(feature = "plugin-swf")]
+                {
+                    vectorfilm_plugin_swf::export_swf(project, fps, &tmp_path)
+                        .map(|s| s.frames)
+                        .map_err(|e| e.to_string())
+                }
+                #[cfg(not(feature = "plugin-swf"))]
+                {
+                    Err("SWF plugin is not enabled (rebuild with --features plugin-swf)".to_string())
+                }
+            }
             "vf" => {
                 let raw_val = load_lossless_project_json(active_file.as_deref(), project);
                 vectorfilm_export::export_vf(&raw_val, base_dir, fps, &tmp_path)
@@ -2557,10 +2566,17 @@ fn start_async_export_job(
                     .map_err(|e| e.to_string())
             }
             "swf" => {
-                set_export_state("running", 35, "正在编码 CWS 压缩 SWF 矢量动画...");
-                vectorfilm_export::export_swf(&proj_clone, fps, &tmp_path)
-                    .map(|s| s.frames)
-                    .map_err(|e| e.to_string())
+                #[cfg(feature = "plugin-swf")]
+                {
+                    set_export_state("running", 35, "正在编码 CWS 压缩 SWF 矢量动画...");
+                    vectorfilm_plugin_swf::export_swf(&proj_clone, fps, &tmp_path)
+                        .map(|s| s.frames)
+                        .map_err(|e| e.to_string())
+                }
+                #[cfg(not(feature = "plugin-swf"))]
+                {
+                    Err("SWF plugin is not enabled (rebuild with --features plugin-swf)".to_string())
+                }
             }
             "vf" => {
                 set_export_state("running", 35, "正在打包 VF01 原生二进制矢量包...");

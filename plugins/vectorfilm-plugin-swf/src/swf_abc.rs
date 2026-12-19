@@ -7,7 +7,7 @@
 //! event listeners, drag calls, property mutations, URL navigation, and sound control
 //! directly into declarative zero-`eval` `VF-Action` commands.
 
-use crate::interactive::InteractiveAction;
+use vectorfilm_core::interactive::InteractiveAction;
 use std::collections::HashMap;
 
 /// Extracted AS3 interaction summary from one `DoABC` block.

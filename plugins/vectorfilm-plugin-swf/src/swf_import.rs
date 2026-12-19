@@ -12,12 +12,12 @@
 //!   `FrameLabel` (Tag 43), and `ShowFrame` (Tag 1) into native `Transform` keyframes,
 //!   `BlendMode`, and `is_mask` / `masked_by` clipping layers.
 
-use crate::interactive::{InteractiveAction, LayerInteraction};
-use crate::vector::{
+use vectorfilm_core::interactive::{InteractiveAction, LayerInteraction};
+use vectorfilm_core::vector::{
     GlyphRun, GradientStop, LayerFilter, LoopMode, SymbolInstance, SymbolPart, SymbolPlayMode,
     VectorFill, VectorPathKeyframe, VectorShape, VectorStroke, VectorSymbol,
 };
-use crate::{
+use vectorfilm_core::{
     Anchor, Animated, AudioTrack, BlendMode, Camera, Canvas, Easing, ImageLayer, Keyframe,
     Keyframes, Layer, Project, Shot, TextAlign, TextStyle, Transform, VideoLayer, Visibility,
 };
@@ -190,7 +190,7 @@ pub fn import_swf_bytes(
     let mut main_on_enter = main_timeline.on_enter;
     let main_on_exit = main_timeline.on_exit;
     let mut main_on_tick: Vec<InteractiveAction> = Vec::new();
-    let mut main_on_key: Vec<crate::interactive::KeyTrigger> = Vec::new();
+    let mut main_on_key: Vec<vectorfilm_core::interactive::KeyTrigger> = Vec::new();
     let mut main_layers = main_timeline.layers;
     for abc in ctx.abc_blocks {
         if let Some(f0) = abc.frame_actions.get(&0) {
@@ -203,7 +203,7 @@ pub fn import_swf_bytes(
         }
         if !abc.on_key_down.is_empty() {
             ctx.action_count += abc.on_key_down.len();
-            main_on_key.push(crate::interactive::KeyTrigger {
+            main_on_key.push(vectorfilm_core::interactive::KeyTrigger {
                 key: "*".to_string(),
                 event: "down".to_string(),
                 actions: abc.on_key_down,
@@ -487,9 +487,19 @@ struct ActiveInstance {
 impl ActiveInstance {
     fn snapshot(&mut self, t: f32) {
         self.end_time = t;
+        // Unwrap rotation relative to previous sample to prevent 358-degree flips across ±180°
+        let mut rot = self.current_rot;
+        if let Some(&(_, prev_rot)) = self.rot_samples.last() {
+            while rot - prev_rot > 180.0 {
+                rot -= 360.0;
+            }
+            while rot - prev_rot < -180.0 {
+                rot += 360.0;
+            }
+        }
         push_sample_2d(&mut self.pos_samples, t, self.current_pos);
         push_sample_2d(&mut self.scale_samples, t, self.current_scale);
-        push_sample_1d(&mut self.rot_samples, t, self.current_rot);
+        push_sample_1d(&mut self.rot_samples, t, rot);
         push_sample_1d(&mut self.opacity_samples, t, self.current_opacity);
         if let Some(ratio) = self.current_ratio {
             push_sample_1d(&mut self.ratio_samples, t, ratio);
@@ -497,15 +507,19 @@ impl ActiveInstance {
     }
 
     fn into_layer(self, total_duration: f32, masked_by: Option<String>, frame_dt: f32) -> Layer {
-        let vis_from = self.start_time.clamp(0.0, total_duration);
-        let vis_to = (self.end_time + frame_dt).clamp(vis_from, total_duration);
+        // Use the exact same `round3` quantization as keyframe timestamps so frame-swapped bodies
+        // and keyframed heads switch on the exact same millisecond with zero micro-gaps.
+        let vis_from = round3(self.start_time.clamp(0.0, total_duration));
+        let vis_to = round3((self.end_time + frame_dt).clamp(self.start_time, total_duration)).max(vis_from);
         let clamp_2d = |v: Vec<(f32, [f32; 2])>| -> Vec<(f32, [f32; 2])> {
             v.into_iter().map(|(t, p)| (t.clamp(0.0, total_duration), p)).collect()
         };
         let clamp_1d = |v: Vec<(f32, f32)>| -> Vec<(f32, f32)> {
             v.into_iter().map(|(t, p)| (t.clamp(0.0, total_duration), p)).collect()
         };
-        let has_ratio = !self.ratio_samples.is_empty();
+        // Per SWF spec, PlaceObject2.ratio ONLY drives morph progress on DefineMorphShape (`swf_morph_*`),
+        // never on DefineSprite (otherwise sprites get frozen on frame 0!).
+        let has_ratio = !self.ratio_samples.is_empty() && self.symbol_id.starts_with("swf_morph_");
         let (play_mode, frame_time) = if has_ratio {
             (
                 SymbolPlayMode::SingleFrame,
@@ -534,7 +548,7 @@ impl ActiveInstance {
                 symbol: self.symbol_id,
                 color_overrides: HashMap::new(),
                 play_mode,
-                time_offset: 0.0,
+                time_offset: -vis_from,
                 speed: 1.0,
                 frame_time,
                 slots: HashMap::new(),
@@ -1137,9 +1151,7 @@ fn parse_timeline_tags(
                                 inst.current_pos = pos;
                                 inst.current_scale = scale;
                                 inst.current_rot = rot;
-                                if skew.is_some() {
-                                    inst.skew = skew;
-                                }
+                                inst.skew = skew;
                             }
                             if let Some(cx) = place.cxform {
                                 inst.current_opacity = cx.alpha();
@@ -1278,18 +1290,22 @@ fn parse_timeline_tags(
     // Sort by SWF depth ascending (painter's order: low depth = background, high depth = foreground)
     finished_instances.sort_by_key(|i| (i.depth, (i.start_time * 1000.0) as i64));
 
-    // Resolve Flash clip_depth masks -> VectorFilm `is_mask` / `masked_by`
-    let mut active_masks: Vec<(u16, String)> = Vec::new();
+    // Resolve Flash clip_depth masks -> VectorFilm `is_mask` / `masked_by` (requiring BOTH depth range AND time overlap!)
+    let mut active_masks: Vec<(u16, f32, f32, String)> = Vec::new();
     let mut layers = Vec::with_capacity(finished_instances.len());
     for inst in finished_instances {
-        active_masks.retain(|(max_depth, _)| inst.depth <= *max_depth);
+        active_masks.retain(|(max_depth, _, _, _)| inst.depth <= *max_depth);
         let masked_by = if inst.clip_depth.is_some() {
             None
         } else {
-            active_masks.last().map(|(_, id)| id.clone())
+            active_masks
+                .iter()
+                .rev()
+                .find(|(_, m_start, m_end, _)| *m_start <= inst.end_time + frame_dt && inst.start_time <= *m_end + frame_dt)
+                .map(|(_, _, _, id)| id.clone())
         };
         if let Some(cd) = inst.clip_depth {
-            active_masks.push((cd, inst.layer_id.clone()));
+            active_masks.push((cd, inst.start_time, inst.end_time, inst.layer_id.clone()));
         }
         layers.push(inst.into_layer(total_duration, masked_by, frame_dt));
     }
@@ -3650,15 +3666,23 @@ fn decompose_matrix_with_skew(
         m.tx as f32 / TWIPS_PER_PX + stage_offset[0],
         m.ty as f32 / TWIPS_PER_PX + stage_offset[1],
     ];
-    let det = m.a * m.d - m.b * m.c;
+    // Exact QR decomposition matching Canvas order: T(pos) * R(rot) * S(sx, sy) * SkewX(atan(k))
+    // Column 1: [sx*cos, sx*sin] = [a, b]
+    // Column 2: R(rot) * [sx*k, sy] = [c, d]  =>  [u, sy] = R(-rot) * [c, d], k = u / sx
     let sx = m.a.hypot(m.b).max(1e-4);
-    let sy = m.c.hypot(m.d).max(1e-4) * if det < 0.0 { -1.0 } else { 1.0 };
     let rot_rad = m.b.atan2(m.a);
     let rot_deg = rot_rad.to_degrees();
-    // Detect non-orthogonal 2D skew between X-axis (a, b) and Y-axis (c, d)
-    let y_angle = (-m.c).atan2(m.d);
-    let skew_x_deg = (y_angle - rot_rad).to_degrees();
-    let skew = if skew_x_deg.abs() > 0.2 && skew_x_deg.abs() < 85.0 {
+    let (sin_r, cos_r) = rot_rad.sin_cos();
+    let u = m.c * cos_r + m.d * sin_r;
+    let sy_raw = -m.c * sin_r + m.d * cos_r;
+    let sy = if sy_raw.abs() < 1e-4 {
+        if sy_raw < 0.0 { -1e-4 } else { 1e-4 }
+    } else {
+        sy_raw
+    };
+    let k = u / sx;
+    let skew_x_deg = k.atan().to_degrees();
+    let skew = if skew_x_deg.abs() > 0.15 && skew_x_deg.abs() < 89.0 {
         Some([skew_x_deg, 0.0])
     } else {
         None

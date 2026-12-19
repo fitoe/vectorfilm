@@ -7,6 +7,11 @@ license.workspace = true
 [lib]
 crate-type = ["cdylib", "rlib"]
 
+[features]
+default = []
+plugin-swf = ["dep:vectorfilm-plugin-swf"]
+
 [dependencies]
 serde_json = "1"
 vectorfilm-core = { path = "../vectorfilm-core" }
+vectorfilm-plugin-swf = { path = "../../plugins/vectorfilm-plugin-swf", optional = true }

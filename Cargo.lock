@@ -1440,6 +1440,7 @@ dependencies = [
  "vectorfilm-ai",
  "vectorfilm-core",
  "vectorfilm-export",
+ "vectorfilm-plugin-swf",
  "vectorfilm-render",
  "vectorfilm-viewer",
 ]
@@ -1448,11 +1449,9 @@ dependencies = [
 name = "vectorfilm-core"
 version = "0.1.0"
 dependencies = [
- "flate2",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
- "zune-jpeg",
 ]
 
 [[package]]
@@ -1474,6 +1473,19 @@ version = "0.1.0"
 dependencies = [
  "serde_json",
  "vectorfilm-core",
+ "vectorfilm-plugin-swf",
+]
+
+[[package]]
+name = "vectorfilm-plugin-swf"
+version = "0.1.0"
+dependencies = [
+ "flate2",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "vectorfilm-core",
+ "zune-jpeg",
 ]
 
 [[package]]
@@ -1499,6 +1511,7 @@ dependencies = [
  "vectorfilm-ai",
  "vectorfilm-core",
  "vectorfilm-export",
+ "vectorfilm-plugin-swf",
  "vectorfilm-render",
 ]
 
@@ -1508,6 +1521,7 @@ version = "0.1.0"
 dependencies = [
  "serde_json",
  "vectorfilm-core",
+ "vectorfilm-plugin-swf",
 ]
 
 [[package]]

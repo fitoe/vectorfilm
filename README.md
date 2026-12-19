@@ -48,18 +48,21 @@ AI 时代的原生纯矢量 2.5D 物理与交互动画引擎（**Rust + WebGPU**
 
 ---
 
-## 8-Crate Workspace 架构
+## 极简核心 + 插件化扩展架构
 
-| Crate | 核心职责 |
+核心引擎（`crates/`）保持零第三方格式冗余，所有外部历史/生态格式以独立插件（`plugins/`）形式按需挂载（通过 `vectorfilm_core::plugin::FormatPlugin` 统一接口与 Cargo Feature 开关）：
+
+| 模块 | 核心职责 |
 |---|---|
-| `crates/vectorfilm-core` | 强类型场景 DSL（`v0/v1` 自动迁移）、SWF 无损导入、零 `eval` `VF-Action`、Rive 级 `StateMachine` / `DataBinding`、`WeightedMesh` 多骨蒙皮、`GlyphRun` 紧凑字形、SVG `d` / MovieClip / 物理 / 2.5D 摄像机 |
-| `crates/vectorfilm-render` | `wgpu` 4x MSAA GPU 后端 + `resvg` CPU 后端、2.5D 硬件 Stencil 遮罩、17-tap 两遍 GPU 高斯模糊、百万实例 `SpatialGrid` 剔除、SVG 导入与原生 PNG 矢量化 |
-| `crates/vectorfilm-export` | `VF02` 零 Base64 二进制容器、纯 Rust `CWS` SWF v10 导出、60fps 独立/流式 HTML5、真矢量 Lottie + `Precomp (ty:0)`、GIF、FFmpeg 多轨混音 MP4/WebM |
-| `crates/vectorfilm-viewer` | 零代码 Studio（60fps `VF-Action` + StateMachine 运行时、实时 Profiler/三轨音频总线 HUD、单镜微调、热更新与一键多格式导出） |
-| `crates/vectorfilm-ai` | 自描述 Schema（含 `VF-Action`/StateMachine/DataBinding）、剧本与长篇改编编译、语义 VFX、离线 TTS/BGM、视觉自检与原子 `ScenePatch` |
-| `crates/vectorfilm-cli` | 统一 CLI（一步 SWF 多核并行转码、批处理导出、Studio 预览）与 **14 工具原生 stdio MCP Server** |
-| `crates/vectorfilm-wasm` | 零外部依赖 WASM 线性内存统一核心（`runtime/vf-wasm-bridge.js`），浏览器端 100% 确定性场景求值、SWF 解码与 Schema 迁移 |
-| `crates/vectorfilm-ffi` | 标准 C-ABI 动态/静态库与头文件（`include/vectorfilm.h`），面向 iOS Swift / Android JNI / Flutter `dart:ffi` / React Native |
+| `crates/vectorfilm-core` | 极简纯 Rust 场景内核（仅依赖 `serde`/`thiserror`）：`FormatPlugin` 扩展接口、DSL（`v0/v1` 迁移）、零 `eval` `VF-Action`、Rive 级 `StateMachine` / `DataBinding`、`WeightedMesh` 多骨蒙皮、`GlyphRun`、物理与 2.5D 摄像机 |
+| `crates/vectorfilm-render` | `wgpu` 4x MSAA GPU 后端 + `resvg` CPU 后端、2.5D 硬件 Stencil 遮罩、两遍 GPU 高斯模糊、百万实例 `SpatialGrid` 剔除、SVG 导入与 PNG 矢量化 |
+| `crates/vectorfilm-export` | `VF02` 零 Base64 二进制容器、60fps 独立/流式 HTML5、真矢量 Lottie + `Precomp (ty:0)`、GIF、FFmpeg 多轨混音 MP4/WebM |
+| `crates/vectorfilm-viewer` | 零代码 Studio（60fps `VF-Action` + StateMachine 运行时、实时 Profiler/三轨音频总线 HUD、单镜微调与热更新） |
+| `crates/vectorfilm-ai` | 自描述 Schema、剧本与长篇改编编译、语义 VFX、离线 TTS/BGM、视觉自检与原子 `ScenePatch` |
+| `crates/vectorfilm-cli` | 统一 CLI 与 **14 工具原生 stdio MCP Server**（支持 `--no-default-features` 编译纯极简无插件版） |
+| `crates/vectorfilm-wasm` | 零外部依赖 WASM 线性内存统一核心（`runtime/vf-wasm-bridge.js`），默认不打包任何格式插件 |
+| `crates/vectorfilm-ffi` | 标准 C-ABI 动态/静态库与头文件（`include/vectorfilm.h`），面向 iOS / Android / Flutter / React Native |
+| `plugins/vectorfilm-plugin-swf` | **可选官方插件**（`--features plugin-swf`）：双向无损 Adobe Flash `.swf`（FWS/CWS/ZWS、AS1/2/3、Bitmap Fill、JPEG3 Alpha） |
 
 ---
 

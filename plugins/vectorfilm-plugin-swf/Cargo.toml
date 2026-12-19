@@ -1,0 +1,14 @@
+[package]
+name = "vectorfilm-plugin-swf"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Optional bidirectional Adobe Flash SWF (FWS/CWS/ZWS, AS1/2/3) format plugin for VectorFilm"
+
+[dependencies]
+flate2 = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+vectorfilm-core = { path = "../../crates/vectorfilm-core" }
+zune-jpeg = "0.4"

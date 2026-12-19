@@ -1,7 +1,6 @@
 use std::cell::RefCell;
 use std::slice;
 use vectorfilm_core::state_machine::migrate_project_json;
-use vectorfilm_core::swf_import::import_swf_bytes;
 use vectorfilm_core::Project;
 
 thread_local! {
@@ -66,12 +65,20 @@ pub unsafe extern "C" fn vf_wasm_migrate(ptr: *const u8, len: usize) -> *const u
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn vf_wasm_import_swf(ptr: *const u8, len: usize) -> *const u8 {
-    let input = unsafe { slice::from_raw_parts(ptr, len) };
-    let out = match import_swf_bytes(input, "wasm_swf") {
-        Ok((proj, _)) => serde_json::to_vec(&proj).unwrap_or_default(),
-        Err(e) => serde_json::json!({ "error": e.to_string() })
-            .to_string()
-            .into_bytes(),
+    #[cfg(feature = "plugin-swf")]
+    let out = {
+        let input = unsafe { slice::from_raw_parts(ptr, len) };
+        match vectorfilm_plugin_swf::import_swf_bytes(input, "wasm_swf") {
+            Ok((proj, _)) => serde_json::to_vec(&proj).unwrap_or_default(),
+            Err(e) => serde_json::json!({ "error": e.to_string() })
+                .to_string()
+                .into_bytes(),
+        }
+    };
+    #[cfg(not(feature = "plugin-swf"))]
+    let out = {
+        let _ = (ptr, len);
+        b"{\"error\":\"plugin-swf feature not enabled\"}".to_vec()
     };
     store_result(out)
 }

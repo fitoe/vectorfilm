@@ -1,10 +1,10 @@
 use std::collections::HashMap;
 use std::ffi::{CStr, CString};
 use std::os::raw::c_char;
+#[cfg(feature = "plugin-swf")]
 use std::slice;
 use vectorfilm_core::interactive::eval_safe_expr;
 use vectorfilm_core::state_machine::migrate_project_json;
-use vectorfilm_core::swf_import::import_swf_bytes;
 use vectorfilm_core::Project;
 
 fn into_c_string(s: String) -> *mut c_char {
@@ -104,17 +104,27 @@ pub unsafe extern "C" fn vf_migrate_project_json(project_json: *const c_char) ->
 
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn vf_import_swf_bytes(bytes: *const u8, len: usize) -> *mut c_char {
-    if bytes.is_null() || len == 0 {
-        return into_c_string(
-            serde_json::json!({ "ok": false, "error": "empty swf buffer" }).to_string(),
-        );
+    #[cfg(feature = "plugin-swf")]
+    {
+        if bytes.is_null() || len == 0 {
+            return into_c_string(
+                serde_json::json!({ "ok": false, "error": "empty swf buffer" }).to_string(),
+            );
+        }
+        let buf = unsafe { slice::from_raw_parts(bytes, len) };
+        match vectorfilm_plugin_swf::import_swf_bytes(buf, "ffi_swf") {
+            Ok((project, _summary)) => into_c_string(serde_json::to_string(&project).unwrap_or_else(
+                |e| serde_json::json!({ "ok": false, "error": e.to_string() }).to_string(),
+            )),
+            Err(e) => into_c_string(serde_json::json!({ "ok": false, "error": e.to_string() }).to_string()),
+        }
     }
-    let buf = unsafe { slice::from_raw_parts(bytes, len) };
-    match import_swf_bytes(buf, "ffi_swf") {
-        Ok((project, _summary)) => into_c_string(serde_json::to_string(&project).unwrap_or_else(
-            |e| serde_json::json!({ "ok": false, "error": e.to_string() }).to_string(),
-        )),
-        Err(e) => into_c_string(serde_json::json!({ "ok": false, "error": e.to_string() }).to_string()),
+    #[cfg(not(feature = "plugin-swf"))]
+    {
+        let _ = (bytes, len);
+        into_c_string(
+            serde_json::json!({ "ok": false, "error": "plugin-swf feature not enabled" }).to_string(),
+        )
     }
 }
 

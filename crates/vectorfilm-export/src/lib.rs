@@ -1,6 +1,4 @@
-pub mod swf_export;
 pub mod vf_container;
-pub use swf_export::{export_swf, export_swf_bytes, SwfExportStats};
 pub use vf_container::{
     decode_vf_bytes, export_vf, export_vf_bytes, export_vf_bytes_with_media, export_vf_with_media,
     inline_media_into_json, VfExportStats,

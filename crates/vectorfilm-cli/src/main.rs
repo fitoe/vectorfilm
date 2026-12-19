@@ -16,7 +16,7 @@ use vectorfilm_ai::{
 };
 use vectorfilm_core::Project;
 use vectorfilm_export::{
-    export_gif, export_lottie, export_swf, export_vf_with_media, export_video_ffmpeg,
+    export_gif, export_lottie, export_vf_with_media, export_video_ffmpeg,
     export_web_bundle_json, inline_media_into_json,
 };
 use vectorfilm_render::gpu::WgpuRenderer;
@@ -451,35 +451,42 @@ fn run(args: Args) -> Result<(), String> {
                 .map(|s| s.eq_ignore_ascii_case("swf"))
                 .unwrap_or(false);
             let (project, raw_val_opt, in_mem_media) = if is_swf_input {
-                let (proj, summary) = vectorfilm_core::swf_import::import_swf_file(&file)
-                    .map_err(|e| e.to_string())?;
-                validate_project(&proj)?;
-                let val = serde_json::to_value(&proj).map_err(|e| e.to_string())?;
-                let media_map = transcode_swf_media_parallel(
-                    &summary.extracted_audio,
-                    &summary.extracted_images,
-                    &summary.extracted_videos,
-                    ffmpeg.as_deref(),
-                );
-                println!(
-                    "decoded SWF v{} ({}) in-memory: {}x{} @ {:.1}fps, {} frames, {} shapes, {} bitmaps, {} fonts, {} sounds, {} videos",
-                    summary.version,
-                    if summary.compressed { "CWS/ZWS" } else { "FWS" },
-                    summary.width,
-                    summary.height,
-                    summary.fps,
-                    summary.frame_count,
-                    summary.shape_count,
-                    summary.bitmap_count,
-                    summary.font_count,
-                    summary.sound_count,
-                    summary.video_count
-                );
-                (proj, Some(val), media_map)
+                #[cfg(feature = "plugin-swf")]
+                {
+                    let (proj, summary) = vectorfilm_plugin_swf::import_swf_file(&file)
+                        .map_err(|e| e.to_string())?;
+                    validate_project(&proj)?;
+                    let val = serde_json::to_value(&proj).map_err(|e| e.to_string())?;
+                    let media_map = transcode_swf_media_parallel(
+                        &summary.extracted_audio,
+                        &summary.extracted_images,
+                        &summary.extracted_videos,
+                        ffmpeg.as_deref(),
+                    );
+                    println!(
+                        "decoded SWF v{} ({}) in-memory: {}x{} @ {:.1}fps, {} frames, {} shapes, {} bitmaps, {} fonts, {} sounds, {} videos",
+                        summary.version,
+                        if summary.compressed { "CWS/ZWS" } else { "FWS" },
+                        summary.width,
+                        summary.height,
+                        summary.fps,
+                        summary.frame_count,
+                        summary.shape_count,
+                        summary.bitmap_count,
+                        summary.font_count,
+                        summary.sound_count,
+                        summary.video_count
+                    );
+                    (proj, Some(val), media_map)
+                }
+                #[cfg(not(feature = "plugin-swf"))]
+                {
+                    return Err("SWF plugin is not enabled (rebuild with --features plugin-swf)".to_string());
+                }
             } else {
                 let proj = read_project(&file)?;
                 validate_project(&proj)?;
-                (proj, None, std::collections::HashMap::new())
+                (proj, None::<serde_json::Value>, std::collections::HashMap::new())
             };
             let override_size = match (width, height) {
                 (Some(w), Some(h)) => Some((w, h)),
@@ -510,12 +517,20 @@ fn run(args: Args) -> Result<(), String> {
                 export_gif(&project, renderer.as_mut(), fps, &out, override_size)
                     .map_err(|e| e.to_string())?
             } else if ext == "swf" {
-                let stats = export_swf(&project, fps, &out).map_err(|e| e.to_string())?;
-                println!(
-                    "encoded CWS SWF v10: {} shapes, {} texts, {} bytes",
-                    stats.shapes, stats.texts, stats.bytes
-                );
-                stats.frames
+                #[cfg(feature = "plugin-swf")]
+                {
+                    let stats = vectorfilm_plugin_swf::export_swf(&project, fps, &out)
+                        .map_err(|e| e.to_string())?;
+                    println!(
+                        "encoded CWS SWF v10: {} shapes, {} texts, {} bytes",
+                        stats.shapes, stats.texts, stats.bytes
+                    );
+                    stats.frames
+                }
+                #[cfg(not(feature = "plugin-swf"))]
+                {
+                    return Err("SWF plugin is not enabled (rebuild with --features plugin-swf)".to_string());
+                }
             } else if ext == "vf" {
                 let raw_val = load_raw();
                 let stats = export_vf_with_media(
@@ -712,56 +727,63 @@ fn run(args: Args) -> Result<(), String> {
                 .map(|s| s.eq_ignore_ascii_case("swf"))
                 .unwrap_or(false)
             {
-                let (proj, summary) = vectorfilm_core::swf_import::import_swf_file(&file)
-                    .map_err(|e| e.to_string())?;
-                validate_project(&proj)?;
-                let out_json = file.with_extension("vectorfilm.json");
-                if !summary.extracted_audio.is_empty() {
-                    let audio_dir = out_json.parent().unwrap_or(Path::new(".")).join("swf_audio");
-                    fs::create_dir_all(&audio_dir).map_err(|e| e.to_string())?;
-                    for a in &summary.extracted_audio {
-                        fs::write(audio_dir.join(&a.filename), &a.bytes)
-                            .map_err(|e| e.to_string())?;
-                    }
+                #[cfg(not(feature = "plugin-swf"))]
+                {
+                    return Err("SWF plugin is not enabled (rebuild with --features plugin-swf)".to_string());
                 }
-                if !summary.extracted_images.is_empty() {
-                    let img_dir = out_json.parent().unwrap_or(Path::new(".")).join("swf_images");
-                    fs::create_dir_all(&img_dir).map_err(|e| e.to_string())?;
-                    for im in &summary.extracted_images {
-                        fs::write(img_dir.join(&im.filename), &im.bytes)
-                            .map_err(|e| e.to_string())?;
-                    }
-                }
-                if !summary.extracted_videos.is_empty() {
-                    let vid_dir = out_json.parent().unwrap_or(Path::new(".")).join("swf_video");
-                    fs::create_dir_all(&vid_dir).map_err(|e| e.to_string())?;
-                    for v in &summary.extracted_videos {
-                        if let Some(bytes) = transcode_swf_flv_with_ffmpeg(&v.flv_bytes, v.has_alpha, None) {
-                            fs::write(vid_dir.join(&v.filename), bytes).map_err(|e| e.to_string())?;
+                #[cfg(feature = "plugin-swf")]
+                {
+                    let (proj, summary) = vectorfilm_plugin_swf::import_swf_file(&file)
+                        .map_err(|e| e.to_string())?;
+                    validate_project(&proj)?;
+                    let out_json = file.with_extension("vectorfilm.json");
+                    if !summary.extracted_audio.is_empty() {
+                        let audio_dir = out_json.parent().unwrap_or(Path::new(".")).join("swf_audio");
+                        fs::create_dir_all(&audio_dir).map_err(|e| e.to_string())?;
+                        for a in &summary.extracted_audio {
+                            fs::write(audio_dir.join(&a.filename), &a.bytes)
+                                .map_err(|e| e.to_string())?;
                         }
                     }
+                    if !summary.extracted_images.is_empty() {
+                        let img_dir = out_json.parent().unwrap_or(Path::new(".")).join("swf_images");
+                        fs::create_dir_all(&img_dir).map_err(|e| e.to_string())?;
+                        for im in &summary.extracted_images {
+                            fs::write(img_dir.join(&im.filename), &im.bytes)
+                                .map_err(|e| e.to_string())?;
+                        }
+                    }
+                    if !summary.extracted_videos.is_empty() {
+                        let vid_dir = out_json.parent().unwrap_or(Path::new(".")).join("swf_video");
+                        fs::create_dir_all(&vid_dir).map_err(|e| e.to_string())?;
+                        for v in &summary.extracted_videos {
+                            if let Some(bytes) = transcode_swf_flv_with_ffmpeg(&v.flv_bytes, v.has_alpha, None) {
+                                fs::write(vid_dir.join(&v.filename), bytes).map_err(|e| e.to_string())?;
+                            }
+                        }
+                    }
+                    let json = serde_json::to_string_pretty(&proj).map_err(|e| e.to_string())?;
+                    fs::write(&out_json, json).map_err(|e| e.to_string())?;
+                    println!(
+                        "auto-imported SWF v{} ({}) '{}': {}x{} @ {:.1}fps, {} frames, {} shapes, {} morphs, {} buttons, {} texts, {} sprites, {} sounds, {} actions -> {}",
+                        summary.version,
+                        if summary.compressed { "CWS" } else { "FWS" },
+                        file.display(),
+                        summary.width,
+                        summary.height,
+                        summary.fps,
+                        summary.frame_count,
+                        summary.shape_count,
+                        summary.morph_count,
+                        summary.button_count,
+                        summary.text_count,
+                        summary.sprite_count,
+                        summary.sound_count,
+                        summary.action_count,
+                        out_json.display()
+                    );
+                    (proj, out_json)
                 }
-                let json = serde_json::to_string_pretty(&proj).map_err(|e| e.to_string())?;
-                fs::write(&out_json, json).map_err(|e| e.to_string())?;
-                println!(
-                    "auto-imported SWF v{} ({}) '{}': {}x{} @ {:.1}fps, {} frames, {} shapes, {} morphs, {} buttons, {} texts, {} sprites, {} sounds, {} actions -> {}",
-                    summary.version,
-                    if summary.compressed { "CWS" } else { "FWS" },
-                    file.display(),
-                    summary.width,
-                    summary.height,
-                    summary.fps,
-                    summary.frame_count,
-                    summary.shape_count,
-                    summary.morph_count,
-                    summary.button_count,
-                    summary.text_count,
-                    summary.sprite_count,
-                    summary.sound_count,
-                    summary.action_count,
-                    out_json.display()
-                );
-                (proj, out_json)
             } else {
                 let proj = read_project(&file)?;
                 validate_project(&proj)?;
@@ -982,59 +1004,67 @@ fn run(args: Args) -> Result<(), String> {
             Ok(())
         }
         Command::ImportSwf { input, out } => {
-            let (project, summary) = vectorfilm_core::swf_import::import_swf_file(&input)
-                .map_err(|e| e.to_string())?;
-            validate_project(&project)?;
-            if let Some(parent) = out.parent() {
-                if !parent.as_os_str().is_empty() {
-                    fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-                }
+            #[cfg(not(feature = "plugin-swf"))]
+            {
+                let _ = (input, out);
+                Err("SWF plugin is not enabled (rebuild with --features plugin-swf)".to_string())
             }
-            if !summary.extracted_audio.is_empty() {
-                let audio_dir = out.parent().unwrap_or(Path::new(".")).join("swf_audio");
-                fs::create_dir_all(&audio_dir).map_err(|e| e.to_string())?;
-                for a in &summary.extracted_audio {
-                    fs::write(audio_dir.join(&a.filename), &a.bytes).map_err(|e| e.to_string())?;
-                }
-            }
-            if !summary.extracted_images.is_empty() {
-                let img_dir = out.parent().unwrap_or(Path::new(".")).join("swf_images");
-                fs::create_dir_all(&img_dir).map_err(|e| e.to_string())?;
-                for im in &summary.extracted_images {
-                    fs::write(img_dir.join(&im.filename), &im.bytes).map_err(|e| e.to_string())?;
-                }
-            }
-            if !summary.extracted_videos.is_empty() {
-                let vid_dir = out.parent().unwrap_or(Path::new(".")).join("swf_video");
-                fs::create_dir_all(&vid_dir).map_err(|e| e.to_string())?;
-                for v in &summary.extracted_videos {
-                    if let Some(bytes) = transcode_swf_flv_with_ffmpeg(&v.flv_bytes, v.has_alpha, None) {
-                        fs::write(vid_dir.join(&v.filename), bytes).map_err(|e| e.to_string())?;
+            #[cfg(feature = "plugin-swf")]
+            {
+                let (project, summary) = vectorfilm_plugin_swf::import_swf_file(&input)
+                    .map_err(|e| e.to_string())?;
+                validate_project(&project)?;
+                if let Some(parent) = out.parent() {
+                    if !parent.as_os_str().is_empty() {
+                        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
                     }
                 }
+                if !summary.extracted_audio.is_empty() {
+                    let audio_dir = out.parent().unwrap_or(Path::new(".")).join("swf_audio");
+                    fs::create_dir_all(&audio_dir).map_err(|e| e.to_string())?;
+                    for a in &summary.extracted_audio {
+                        fs::write(audio_dir.join(&a.filename), &a.bytes).map_err(|e| e.to_string())?;
+                    }
+                }
+                if !summary.extracted_images.is_empty() {
+                    let img_dir = out.parent().unwrap_or(Path::new(".")).join("swf_images");
+                    fs::create_dir_all(&img_dir).map_err(|e| e.to_string())?;
+                    for im in &summary.extracted_images {
+                        fs::write(img_dir.join(&im.filename), &im.bytes).map_err(|e| e.to_string())?;
+                    }
+                }
+                if !summary.extracted_videos.is_empty() {
+                    let vid_dir = out.parent().unwrap_or(Path::new(".")).join("swf_video");
+                    fs::create_dir_all(&vid_dir).map_err(|e| e.to_string())?;
+                    for v in &summary.extracted_videos {
+                        if let Some(bytes) = transcode_swf_flv_with_ffmpeg(&v.flv_bytes, v.has_alpha, None) {
+                            fs::write(vid_dir.join(&v.filename), bytes).map_err(|e| e.to_string())?;
+                        }
+                    }
+                }
+                let json = serde_json::to_string_pretty(&project).map_err(|e| e.to_string())?;
+                fs::write(&out, json).map_err(|e| e.to_string())?;
+                println!(
+                    "imported SWF v{} ({}) '{}' -> {}x{} @ {:.1}fps, {} frames, {} shapes, {} morphs, {} buttons, {} texts, {} sprites, {} sounds, {} actions, {} layers -> {}",
+                    summary.version,
+                    if summary.compressed { "CWS" } else { "FWS" },
+                    input.display(),
+                    summary.width,
+                    summary.height,
+                    summary.fps,
+                    summary.frame_count,
+                    summary.shape_count,
+                    summary.morph_count,
+                    summary.button_count,
+                    summary.text_count,
+                    summary.sprite_count,
+                    summary.sound_count,
+                    summary.action_count,
+                    summary.main_layer_count,
+                    out.display()
+                );
+                Ok(())
             }
-            let json = serde_json::to_string_pretty(&project).map_err(|e| e.to_string())?;
-            fs::write(&out, json).map_err(|e| e.to_string())?;
-            println!(
-                "imported SWF v{} ({}) '{}' -> {}x{} @ {:.1}fps, {} frames, {} shapes, {} morphs, {} buttons, {} texts, {} sprites, {} sounds, {} actions, {} layers -> {}",
-                summary.version,
-                if summary.compressed { "CWS" } else { "FWS" },
-                input.display(),
-                summary.width,
-                summary.height,
-                summary.fps,
-                summary.frame_count,
-                summary.shape_count,
-                summary.morph_count,
-                summary.button_count,
-                summary.text_count,
-                summary.sprite_count,
-                summary.sound_count,
-                summary.action_count,
-                summary.main_layer_count,
-                out.display()
-            );
-            Ok(())
         }
         Command::TraceImage {
             input,
@@ -1432,16 +1462,17 @@ fn next_tmp_id() -> u64 {
 
 /// Transcodes all extracted SWF audio (WAV->MP3), bitmaps (PNG/JPG->WebP), and video (FLV->MP4/WebM)
 /// concurrently across CPU cores (up to 8 parallel workers) for 5x-10x faster batch conversion.
+#[cfg(feature = "plugin-swf")]
 pub(crate) fn transcode_swf_media_parallel(
-    audios: &[vectorfilm_core::swf_import::SwfExtractedAudio],
-    images: &[vectorfilm_core::swf_import::SwfExtractedImage],
-    videos: &[vectorfilm_core::swf_import::SwfExtractedVideo],
+    audios: &[vectorfilm_plugin_swf::SwfExtractedAudio],
+    images: &[vectorfilm_plugin_swf::SwfExtractedImage],
+    videos: &[vectorfilm_plugin_swf::SwfExtractedVideo],
     custom_ffmpeg: Option<&Path>,
 ) -> std::collections::HashMap<String, (String, Vec<u8>)> {
     enum Job<'a> {
-        Audio(&'a vectorfilm_core::swf_import::SwfExtractedAudio),
-        Image(&'a vectorfilm_core::swf_import::SwfExtractedImage),
-        Video(&'a vectorfilm_core::swf_import::SwfExtractedVideo),
+        Audio(&'a vectorfilm_plugin_swf::SwfExtractedAudio),
+        Image(&'a vectorfilm_plugin_swf::SwfExtractedImage),
+        Video(&'a vectorfilm_plugin_swf::SwfExtractedVideo),
     }
 
     let mut jobs: Vec<Job<'_>> = Vec::with_capacity(audios.len() + images.len() + videos.len());
