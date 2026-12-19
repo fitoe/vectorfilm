@@ -1060,7 +1060,7 @@ scrubWrap.addEventListener('pointerup', (e) => {{
 recBtn.onclick = async () => {{
   recBtn.disabled = true;
   try {{
-    const {{ blob, ext }} = await player.exportVideo({{ fps: 60, onProgress: (p) => {{ recTxt.textContent = Math.round(p * 100) + '%'; }} }});
+    const {{ blob, ext }} = await player.exportVideo({{ fps: 24, bitrate: 600_000, onProgress: (p) => {{ recTxt.textContent = Math.round(p * 100) + '%'; }} }});
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = '{title}.' + ext;

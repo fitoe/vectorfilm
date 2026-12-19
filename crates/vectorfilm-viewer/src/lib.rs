@@ -471,11 +471,11 @@ const VIEWER_HTML: &str = r#"<!doctype html>
         </div>
         <div class="form-grid" id="expVideoOpts">
           <div class="field">
-            <label for="expBitrate">视频画质（矢量优化）</label>
+            <label for="expBitrate">视频画质（矢量极限压缩）</label>
             <select id="expBitrate">
-              <option value="2200000" data-qp="22">高画质（精细 · QP 22）</option>
-              <option value="1200000" data-qp="26" selected>标准画质（推荐 · QP 26）</option>
-              <option value="650000" data-qp="31">极轻体积（高压缩 · QP 31）</option>
+              <option value="900000" data-qp="22">高画质（精细 · CRF 22）</option>
+              <option value="480000" data-qp="27" selected>标准画质（推荐 · 极限压缩 CRF 27）</option>
+              <option value="260000" data-qp="31">极轻体积（超高压缩 · CRF 31）</option>
             </select>
           </div>
           <div class="field" style="justify-content:flex-end;">
@@ -1464,11 +1464,11 @@ const VIEWER_HTML: &str = r#"<!doctype html>
       return await offline.startRendering();
     }
 
-    async function exportMp4WebCodecs(rawW, rawH, fps, bitrate, withAudio, qp = 26) {
+    async function exportMp4WebCodecs(rawW, rawH, fps, bitrate, withAudio, qp = 27) {
       const width = rawW & ~1;
       const height = rawH & ~1;
       // Scale fallback VBR bitrate proportionally to pixel area relative to 720p
-      const areaScale = Math.max(0.45, Math.min(2.2, (width * height) / (1280 * 720)));
+      const areaScale = Math.max(0.35, Math.min(1.8, (width * height) / (1280 * 720)));
       const scaledBitrate = Math.round(bitrate * areaScale);
       const codecs = ['avc1.640028', 'avc1.4d0028', 'avc1.420028', 'avc1.42001f'];
       let chosen = null;
@@ -1526,13 +1526,23 @@ const VIEWER_HTML: &str = r#"<!doctype html>
       }
       const zeroCopyVec = !!(vecPlayer && vecCanvas.width === width && vecCanvas.height === height);
 
-      // Shot-aware keyframes: force I-frame at every shot cut, relax intra-shot GOP to 4s
+      // Shot-aware keyframes: force I-frame at every shot cut, relax intra-shot GOP to 8s
       const shotKeyFrames = new Set([0]);
       for (const s of (meta.shots || [])) {
         shotKeyFrames.add(Math.max(0, Math.round((s.start || 0) * fps)));
       }
-      const maxGop = Math.max(24, Math.round(fps * 4));
+      const maxGop = Math.max(48, Math.round(fps * 8));
       let framesSinceKey = maxGop;
+
+      // VFR duplicate-frame detector (64x36 thumbnail diff) — merges static frames to 0 bytes
+      const diffW = 64, diffH = 36;
+      const diffCanvas = document.createElement('canvas');
+      diffCanvas.width = diffW;
+      diffCanvas.height = diffH;
+      const diffCtx = diffCanvas.getContext('2d', { willReadFrequently: true });
+      let prevThumb = null;
+      const sampleDurs = [];
+      let mergedStaticFrames = 0;
 
       const totalFrames = Math.max(1, Math.round(meta.duration * fps));
       for (let i = 0; i < totalFrames; i++) {
@@ -1555,13 +1565,36 @@ const VIEWER_HTML: &str = r#"<!doctype html>
           octx.drawImage(bmp, 0, 0, width, height);
           bmp.close();
         }
-        const isKey = shotKeyFrames.has(i) || framesSinceKey >= maxGop;
-        framesSinceKey = isKey ? 1 : (framesSinceKey + 1);
-        const vf = new VideoFrame(srcCanvas, { timestamp: i * frameDurUs, duration: frameDurUs });
-        const encOpts = useQuantizer ? { keyFrame: isKey, avc: { quantizer: qp } } : { keyFrame: isKey };
-        venc.encode(vf, encOpts);
-        vf.close();
-        while (venc.encodeQueueSize > 6) await new Promise(res => setTimeout(res, 8));
+        diffCtx.clearRect(0, 0, diffW, diffH);
+        diffCtx.drawImage(srcCanvas, 0, 0, diffW, diffH);
+        const curThumb = diffCtx.getImageData(0, 0, diffW, diffH).data;
+        let isStaticDup = false;
+        if (prevThumb && !shotKeyFrames.has(i) && sampleDurs.length > 0 && framesSinceKey < maxGop) {
+          let changed = 0;
+          const maxAllowed = Math.floor(diffW * diffH * 0.003);
+          for (let p = 0; p < curThumb.length; p += 4) {
+            if (Math.abs(curThumb[p] - prevThumb[p]) > 3 ||
+                Math.abs(curThumb[p + 1] - prevThumb[p + 1]) > 3 ||
+                Math.abs(curThumb[p + 2] - prevThumb[p + 2]) > 3) {
+              if (++changed > maxAllowed) break;
+            }
+          }
+          if (changed <= maxAllowed) isStaticDup = true;
+        }
+        if (isStaticDup) {
+          sampleDurs[sampleDurs.length - 1] += frameDur90k;
+          mergedStaticFrames++;
+        } else {
+          prevThumb = new Uint8ClampedArray(curThumb);
+          sampleDurs.push(frameDur90k);
+          const isKey = shotKeyFrames.has(i) || framesSinceKey >= maxGop;
+          framesSinceKey = isKey ? 1 : (framesSinceKey + 1);
+          const vf = new VideoFrame(srcCanvas, { timestamp: i * frameDurUs, duration: frameDurUs });
+          const encOpts = useQuantizer ? { keyFrame: isKey, avc: { quantizer: qp } } : { keyFrame: isKey };
+          venc.encode(vf, encOpts);
+          vf.close();
+          while (venc.encodeQueueSize > 6) await new Promise(res => setTimeout(res, 8));
+        }
         setExpProgress(((i + 1) / totalFrames) * 84, `正在渲染并编码第 ${i + 1} / ${totalFrames} 帧...`);
         await new Promise(res => setTimeout(res, 0));
       }
@@ -1569,6 +1602,9 @@ const VIEWER_HTML: &str = r#"<!doctype html>
       await venc.flush();
       venc.close();
       if (!avcC || vSamples.length === 0) throw new Error('WebCodecs 未生成有效 H.264 数据');
+      for (let k = 0; k < vSamples.length && k < sampleDurs.length; k++) {
+        vSamples[k].dur = sampleDurs[k];
+      }
 
       // Multi-track offline mix (Voice + Auto-Ducked BGM + SFX) -> 192kbps AAC
       const aSamples = [];
@@ -1580,7 +1616,7 @@ const VIEWER_HTML: &str = r#"<!doctype html>
           if (abuf) {
             aSampleRate = abuf.sampleRate;
             aChannels = Math.min(2, abuf.numberOfChannels);
-            const aCfg = { codec: 'mp4a.40.2', sampleRate: aSampleRate, numberOfChannels: aChannels, bitrate: 128000 };
+            const aCfg = { codec: 'mp4a.40.2', sampleRate: aSampleRate, numberOfChannels: aChannels, bitrate: 64000 };
             const aSup = await AudioEncoder.isConfigSupported(aCfg).catch(() => null);
             if (aSup && aSup.supported) {
               const aenc = new AudioEncoder({
@@ -1631,7 +1667,8 @@ const VIEWER_HTML: &str = r#"<!doctype html>
       setExpProgress(96, '正在封装 FastStart 标准 MP4 容器...');
       const blob = muxMp4(width, height, fps, vSamples, avcC, aSamples, aSampleRate, aChannels, aAsc);
       downloadBlob(blob, `${meta.project}.mp4`);
-      return { sizeBytes: blob.size, mode: useQuantizer ? `QP ${qp}` : `${(scaledBitrate / 1e6).toFixed(1)}Mbps VBR` };
+      const vfrTag = mergedStaticFrames > 0 ? ` · VFR 合并 ${mergedStaticFrames} 静止帧` : '';
+      return { sizeBytes: blob.size, mode: (useQuantizer ? `QP ${qp}` : `${(scaledBitrate / 1e3).toFixed(0)}kbps VBR`) + vfrTag };
     }
 
     async function exportVideoInBrowser(targetFmt, width, height, fps, bitrate) {
@@ -1678,8 +1715,8 @@ const VIEWER_HTML: &str = r#"<!doctype html>
     expStartBtn.onclick = async () => {
       const fmt = expFormat.value || 'html';
       const fps = parseInt(expFps.value, 10) || 24;
-      const bitrate = parseInt(expBitrate.value, 10) || 1200000;
-      const qp = parseInt(expBitrate.selectedOptions?.[0]?.dataset?.qp || '26', 10) || 26;
+      const bitrate = parseInt(expBitrate.value, 10) || 480000;
+      const qp = parseInt(expBitrate.selectedOptions?.[0]?.dataset?.qp || '27', 10) || 27;
       const includeAudio = expAudio.checked ? '1' : '0';
       let reqW = meta.canvas.width, reqH = meta.canvas.height;
       let resParams = '';
@@ -1697,7 +1734,7 @@ const VIEWER_HTML: &str = r#"<!doctype html>
       expStartBtn.disabled = true;
       expStartBtn.textContent = '导出中...';
       try {
-        if (fmt === 'mp4' && (canUseFastVectorCanvas() || !serverHasFfmpeg) && typeof VideoEncoder !== 'undefined') {
+        if (fmt === 'mp4' && !serverHasFfmpeg && typeof VideoEncoder !== 'undefined') {
           setExpProgress(2, '正在准备导出 MP4...');
           const res = await exportMp4WebCodecs(reqW, reqH, fps, bitrate, expAudio.checked, qp);
           if (res) {

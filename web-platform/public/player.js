@@ -1127,15 +1127,16 @@
       return this.masterGain || ac.destination;
     }
 
-    /** Export 60fps Video + Synchronized Web Audio (MP4/WebM, zero-FFmpeg!) */
+    /** Export Video + Synchronized Web Audio (MP4/WebM, zero-FFmpeg, vector-optimized bitrate) */
     exportVideo(opts = {}) {
       return new Promise((resolve, reject) => {
         if (!this.project) return reject(new Error("No project loaded"));
         if (typeof MediaRecorder === "undefined" || !this.canvas.captureStream) {
           return reject(new Error("当前浏览器不支持 MediaRecorder / captureStream 录制"));
         }
-        const fps = opts.fps || 60;
-        const bitrate = opts.bitrate || 8_000_000;
+        const fps = opts.fps || 24;
+        const bitrate = opts.bitrate || 600_000;
+        const audioBitrate = opts.audioBitrate || 64_000;
         const onProgress = opts.onProgress || (() => {});
         const candidates = [
           "video/mp4;codecs=avc1.42E01E,mp4a.40.2",
@@ -1159,7 +1160,9 @@
         }
 
         const chunks = [];
-        const rec = new MediaRecorder(stream, mimeType ? { mimeType, videoBitsPerSecond: bitrate } : { videoBitsPerSecond: bitrate });
+        const recOpts = { videoBitsPerSecond: bitrate, audioBitsPerSecond: audioBitrate };
+        if (mimeType) recOpts.mimeType = mimeType;
+        const rec = new MediaRecorder(stream, recOpts);
         rec.ondataavailable = (e) => { if (e.data && e.data.size > 0) chunks.push(e.data); };
         rec.onerror = (e) => reject(e.error || new Error("MediaRecorder error"));
         rec.onstop = () => {
