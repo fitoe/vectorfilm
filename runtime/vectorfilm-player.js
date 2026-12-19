@@ -37,6 +37,7 @@
       this.svgPathCache = new Map();
       this.extentCache = new Map();
       this.symbolBitmapCache = new Map();
+      this._symbolBoundsCache = new Map();
       this.debugRig = false;
       this.grainCanvas = null;
       this.bloomCanvas = null;
@@ -144,6 +145,100 @@
       let ov = this.slotOverrides.get(layer.id);
       if (!ov) { ov = {}; this.slotOverrides.set(layer.id, ov); }
       ov.state = state;
+      ov.button_state = state;
+    }
+
+    _parseSvgPathBounds(d) {
+      if (!d || typeof d !== "string") return null;
+      const tokens = d.match(/[a-zA-Z]|-?\d*\.?\d+(?:e[-+]?\d+)?/gi);
+      if (!tokens || tokens.length < 3) return null;
+      let i = 0, cmd = "", cx = 0, cy = 0, sx = 0, sy = 0;
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      const push = (x, y) => {
+        if (x < minX) minX = x; if (x > maxX) maxX = x;
+        if (y < minY) minY = y; if (y > maxY) maxY = y;
+      };
+      const num = () => (i < tokens.length ? parseFloat(tokens[i++]) : 0);
+      while (i < tokens.length) {
+        if (/^[a-zA-Z]$/.test(tokens[i])) { cmd = tokens[i++]; }
+        else if (!cmd) { i++; continue; }
+        switch (cmd) {
+          case "M": cx = num(); cy = num(); sx = cx; sy = cy; push(cx, cy); cmd = "L"; break;
+          case "m": cx += num(); cy += num(); sx = cx; sy = cy; push(cx, cy); cmd = "l"; break;
+          case "L": case "T": cx = num(); cy = num(); push(cx, cy); break;
+          case "l": case "t": cx += num(); cy += num(); push(cx, cy); break;
+          case "H": cx = num(); push(cx, cy); break;
+          case "h": cx += num(); push(cx, cy); break;
+          case "V": cy = num(); push(cx, cy); break;
+          case "v": cy += num(); push(cx, cy); break;
+          case "Q": case "S": { const x1 = num(), y1 = num(); cx = num(); cy = num(); push(x1, y1); push(cx, cy); break; }
+          case "q": case "s": { const x1 = cx + num(), y1 = cy + num(); cx += num(); cy += num(); push(x1, y1); push(cx, cy); break; }
+          case "C": { const x1 = num(), y1 = num(), x2 = num(), y2 = num(); cx = num(); cy = num(); push(x1, y1); push(x2, y2); push(cx, cy); break; }
+          case "c": { const x1 = cx + num(), y1 = cy + num(), x2 = cx + num(), y2 = cy + num(); cx += num(); cy += num(); push(x1, y1); push(x2, y2); push(cx, cy); break; }
+          case "A": { num(); num(); num(); num(); num(); cx = num(); cy = num(); push(cx, cy); break; }
+          case "a": { num(); num(); num(); num(); num(); cx += num(); cy += num(); push(cx, cy); break; }
+          case "Z": case "z": cx = sx; cy = sy; cmd = ""; break;
+          default: i++; break;
+        }
+      }
+      return isFinite(minX) ? [minX, minY, maxX, maxY] : null;
+    }
+
+    _getSymbolLocalBounds(symId, depth = 0) {
+      if (!symId || depth > 8) return null;
+      if (this._symbolBoundsCache.has(symId)) return this._symbolBoundsCache.get(symId);
+      const sym = this.symMap.get(symId);
+      if (!sym) return null;
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      const merge = (b) => {
+        if (!b) return;
+        if (b[0] < minX) minX = b[0]; if (b[1] < minY) minY = b[1];
+        if (b[2] > maxX) maxX = b[2]; if (b[3] > maxY) maxY = b[3];
+      };
+      for (const part of sym.parts || []) {
+        const d = part?.shape?.d;
+        const b = this._parseSvgPathBounds(d);
+        if (b) {
+          const ox = part.offset?.[0] || 0, oy = part.offset?.[1] || 0;
+          merge([b[0] + ox, b[1] + oy, b[2] + ox, b[3] + oy]);
+        }
+      }
+      for (const l of sym.layers || []) {
+        if (l.is_mask) continue;
+        let lb = null;
+        if (l.vector_shape?.d) lb = this._parseSvgPathBounds(l.vector_shape.d);
+        else if (l.symbol_instance?.symbol) lb = this._getSymbolLocalBounds(l.symbol_instance.symbol, depth + 1);
+        if (!lb) continue;
+        const pos = Array.isArray(l.transform?.position) ? l.transform.position : [0, 0];
+        const sc = Array.isArray(l.transform?.scale) ? l.transform.scale : [1, 1];
+        const x0 = pos[0] + lb[0] * sc[0], x1 = pos[0] + lb[2] * sc[0];
+        const y0 = pos[1] + lb[1] * sc[1], y1 = pos[1] + lb[3] * sc[1];
+        merge([Math.min(x0, x1), Math.min(y0, y1), Math.max(x0, x1), Math.max(y0, y1)]);
+      }
+      const res = isFinite(minX) ? [minX, minY, maxX, maxY] : null;
+      this._symbolBoundsCache.set(symId, res);
+      return res;
+    }
+
+    _symbolScreenBounds(ctx, symId, pad = 4) {
+      const m = ctx.getTransform();
+      const lb = this._getSymbolLocalBounds(symId);
+      const x0 = (lb ? lb[0] : -24) - pad;
+      const y0 = (lb ? lb[1] : -24) - pad;
+      const x1 = (lb ? lb[2] : 24) + pad;
+      const y1 = (lb ? lb[3] : 24) + pad;
+      const pts = [
+        m.transformPoint(new DOMPoint(x0, y0)),
+        m.transformPoint(new DOMPoint(x1, y0)),
+        m.transformPoint(new DOMPoint(x0, y1)),
+        m.transformPoint(new DOMPoint(x1, y1)),
+      ];
+      return [
+        Math.min(pts[0].x, pts[1].x, pts[2].x, pts[3].x),
+        Math.min(pts[0].y, pts[1].y, pts[2].y, pts[3].y),
+        Math.max(pts[0].x, pts[1].x, pts[2].x, pts[3].x),
+        Math.max(pts[0].y, pts[1].y, pts[2].y, pts[3].y),
+      ];
     }
 
     _getInteraction(layer) {
@@ -787,6 +882,7 @@
       this.taperCache.clear();
       this.extentCache.clear();
       this.symbolBitmapCache.clear();
+      this._symbolBoundsCache.clear();
       this.firedCues.clear();
       this.audioBuffers.clear();
       this.audioRawCache.clear();
@@ -839,12 +935,14 @@
       }
       this._startAudioTracks(this.curTime);
       this._syncAudio(Math.max(0, this.curTime - 0.05), this.curTime);
+      if (typeof this.onPlayStateChange === "function") this.onPlayStateChange(true);
     }
 
     pause() {
       this.playing = false;
       this.lastTs = 0;
       this._stopAudio();
+      if (typeof this.onPlayStateChange === "function") this.onPlayStateChange(false);
     }
 
     toggle() {
@@ -1368,7 +1466,12 @@
           const dt = ((ts - this.lastTs) / 1000) * this.playbackRate;
           const next = this.curTime + dt;
           if (next >= dur) {
-            if (this.loop) {
+            const lastShot = this._compiledShots?.[this._compiledShots.length - 1];
+            const stopAtEnd = Array.isArray(lastShot?.on_exit) && lastShot.on_exit.some((a) => a?.action === "stop");
+            if (stopAtEnd) {
+              this.curTime = Math.max(0, dur - 0.002);
+              this.pause();
+            } else if (this.loop) {
               this.curTime = next % dur;
             } else {
               this.curTime = dur;
@@ -2743,17 +2846,17 @@
     }
 
     _drawSymbol(ctx, inst, localT, depth) {
-      if (depth > 4) return;
+      if (depth > 24) return;
       const sym = this.symMap.get(inst.symbol);
       if (!sym) return;
       if (sym.glyph_runs && sym.glyph_runs.length) {
         this._drawGlyphRuns(ctx, sym.glyph_runs);
       }
       if (this._tryDrawCachedStaticSymbol(ctx, sym, inst)) return;
-      const dur = Math.max(0.05, sym.duration || 1.0);
+      const dur = sym.duration > 0 ? sym.duration : 1.0;
       let st = localT * (inst.speed ?? 1.0) + (inst.time_offset || 0);
       if (inst.play_mode === "single_frame" && inst.frame_time != null) st = inst.frame_time;
-      else if (inst.play_mode === "play_once") st = Math.max(0, Math.min(dur, st));
+      else if (inst.play_mode === "play_once") st = Math.max(0, Math.min(Math.max(0, dur - 0.002), st));
       else st = ((st % dur) + dur) % dur;
 
       // Resolve Active Slots (instance overrides symbol defaults)
@@ -2867,7 +2970,7 @@
           if (l.slot && l.slot_variant !== undefined && activeSlots[l.slot] !== undefined) {
             if (activeSlots[l.slot] !== l.slot_variant) continue;
           }
-          if (l.visibility && (st < l.visibility.from || st > l.visibility.to)) continue;
+          if (l.visibility && (st < l.visibility.from || (st >= l.visibility.to && l.visibility.to < dur - 0.0012))) continue;
           const tf = this._resolveTf(l, st, sById, sCache, rigVals, skelMap);
           if (tf.opacity <= 0.002) continue;
           items.push({ kind: "layer", l, tf, z: tf.z || 0, seq: seq++ });
@@ -2918,13 +3021,29 @@
           if (px || py) ctx.translate(px, py);
           if (tf.rotation) ctx.rotate((tf.rotation * Math.PI) / 180);
           ctx.scale(tf.scale[0], tf.scale[1]);
+          if (Array.isArray(l.skew) && l.skew.length === 2) {
+            const skx = Math.tan(((l.skew[0] || 0) * Math.PI) / 180);
+            const sky = Math.tan(((l.skew[1] || 0) * Math.PI) / 180);
+            ctx.transform(1, sky, skx, 1, 0, 0);
+          }
           if (px || py) ctx.translate(-px, -py);
           this._filters(ctx, l.filters, st);
           if (l.procedural_mouth) this._drawProceduralMouth(ctx, l.procedural_mouth, rigVals);
           else if (l.image) this._drawImagePart(ctx, l.image);
-          else if (l.video) this._drawVideoPart(ctx, l.video, t);
+          else if (l.video) this._drawVideoPart(ctx, l.video, st);
           else if (l.vector_shape) this._drawShape(ctx, l.vector_shape, st, ov[l.id], l.cel_shade);
-          if (l.symbol_instance) this._drawSymbol(ctx, l.symbol_instance, st, depth + 1);
+          if (l.symbol_instance) {
+            const prevActiveId = this._activeLayerId;
+            this._activeLayerId = l.id;
+            this._drawSymbol(ctx, l.symbol_instance, st, depth + 1);
+            this._activeLayerId = prevActiveId;
+            const subInter = this._getInteraction(l);
+            if (subInter) {
+              const subBox = this._symbolScreenBounds(ctx, l.symbol_instance.symbol, subInter.hit_padding ?? 4);
+              this._layerBoxes.set(l.id, subBox);
+              this._hitRegions.push({ layer: l, bounds: subBox });
+            }
+          }
           ctx.restore();
         }
       }
@@ -3204,7 +3323,7 @@
         const l = combinedLayers[idx];
         if (l.is_mask) continue;
         if (this.visOverrides.has(l.id) && !this.visOverrides.get(l.id)) continue;
-        if (l.visibility && (localT < l.visibility.from || localT > l.visibility.to)) continue;
+        if (l.visibility && (localT < l.visibility.from || (localT >= l.visibility.to && l.visibility.to < shot.duration - 1e-4))) continue;
         const tf = this._resolveTf(l, localT, byId, tfCache, null);
         // Apply VF-Action live property overrides (`set_prop` / `tween_prop` / drag-and-drop)
         const pov = this.propOverrides.get(l.id);
@@ -3328,11 +3447,8 @@
         } else if (l.symbol_instance) {
           this._drawSymbol(ctx, l.symbol_instance, localT, 0);
           const inter = this._getInteraction(l);
-          const m = ctx.getTransform();
-          const pad = inter?.hit_padding || 48;
-          const p0 = m.transformPoint(new DOMPoint(-pad, -pad));
-          const p1 = m.transformPoint(new DOMPoint(pad, pad));
-          const box = [Math.min(p0.x, p1.x), Math.min(p0.y, p1.y), Math.max(p0.x, p1.x), Math.max(p0.y, p1.y)];
+          const pad = inter?.hit_padding ?? 4;
+          const box = this._symbolScreenBounds(ctx, l.symbol_instance.symbol, pad);
           this._layerBoxes.set(l.id, box);
           if (inter) {
             this._hitRegions.push({ layer: l, bounds: box });

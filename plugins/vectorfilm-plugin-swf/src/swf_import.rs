@@ -147,10 +147,15 @@ pub fn import_swf_bytes(
     let stage_offset_y = stage_rect.y_min as f32 / TWIPS_PER_PX;
 
     let mut ctx = SwfDecodeContext {
+        swf_version: version,
         fps,
         background: [255, 255, 255, 255],
         symbols: Vec::new(),
         char_to_symbol: HashMap::new(),
+        sprite_play_modes: HashMap::new(),
+        sprite_sfx: HashMap::new(),
+        sprite_streams: HashMap::new(),
+        sprite_stream_audio: Vec::new(),
         button_interactions: HashMap::new(),
         sounds: HashMap::new(),
         stream_audio: None,
@@ -247,6 +252,7 @@ pub fn import_swf_bytes(
 
     let main_layer_count = main_layers.len();
     let mut extracted_audio: Vec<SwfExtractedAudio> = ctx.sounds.into_values().collect();
+    extracted_audio.extend(ctx.sprite_stream_audio);
     // Finalize timeline Stream Sound (Tags 18/45 + 19)
     if let Some(stream) = ctx.stream_audio.take() {
         if let Some((audio, track)) = stream.finalize(fps) {
@@ -358,10 +364,19 @@ struct SwfStreamAudioAccum {
 
 impl SwfStreamAudioAccum {
     fn finalize(self, fps: f32) -> Option<(SwfExtractedAudio, AudioTrack)> {
+        self.finalize_with_id(fps, "swf_stream_bgm", 0.0)
+    }
+
+    fn finalize_with_id(
+        self,
+        fps: f32,
+        id: &str,
+        offset_sec: f32,
+    ) -> Option<(SwfExtractedAudio, AudioTrack)> {
         if self.data.is_empty() {
             return None;
         }
-        let start_sec = self.start_frame.unwrap_or(0) as f32 / fps.max(1.0);
+        let start_sec = self.start_frame.unwrap_or(0) as f32 / fps.max(1.0) + offset_sec;
         let (ext, bytes) = match self.format {
             2 => ("mp3", self.data),
             1 => {
@@ -373,14 +388,14 @@ impl SwfStreamAudioAccum {
                 wrap_pcm_as_wav(&self.data, self.sample_rate, self.channels, self.bits_per_sample),
             ),
         };
-        let filename = format!("swf_stream_bgm.{ext}");
+        let filename = format!("{id}.{ext}");
         let audio = SwfExtractedAudio {
-            id: "swf_stream_bgm".to_string(),
+            id: id.to_string(),
             filename: filename.clone(),
             bytes,
         };
         let track = AudioTrack {
-            id: "swf_stream_bgm".to_string(),
+            id: id.to_string(),
             source: format!("swf_audio/{filename}"),
             start: start_sec,
             volume: 0.9,
@@ -428,10 +443,15 @@ struct SwfFontDef {
 }
 
 struct SwfDecodeContext {
+    swf_version: u8,
     fps: f32,
     background: [u8; 4],
     symbols: Vec<VectorSymbol>,
     char_to_symbol: HashMap<u16, String>,
+    sprite_play_modes: HashMap<String, SymbolPlayMode>,
+    sprite_sfx: HashMap<String, Vec<(f32, u16, Option<u32>, bool)>>,
+    sprite_streams: HashMap<String, (String, f32)>,
+    sprite_stream_audio: Vec<SwfExtractedAudio>,
     button_interactions: HashMap<u16, LayerInteraction>,
     sounds: HashMap<u16, SwfExtractedAudio>,
     stream_audio: Option<SwfStreamAudioAccum>,
@@ -457,6 +477,8 @@ struct ParsedTimeline {
     frame_labels: Vec<(u32, String)>,
     on_enter: Vec<InteractiveAction>,
     on_exit: Vec<InteractiveAction>,
+    local_sfx: Vec<(f32, u16, Option<u32>, bool)>,
+    local_stream: Option<SwfStreamAudioAccum>,
 }
 
 #[derive(Debug, Clone)]
@@ -506,7 +528,13 @@ impl ActiveInstance {
         }
     }
 
-    fn into_layer(self, total_duration: f32, masked_by: Option<String>, frame_dt: f32) -> Layer {
+    fn into_layer(
+        self,
+        total_duration: f32,
+        masked_by: Option<String>,
+        frame_dt: f32,
+        default_play_mode: SymbolPlayMode,
+    ) -> Layer {
         // Use the exact same `round3` quantization as keyframe timestamps so frame-swapped bodies
         // and keyframed heads switch on the exact same millisecond with zero micro-gaps.
         let vis_from = round3(self.start_time.clamp(0.0, total_duration));
@@ -525,8 +553,10 @@ impl ActiveInstance {
                 SymbolPlayMode::SingleFrame,
                 Some(samples_to_animated_1d(clamp_1d(self.ratio_samples), 0.0)),
             )
+        } else if default_play_mode == SymbolPlayMode::SingleFrame {
+            (SymbolPlayMode::SingleFrame, Some(Animated::Static(0.0)))
         } else {
-            (SymbolPlayMode::Loop, None)
+            (default_play_mode, None)
         };
         Layer {
             id: self.layer_id,
@@ -705,11 +735,15 @@ fn parse_timeline_tags(
     stage_offset: [f32; 2],
 ) -> Result<ParsedTimeline, SwfImportError> {
     let mut frame_idx: u32 = 0;
+    let mut frame_has_stop = false;
+    let mut raw_frame_to_time: Vec<f32> = Vec::new();
     let mut frame_labels: Vec<(u32, String)> = Vec::new();
     let mut on_enter: Vec<InteractiveAction> = Vec::new();
     let mut last_nonzero_actions: Option<(u32, Vec<InteractiveAction>)> = None;
     let mut active_by_depth: BTreeMap<u16, ActiveInstance> = BTreeMap::new();
     let mut finished_instances: Vec<ActiveInstance> = Vec::new();
+    let mut local_sfx: Vec<(f32, u16, Option<u32>, bool)> = Vec::new();
+    let mut local_stream: Option<SwfStreamAudioAccum> = None;
     let mut instance_seq: usize = 0;
     let frame_dt = 1.0 / ctx.fps;
 
@@ -736,9 +770,54 @@ fn parse_timeline_tags(
             1 => {
                 // ShowFrame
                 let t = frame_idx as f32 * frame_dt;
+                if is_root {
+                    raw_frame_to_time.push(t);
+                }
                 for inst in active_by_depth.values_mut() {
                     inst.snapshot(t);
                 }
+                // Classic Flash pattern: a root frame with `stop()` hosting a multi-second MovieClip
+                // (e.g., an ending finale sprite that calls `_root.play()` when done). Hold the root
+                // timeline for the sprite's duration so it plays in full instead of flashing for 1 frame.
+                if is_root && frame_has_stop && frame_idx > 0 {
+                    let mut hold_dur: f32 = 0.0;
+                    let mut has_new_button = false;
+                    for inst in active_by_depth.values() {
+                        if (inst.start_time - t).abs() < frame_dt * 0.5 {
+                            if inst.interaction.is_some() {
+                                has_new_button = true;
+                            }
+                            if inst.symbol_id.starts_with("swf_sprite_")
+                                && ctx.sprite_play_modes.get(&inst.symbol_id)
+                                    != Some(&SymbolPlayMode::SingleFrame)
+                            {
+                                if let Some(sym) = ctx.symbols.iter().find(|s| s.id == inst.symbol_id) {
+                                    if sym.duration > frame_dt * 4.0 && sym.duration <= 360.0 {
+                                        hold_dur = hold_dur.max(sym.duration);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if hold_dur == 0.0 && has_new_button {
+                        hold_dur = 2.5;
+                    }
+                    let extra_frames = ((hold_dur / frame_dt).round() as u32).saturating_sub(1);
+                    if extra_frames > 0 {
+                        let orig_frame_idx = frame_idx;
+                        frame_idx += extra_frames;
+                        let t_end = frame_idx as f32 * frame_dt;
+                        for inst in active_by_depth.values_mut() {
+                            inst.end_time = t_end;
+                        }
+                        if let Some((f, _)) = &mut last_nonzero_actions {
+                            if *f == orig_frame_idx {
+                                *f = frame_idx;
+                            }
+                        }
+                    }
+                }
+                frame_has_stop = false;
                 frame_idx += 1;
             }
             9 if is_root => {
@@ -798,6 +877,9 @@ fn parse_timeline_tags(
                 if frame_idx == 0 {
                     on_enter.extend(acts);
                 } else if !acts.is_empty() {
+                    if acts.iter().any(|a| matches!(a, InteractiveAction::Stop)) {
+                        frame_has_stop = true;
+                    }
                     match &mut last_nonzero_actions {
                         Some((f, existing)) if *f == frame_idx => existing.extend(acts),
                         _ => last_nonzero_actions = Some((frame_idx, acts)),
@@ -845,7 +927,9 @@ fn parse_timeline_tags(
                         None
                     };
                     let t = frame_idx as f32 * frame_dt;
-                    if sync_stop {
+                    if !is_root {
+                        local_sfx.push((t, sound_id, loop_count, sync_stop));
+                    } else if sync_stop {
                         let prefix = format!("swf_sfx_{sound_id}_");
                         for tr in ctx.audio_tracks.iter_mut().rev() {
                             if tr.id.starts_with(&prefix) && tr.stop_at.is_none() {
@@ -866,7 +950,7 @@ fn parse_timeline_tags(
                     }
                 }
             }
-            18 | 45 if is_root => {
+            18 | 45 => {
                 // SoundStreamHead (18) / SoundStreamHead2 (45)
                 if tag_bytes.len() >= 4 {
                     let stream_flags = tag_bytes[1];
@@ -880,19 +964,29 @@ fn parse_timeline_tags(
                         2 => 22050,
                         _ => 44100,
                     };
-                    ctx.stream_audio = Some(SwfStreamAudioAccum {
+                    let accum = SwfStreamAudioAccum {
                         format,
                         sample_rate,
                         channels: if is_stereo { 2 } else { 1 },
                         bits_per_sample: if is_16bit { 16 } else { 8 },
                         start_frame: None,
                         data: Vec::new(),
-                    });
+                    };
+                    if is_root {
+                        ctx.stream_audio = Some(accum);
+                    } else {
+                        local_stream = Some(accum);
+                    }
                 }
             }
-            19 if is_root => {
+            19 => {
                 // SoundStreamBlock
-                if let Some(ref mut stream) = ctx.stream_audio {
+                let target_stream = if is_root {
+                    &mut ctx.stream_audio
+                } else {
+                    &mut local_stream
+                };
+                if let Some(stream) = target_stream {
                     if stream.start_frame.is_none() {
                         stream.start_frame = Some(frame_idx);
                     }
@@ -1074,6 +1168,24 @@ fn parse_timeline_tags(
                     let sub = parse_timeline_tags(&mut sr, ctx, sprite_frames, false, [0.0, 0.0])?;
                     let sym_id = format!("swf_sprite_{sprite_id}");
                     let sym_dur = (sub.frame_count.max(1) as f32 * frame_dt).max(frame_dt);
+                    if has_stop_without_play(&sub.on_enter) {
+                        ctx.sprite_play_modes
+                            .insert(sym_id.clone(), SymbolPlayMode::SingleFrame);
+                    } else if has_stop_without_play(&sub.on_exit) {
+                        ctx.sprite_play_modes
+                            .insert(sym_id.clone(), SymbolPlayMode::PlayOnce);
+                    }
+                    if !sub.local_sfx.is_empty() {
+                        ctx.sprite_sfx.insert(sym_id.clone(), sub.local_sfx);
+                    }
+                    if let Some(stream) = sub.local_stream {
+                        let stream_id = format!("swf_stream_s{sprite_id}");
+                        if let Some((audio, track)) = stream.finalize_with_id(ctx.fps, &stream_id, 0.0) {
+                            ctx.sprite_streams
+                                .insert(sym_id.clone(), (audio.filename.clone(), track.start));
+                            ctx.sprite_stream_audio.push(audio);
+                        }
+                    }
                     ctx.char_to_symbol.insert(sprite_id, sym_id.clone());
                     ctx.symbols.push(VectorSymbol {
                         id: sym_id,
@@ -1140,7 +1252,7 @@ fn parse_timeline_tags(
             26 | 70 => {
                 // PlaceObject2 (26) / PlaceObject3 (70)
                 let is_v3 = tag_code == 70;
-                if let Ok(place) = parse_place_object(tag_bytes, is_v3) {
+                if let Ok(place) = parse_place_object(tag_bytes, is_v3, ctx.swf_version) {
                     let t = frame_idx as f32 * frame_dt;
                     let decomposed = place.matrix.map(|m| decompose_matrix_with_skew(m, stage_offset));
 
@@ -1191,11 +1303,15 @@ fn parse_timeline_tags(
                                     (stage_offset, [1.0, 1.0], 0.0, None)
                                 }
                             });
-                            let opacity = place
-                                .cxform
-                                .map(|c| c.alpha())
-                                .or_else(|| inherited.map(|o| o.current_opacity))
-                                .unwrap_or(1.0);
+                            let opacity = if place.initial_hidden {
+                                0.0
+                            } else {
+                                place
+                                    .cxform
+                                    .map(|c| c.alpha())
+                                    .or_else(|| inherited.map(|o| o.current_opacity))
+                                    .unwrap_or(1.0)
+                            };
                             let color_transform = place
                                 .cxform
                                 .and_then(|c| c.to_rgb_tint())
@@ -1290,6 +1406,59 @@ fn parse_timeline_tags(
     // Sort by SWF depth ascending (painter's order: low depth = background, high depth = foreground)
     finished_instances.sort_by_key(|i| (i.depth, (i.start_time * 1000.0) as i64));
 
+    // Attach DefineSprite-local StartSound & SoundStream tracks offset by each root placement's start_time
+    if is_root {
+        for inst in &finished_instances {
+            let play_mode = ctx
+                .sprite_play_modes
+                .get(&inst.symbol_id)
+                .cloned()
+                .unwrap_or(SymbolPlayMode::Loop);
+            if play_mode == SymbolPlayMode::SingleFrame {
+                continue;
+            }
+            if let Some(sfx_list) = ctx.sprite_sfx.get(&inst.symbol_id) {
+                for &(local_t, sound_id, loop_count, sync_stop) in sfx_list {
+                    let abs_t = inst.start_time + local_t;
+                    if abs_t > inst.end_time + frame_dt {
+                        continue;
+                    }
+                    if sync_stop {
+                        let prefix = format!("swf_sfx_{sound_id}_");
+                        for tr in ctx.audio_tracks.iter_mut().rev() {
+                            if tr.id.starts_with(&prefix) && tr.stop_at.is_none() {
+                                tr.stop_at = Some(abs_t);
+                                break;
+                            }
+                        }
+                    } else if let Some(audio) = ctx.sounds.get(&sound_id) {
+                        ctx.audio_tracks.push(AudioTrack {
+                            id: format!("swf_sfx_{}_{}", sound_id, ctx.audio_tracks.len() + 1),
+                            source: format!("swf_audio/{}", audio.filename),
+                            start: abs_t,
+                            volume: 0.9,
+                            kind: "sfx".to_string(),
+                            loop_count,
+                            stop_at: None,
+                        });
+                    }
+                }
+            }
+            if let Some((filename, stream_offset)) = ctx.sprite_streams.get(&inst.symbol_id) {
+                let abs_t = inst.start_time + *stream_offset;
+                ctx.audio_tracks.push(AudioTrack {
+                    id: format!("swf_stream_{}_{}", inst.symbol_id, ctx.audio_tracks.len() + 1),
+                    source: format!("swf_audio/{filename}"),
+                    start: abs_t,
+                    volume: 0.9,
+                    kind: "bgm".to_string(),
+                    loop_count: None,
+                    stop_at: None,
+                });
+            }
+        }
+    }
+
     // Resolve Flash clip_depth masks -> VectorFilm `is_mask` / `masked_by` (requiring BOTH depth range AND time overlap!)
     let mut active_masks: Vec<(u16, f32, f32, String)> = Vec::new();
     let mut layers = Vec::with_capacity(finished_instances.len());
@@ -1307,13 +1476,57 @@ fn parse_timeline_tags(
         if let Some(cd) = inst.clip_depth {
             active_masks.push((cd, inst.start_time, inst.end_time, inst.layer_id.clone()));
         }
-        layers.push(inst.into_layer(total_duration, masked_by, frame_dt));
+        let default_play_mode = ctx
+            .sprite_play_modes
+            .get(&inst.symbol_id)
+            .cloned()
+            .unwrap_or(SymbolPlayMode::Loop);
+        layers.push(inst.into_layer(total_duration, masked_by, frame_dt, default_play_mode));
     }
 
-    let on_exit = match last_nonzero_actions {
+    let mut on_exit = match last_nonzero_actions {
         Some((f, acts)) if frame_idx > 0 && f + 1 >= frame_idx => acts,
         _ => Vec::new(),
     };
+
+    // If root `stop()`-frame holds extended `frame_idx`, remap raw SWF `GotoFrame(N)` timestamps
+    // on root actions & button interactions so PLAY / REPLAY / scene-jump buttons land on the
+    // exact remapped timestamp instead of an earlier frame.
+    if is_root && !raw_frame_to_time.is_empty() && frame_idx > raw_frame_to_time.len() as u32 {
+        let remap_acts = |acts: &mut [InteractiveAction]| {
+            for a in acts.iter_mut() {
+                match a {
+                    InteractiveAction::GotoAndStop { time: Some(t), .. }
+                    | InteractiveAction::GotoAndPlay { time: Some(t), .. } => {
+                        let raw_f = (*t * ctx.fps).round() as usize;
+                        if let Some(&mapped_t) = raw_frame_to_time.get(raw_f) {
+                            *t = mapped_t;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        };
+        let remap_inter = |inter: &mut LayerInteraction| {
+            remap_acts(&mut inter.on_click);
+            remap_acts(&mut inter.on_press);
+            remap_acts(&mut inter.on_release);
+        };
+        remap_acts(&mut on_enter);
+        remap_acts(&mut on_exit);
+        for l in &mut layers {
+            if let Some(inter) = &mut l.interaction {
+                remap_inter(inter);
+            }
+        }
+        for sym in &mut ctx.symbols {
+            for l in &mut sym.layers {
+                if let Some(inter) = &mut l.interaction {
+                    remap_inter(inter);
+                }
+            }
+        }
+    }
 
     Ok(ParsedTimeline {
         layers,
@@ -1321,6 +1534,8 @@ fn parse_timeline_tags(
         frame_labels,
         on_enter,
         on_exit,
+        local_sfx,
+        local_stream,
     })
 }
 
@@ -1339,9 +1554,192 @@ struct PlaceObjectData {
     clip_depth: Option<u16>,
     blend_mode: Option<BlendMode>,
     filters: Vec<LayerFilter>,
+    initial_hidden: bool,
 }
 
-fn parse_place_object(bytes: &[u8], is_v3: bool) -> Result<PlaceObjectData, SwfImportError> {
+fn avm1_sets_self_invisible(bytes: &[u8]) -> bool {
+    let mut r = SwfReader::new(bytes);
+    let mut pushed_empty_target = false;
+    let mut pushed_vis_prop = false;
+    let mut pushed_zero_val = false;
+    while r.remaining() >= 1 {
+        let code = match r.read_u8() {
+            Ok(c) => c,
+            Err(_) => break,
+        };
+        if code == 0x00 {
+            break;
+        }
+        let payload: &[u8] = if code >= 0x80 {
+            let len = match r.read_u16() {
+                Ok(l) => l as usize,
+                Err(_) => break,
+            };
+            match r.read_slice(len) {
+                Ok(s) => s,
+                Err(_) => break,
+            }
+        } else {
+            &[]
+        };
+        match code {
+            0x96 => {
+                // ActionPush: inspect typed values on stack
+                let mut pr = SwfReader::new(payload);
+                while pr.remaining() >= 1 {
+                    let ty = match pr.read_u8() {
+                        Ok(t) => t,
+                        Err(_) => break,
+                    };
+                    match ty {
+                        0 => {
+                            if let Ok(s) = pr.read_cstr() {
+                                if s.is_empty() {
+                                    pushed_empty_target = true;
+                                } else if s.eq_ignore_ascii_case("_visible") {
+                                    pushed_vis_prop = true;
+                                }
+                            }
+                        }
+                        1 => {
+                            if let Ok(b) = pr.read_slice(4) {
+                                let v = f32::from_le_bytes([b[0], b[1], b[2], b[3]]);
+                                if (v - 7.0).abs() < 0.01 {
+                                    pushed_vis_prop = true;
+                                } else if v == 0.0 {
+                                    pushed_zero_val = true;
+                                }
+                            }
+                        }
+                        2 | 3 => {}
+                        4 => {
+                            let _ = pr.read_u8();
+                        }
+                        5 => {
+                            if let Ok(v) = pr.read_u8() {
+                                if v == 0 {
+                                    pushed_zero_val = true;
+                                }
+                            }
+                        }
+                        6 => {
+                            if let Ok(b) = pr.read_slice(8) {
+                                // SWF double is two u32 words in high-low order (IEEE 754)
+                                let v = f64::from_le_bytes([b[4], b[5], b[6], b[7], b[0], b[1], b[2], b[3]]);
+                                if (v - 7.0).abs() < 0.01 {
+                                    pushed_vis_prop = true;
+                                } else if v == 0.0 {
+                                    pushed_zero_val = true;
+                                }
+                            }
+                        }
+                        7 => {
+                            if let Ok(v) = pr.read_u32() {
+                                if v == 7 {
+                                    pushed_vis_prop = true;
+                                } else if v == 0 {
+                                    pushed_zero_val = true;
+                                }
+                            }
+                        }
+                        8 => {
+                            let _ = pr.read_u8();
+                        }
+                        9 => {
+                            let _ = pr.read_u16();
+                        }
+                        _ => break,
+                    }
+                }
+            }
+            0x23 => {
+                // ActionSetProperty: setProperty("", 7 (_visible), 0)
+                if pushed_empty_target && pushed_vis_prop && pushed_zero_val {
+                    return true;
+                }
+                pushed_empty_target = false;
+                pushed_vis_prop = false;
+                pushed_zero_val = false;
+            }
+            0x4F => {
+                // ActionSetMember: this._visible = false / 0
+                if pushed_vis_prop && pushed_zero_val {
+                    return true;
+                }
+                pushed_vis_prop = false;
+                pushed_zero_val = false;
+            }
+            _ => {}
+        }
+    }
+    false
+}
+
+fn parse_clip_actions_hides_on_load(r: &mut SwfReader<'_>, swf_version: u8) -> bool {
+    if r.remaining() < 4 {
+        return false;
+    }
+    let _reserved = match r.read_u16() {
+        Ok(v) => v,
+        Err(_) => return false,
+    };
+    let _all_flags = if swf_version >= 6 {
+        match r.read_u32() {
+            Ok(v) => v,
+            Err(_) => return false,
+        }
+    } else {
+        match r.read_u16() {
+            Ok(v) => v as u32,
+            Err(_) => return false,
+        }
+    };
+    loop {
+        let ev_flags = if swf_version >= 6 {
+            match r.read_u32() {
+                Ok(v) => v,
+                Err(_) => break,
+            }
+        } else {
+            match r.read_u16() {
+                Ok(v) => v as u32,
+                Err(_) => break,
+            }
+        };
+        if ev_flags == 0 {
+            break;
+        }
+        let rec_size = match r.read_u32() {
+            Ok(v) => v as usize,
+            Err(_) => break,
+        };
+        if rec_size > r.remaining() {
+            break;
+        }
+        let rec_bytes = match r.read_slice(rec_size) {
+            Ok(s) => s,
+            Err(_) => break,
+        };
+        // Bit 0 = ClipEventLoad (`onClipEvent(load)`)
+        if (ev_flags & 0x0001) != 0 {
+            let act_bytes = if swf_version >= 6 && (ev_flags & 0x0002_0000) != 0 && !rec_bytes.is_empty() {
+                &rec_bytes[1..]
+            } else {
+                rec_bytes
+            };
+            if avm1_sets_self_invisible(act_bytes) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn parse_place_object(
+    bytes: &[u8],
+    is_v3: bool,
+    swf_version: u8,
+) -> Result<PlaceObjectData, SwfImportError> {
     let mut r = SwfReader::new(bytes);
     let flags1 = r.read_u8()?;
     let flags2 = if is_v3 { r.read_u8()? } else { 0 };
@@ -1355,8 +1753,10 @@ fn parse_place_object(bytes: &[u8], is_v3: bool) -> Result<PlaceObjectData, SwfI
     let has_char = (flags1 & 0x02) != 0;
     let move_flag = (flags1 & 0x01) != 0;
 
+    let has_visible = (flags2 & 0x20) != 0;
     let has_image = (flags2 & 0x10) != 0;
     let has_class_name = (flags2 & 0x08) != 0;
+    let has_cache_as_bitmap = (flags2 & 0x04) != 0;
     let has_blend_mode = (flags2 & 0x02) != 0;
     let has_filter_list = (flags2 & 0x01) != 0;
 
@@ -1393,7 +1793,21 @@ fn parse_place_object(bytes: &[u8], is_v3: bool) -> Result<PlaceObjectData, SwfI
     } else {
         None
     };
-    let _ = has_clip_actions;
+    if is_v3 && has_cache_as_bitmap && r.remaining() >= 1 {
+        let _ = r.read_u8()?;
+    }
+    let mut initial_hidden = false;
+    if is_v3 && has_visible && r.remaining() >= 1 {
+        if r.read_u8()? == 0 {
+            initial_hidden = true;
+        }
+        if r.remaining() >= 4 {
+            let _ = r.read_rgba();
+        }
+    }
+    if has_clip_actions && parse_clip_actions_hides_on_load(&mut r, swf_version) {
+        initial_hidden = true;
+    }
 
     Ok(PlaceObjectData {
         move_flag,
@@ -1406,6 +1820,7 @@ fn parse_place_object(bytes: &[u8], is_v3: bool) -> Result<PlaceObjectData, SwfI
         clip_depth,
         blend_mode,
         filters,
+        initial_hidden,
     })
 }
 
@@ -2726,6 +3141,18 @@ fn parse_define_edit_text(bytes: &[u8]) -> Result<(u16, VectorSymbol), SwfImport
 // ============================================================================
 // DoAction / ButtonCondAction AVM1 Bytecode -> Native InteractiveAction
 // ============================================================================
+
+fn has_stop_without_play(acts: &[InteractiveAction]) -> bool {
+    let mut stopped = false;
+    for a in acts {
+        match a {
+            InteractiveAction::Stop | InteractiveAction::GotoAndStop { .. } => stopped = true,
+            InteractiveAction::Play | InteractiveAction::GotoAndPlay { .. } => stopped = false,
+            _ => {}
+        }
+    }
+    stopped
+}
 
 fn parse_avm1_actions(bytes: &[u8], fps: f32, frame_idx: u32) -> Vec<InteractiveAction> {
     let mut r = SwfReader::new(bytes);
