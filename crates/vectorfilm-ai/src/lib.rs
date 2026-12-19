@@ -97,6 +97,40 @@ pub fn scene_dsl_contract() -> serde_json::Value {
             "physics_and_vfx": "god_rays | water (WaterSurface) | sph_fluid | weather (rain/snow/fog/lightning) | skinned_ribbon | rigid_body | lip_sync",
             "shot_effects": "camera_shake | transitions (fade | flash_cut | iris_circle | wipe_left | wipe_right | whip_pan) | post_process { bloom_threshold, bloom_intensity, vignette, warmth, letterbox, dof_blur, rim_color, rim_intensity, rim_angle_deg } | physics_world | skeletons"
         },
+        "vf_action_interactive": {
+            "description": "Native zero-eval declarative interactive engine (60fps HTML5 / <vf-player> / Studio).",
+            "layer_interactive": {
+                "cursor": "pointer | grab | default",
+                "draggable": "bool",
+                "drag_bounds": "[min_x, min_y, max_x, max_y]",
+                "triggers": "on_click | on_down | on_up | on_hover_in | on_hover_out | on_drag_start | on_drag_move | on_drag_end",
+                "on_collide": "Vec<{ target: 'layer_id_or_prefix*', actions: Vec<InteractiveAction> }> (supports $self and $other targets)"
+            },
+            "shot_triggers": {
+                "on_key": "Vec<{ key: 'ArrowLeft'|'KeyW'|'Space'|..., event: 'down'|'up', actions }>",
+                "on_event": "Vec<{ event: 'custom_event', actions }>",
+                "on_tick": "Vec<InteractiveAction> (runs every animation frame with dt)"
+            },
+            "actions": [
+                "play | pause | toggle_play | next_frame | prev_frame | stop_sounds",
+                "goto_and_play { time } | goto_and_stop { time } | goto_label { label, play }",
+                "set_visible { target, visible } | set_opacity { target, opacity }",
+                "set_prop { target, prop: 'x'|'y'|'scale'|'scale_x'|'scale_y'|'rotation'|'opacity'|'text', value|expr }",
+                "tween_prop { target, prop, to, duration, easing }",
+                "set_var { name, value } | eval_var { name, expr } | set_local_var { target, name, value|expr }",
+                "save_var { name } | load_var { name, default }",
+                "spawn { symbol, id, x, y, scale, vars } | destroy { target }",
+                "set_velocity { target, vx, vy, gravity, friction, bounce } | apply_impulse { target, ix, iy }",
+                "emit { event, payload } | after { delay, actions } | every { interval, id, actions } | cancel_timer { id }",
+                "if { cond, then, else } | play_sound { id } | open_url { url }"
+            ],
+            "safe_expressions": "Zero-eval recursive-descent expressions supporting $self, $other, vars.*, dt, time, pointer.x/y, arithmetic, comparisons, &&/||/!, and sin/cos/abs/min/max/clamp/floor/round/rand/sqrt."
+        },
+        "compact_fonts_and_formats": {
+            "glyph_fonts": "Map<font_id, { units_per_em, glyphs: Vec<svg_d> }> shared font table",
+            "glyph_runs": "Compact per-symbol text runs referencing glyph_fonts (g: [glyph_idx, adv_x10, ...])",
+            "export_formats": "VF02 binary (.vf, zero-Base64 + <vf-player>), standalone 60fps HTML5 (.html), pure-Rust CWS SWF v10 (.swf), Lottie (.json), GIF (.gif), MP4/WebM"
+        },
         "constraints": [
             "All asset, symbol, shot, and layer IDs must be globally unique.",
             "Shot start >= 0, duration >= 0.35, and start + duration <= project.duration.",
@@ -111,10 +145,12 @@ pub fn scene_dsl_contract() -> serde_json::Value {
             "vectorfilm_plan",
             "vectorfilm_patch",
             "vectorfilm_render",
+            "vectorfilm_export",
             "vectorfilm_generate_asset",
             "vectorfilm_direct",
             "vectorfilm_story",
             "vectorfilm_import_svg",
+            "vectorfilm_import_swf",
             "vectorfilm_trace_image",
             "vectorfilm_create",
             "vectorfilm_adapt_story"

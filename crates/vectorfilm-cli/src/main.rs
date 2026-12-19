@@ -1432,7 +1432,7 @@ fn next_tmp_id() -> u64 {
 
 /// Transcodes all extracted SWF audio (WAV->MP3), bitmaps (PNG/JPG->WebP), and video (FLV->MP4/WebM)
 /// concurrently across CPU cores (up to 8 parallel workers) for 5x-10x faster batch conversion.
-fn transcode_swf_media_parallel(
+pub(crate) fn transcode_swf_media_parallel(
     audios: &[vectorfilm_core::swf_import::SwfExtractedAudio],
     images: &[vectorfilm_core::swf_import::SwfExtractedImage],
     videos: &[vectorfilm_core::swf_import::SwfExtractedVideo],
@@ -1523,7 +1523,7 @@ fn transcode_swf_media_parallel(
     out_map.into_inner().unwrap_or_default()
 }
 
-fn transcode_swf_flv_with_ffmpeg(
+pub(crate) fn transcode_swf_flv_with_ffmpeg(
     flv_bytes: &[u8],
     has_alpha: bool,
     custom_ffmpeg: Option<&Path>,

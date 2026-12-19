@@ -2,7 +2,7 @@
 
 > 🌐 **官方网站（含 60fps 纯矢量 2.5D 实时物理实验室）**：https://fitoe.github.io/vectorfilm/
 
-AI 时代的原生纯矢量 2.5D 物理与交互动画引擎（**Rust + WebGPU**），现代 Adobe Flash 继任者：支持**双向无损 SWF 编译**、**`VF02` 零 Base64 二进制容器（比原版 SWF 总体积小 45.6%）**、一行 `<vf-player>` 网页直出、**原生零 `eval` `VF-Action` 交互引擎**、Verlet 布料 / SPH 流体 / 骨骼 IK / GPU 硬件遮罩，以及 **12 个原生 MCP 工具**。
+AI 时代的原生纯矢量 2.5D 物理与交互动画引擎（**Rust + WebGPU**），现代 Adobe Flash 继任者：支持**双向无损 SWF 编译**、**`VF02` 零 Base64 二进制容器（比原版 SWF 总体积小 45.6%）**、一行 `<vf-player>` 网页直出、**原生零 `eval` `VF-Action` 交互引擎**、Verlet 布料 / SPH 流体 / 骨骼 IK / GPU 硬件遮罩，以及 **14 个原生 MCP 工具**。
 
 ---
 
@@ -12,7 +12,7 @@ AI 时代的原生纯矢量 2.5D 物理与交互动画引擎（**Rust + WebGPU**
 - **`VF02` 零 Base64 二进制格式 + `<vf-player>`**：默认字段裁剪 + zlib 压缩场景 + 多核并行转码的裸二进制 WebP / MP3 / MP4·WebM 媒体表；配套零依赖 `<vf-player>` HTML5 Web Component（浏览器原生 `DecompressionStream` + 零拷贝 `Blob` URL + 2× Retina `cacheAsBitmap` 离屏加速）。
 - **原生零 `eval` `VF-Action` 交互引擎**：以声明式安全表达式原生实现 Pointer Events（鼠标/触屏/触控笔）、边界拖拽、WASD 键盘、通配符 AABB 碰撞（`$self` / `$other`）、动态 `spawn/destroy`、`tween_prop` 补间、`every/after` 定时器、`save_var/load_var` 本地存档、速度/重力物理及宿主网页双向事件桥。
 - **GPU 4x MSAA 2.5D 矢量与物理内核**：`wgpu` 硬件抗锯齿、`Depth24PlusStencil8` 任意 Bézier 遮罩、17-tap 两遍 GPU 高斯模糊、百万实例 `SpatialGrid` 空间剔除、Verlet 仿真布料、1D 浅水波、2D SPH 流体、2D 刚体与双骨解析 IK。
-- **12 工具原生 MCP Server**：让 AI Agent 通过标准 JSON-RPC 2.0 直接完成剧本分镜编译、长篇改编、SVG/PNG 矢量化导入、离线 TTS/BGM、原子 `ScenePatch` 精修与 GPU 渲染质检。
+- **14 工具原生 MCP Server**：让 AI Agent 通过标准 JSON-RPC 2.0 直接完成剧本分镜编译、长篇改编、SWF 无损导入（`vectorfilm_import_swf`）、`VF-Action` 交互编排、SVG/PNG 矢量化、原子 `ScenePatch` 精修以及一键导出 `VF02`/HTML5/SWF/Lottie/MP4（`vectorfilm_export`）。
 
 ---
 
@@ -57,7 +57,7 @@ AI 时代的原生纯矢量 2.5D 物理与交互动画引擎（**Rust + WebGPU**
 | `crates/vectorfilm-export` | `VF02` 零 Base64 二进制容器（`vf_container.rs`）、纯 Rust `CWS` SWF v10 导出（`swf_export.rs`）、60fps 独立/流式 HTML5、真矢量 Lottie + `Precomp (ty:0)`、GIF、FFmpeg 多轨混音 MP4/WebM |
 | `crates/vectorfilm-viewer` | 零代码只读 Studio（60fps `VF-Action` 运行时、热更新、音画同步、骨骼调试视图与一键多格式导出） |
 | `crates/vectorfilm-ai` | 自描述 Schema、剧本与长篇改编编译、语义 VFX 自动绑定、多角色离线 TTS 配音与纯 Rust BGM/SFX、视觉自检与原子 `ScenePatch` |
-| `crates/vectorfilm-cli` | 统一 CLI（一步 SWF 多核并行转码、批处理导出、Studio 预览）与 **12 工具原生 stdio MCP Server** |
+| `crates/vectorfilm-cli` | 统一 CLI（一步 SWF 多核并行转码、批处理导出、Studio 预览）与 **14 工具原生 stdio MCP Server** |
 
 ---
 
@@ -81,7 +81,7 @@ cargo build --release --offline
 # 5. 一句话 AI 导演纯矢量 2.5D 有声短片
 ./target/release/vectorfilm-cli create "雨夜霓虹天台，猫武士守护发光记忆灯笼" --with-audio --out film.json --backend gpu
 
-# 6. 作为 12 工具原生 MCP Server 运行（JSON-RPC 2.0 over stdio）
+# 6. 作为 14 工具原生 MCP Server 运行（JSON-RPC 2.0 over stdio）
 ./target/release/vectorfilm-cli mcp
 ```
 
