@@ -385,3 +385,173 @@ pub fn fit_freehand_stroke(points: &[[f32; 2]], closed: bool, tolerance: f32) ->
     }
     EditablePath { nodes, closed }
 }
+
+/// Rotates a path around its bounding-box center by `angle_deg` degrees.
+pub fn rotate_path(path: &mut EditablePath, angle_deg: f32) {
+    let [x0, y0, x1, y1] = path.bounds();
+    let cx = (x0 + x1) * 0.5;
+    let cy = (y0 + y1) * 0.5;
+    let rad = angle_deg.to_radians();
+    let (s, c) = rad.sin_cos();
+    let rot = |p: &mut [f32; 2]| {
+        let dx = p[0] - cx;
+        let dy = p[1] - cy;
+        p[0] = cx + dx * c - dy * s;
+        p[1] = cy + dx * s + dy * c;
+    };
+    for n in &mut path.nodes {
+        rot(&mut n.anchor);
+        rot(&mut n.handle_in);
+        rot(&mut n.handle_out);
+    }
+}
+
+/// Scales a path around its bounding-box center by `(sx, sy)` (negative values mirror).
+pub fn scale_path(path: &mut EditablePath, sx: f32, sy: f32) {
+    let [x0, y0, x1, y1] = path.bounds();
+    let cx = (x0 + x1) * 0.5;
+    let cy = (y0 + y1) * 0.5;
+    let sc = |p: &mut [f32; 2]| {
+        p[0] = cx + (p[0] - cx) * sx;
+        p[1] = cy + (p[1] - cy) * sy;
+    };
+    for n in &mut path.nodes {
+        sc(&mut n.anchor);
+        sc(&mut n.handle_in);
+        sc(&mut n.handle_out);
+    }
+}
+
+/// Skews (shears) a path around its center by `(skew_x_deg, skew_y_deg)`.
+pub fn skew_path(path: &mut EditablePath, skew_x_deg: f32, skew_y_deg: f32) {
+    let [x0, y0, x1, y1] = path.bounds();
+    let cx = (x0 + x1) * 0.5;
+    let cy = (y0 + y1) * 0.5;
+    let kx = skew_x_deg.clamp(-75.0, 75.0).to_radians().tan();
+    let ky = skew_y_deg.clamp(-75.0, 75.0).to_radians().tan();
+    let sk = |p: &mut [f32; 2]| {
+        let dx = p[0] - cx;
+        let dy = p[1] - cy;
+        p[0] = cx + dx + dy * kx;
+        p[1] = cy + dy + dx * ky;
+    };
+    for n in &mut path.nodes {
+        sk(&mut n.anchor);
+        sk(&mut n.handle_in);
+        sk(&mut n.handle_out);
+    }
+}
+
+/// Deletes a node from an editable path (keeping at least 2 nodes).
+pub fn delete_node(path: &mut EditablePath, idx: usize) -> bool {
+    if path.nodes.len() <= 2 || idx >= path.nodes.len() {
+        return false;
+    }
+    path.nodes.remove(idx);
+    true
+}
+
+/// Cycles a node's continuity constraint: Cusp -> Smooth -> Symmetric -> Cusp.
+pub fn cycle_node_type(path: &mut EditablePath, idx: usize) -> Option<NodeType> {
+    let n = path.nodes.get_mut(idx)?;
+    n.node_type = match n.node_type {
+        NodeType::Cusp => NodeType::Smooth,
+        NodeType::Smooth => NodeType::Symmetric,
+        NodeType::Symmetric => NodeType::Cusp,
+    };
+    Some(n.node_type)
+}
+
+/// Reverses the winding / direction of an editable path (CorelDRAW "Reverse Subpath").
+pub fn reverse_path(path: &mut EditablePath) {
+    path.nodes.reverse();
+    for n in &mut path.nodes {
+        std::mem::swap(&mut n.handle_in, &mut n.handle_out);
+    }
+}
+
+/// CorelDRAW Knife tool: splits a bounding shape vertically or horizontally through its center into two halves.
+pub fn knife_split_path(path: &EditablePath, vertical: bool) -> (EditablePath, EditablePath) {
+    let [x0, y0, x1, y1] = path.bounds();
+    let mx = (x0 + x1) * 0.5;
+    let my = (y0 + y1) * 0.5;
+    if vertical {
+        let left = EditablePath {
+            closed: true,
+            nodes: vec![
+                BezierNode::corner(x0, y0),
+                BezierNode::corner(mx - 2.0, y0),
+                BezierNode::corner(mx - 2.0, y1),
+                BezierNode::corner(x0, y1),
+            ],
+        };
+        let right = EditablePath {
+            closed: true,
+            nodes: vec![
+                BezierNode::corner(mx + 2.0, y0),
+                BezierNode::corner(x1, y0),
+                BezierNode::corner(x1, y1),
+                BezierNode::corner(mx + 2.0, y1),
+            ],
+        };
+        (left, right)
+    } else {
+        let top = EditablePath {
+            closed: true,
+            nodes: vec![
+                BezierNode::corner(x0, y0),
+                BezierNode::corner(x1, y0),
+                BezierNode::corner(x1, my - 2.0),
+                BezierNode::corner(x0, my - 2.0),
+            ],
+        };
+        let bot = EditablePath {
+            closed: true,
+            nodes: vec![
+                BezierNode::corner(x0, my + 2.0),
+                BezierNode::corner(x1, my + 2.0),
+                BezierNode::corner(x1, y1),
+                BezierNode::corner(x0, y1),
+            ],
+        };
+        (top, bot)
+    }
+}
+
+/// Distributes 3+ selected objects evenly horizontally (`horizontal = true`) or vertically.
+pub fn distribute_selection(doc: &mut EditorDocument, horizontal: bool) {
+    if doc.selection.len() < 3 {
+        return;
+    }
+    let mut items: Vec<(String, f32)> = doc
+        .selection
+        .iter()
+        .filter_map(|id| {
+            let b = doc.objects.get(id)?.kind.bounds();
+            let center = if horizontal {
+                (b[0] + b[2]) * 0.5
+            } else {
+                (b[1] + b[3]) * 0.5
+            };
+            Some((id.clone(), center))
+        })
+        .collect();
+    if items.len() < 3 {
+        return;
+    }
+    items.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
+    let first = items.first().unwrap().1;
+    let last = items.last().unwrap().1;
+    let step = (last - first) / (items.len() - 1) as f32;
+    for (idx, (id, curr)) in items.into_iter().enumerate() {
+        let target = first + step * idx as f32;
+        let delta = target - curr;
+        if let Some(obj) = doc.objects.get_mut(&id) {
+            if horizontal {
+                obj.kind.translate(delta, 0.0);
+            } else {
+                obj.kind.translate(0.0, delta);
+            }
+        }
+    }
+}

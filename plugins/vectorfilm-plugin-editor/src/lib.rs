@@ -10,6 +10,7 @@
 pub mod color;
 pub mod command;
 pub mod effects;
+pub mod eps_export;
 pub mod model;
 pub mod ops;
 pub mod pdf_export;
@@ -21,10 +22,16 @@ pub use effects::{
     apply_envelope_quad, apply_shaping, fit_text_to_path, generate_blend, generate_contour,
     generate_extrude, PathGlyph, ShapingMode,
 };
-pub use model::{BezierNode, EditablePath, EditorDocument, NodeType, ObjectKind, ObjectStyle, SceneObject, Unit};
+pub use eps_export::export_eps_string;
+pub use model::{
+    BezierNode, DropShadow, EditablePath, EditorDocument, FountainFill, Guideline, NodeType,
+    ObjectKind, ObjectStyle, SceneObject, Unit,
+};
 pub use ops::{
-    align_selection, boolean_op, fit_freehand_stroke, insert_node_at_t, move_node_anchor,
-    move_node_handle, offset_path, snap_point, AlignMode, BooleanOp, HandleSide, SnapGuide,
+    align_selection, boolean_op, cycle_node_type, delete_node, distribute_selection,
+    fit_freehand_stroke, insert_node_at_t, knife_split_path, move_node_anchor, move_node_handle,
+    offset_path, reverse_path, rotate_path, scale_path, skew_path, snap_point, AlignMode,
+    BooleanOp, HandleSide, SnapGuide,
 };
 pub use pdf_export::export_pdf_bytes;
 pub use rpc::{EditorSession, PageSlot};
@@ -84,6 +91,8 @@ mod tests {
             style: ObjectStyle::default(),
             visible: true,
             locked: false,
+            group_id: None,
+            powerclip_parent: None,
         }));
         eng.execute(EditorCommand::AddObject(SceneObject {
             id: "r2".into(),
@@ -98,6 +107,8 @@ mod tests {
             style: ObjectStyle::default(),
             visible: true,
             locked: false,
+            group_id: None,
+            powerclip_parent: None,
         }));
 
         // Smart snap against r1 left edge (100.0)
@@ -160,5 +171,16 @@ mod tests {
         let p2 = sess.dispatch("add_page", &serde_json::json!({})).unwrap();
         assert_eq!(p2["pages"].as_array().unwrap().len(), 2);
         assert_eq!(p2["active_page"], 1);
+
+        // Spiral, GraphPaper, Transforms, FountainFill, PowerClip, Knife, EPS, .vdraw save/load
+        sess.dispatch("add_object", &serde_json::json!({ "kind": "spiral", "x": 100, "y": 100 })).unwrap();
+        sess.dispatch("add_object", &serde_json::json!({ "kind": "graph_paper", "x": 260, "y": 100 })).unwrap();
+        sess.dispatch("transform_selected", &serde_json::json!({ "action": "rotate", "value": 30.0 })).unwrap();
+        sess.dispatch("set_fountain_fill", &serde_json::json!({ "kind": "linear" })).unwrap();
+        sess.dispatch("toggle_drop_shadow", &serde_json::json!({})).unwrap();
+        let eps = sess.dispatch("export_eps", &serde_json::json!({})).unwrap();
+        assert!(eps["eps"].as_str().unwrap().starts_with("%!PS-Adobe-3.0 EPSF-3.0"));
+        let saved = sess.dispatch("save_vdraw", &serde_json::json!({})).unwrap();
+        assert_eq!(saved["vdraw"].as_array().unwrap().len(), 2);
     }
 }

@@ -36,6 +36,8 @@ pub fn generate_contour(
             style,
             visible: true,
             locked: false,
+            group_id: None,
+            powerclip_parent: None,
         });
     }
     out
@@ -100,9 +102,12 @@ pub fn generate_blend(
                 stroke: a.style.stroke,
                 stroke_width: a.style.stroke_width + (b.style.stroke_width - a.style.stroke_width) * t,
                 opacity: a.style.opacity + (b.style.opacity - a.style.opacity) * t,
+                ..a.style.clone()
             },
             visible: true,
             locked: false,
+            group_id: None,
+            powerclip_parent: None,
         });
     }
     out
@@ -175,9 +180,12 @@ pub fn generate_extrude(
                 stroke: base.style.stroke,
                 stroke_width: base.style.stroke_width * 0.75,
                 opacity: base.style.opacity,
+                ..base.style.clone()
             },
             visible: true,
             locked: false,
+            group_id: None,
+            powerclip_parent: None,
         });
     }
     out

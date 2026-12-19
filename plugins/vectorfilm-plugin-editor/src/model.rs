@@ -1,4 +1,5 @@
-//! Core document, path, primitive, and styling model for the VectorFilm Editor Framework.
+//! Core document, path, primitive, gradient, outline, shadow, PowerClip, and page model
+//! for the CorelDRAW-class VectorFilm Editor Framework.
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -12,6 +13,7 @@ pub enum Unit {
     Mm,
     Cm,
     In,
+    Pt,
 }
 
 impl Unit {
@@ -22,6 +24,7 @@ impl Unit {
             Unit::In => value * 96.0,
             Unit::Cm => value * (96.0 / 2.54),
             Unit::Mm => value * (96.0 / 25.4),
+            Unit::Pt => value * (96.0 / 72.0),
         }
     }
 }
@@ -75,7 +78,10 @@ impl EditablePath {
         if self.nodes.is_empty() {
             return String::new();
         }
-        let mut out = format!("M {:.2} {:.2}", self.nodes[0].anchor[0], self.nodes[0].anchor[1]);
+        let mut out = format!(
+            "M {:.2} {:.2}",
+            self.nodes[0].anchor[0], self.nodes[0].anchor[1]
+        );
         let seg_count = if self.closed {
             self.nodes.len()
         } else {
@@ -86,7 +92,12 @@ impl EditablePath {
             let b = self.nodes[(i + 1) % self.nodes.len()];
             out.push_str(&format!(
                 " C {:.2} {:.2}, {:.2} {:.2}, {:.2} {:.2}",
-                a.handle_out[0], a.handle_out[1], b.handle_in[0], b.handle_in[1], b.anchor[0], b.anchor[1]
+                a.handle_out[0],
+                a.handle_out[1],
+                b.handle_in[0],
+                b.handle_in[1],
+                b.anchor[0],
+                b.anchor[1]
             ));
         }
         if self.closed {
@@ -128,27 +139,72 @@ impl EditablePath {
     }
 }
 
-/// Visual paint style for a vector object.
+/// CorelDRAW Fountain Fill (Linear or Radial gradient).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FountainFill {
+    /// `"linear"` or `"radial"`
+    pub kind: String,
+    pub angle_deg: f32,
+    pub start_color: [u8; 4],
+    pub end_color: [u8; 4],
+}
+
+/// CorelDRAW Drop Shadow effect metadata.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DropShadow {
+    pub dx: f32,
+    pub dy: f32,
+    pub blur: f32,
+    pub color: [u8; 4],
+}
+
+/// Visual paint & outline pen style for a vector object.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ObjectStyle {
     pub fill: Option<[u8; 4]>,
+    #[serde(default)]
+    pub fountain_fill: Option<FountainFill>,
     pub stroke: Option<[u8; 4]>,
     pub stroke_width: f32,
+    /// Dash pattern (empty = solid line, e.g. `[8.0, 4.0]` = dashed).
+    #[serde(default)]
+    pub stroke_dash: Vec<f32>,
+    /// `"butt"` | `"round"` | `"square"`
+    #[serde(default = "default_cap")]
+    pub stroke_cap: String,
+    /// `"miter"` | `"round"` | `"bevel"`
+    #[serde(default = "default_join")]
+    pub stroke_join: String,
     pub opacity: f32,
+    #[serde(default)]
+    pub drop_shadow: Option<DropShadow>,
+}
+
+fn default_cap() -> String {
+    "round".to_string()
+}
+
+fn default_join() -> String {
+    "round".to_string()
 }
 
 impl Default for ObjectStyle {
     fn default() -> Self {
         Self {
             fill: Some([99, 102, 241, 255]),
+            fountain_fill: None,
             stroke: Some([226, 232, 240, 255]),
             stroke_width: 2.0,
+            stroke_dash: Vec::new(),
+            stroke_cap: default_cap(),
+            stroke_join: default_join(),
             opacity: 1.0,
+            drop_shadow: None,
         }
     }
 }
 
-/// Primitive or curve geometry kind.
+/// Primitive or curve geometry kind (covering CorelDRAW's full toolbox).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ObjectKind {
@@ -174,11 +230,34 @@ pub enum ObjectKind {
         /// `< 1.0` produces a star shape (e.g. `0.45`).
         inner_ratio: f32,
     },
+    /// CorelDRAW Spiral Tool (symmetrical or logarithmic).
+    Spiral {
+        cx: f32,
+        cy: f32,
+        radius: f32,
+        turns: f32,
+        logarithmic: bool,
+    },
+    /// CorelDRAW Graph Paper Tool (rows x cols grid).
+    GraphPaper {
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        cols: usize,
+        rows: usize,
+    },
     Text {
         x: f32,
         y: f32,
         content: String,
         font_size: f32,
+    },
+    /// Text fitted along a Bezier curve (CorelDRAW "Fit Text to Path").
+    PathText {
+        content: String,
+        font_size: f32,
+        path: EditablePath,
     },
 }
 
@@ -187,15 +266,37 @@ impl ObjectKind {
     pub fn to_editable_path(&self) -> EditablePath {
         match self {
             ObjectKind::Path(p) => p.clone(),
-            ObjectKind::Rect { x, y, w, h, .. } => EditablePath {
-                nodes: vec![
-                    BezierNode::corner(*x, *y),
-                    BezierNode::corner(*x + *w, *y),
-                    BezierNode::corner(*x + *w, *y + *h),
-                    BezierNode::corner(*x, *y + *h),
-                ],
-                closed: true,
-            },
+            ObjectKind::Rect { x, y, w, h, radius } => {
+                let r = radius.clamp(0.0, w.min(*h) * 0.5);
+                if r <= 0.5 {
+                    EditablePath {
+                        nodes: vec![
+                            BezierNode::corner(*x, *y),
+                            BezierNode::corner(*x + *w, *y),
+                            BezierNode::corner(*x + *w, *y + *h),
+                            BezierNode::corner(*x, *y + *h),
+                        ],
+                        closed: true,
+                    }
+                } else {
+                    let k = r * 0.5522848;
+                    let x1 = *x + *w;
+                    let y1 = *y + *h;
+                    EditablePath {
+                        nodes: vec![
+                            BezierNode { anchor: [*x + r, *y], handle_in: [*x + r - k, *y], handle_out: [*x + r, *y], node_type: NodeType::Cusp },
+                            BezierNode { anchor: [x1 - r, *y], handle_in: [x1 - r, *y], handle_out: [x1 - r + k, *y], node_type: NodeType::Cusp },
+                            BezierNode { anchor: [x1, *y + r], handle_in: [x1, *y + r - k], handle_out: [x1, *y + r], node_type: NodeType::Cusp },
+                            BezierNode { anchor: [x1, y1 - r], handle_in: [x1, y1 - r], handle_out: [x1, y1 - r + k], node_type: NodeType::Cusp },
+                            BezierNode { anchor: [x1 - r, y1], handle_in: [x1 - r + k, y1], handle_out: [x1 - r, y1], node_type: NodeType::Cusp },
+                            BezierNode { anchor: [*x + r, y1], handle_in: [*x + r, y1], handle_out: [*x + r - k, y1], node_type: NodeType::Cusp },
+                            BezierNode { anchor: [*x, y1 - r], handle_in: [*x, y1 - r + k], handle_out: [*x, y1 - r], node_type: NodeType::Cusp },
+                            BezierNode { anchor: [*x, *y + r], handle_in: [*x, *y + r], handle_out: [*x, *y + r - k], node_type: NodeType::Cusp },
+                        ],
+                        closed: true,
+                    }
+                }
+            }
             ObjectKind::Ellipse { cx, cy, rx, ry } => {
                 let kx = rx * 0.5522848;
                 let ky = ry * 0.5522848;
@@ -255,6 +356,62 @@ impl ObjectKind {
                     closed: true,
                 }
             }
+            ObjectKind::Spiral {
+                cx,
+                cy,
+                radius,
+                turns,
+                logarithmic,
+            } => {
+                let steps = ((*turns).clamp(1.0, 12.0) * 16.0) as usize;
+                let mut pts = Vec::with_capacity(steps + 1);
+                for i in 0..=steps {
+                    let t = i as f32 / steps as f32;
+                    let ang = t * turns.clamp(1.0, 12.0) * std::f32::consts::TAU;
+                    let r = if *logarithmic {
+                        *radius * (t * t)
+                    } else {
+                        *radius * t
+                    };
+                    pts.push([*cx + ang.cos() * r, *cy + ang.sin() * r]);
+                }
+                crate::ops::fit_freehand_stroke(&pts, false, 1.0)
+            }
+            ObjectKind::GraphPaper {
+                x,
+                y,
+                w,
+                h,
+                cols,
+                rows,
+            } => {
+                let c = (*cols).clamp(1, 20);
+                let r = (*rows).clamp(1, 20);
+                let mut nodes = vec![
+                    BezierNode::corner(*x, *y),
+                    BezierNode::corner(*x + *w, *y),
+                    BezierNode::corner(*x + *w, *y + *h),
+                    BezierNode::corner(*x, *y + *h),
+                    BezierNode::corner(*x, *y),
+                ];
+                // Serpentine internal grid lines so it renders as a single valid vector path
+                for ci in 1..c {
+                    let gx = *x + (*w) * (ci as f32 / c as f32);
+                    nodes.push(BezierNode::corner(gx, *y));
+                    nodes.push(BezierNode::corner(gx, *y + *h));
+                    nodes.push(BezierNode::corner(gx, *y));
+                }
+                for ri in 1..r {
+                    let gy = *y + (*h) * (ri as f32 / r as f32);
+                    nodes.push(BezierNode::corner(*x, gy));
+                    nodes.push(BezierNode::corner(*x + *w, gy));
+                    nodes.push(BezierNode::corner(*x, gy));
+                }
+                EditablePath {
+                    nodes,
+                    closed: false,
+                }
+            }
             ObjectKind::Text {
                 x,
                 y,
@@ -272,12 +429,15 @@ impl ObjectKind {
                     closed: true,
                 }
             }
+            ObjectKind::PathText { path, .. } => path.clone(),
         }
     }
 
     pub fn bounds(&self) -> [f32; 4] {
         match self {
-            ObjectKind::Rect { x, y, w, h, .. } => [*x, *y, *x + *w, *y + *h],
+            ObjectKind::Rect { x, y, w, h, .. } | ObjectKind::GraphPaper { x, y, w, h, .. } => {
+                [*x, *y, *x + *w, *y + *h]
+            }
             ObjectKind::Ellipse { cx, cy, rx, ry } => [*cx - *rx, *cy - *ry, *cx + *rx, *cy + *ry],
             other => other.to_editable_path().bounds(),
         }
@@ -286,22 +446,19 @@ impl ObjectKind {
     pub fn translate(&mut self, dx: f32, dy: f32) {
         match self {
             ObjectKind::Path(p) => p.translate(dx, dy),
-            ObjectKind::Rect { x, y, .. } => {
+            ObjectKind::Rect { x, y, .. }
+            | ObjectKind::GraphPaper { x, y, .. }
+            | ObjectKind::Text { x, y, .. } => {
                 *x += dx;
                 *y += dy;
             }
-            ObjectKind::Ellipse { cx, cy, .. } => {
+            ObjectKind::Ellipse { cx, cy, .. }
+            | ObjectKind::Polygon { cx, cy, .. }
+            | ObjectKind::Spiral { cx, cy, .. } => {
                 *cx += dx;
                 *cy += dy;
             }
-            ObjectKind::Polygon { cx, cy, .. } => {
-                *cx += dx;
-                *cy += dy;
-            }
-            ObjectKind::Text { x, y, .. } => {
-                *x += dx;
-                *y += dy;
-            }
+            ObjectKind::PathText { path, .. } => path.translate(dx, dy),
         }
     }
 }
@@ -315,6 +472,19 @@ pub struct SceneObject {
     pub style: ObjectStyle,
     pub visible: bool,
     pub locked: bool,
+    /// Optional Group ID shared by grouped objects (CorelDRAW Ctrl+G / Ctrl+U).
+    #[serde(default)]
+    pub group_id: Option<String>,
+    /// Optional PowerClip container object ID clipping this object.
+    #[serde(default)]
+    pub powerclip_parent: Option<String>,
+}
+
+/// Guide line placed on a page (vertical or horizontal).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Guideline {
+    pub vertical: bool,
+    pub coord: f32,
 }
 
 /// Top-level vector design document.
@@ -324,6 +494,11 @@ pub struct EditorDocument {
     pub width: f32,
     pub height: f32,
     pub unit: Unit,
+    /// Print bleed margin in document units (e.g. 3mm -> ~11px).
+    #[serde(default)]
+    pub bleed: f32,
+    #[serde(default)]
+    pub guidelines: Vec<Guideline>,
     pub objects: HashMap<String, SceneObject>,
     /// Bottom-to-top Z-order list of object IDs.
     pub order: Vec<String>,
@@ -337,6 +512,8 @@ impl Default for EditorDocument {
             width: 1280.0,
             height: 720.0,
             unit: Unit::Px,
+            bleed: 0.0,
+            guidelines: Vec::new(),
             objects: HashMap::new(),
             order: Vec::new(),
             selection: Vec::new(),

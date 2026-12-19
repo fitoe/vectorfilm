@@ -1,21 +1,31 @@
-//! Unified JSON-RPC session dispatcher for thin outer applications (e.g. VectorDraw Studio).
+//! Unified JSON-RPC session dispatcher for thin outer CorelDRAW-style applications (VectorDraw Studio).
 //!
-//! Outer shells (Web, Tauri, Electron, native GUI) hold ZERO geometry, boolean, color,
-//! effect, or PDF logic—every operation dispatches directly into `EditorSession`.
+//! Covers the complete CorelDRAW feature matrix:
+//! - Full primitive toolbox (Rect w/ corner radius, Ellipse, Star, Polygon, Spiral, GraphPaper, Artistic Text, PathText)
+//! - Exact transforms (Move, Rotate, Scale, Mirror H/V, Skew, Duplicate, Align, Distribute H/V)
+//! - Object organization (Group/Ungroup, Lock/Unlock, Z-Order Front/Back/Forward/Backward, PowerClip)
+//! - Node & Curve editing (Move Anchor/Handle, de Casteljau Insert, Delete, Cusp/Smooth/Symmetric, Reverse, Knife Split)
+//! - Paint & Effects (CMYK/RGB Swatches, FountainFill Linear/Radial, Outline Dash/Width, Opacity, DropShadow, 7 Shaping Booleans, Contour, Blend, Envelope, Extrude)
+//! - Page setup & I/O (Multi-page, A4/A3/BusinessCard/1080p presets, Unit switch, Bleed, Guidelines, .vdraw save/load, SVG/CMYK PDF/EPS/VectorFilm export)
 
 use crate::color::{default_cmyk_palette, hex_to_rgba};
 use crate::command::{EditorCommand, EditorEngine};
 use crate::effects::{
-    apply_envelope_quad, apply_shaping, generate_blend, generate_contour, generate_extrude,
-    ShapingMode,
+    apply_envelope_quad, apply_shaping, fit_text_to_path, generate_blend, generate_contour,
+    generate_extrude, ShapingMode,
 };
-use crate::model::{EditorDocument, ObjectKind, ObjectStyle, SceneObject};
-use crate::ops::AlignMode;
+use crate::eps_export::export_eps_string;
+use crate::model::{
+    DropShadow, EditorDocument, FountainFill, Guideline, ObjectKind, ObjectStyle, SceneObject, Unit,
+};
+use crate::ops::{
+    cycle_node_type, delete_node, distribute_selection, insert_node_at_t, knife_split_path,
+    reverse_path, rotate_path, scale_path, skew_path, AlignMode, HandleSide,
+};
 use crate::pdf_export::export_pdf_bytes;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-/// Multi-page CorelDRAW-style workspace session wrapping `EditorEngine` per page.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PageSlot {
     pub id: String,
@@ -37,7 +47,8 @@ impl Default for EditorSession {
         eng.doc.title = "VectorDraw Document 1".to_string();
         eng.doc.width = 960.0;
         eng.doc.height = 540.0;
-        // Seed two editable showcase objects so the canvas opens alive
+        eng.doc.bleed = 12.0;
+
         eng.execute(EditorCommand::AddObject(SceneObject {
             id: "obj_1".into(),
             name: "Hero Card".into(),
@@ -46,16 +57,18 @@ impl Default for EditorSession {
                 y: 120.0,
                 w: 260.0,
                 h: 180.0,
-                radius: 0.0,
+                radius: 16.0,
             },
             style: ObjectStyle {
                 fill: Some([59, 130, 246, 255]),
                 stroke: Some([147, 197, 253, 255]),
                 stroke_width: 2.0,
-                opacity: 1.0,
+                ..Default::default()
             },
             visible: true,
             locked: false,
+            group_id: None,
+            powerclip_parent: None,
         }));
         eng.execute(EditorCommand::AddObject(SceneObject {
             id: "obj_2".into(),
@@ -71,10 +84,12 @@ impl Default for EditorSession {
                 fill: Some([245, 158, 11, 255]),
                 stroke: Some([254, 240, 138, 255]),
                 stroke_width: 2.0,
-                opacity: 1.0,
+                ..Default::default()
             },
             visible: true,
             locked: false,
+            group_id: None,
+            powerclip_parent: None,
         }));
         let page0 = PageSlot {
             id: "page_1".into(),
@@ -103,7 +118,6 @@ impl EditorSession {
         }
     }
 
-    /// Returns a full UI-ready state snapshot (pages, objects with SVG `d` + nodes, palette, history flags).
     pub fn snapshot_json(&mut self) -> Value {
         self.sync_active_page();
         let objs: Vec<Value> = self
@@ -114,16 +128,30 @@ impl EditorSession {
             .filter_map(|id| self.engine.doc.objects.get(id))
             .map(|o| {
                 let path = o.kind.to_editable_path();
+                let path_glyphs = match &o.kind {
+                    ObjectKind::PathText { content, path: pt, .. } => {
+                        let gs = fit_text_to_path(pt, content);
+                        Some(
+                            gs.into_iter()
+                                .map(|g| json!({ "ch": g.ch.to_string(), "x": g.x, "y": g.y, "angle_deg": g.angle_deg }))
+                                .collect::<Vec<_>>(),
+                        )
+                    }
+                    _ => None,
+                };
                 json!({
                     "id": o.id,
                     "name": o.name,
                     "kind": o.kind,
                     "svg_d": path.to_svg_d(),
                     "path": path,
+                    "path_glyphs": path_glyphs,
                     "bounds": o.kind.bounds(),
                     "style": o.style,
                     "visible": o.visible,
                     "locked": o.locked,
+                    "group_id": o.group_id,
+                    "powerclip_parent": o.powerclip_parent,
                 })
             })
             .collect();
@@ -140,6 +168,8 @@ impl EditorSession {
             "width": self.engine.doc.width,
             "height": self.engine.doc.height,
             "unit": self.engine.doc.unit,
+            "bleed": self.engine.doc.bleed,
+            "guidelines": self.engine.doc.guidelines,
             "active_page": self.active_page,
             "pages": page_tabs,
             "selection": self.engine.doc.selection,
@@ -150,7 +180,6 @@ impl EditorSession {
         })
     }
 
-    /// Dispatches a JSON command from an outer UI shell and returns the updated state or export payload.
     pub fn dispatch(&mut self, method: &str, params: &Value) -> Result<Value, String> {
         match method {
             "get_state" => Ok(self.snapshot_json()),
@@ -172,7 +201,26 @@ impl EditorSession {
                             .collect()
                     })
                     .unwrap_or_default();
-                self.engine.doc.selection = ids;
+                // Expand selection to include group siblings automatically (CorelDRAW behavior)
+                let mut expanded = ids.clone();
+                for id in &ids {
+                    if let Some(gid) = self
+                        .engine
+                        .doc
+                        .objects
+                        .get(id)
+                        .and_then(|o| o.group_id.clone())
+                    {
+                        for (oid, obj) in &self.engine.doc.objects {
+                            if obj.group_id.as_deref() == Some(gid.as_str())
+                                && !expanded.contains(oid)
+                            {
+                                expanded.push(oid.clone());
+                            }
+                        }
+                    }
+                }
+                self.engine.doc.selection = expanded;
                 Ok(self.snapshot_json())
             }
             "add_object" => {
@@ -197,6 +245,7 @@ impl EditorSession {
                     .unwrap_or(2.0) as f32;
 
                 let id = self.alloc_id(kind_str);
+                let mut is_open = false;
                 let kind = match kind_str {
                     "ellipse" => ObjectKind::Ellipse {
                         cx: x + w * 0.5,
@@ -218,6 +267,27 @@ impl EditorSession {
                         sides: params.get("sides").and_then(|v| v.as_u64()).unwrap_or(6) as usize,
                         inner_ratio: 1.0,
                     },
+                    "spiral" => {
+                        is_open = true;
+                        ObjectKind::Spiral {
+                            cx: x + w * 0.5,
+                            cy: y + h * 0.5,
+                            radius: (w.max(h) * 0.5).max(16.0),
+                            turns: params.get("turns").and_then(|v| v.as_f64()).unwrap_or(4.0) as f32,
+                            logarithmic: params.get("logarithmic").and_then(|v| v.as_bool()).unwrap_or(false),
+                        }
+                    }
+                    "graph_paper" => {
+                        is_open = true;
+                        ObjectKind::GraphPaper {
+                            x,
+                            y,
+                            w: w.max(40.0),
+                            h: h.max(40.0),
+                            cols: params.get("cols").and_then(|v| v.as_u64()).unwrap_or(4) as usize,
+                            rows: params.get("rows").and_then(|v| v.as_u64()).unwrap_or(3) as usize,
+                        }
+                    }
                     "text" => ObjectKind::Text {
                         x,
                         y,
@@ -236,29 +306,128 @@ impl EditorSession {
                         y,
                         w: w.max(4.0),
                         h: h.max(4.0),
-                        radius: 0.0,
+                        radius: params.get("radius").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32,
                     },
                 };
 
                 self.engine.execute(EditorCommand::AddObject(SceneObject {
-                    id: id.clone(),
+                    id,
                     name: format!("{} {}", kind_str.to_uppercase(), self.next_seq - 1),
                     kind,
                     style: ObjectStyle {
-                        fill,
+                        fill: if is_open { None } else { fill },
                         stroke,
                         stroke_width,
-                        opacity: 1.0,
+                        ..Default::default()
                     },
                     visible: true,
                     locked: false,
+                    group_id: None,
+                    powerclip_parent: None,
                 }));
+                Ok(self.snapshot_json())
+            }
+            "duplicate_selected" => {
+                let sel = self.engine.doc.selection.clone();
+                let mut new_ids = Vec::new();
+                for id in sel {
+                    if let Some(mut copy) = self.engine.doc.objects.get(&id).cloned() {
+                        copy.id = self.alloc_id("dup");
+                        copy.name = format!("{} Copy", copy.name);
+                        copy.kind.translate(22.0, 22.0);
+                        copy.group_id = None;
+                        new_ids.push(copy.id.clone());
+                        self.engine.execute(EditorCommand::AddObject(copy));
+                    }
+                }
+                if !new_ids.is_empty() {
+                    self.engine.doc.selection = new_ids;
+                }
                 Ok(self.snapshot_json())
             }
             "move_selected" => {
                 let dx = params.get("dx").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
                 let dy = params.get("dy").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
                 self.engine.execute(EditorCommand::MoveSelected { dx, dy });
+                Ok(self.snapshot_json())
+            }
+            "transform_selected" => {
+                let action = params.get("action").and_then(|v| v.as_str()).unwrap_or("rotate");
+                let val = params.get("value").and_then(|v| v.as_f64()).unwrap_or(15.0) as f32;
+                let sel = self.engine.doc.selection.clone();
+                self.engine.execute(EditorCommand::ConvertSelectedToCurves);
+                for id in sel {
+                    if let Some(obj) = self.engine.doc.objects.get_mut(&id) {
+                        if obj.locked {
+                            continue;
+                        }
+                        if let ObjectKind::Path(p) = &mut obj.kind {
+                            match action {
+                                "rotate" => rotate_path(p, val),
+                                "mirror_h" => scale_path(p, -1.0, 1.0),
+                                "mirror_v" => scale_path(p, 1.0, -1.0),
+                                "scale" => scale_path(p, val, val),
+                                "skew_x" => skew_path(p, val, 0.0),
+                                "skew_y" => skew_path(p, 0.0, val),
+                                "reverse" => reverse_path(p),
+                                _ => {}
+                            }
+                        }
+                    }
+                }
+                Ok(self.snapshot_json())
+            }
+            "group_selected" => {
+                if self.engine.doc.selection.len() >= 2 {
+                    let gid = self.alloc_id("grp");
+                    for id in self.engine.doc.selection.clone() {
+                        if let Some(o) = self.engine.doc.objects.get_mut(&id) {
+                            o.group_id = Some(gid.clone());
+                        }
+                    }
+                }
+                Ok(self.snapshot_json())
+            }
+            "ungroup_selected" => {
+                for id in self.engine.doc.selection.clone() {
+                    if let Some(o) = self.engine.doc.objects.get_mut(&id) {
+                        o.group_id = None;
+                    }
+                }
+                Ok(self.snapshot_json())
+            }
+            "toggle_lock" => {
+                for id in self.engine.doc.selection.clone() {
+                    if let Some(o) = self.engine.doc.objects.get_mut(&id) {
+                        o.locked = !o.locked;
+                    }
+                }
+                Ok(self.snapshot_json())
+            }
+            "reorder" => {
+                let dir = params.get("dir").and_then(|v| v.as_str()).unwrap_or("front");
+                if let Some(id) = self.engine.doc.selection.first().cloned() {
+                    if let Some(pos) = self.engine.doc.order.iter().position(|x| x == &id) {
+                        let len = self.engine.doc.order.len();
+                        match dir {
+                            "front" => {
+                                self.engine.doc.order.remove(pos);
+                                self.engine.doc.order.push(id);
+                            }
+                            "back" => {
+                                self.engine.doc.order.remove(pos);
+                                self.engine.doc.order.insert(0, id);
+                            }
+                            "forward" if pos + 1 < len => {
+                                self.engine.doc.order.swap(pos, pos + 1);
+                            }
+                            "backward" if pos > 0 => {
+                                self.engine.doc.order.swap(pos, pos - 1);
+                            }
+                            _ => {}
+                        }
+                    }
+                }
                 Ok(self.snapshot_json())
             }
             "delete_selected" => {
@@ -277,12 +446,156 @@ impl EditorSession {
                             st.stroke = rgba;
                         } else {
                             st.fill = rgba;
+                            st.fountain_fill = None;
                         }
-                        self.engine.execute(EditorCommand::SetStyle {
-                            ids: vec![id],
-                            style: st,
-                        });
+                        self.engine.execute(EditorCommand::SetStyle { ids: vec![id], style: st });
                     }
+                }
+                Ok(self.snapshot_json())
+            }
+            "set_fountain_fill" => {
+                let kind = params.get("kind").and_then(|v| v.as_str()).unwrap_or("linear").to_string();
+                let start = params.get("start").and_then(|v| v.as_str()).and_then(hex_to_rgba).unwrap_or([99, 102, 241, 255]);
+                let end = params.get("end").and_then(|v| v.as_str()).and_then(hex_to_rgba).unwrap_or([56, 189, 248, 255]);
+                let angle_deg = params.get("angle").and_then(|v| v.as_f64()).unwrap_or(45.0) as f32;
+                let sel = self.engine.doc.selection.clone();
+                for id in sel {
+                    if let Some(obj) = self.engine.doc.objects.get(&id).cloned() {
+                        let mut st = obj.style;
+                        st.fountain_fill = Some(FountainFill { kind: kind.clone(), angle_deg, start_color: start, end_color: end });
+                        self.engine.execute(EditorCommand::SetStyle { ids: vec![id], style: st });
+                    }
+                }
+                Ok(self.snapshot_json())
+            }
+            "set_outline" => {
+                let width = params.get("width").and_then(|v| v.as_f64()).map(|x| x as f32);
+                let dashed = params.get("dashed").and_then(|v| v.as_bool());
+                let opacity = params.get("opacity").and_then(|v| v.as_f64()).map(|x| x as f32);
+                let sel = self.engine.doc.selection.clone();
+                for id in sel {
+                    if let Some(obj) = self.engine.doc.objects.get(&id).cloned() {
+                        let mut st = obj.style;
+                        if let Some(w) = width { st.stroke_width = w.max(0.0); }
+                        if let Some(d) = dashed { st.stroke_dash = if d { vec![10.0, 6.0] } else { Vec::new() }; }
+                        if let Some(op) = opacity { st.opacity = op.clamp(0.05, 1.0); }
+                        self.engine.execute(EditorCommand::SetStyle { ids: vec![id], style: st });
+                    }
+                }
+                Ok(self.snapshot_json())
+            }
+            "toggle_drop_shadow" => {
+                let sel = self.engine.doc.selection.clone();
+                for id in sel {
+                    if let Some(obj) = self.engine.doc.objects.get(&id).cloned() {
+                        let mut st = obj.style;
+                        st.drop_shadow = if st.drop_shadow.is_some() {
+                            None
+                        } else {
+                            Some(DropShadow { dx: 10.0, dy: 12.0, blur: 16.0, color: [0, 0, 0, 150] })
+                        };
+                        self.engine.execute(EditorCommand::SetStyle { ids: vec![id], style: st });
+                    }
+                }
+                Ok(self.snapshot_json())
+            }
+            "powerclip_place" => {
+                if self.engine.doc.selection.len() >= 2 {
+                    let content_id = self.engine.doc.selection[0].clone();
+                    let container_id = self.engine.doc.selection[1].clone();
+                    if let Some(obj) = self.engine.doc.objects.get_mut(&content_id) {
+                        obj.powerclip_parent = Some(container_id);
+                    }
+                }
+                Ok(self.snapshot_json())
+            }
+            "powerclip_extract" => {
+                for id in self.engine.doc.selection.clone() {
+                    if let Some(obj) = self.engine.doc.objects.get_mut(&id) {
+                        obj.powerclip_parent = None;
+                    }
+                }
+                Ok(self.snapshot_json())
+            }
+            "fit_text_to_path" => {
+                let content = params.get("content").and_then(|v| v.as_str()).unwrap_or("VectorDraw Path Text").to_string();
+                let font_size = params.get("font_size").and_then(|v| v.as_f64()).unwrap_or(24.0) as f32;
+                if let Some(id) = self.engine.doc.selection.first().cloned() {
+                    if let Some(base) = self.engine.doc.objects.get(&id).cloned() {
+                        let path = base.kind.to_editable_path();
+                        let new_id = self.alloc_id("pathtext");
+                        self.engine.execute(EditorCommand::AddObject(SceneObject {
+                            id: new_id,
+                            name: "Path Text".into(),
+                            kind: ObjectKind::PathText { content, font_size, path },
+                            style: ObjectStyle { fill: Some([255, 255, 255, 255]), stroke: None, stroke_width: 0.0, ..Default::default() },
+                            visible: true,
+                            locked: false,
+                            group_id: None,
+                            powerclip_parent: None,
+                        }));
+                    }
+                }
+                Ok(self.snapshot_json())
+            }
+            "knife_split" => {
+                let vertical = params.get("vertical").and_then(|v| v.as_bool()).unwrap_or(true);
+                if let Some(id) = self.engine.doc.selection.first().cloned() {
+                    if let Some(base) = self.engine.doc.objects.get(&id).cloned() {
+                        let (p1, p2) = knife_split_path(&base.kind.to_editable_path(), vertical);
+                        self.engine.execute(EditorCommand::DeleteSelected);
+                        let id1 = self.alloc_id("cut");
+                        let id2 = self.alloc_id("cut");
+                        self.engine.execute(EditorCommand::AddObject(SceneObject {
+                            id: id1,
+                            name: format!("{} Half A", base.name),
+                            kind: ObjectKind::Path(p1),
+                            style: base.style.clone(),
+                            visible: true,
+                            locked: false,
+                            group_id: None,
+                            powerclip_parent: None,
+                        }));
+                        self.engine.execute(EditorCommand::AddObject(SceneObject {
+                            id: id2,
+                            name: format!("{} Half B", base.name),
+                            kind: ObjectKind::Path(p2),
+                            style: base.style,
+                            visible: true,
+                            locked: false,
+                            group_id: None,
+                            powerclip_parent: None,
+                        }));
+                    }
+                }
+                Ok(self.snapshot_json())
+            }
+            "node_edit" => {
+                let op = params.get("op").and_then(|v| v.as_str()).unwrap_or("move_anchor");
+                let object_id = params.get("object_id").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                let idx = params.get("node_idx").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+                let x = params.get("x").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
+                let y = params.get("y").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
+                match op {
+                    "move_anchor" => self.engine.execute(EditorCommand::MoveNodeAnchor { object_id, node_idx: idx, pos: [x, y] }),
+                    "move_in" => self.engine.execute(EditorCommand::MoveNodeHandle { object_id, node_idx: idx, side: HandleSide::In, pos: [x, y] }),
+                    "move_out" => self.engine.execute(EditorCommand::MoveNodeHandle { object_id, node_idx: idx, side: HandleSide::Out, pos: [x, y] }),
+                    "insert" => {
+                        if let Some(obj) = self.engine.doc.objects.get_mut(&object_id) {
+                            if let ObjectKind::Path(p) = &mut obj.kind { insert_node_at_t(p, idx, 0.5); }
+                        }
+                    }
+                    "delete" => {
+                        if let Some(obj) = self.engine.doc.objects.get_mut(&object_id) {
+                            if let ObjectKind::Path(p) = &mut obj.kind { delete_node(p, idx); }
+                        }
+                    }
+                    "cycle_type" => {
+                        if let Some(obj) = self.engine.doc.objects.get_mut(&object_id) {
+                            if let ObjectKind::Path(p) = &mut obj.kind { cycle_node_type(p, idx); }
+                        }
+                    }
+                    _ => {}
                 }
                 Ok(self.snapshot_json())
             }
@@ -302,6 +615,11 @@ impl EditorSession {
                 self.engine.execute(EditorCommand::AlignSelected(mode));
                 Ok(self.snapshot_json())
             }
+            "distribute" => {
+                let horiz = params.get("axis").and_then(|v| v.as_str()).unwrap_or("h") == "h";
+                distribute_selection(&mut self.engine.doc, horiz);
+                Ok(self.snapshot_json())
+            }
             "shaping" => {
                 if self.engine.doc.selection.len() >= 2 {
                     let mode = match params.get("mode").and_then(|v| v.as_str()).unwrap_or("weld") {
@@ -319,11 +637,7 @@ impl EditorSession {
                         self.engine.doc.objects.get(&id_a).cloned(),
                         self.engine.doc.objects.get(&id_b).cloned(),
                     ) {
-                        let path = apply_shaping(
-                            &a.kind.to_editable_path(),
-                            &b.kind.to_editable_path(),
-                            mode,
-                        );
+                        let path = apply_shaping(&a.kind.to_editable_path(), &b.kind.to_editable_path(), mode);
                         let res_id = self.alloc_id("shape");
                         self.engine.execute(EditorCommand::DeleteSelected);
                         self.engine.execute(EditorCommand::AddObject(SceneObject {
@@ -333,6 +647,8 @@ impl EditorSession {
                             style: a.style,
                             visible: true,
                             locked: false,
+                            group_id: None,
+                            powerclip_parent: None,
                         }));
                     }
                 }
@@ -384,10 +700,7 @@ impl EditorSession {
                         let p = base.kind.to_editable_path();
                         let [x0, y0, x1, y1] = p.bounds();
                         let inset = (x1 - x0) * 0.14;
-                        let warped = apply_envelope_quad(
-                            &p,
-                            [[x0 + inset, y0], [x1 - inset, y0], [x1, y1], [x0, y1]],
-                        );
+                        let warped = apply_envelope_quad(&p, [[x0 + inset, y0], [x1 - inset, y0], [x1, y1], [x0, y1]]);
                         let res_id = self.alloc_id("env");
                         self.engine.execute(EditorCommand::DeleteSelected);
                         self.engine.execute(EditorCommand::AddObject(SceneObject {
@@ -397,23 +710,50 @@ impl EditorSession {
                             style: base.style,
                             visible: true,
                             locked: false,
+                            group_id: None,
+                            powerclip_parent: None,
                         }));
                     }
                 }
+                Ok(self.snapshot_json())
+            }
+            "set_page_setup" => {
+                if let Some(preset) = params.get("preset").and_then(|v| v.as_str()) {
+                    let (w, h, u) = match preset {
+                        "a4" => (794.0, 1123.0, Unit::Mm),
+                        "a4_landscape" => (1123.0, 794.0, Unit::Mm),
+                        "business_card" => (340.0, 204.0, Unit::Mm),
+                        "1080p" => (1920.0, 1080.0, Unit::Px),
+                        _ => (960.0, 540.0, Unit::Px),
+                    };
+                    self.engine.doc.width = w;
+                    self.engine.doc.height = h;
+                    self.engine.doc.unit = u;
+                }
+                if params.get("flip_orientation").and_then(|v| v.as_bool()) == Some(true) {
+                    std::mem::swap(&mut self.engine.doc.width, &mut self.engine.doc.height);
+                }
+                if let Some(b) = params.get("bleed").and_then(|v| v.as_f64()) {
+                    self.engine.doc.bleed = b.max(0.0) as f32;
+                }
+                Ok(self.snapshot_json())
+            }
+            "add_guideline" => {
+                let vertical = params.get("vertical").and_then(|v| v.as_bool()).unwrap_or(true);
+                let coord = params.get("coord").and_then(|v| v.as_f64()).unwrap_or(480.0) as f32;
+                self.engine.doc.guidelines.push(Guideline { vertical, coord });
                 Ok(self.snapshot_json())
             }
             "add_page" => {
                 self.sync_active_page();
                 let idx = self.pages.len() + 1;
                 let mut doc = EditorDocument::default();
-                doc.width = 960.0;
-                doc.height = 540.0;
+                doc.width = self.engine.doc.width;
+                doc.height = self.engine.doc.height;
+                doc.unit = self.engine.doc.unit;
+                doc.bleed = self.engine.doc.bleed;
                 doc.title = format!("Page {idx}");
-                self.pages.push(PageSlot {
-                    id: format!("page_{idx}"),
-                    name: format!("Page {idx}"),
-                    doc: doc.clone(),
-                });
+                self.pages.push(PageSlot { id: format!("page_{idx}"), name: format!("Page {idx}"), doc: doc.clone() });
                 self.active_page = self.pages.len() - 1;
                 self.engine = EditorEngine::new(doc);
                 Ok(self.snapshot_json())
@@ -427,7 +767,22 @@ impl EditorSession {
                 }
                 Ok(self.snapshot_json())
             }
+            "save_vdraw" => {
+                self.sync_active_page();
+                Ok(json!({ "vdraw": serde_json::to_value(&self.pages).map_err(|e| e.to_string())? }))
+            }
+            "load_vdraw" => {
+                let pages: Vec<PageSlot> = serde_json::from_value(params.get("pages").cloned().unwrap_or(Value::Null))
+                    .map_err(|e| format!("invalid .vdraw file: {e}"))?;
+                if !pages.is_empty() {
+                    self.pages = pages;
+                    self.active_page = 0;
+                    self.engine = EditorEngine::new(self.pages[0].doc.clone());
+                }
+                Ok(self.snapshot_json())
+            }
             "export_svg" => Ok(json!({ "svg": self.engine.export_svg() })),
+            "export_eps" => Ok(json!({ "eps": export_eps_string(&self.engine.doc) })),
             "export_vectorfilm" => Ok(serde_json::to_value(self.engine.export_vectorfilm_project())
                 .map_err(|e| e.to_string())?),
             "export_pdf_base64" => {
@@ -436,7 +791,6 @@ impl EditorSession {
                 Ok(json!({
                     "bytes": pdf.len(),
                     "cmyk": cmyk,
-                    "header": String::from_utf8_lossy(&pdf[..8.min(pdf.len())]),
                     "raw_ascii": String::from_utf8_lossy(&pdf),
                 }))
             }

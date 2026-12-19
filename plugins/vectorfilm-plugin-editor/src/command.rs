@@ -157,6 +157,8 @@ impl EditorEngine {
                                 style,
                                 visible: true,
                                 locked: false,
+                                group_id: None,
+                                powerclip_parent: None,
                             },
                         );
                         self.doc.order.push(result_id.clone());
