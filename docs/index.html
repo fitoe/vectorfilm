@@ -333,6 +333,7 @@
         <a href="#lab">实时演示</a>
         <a href="#gallery">作品画廊</a>
         <a href="#features">核心能力</a>
+        <a href="#plugins">插件生态</a>
         <a href="#quickstart">快速开始</a>
       </div>
       <div class="nav-actions">
@@ -486,10 +487,38 @@
           <p>14 个标准 MCP 工具直连主流大模型，对话即可导演、精修与导出。</p>
         </div>
         <div class="card">
-          <div class="icon-box">🌐</div>
-          <h3>全端编译与格式互通</h3>
-          <p>纯 Rust 支持桌面、WASM 与移动端 FFI，兼容 SVG、Lottie、MP4 与 SWF。</p>
+          <div class="icon-box">🔌</div>
+          <h3>极简核心 + 插件生态</h3>
+          <p>内核零格式冗余，通过 12 个官方独立插件按需扩展格式、AI、物理与跨端。</p>
         </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- OFFICIAL PLUGINS ECOSYSTEM (CLEAN 12-CHIP COMPACT GRID) -->
+  <section class="section" id="plugins">
+    <div class="container">
+      <div class="sec-head">
+        <span class="sec-eyebrow">Plugin Ecosystem</span>
+        <h2>极简内核，12 个官方独立插件按需挂载</h2>
+        <p>核心引擎保持轻量纯净，所有外部格式、设计桥接、音视频 AI 与跨端运行环境均以独立插件提供。</p>
+      </div>
+      <div class="mcp-grid">
+        <div class="mcp-card"><div class="fn">⚡ SWF (Flash)</div><div class="info">双向无损 .swf（FWS/CWS/ZWS、AS1/2/3、JPEG3 Alpha）</div></div>
+        <div class="mcp-card"><div class="fn">🎞️ Lottie</div><div class="info">Shape / Precomp / Text 反向导入为原生矢量场景</div></div>
+        <div class="mcp-card"><div class="fn">🦴 Spine &amp; 龙骨</div><div class="info">骨骼层级、IK、权重网格与旋转关键帧导入</div></div>
+        <div class="mcp-card"><div class="fn">🎁 SVGA 2.0</div><div class="info">纯 Rust zlib + Protobuf 线协议双向导入导出</div></div>
+        <div class="mcp-card"><div class="fn">🎨 Photoshop PSD</div><div class="info">二进制 8BPS 图层树、坐标、透明度与混合模式导入</div></div>
+        <div class="mcp-card"><div class="fn">📐 Figma Bridge</div><div class="info">Figma 节点树 JSON 与 VectorFilm 符号双向同步</div></div>
+        <div class="mcp-card"><div class="fn">💬 SRT / ASS 字幕</div><div class="info">双格式字幕导入导出与安全区描边字幕挂载</div></div>
+        <div class="mcp-card"><div class="fn">🎙️ TTS &amp; 自动口型</div><div class="info">可插拔配音接口 + 音频包络 LipSyncTrack 提取</div></div>
+        <div class="mcp-card"><div class="fn">✂️ VTracer 抠图矢量化</div><div class="info">语义分色、Chroma-Key 抠图与分层矢量部件切分</div></div>
+        <div class="mcp-card"><div class="fn">⚙️ 高级 2D 物理</div><div class="info">冲量碰撞、地面弹跳与距离关节约束求解</div></div>
+        <div class="mcp-card"><div class="fn">📱 微信 / 抖音小程序</div><div class="info">Canvas 2D &lt;vf-canvas&gt; 原生跨端运行适配包</div></div>
+        <div class="mcp-card"><div class="fn">💻 VS Code / Cursor</div><div class="info">.vf / .json 侧栏 60fps 实时预览与保存热重载</div></div>
+      </div>
+      <div style="text-align:center;">
+        <a class="btn" href="https://github.com/fitoe/vectorfilm/blob/main/docs/PLUGINS.md" target="_blank" rel="noopener">查看全部 12 个插件源码与文档 →</a>
       </div>
     </div>
   </section>
@@ -549,6 +578,7 @@ npx -y vectorfilm mcp</pre>
         <div class="brand" style="font-size:15px;"><div class="logo" style="width:26px;height:26px;font-size:13px;">V</div><span>VectorFilm</span></div>
         <div style="display:flex;gap:20px;flex-wrap:wrap;">
           <a href="https://github.com/fitoe/vectorfilm" target="_blank" rel="noopener">GitHub</a>
+          <a href="https://github.com/fitoe/vectorfilm/blob/main/docs/PLUGINS.md" target="_blank" rel="noopener">插件生态</a>
           <a href="https://github.com/fitoe/vectorfilm/blob/main/README.md" target="_blank" rel="noopener">文档</a>
           <a href="https://github.com/fitoe/vectorfilm/releases" target="_blank" rel="noopener">Releases</a>
           <span>© 2026 VectorFilm · MIT / Apache-2.0</span>
