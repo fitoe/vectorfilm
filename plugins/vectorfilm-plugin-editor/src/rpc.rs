@@ -16,11 +16,12 @@ use crate::effects::{
 };
 use crate::eps_export::export_eps_string;
 use crate::model::{
-    DropShadow, EditorDocument, FountainFill, Guideline, ObjectKind, ObjectStyle, SceneObject, Unit,
+    BezierNode, DropShadow, EditablePath, EditorDocument, FountainFill, Guideline, NodeType,
+    ObjectKind, ObjectStyle, SceneObject, Unit,
 };
 use crate::ops::{
-    cycle_node_type, delete_node, distribute_selection, insert_node_at_t, knife_split_path,
-    reverse_path, rotate_path, scale_path, skew_path, AlignMode, HandleSide,
+    cycle_node_type, delete_node, distribute_selection, fit_freehand_stroke, insert_node_at_t,
+    knife_split_path, reverse_path, rotate_path, scale_path, skew_path, AlignMode, HandleSide,
 };
 use crate::pdf_export::export_pdf_bytes;
 use serde::{Deserialize, Serialize};
@@ -349,6 +350,168 @@ impl EditorSession {
                 let dx = params.get("dx").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
                 let dy = params.get("dy").and_then(|v| v.as_f64()).unwrap_or(0.0) as f32;
                 self.engine.execute(EditorCommand::MoveSelected { dx, dy });
+                Ok(self.snapshot_json())
+            }
+            "set_bounds" => {
+                let tx = params.get("x").and_then(|v| v.as_f64()).map(|v| v as f32);
+                let ty = params.get("y").and_then(|v| v.as_f64()).map(|v| v as f32);
+                let tw = params.get("w").and_then(|v| v.as_f64()).map(|v| (v as f32).max(2.0));
+                let th = params.get("h").and_then(|v| v.as_f64()).map(|v| (v as f32).max(2.0));
+                let sel = self.engine.doc.selection.clone();
+                self.engine.execute(EditorCommand::ConvertSelectedToCurves);
+                for id in sel {
+                    if let Some(obj) = self.engine.doc.objects.get_mut(&id) {
+                        if obj.locked {
+                            continue;
+                        }
+                        if let ObjectKind::Path(p) = &mut obj.kind {
+                            let [x0, y0, x1, y1] = p.bounds();
+                            let cw = (x1 - x0).max(1e-3);
+                            let ch = (y1 - y0).max(1e-3);
+                            let nx = tx.unwrap_or(x0);
+                            let ny = ty.unwrap_or(y0);
+                            let nw = tw.unwrap_or(cw);
+                            let nh = th.unwrap_or(ch);
+                            let sx = nw / cw;
+                            let sy = nh / ch;
+                            for n in &mut p.nodes {
+                                for pt in [&mut n.anchor, &mut n.handle_in, &mut n.handle_out] {
+                                    pt[0] = nx + (pt[0] - x0) * sx;
+                                    pt[1] = ny + (pt[1] - y0) * sy;
+                                }
+                            }
+                        }
+                    }
+                }
+                Ok(self.snapshot_json())
+            }
+            "add_custom_path" => {
+                let closed = params.get("closed").and_then(|v| v.as_bool()).unwrap_or(false);
+                let raw_nodes = params.get("nodes").and_then(|v| v.as_array()).ok_or("missing nodes")?;
+                let mut nodes = Vec::with_capacity(raw_nodes.len());
+                for rn in raw_nodes {
+                    let pt = |k: &str| -> [f32; 2] {
+                        let a = rn.get(k).and_then(|v| v.as_array());
+                        [
+                            a.and_then(|x| x.first()).and_then(|v| v.as_f64()).unwrap_or(0.0) as f32,
+                            a.and_then(|x| x.get(1)).and_then(|v| v.as_f64()).unwrap_or(0.0) as f32,
+                        ]
+                    };
+                    let a = pt("anchor");
+                    let hi = if rn.get("handle_in").is_some() { pt("handle_in") } else { a };
+                    let ho = if rn.get("handle_out").is_some() { pt("handle_out") } else { a };
+                    nodes.push(BezierNode { anchor: a, handle_in: hi, handle_out: ho, node_type: NodeType::Smooth });
+                }
+                if nodes.len() >= 2 {
+                    let id = self.alloc_id("curve");
+                    self.engine.execute(EditorCommand::AddObject(SceneObject {
+                        id,
+                        name: format!("贝塞尔曲线 {}", self.next_seq - 1),
+                        kind: ObjectKind::Path(EditablePath { nodes, closed }),
+                        style: ObjectStyle {
+                            fill: if closed { Some([0, 160, 233, 255]) } else { None },
+                            stroke: Some([15, 23, 42, 255]),
+                            stroke_width: 2.0,
+                            ..Default::default()
+                        },
+                        visible: true,
+                        locked: false,
+                        group_id: None,
+                        powerclip_parent: None,
+                    }));
+                }
+                Ok(self.snapshot_json())
+            }
+            "add_freehand" => {
+                let raw_pts = params.get("points").and_then(|v| v.as_array()).ok_or("missing points")?;
+                let pts: Vec<[f32; 2]> = raw_pts
+                    .iter()
+                    .filter_map(|p| {
+                        let a = p.as_array()?;
+                        Some([a.first()?.as_f64()? as f32, a.get(1)?.as_f64()? as f32])
+                    })
+                    .collect();
+                if pts.len() >= 2 {
+                    let closed = params.get("closed").and_then(|v| v.as_bool()).unwrap_or(false);
+                    let path = fit_freehand_stroke(&pts, closed, 5.0);
+                    let id = self.alloc_id("free");
+                    self.engine.execute(EditorCommand::AddObject(SceneObject {
+                        id,
+                        name: format!("手绘曲线 {}", self.next_seq - 1),
+                        kind: ObjectKind::Path(path),
+                        style: ObjectStyle {
+                            fill: None,
+                            stroke: Some([15, 23, 42, 255]),
+                            stroke_width: 2.0,
+                            ..Default::default()
+                        },
+                        visible: true,
+                        locked: false,
+                        group_id: None,
+                        powerclip_parent: None,
+                    }));
+                }
+                Ok(self.snapshot_json())
+            }
+            "import_svg" => {
+                let svg = params.get("svg").and_then(|v| v.as_str()).unwrap_or("");
+                let mut imported_ids = Vec::new();
+                // Extract all `d="..."` path attributes and parse via vectorfilm_core::vector::BezierPath
+                let mut rest = svg;
+                while let Some(pos) = rest.find("d=\"") {
+                    let after = &rest[pos + 3..];
+                    let Some(end) = after.find('"') else { break };
+                    let d_str = &after[..end];
+                    rest = &after[end + 1..];
+                    if let Ok(bp) = vectorfilm_core::vector::BezierPath::from_svg_d(d_str) {
+                        let mut nodes = Vec::new();
+                        if !bp.segments.is_empty() {
+                            nodes.push(BezierNode {
+                                anchor: bp.start,
+                                handle_in: bp.start,
+                                handle_out: bp.segments[0].ctrl1,
+                                node_type: NodeType::Cusp,
+                            });
+                            for i in 0..bp.segments.len() {
+                                let seg = bp.segments[i];
+                                let next_out = bp
+                                    .segments
+                                    .get(i + 1)
+                                    .map(|s| s.ctrl1)
+                                    .unwrap_or(seg.to);
+                                nodes.push(BezierNode {
+                                    anchor: seg.to,
+                                    handle_in: seg.ctrl2,
+                                    handle_out: next_out,
+                                    node_type: NodeType::Cusp,
+                                });
+                            }
+                            let id = self.alloc_id("svg");
+                            imported_ids.push(id.clone());
+                            self.engine.execute(EditorCommand::AddObject(SceneObject {
+                                id,
+                                name: format!("SVG 路径 {}", self.next_seq - 1),
+                                kind: ObjectKind::Path(EditablePath {
+                                    nodes,
+                                    closed: bp.closed,
+                                }),
+                                style: ObjectStyle {
+                                    fill: if bp.closed { Some([59, 130, 246, 220]) } else { None },
+                                    stroke: Some([15, 23, 42, 255]),
+                                    stroke_width: 1.5,
+                                    ..Default::default()
+                                },
+                                visible: true,
+                                locked: false,
+                                group_id: None,
+                                powerclip_parent: None,
+                            }));
+                        }
+                    }
+                }
+                if !imported_ids.is_empty() {
+                    self.engine.doc.selection = imported_ids;
+                }
                 Ok(self.snapshot_json())
             }
             "transform_selected" => {

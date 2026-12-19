@@ -7,6 +7,7 @@
 //! - Snapshot-backed unlimited Undo/Redo command engine
 //! - Direct export to standalone SVG and native `vectorfilm_core::Project`
 
+pub mod boolean;
 pub mod color;
 pub mod command;
 pub mod effects;
@@ -182,5 +183,23 @@ mod tests {
         assert!(eps["eps"].as_str().unwrap().starts_with("%!PS-Adobe-3.0 EPSF-3.0"));
         let saved = sess.dispatch("save_vdraw", &serde_json::json!({})).unwrap();
         assert_eq!(saved["vdraw"].as_array().unwrap().len(), 2);
+
+        // True curve boolean (two overlapping circles -> curved contour > 8 nodes, NOT a 4-point rect!)
+        let c1 = ObjectKind::Ellipse { cx: 100.0, cy: 100.0, rx: 50.0, ry: 50.0 }.to_editable_path();
+        let c2 = ObjectKind::Ellipse { cx: 140.0, cy: 100.0, rx: 50.0, ry: 50.0 }.to_editable_path();
+        let u = boolean_op(&c1, &c2, BooleanOp::Union);
+        let inter = boolean_op(&c1, &c2, BooleanOp::Intersect);
+        assert!(u.nodes.len() > 16, "circle union must preserve curved contour, got {}", u.nodes.len());
+        assert!(inter.nodes.len() > 8, "circle intersect must preserve lens contour, got {}", inter.nodes.len());
+
+        // SVG import & set_bounds & freehand
+        let imp = sess.dispatch("import_svg", &serde_json::json!({
+            "svg": "<svg><path d=\"M 10 10 L 110 10 L 110 90 L 10 90 Z\"/></svg>"
+        })).unwrap();
+        assert!(!imp["selection"].as_array().unwrap().is_empty());
+        let resized = sess.dispatch("set_bounds", &serde_json::json!({ "x": 20.0, "y": 30.0, "w": 200.0, "h": 150.0 })).unwrap();
+        let sel_id = resized["selection"][0].as_str().unwrap();
+        let obj = resized["objects"].as_array().unwrap().iter().find(|o| o["id"] == sel_id).unwrap();
+        assert!((obj["bounds"][2].as_f64().unwrap() - 220.0).abs() < 0.5);
     }
 }

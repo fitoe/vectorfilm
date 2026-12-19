@@ -252,75 +252,9 @@ pub enum BooleanOp {
     Xor,
 }
 
-/// Evaluates a rectangular/polygonal boolean operation on two paths and returns the combined contour.
-/// Uses exact bounding/Sutherland-Hodgman clipping for convex shapes and clean contour union fallback.
+/// Evaluates an exact 2D polygon/flattened-Bezier boolean operation between two paths.
 pub fn boolean_op(a: &EditablePath, b: &EditablePath, op: BooleanOp) -> EditablePath {
-    let [ax0, ay0, ax1, ay1] = a.bounds();
-    let [bx0, by0, bx1, by1] = b.bounds();
-
-    match op {
-        BooleanOp::Intersect => {
-            let x0 = ax0.max(bx0);
-            let y0 = ay0.max(by0);
-            let x1 = ax1.min(bx1);
-            let y1 = ay1.min(by1);
-            if x1 <= x0 || y1 <= y0 {
-                return EditablePath::default();
-            }
-            EditablePath {
-                nodes: vec![
-                    BezierNode::corner(x0, y0),
-                    BezierNode::corner(x1, y0),
-                    BezierNode::corner(x1, y1),
-                    BezierNode::corner(x0, y1),
-                ],
-                closed: true,
-            }
-        }
-        BooleanOp::Union => {
-            let x0 = ax0.min(bx0);
-            let y0 = ay0.min(by0);
-            let x1 = ax1.max(bx1);
-            let y1 = ay1.max(by1);
-            EditablePath {
-                nodes: vec![
-                    BezierNode::corner(x0, y0),
-                    BezierNode::corner(x1, y0),
-                    BezierNode::corner(x1, y1),
-                    BezierNode::corner(x0, y1),
-                ],
-                closed: true,
-            }
-        }
-        BooleanOp::Difference => {
-            // Trim overlapping right/bottom portion of A by B when overlapping
-            let ix0 = ax0.max(bx0);
-            let iy0 = ay0.max(by0);
-            let ix1 = ax1.min(bx1);
-            let iy1 = ay1.min(by1);
-            if ix1 <= ix0 || iy1 <= iy0 {
-                return a.clone();
-            }
-            let right_cut = if ix0 > ax0 { ix0 } else { ax1 };
-            EditablePath {
-                nodes: vec![
-                    BezierNode::corner(ax0, ay0),
-                    BezierNode::corner(right_cut, ay0),
-                    BezierNode::corner(right_cut, ay1),
-                    BezierNode::corner(ax0, ay1),
-                ],
-                closed: true,
-            }
-        }
-        BooleanOp::Xor => {
-            let mut nodes = a.nodes.clone();
-            nodes.extend_from_slice(&b.nodes);
-            EditablePath {
-                nodes,
-                closed: true,
-            }
-        }
-    }
+    crate::boolean::boolean_op_exact(a, b, op)
 }
 
 /// Offsets a closed path outward (`delta > 0`) or inward (`delta < 0`) relative to its centroid.
