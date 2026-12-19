@@ -607,52 +607,37 @@ fn round2(v: f32) -> f32 {
 }
 
 /// Losslessly prunes redundant constant runs & collinear linear-tween intermediate samples.
-fn prune_samples_2d(samples: Vec<(f32, [f32; 2])>, eps: f32) -> Vec<(f32, [f32; 2])> {
-    if samples.len() <= 2 {
+/// Lossless step-keyframe compression: removes consecutive identical samples only,
+/// preserving exact per-frame SWF placement so moving symbols and frame-swapped shapes stay 100% lockstep.
+fn prune_step_samples_2d(samples: Vec<(f32, [f32; 2])>, eps: f32) -> Vec<(f32, [f32; 2])> {
+    if samples.len() <= 1 {
         return samples;
     }
     let mut out: Vec<(f32, [f32; 2])> = Vec::with_capacity(samples.len());
     out.push(samples[0]);
-    for i in 1..(samples.len() - 1) {
+    for s in samples.into_iter().skip(1) {
         let prev = *out.last().unwrap();
-        let cur = samples[i];
-        let next = samples[i + 1];
-        let dt = next.0 - prev.0;
-        if dt > 1e-5 {
-            let alpha = ((cur.0 - prev.0) / dt).clamp(0.0, 1.0);
-            let ix = prev.1[0] + (next.1[0] - prev.1[0]) * alpha;
-            let iy = prev.1[1] + (next.1[1] - prev.1[1]) * alpha;
-            if (cur.1[0] - ix).abs() <= eps && (cur.1[1] - iy).abs() <= eps {
-                continue;
-            }
+        if (s.1[0] - prev.1[0]).abs() <= eps && (s.1[1] - prev.1[1]).abs() <= eps {
+            continue;
         }
-        out.push(cur);
+        out.push(s);
     }
-    out.push(*samples.last().unwrap());
     out
 }
 
-fn prune_samples_1d(samples: Vec<(f32, f32)>, eps: f32) -> Vec<(f32, f32)> {
-    if samples.len() <= 2 {
+fn prune_step_samples_1d(samples: Vec<(f32, f32)>, eps: f32) -> Vec<(f32, f32)> {
+    if samples.len() <= 1 {
         return samples;
     }
     let mut out: Vec<(f32, f32)> = Vec::with_capacity(samples.len());
     out.push(samples[0]);
-    for i in 1..(samples.len() - 1) {
+    for s in samples.into_iter().skip(1) {
         let prev = *out.last().unwrap();
-        let cur = samples[i];
-        let next = samples[i + 1];
-        let dt = next.0 - prev.0;
-        if dt > 1e-5 {
-            let alpha = ((cur.0 - prev.0) / dt).clamp(0.0, 1.0);
-            let iv = prev.1 + (next.1 - prev.1) * alpha;
-            if (cur.1 - iv).abs() <= eps {
-                continue;
-            }
+        if (s.1 - prev.1).abs() <= eps {
+            continue;
         }
-        out.push(cur);
+        out.push(s);
     }
-    out.push(*samples.last().unwrap());
     out
 }
 
@@ -667,12 +652,12 @@ fn samples_to_animated_2d(samples: Vec<(f32, [f32; 2])>, default: [f32; 2]) -> A
     if all_same || samples.len() == 1 {
         Animated::Static(first)
     } else {
-        let pruned = prune_samples_2d(samples, 0.08);
+        let pruned = prune_step_samples_2d(samples, 0.05);
         Animated::Keyframes(Keyframes {
             keyframes: pruned
                 .into_iter()
                 .map(|(t, v)| {
-                    Keyframe::with_easing(round3(t), [round2(v[0]), round2(v[1])], Easing::Linear)
+                    Keyframe::with_easing(round3(t), [round2(v[0]), round2(v[1])], Easing::Step)
                 })
                 .collect(),
         })
@@ -688,11 +673,11 @@ fn samples_to_animated_1d(samples: Vec<(f32, f32)>, default: f32) -> Animated<f3
     if all_same || samples.len() == 1 {
         Animated::Static(first)
     } else {
-        let pruned = prune_samples_1d(samples, 0.05);
+        let pruned = prune_step_samples_1d(samples, 0.05);
         Animated::Keyframes(Keyframes {
             keyframes: pruned
                 .into_iter()
-                .map(|(t, v)| Keyframe::with_easing(round3(t), round2(v), Easing::Linear))
+                .map(|(t, v)| Keyframe::with_easing(round3(t), round2(v), Easing::Step))
                 .collect(),
         })
     }
@@ -1087,6 +1072,57 @@ fn parse_timeline_tags(
                     ctx.sprite_count += 1;
                 }
             }
+            4 => {
+                // PlaceObject v1 (Tag 4, used in SWF v1-v4): char_id(u16), depth(u16), matrix, optional cxform
+                let mut pr = SwfReader::new(tag_bytes);
+                if let (Ok(char_id), Ok(depth), Ok(mat)) =
+                    (pr.read_u16(), pr.read_u16(), pr.read_matrix())
+                {
+                    let cxform = if pr.remaining() > 0 {
+                        pr.read_cxform().ok()
+                    } else {
+                        None
+                    };
+                    let t = frame_idx as f32 * frame_dt;
+                    if let Some(old) = active_by_depth.remove(&depth) {
+                        finished_instances.push(old);
+                    }
+                    if let Some(sym_id) = ctx.char_to_symbol.get(&char_id).cloned() {
+                        instance_seq += 1;
+                        let layer_id = format!("d{depth}_{sym_id}_{instance_seq}");
+                        let (pos, scale, rot, skew) = decompose_matrix_with_skew(mat, stage_offset);
+                        let opacity = cxform.map(|c| c.alpha()).unwrap_or(1.0);
+                        let color_transform = cxform.and_then(|c| c.to_rgb_tint());
+                        let interaction = ctx.button_interactions.get(&char_id).cloned();
+                        active_by_depth.insert(
+                            depth,
+                            ActiveInstance {
+                                layer_id,
+                                symbol_id: sym_id,
+                                depth,
+                                clip_depth: None,
+                                blend_mode: BlendMode::Normal,
+                                filters: Vec::new(),
+                                color_transform,
+                                skew,
+                                interaction,
+                                start_time: t,
+                                end_time: t,
+                                pos_samples: Vec::new(),
+                                scale_samples: Vec::new(),
+                                rot_samples: Vec::new(),
+                                opacity_samples: Vec::new(),
+                                ratio_samples: Vec::new(),
+                                current_pos: pos,
+                                current_scale: scale,
+                                current_rot: rot,
+                                current_opacity: opacity,
+                                current_ratio: None,
+                            },
+                        );
+                    }
+                }
+            }
             26 | 70 => {
                 // PlaceObject2 (26) / PlaceObject3 (70)
                 let is_v3 = tag_code == 70;
@@ -1122,10 +1158,11 @@ fn parse_timeline_tags(
                             }
                         }
                     } else if let Some(char_id) = place.character_id {
-                        // Replace any existing instance at this depth
-                        if let Some(old) = active_by_depth.remove(&place.depth) {
-                            finished_instances.push(old);
-                        }
+                        // SWF spec: when `move_flag == true && has_character == true`, replace the character
+                        // at `depth` while INHERITING any omitted matrix/cxform/blend/clip/filters/ratio
+                        // from the previous instance at that depth!
+                        let prev = active_by_depth.remove(&place.depth);
+                        let inherited = if place.move_flag { prev.as_ref() } else { None };
                         if let Some(sym_id) = ctx.char_to_symbol.get(&char_id).cloned() {
                             instance_seq += 1;
                             let layer_id = place
@@ -1135,10 +1172,37 @@ fn parse_timeline_tags(
                                 .filter(|s| !s.is_empty())
                                 .map(|s| format!("{s}_d{}_{}", place.depth, instance_seq))
                                 .unwrap_or_else(|| format!("d{}_{}_{}", place.depth, sym_id, instance_seq));
-                            let (pos, scale, rot, skew) =
-                                decomposed.unwrap_or((stage_offset, [1.0, 1.0], 0.0, None));
-                            let opacity = place.cxform.map(|c| c.alpha()).unwrap_or(1.0);
-                            let color_transform = place.cxform.and_then(|c| c.to_rgb_tint());
+                            let (pos, scale, rot, skew) = decomposed.unwrap_or_else(|| {
+                                if let Some(old) = inherited {
+                                    (old.current_pos, old.current_scale, old.current_rot, old.skew)
+                                } else {
+                                    (stage_offset, [1.0, 1.0], 0.0, None)
+                                }
+                            });
+                            let opacity = place
+                                .cxform
+                                .map(|c| c.alpha())
+                                .or_else(|| inherited.map(|o| o.current_opacity))
+                                .unwrap_or(1.0);
+                            let color_transform = place
+                                .cxform
+                                .and_then(|c| c.to_rgb_tint())
+                                .or_else(|| inherited.and_then(|o| o.color_transform));
+                            let blend_mode = place
+                                .blend_mode
+                                .or_else(|| inherited.map(|o| o.blend_mode))
+                                .unwrap_or(BlendMode::Normal);
+                            let clip_depth = place
+                                .clip_depth
+                                .or_else(|| inherited.and_then(|o| o.clip_depth));
+                            let filters = if !place.filters.is_empty() {
+                                place.filters
+                            } else {
+                                inherited.map(|o| o.filters.clone()).unwrap_or_default()
+                            };
+                            let current_ratio = place
+                                .ratio
+                                .or_else(|| inherited.and_then(|o| o.current_ratio));
                             let interaction = ctx.button_interactions.get(&char_id).cloned();
                             active_by_depth.insert(
                                 place.depth,
@@ -1146,9 +1210,9 @@ fn parse_timeline_tags(
                                     layer_id,
                                     symbol_id: sym_id,
                                     depth: place.depth,
-                                    clip_depth: place.clip_depth,
-                                    blend_mode: place.blend_mode.unwrap_or(BlendMode::Normal),
-                                    filters: place.filters,
+                                    clip_depth,
+                                    blend_mode,
+                                    filters,
                                     color_transform,
                                     skew,
                                     interaction,
@@ -1163,9 +1227,12 @@ fn parse_timeline_tags(
                                     current_scale: scale,
                                     current_rot: rot,
                                     current_opacity: opacity,
-                                    current_ratio: place.ratio,
+                                    current_ratio,
                                 },
                             );
+                        }
+                        if let Some(old) = prev {
+                            finished_instances.push(old);
                         }
                     }
                 }
