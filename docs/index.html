@@ -366,12 +366,12 @@
       <div class="stage-shell">
         <div class="stage-topbar">
           <div class="lights"><span></span><span></span><span></span></div>
-          <div id="stageTitle">Verlet 34×22 可撕裂 3D 丝绸布料</div>
+          <div id="stageTitle">Verlet 56×34 精细 3D 真实丝绸布料</div>
           <span class="tag-chip" id="fpsBadge">60 FPS · LIVE</span>
         </div>
         <div class="stage-wrap" id="stageWrap">
           <canvas id="heroStage" width="1280" height="720"></canvas>
-          <div class="stage-hint" id="stageHint">💡 划动鼠标掀起气流，左键拉扯，<b>右键 / Shift+拖动</b> 割裂布料</div>
+          <div class="stage-hint" id="stageHint">💡 左键按住拖拽拉扯丝绸；开启「切割模式」后拖动（或右键 / Shift+拖动）精准裁开布料</div>
         </div>
         <div class="stage-controls">
           <div class="ctrl-left">
@@ -619,9 +619,9 @@ npx -y vectorfilm mcp</pre>
 
     const DEMO_META = {
       cloth: {
-        title: 'Verlet 34×22 可撕裂 3D 丝绸布料（实时法线各向异性高光 + 织锦纹样 + 气流动线）',
-        hint: '💡 划动鼠标掀起气流，左键拉扯丝绸，开启「切割模式」或按住 右键 / Shift+拖动 直接割裂布料！',
-        action: '风暴冲击', param: '风力强度', tag: 'vectorfilm-core::physics::VerletCloth + AnisotropicSilk',
+        title: 'Verlet 56×34 精细 3D 真实丝绸布料（真实 3D 褶皱物理 + 各向异性高光 + 可控切割）',
+        hint: '💡 左键按住拖拽拉扯丝绸；开启「切割模式」后拖动（或右键 / Shift+拖动）即可精准裁开布料',
+        action: '风暴冲击', param: '风力强度', tag: '3D VerletCloth · 56×34 Fine Weave',
         aux: (on) => `✂️ 切割模式: ${on ? '开' : '关'}`
       },
       water: {
@@ -674,30 +674,36 @@ npx -y vectorfilm mcp</pre>
     syncAuxBtn();
 
     // =========================================================================
-    // DEMO 1: TEARABLE 34x21 ANISOTROPIC 3D-LIT IMPERIAL SILK CLOTH
+    // DEMO 1: FINE 56x34 REALISTIC 3D VERLET SILK CLOTH (STRICT DRAG & CUT)
     // =========================================================================
-    const CW = 34, CH = 21, SPACING = 24;
-    let clothPts = [], clothLinks = [], clothSparks = [], windRibbons = [];
+    const CW = 56, CH = 34, SPACING = 14.5;
+    let clothPts = [], clothLinks = [], clothSparks = [], windRibbons = [], cutTrail = [];
     let windGust = 0;
 
     function initCloth() {
-      clothPts = []; clothLinks = []; clothSparks = [];
-      const ox = (W - (CW - 1) * SPACING) * 0.5, oy = 96;
+      clothPts = []; clothLinks = []; clothSparks = []; cutTrail = [];
+      const ox = (W - (CW - 1) * SPACING) * 0.5, oy = 86;
       for (let y = 0; y < CH; y++) for (let x = 0; x < CW; x++) {
         const px = ox + x * SPACING, py = oy + y * SPACING;
+        // Subtle natural initial drape fold in Z
+        const pz = Math.sin(x * 0.42) * 4.5 * (y / (CH - 1));
         clothPts.push({
-          x: px, y: py, ox: px, oy: py, z: 0,
-          pin: y === 0 && (x % 4 === 0 || x === CW - 1)
+          x: px, y: py, z: pz,
+          ox: px, oy: py, oz: pz,
+          pin: y === 0 && (x % 5 === 0 || x === CW - 1)
         });
       }
       for (let y = 0; y < CH; y++) for (let x = 0; x < CW; x++) {
         const i = y * CW + x;
-        if (x < CW - 1) clothLinks.push({ a: i, b: i + 1, rest: SPACING, broken: false, horiz: true });
-        if (y < CH - 1) clothLinks.push({ a: i, b: i + CW, rest: SPACING, broken: false, horiz: false });
+        if (x < CW - 1) clothLinks.push({ a: i, b: i + 1, rest: SPACING, broken: false, horiz: true, bend: false });
+        if (y < CH - 1) clothLinks.push({ a: i, b: i + CW, rest: SPACING, broken: false, horiz: false, bend: false });
+        // Bending constraints (every 2nd node) for smooth organic silk folds
+        if (x < CW - 2) clothLinks.push({ a: i, b: i + 2, rest: SPACING * 2, broken: false, horiz: true, bend: true });
+        if (y < CH - 2) clothLinks.push({ a: i, b: i + CW * 2, rest: SPACING * 2, broken: false, horiz: false, bend: true });
       }
-      windRibbons = Array.from({ length: 24 }, () => ({
+      windRibbons = Array.from({ length: 18 }, () => ({
         x: Math.random() * W, y: 100 + Math.random() * 520,
-        len: 70 + Math.random() * 140, spd: 3.5 + Math.random() * 5, phase: Math.random() * 6.28
+        len: 70 + Math.random() * 130, spd: 3.0 + Math.random() * 4.2, phase: Math.random() * 6.28
       }));
     }
     initCloth();
@@ -709,117 +715,143 @@ npx -y vectorfilm mcp</pre>
     }
 
     function stepCloth() {
-      windGust *= 0.94;
-      const wScale = parseInt(paramSlider.value, 10) / 45;
-      const baseWind = (0.34 + Math.sin(t * 2.1) * 0.28 + Math.cos(t * 4.3) * 0.14) * wScale + windGust;
+      windGust *= 0.93;
+      const wScale = parseInt(paramSlider.value, 10) / 52;
+      const baseWind = (0.14 + Math.sin(t * 1.7) * 0.11 + Math.cos(t * 3.1) * 0.05) * wScale + windGust * 0.55;
+      // Strict interaction: ONLY tear when actively dragging in Cut Mode / Right-click / Shift+Drag.
+      // Passive hover NEVER grabs or tears the cloth.
       const tearing = mouse.inside && (mouse.right || (mouse.down && (mouse.shift || auxState.cloth)));
+      const dragging = mouse.inside && mouse.down && !tearing;
 
-      for (const p of clothPts) {
-        if (p.pin) { p.z = 0; continue; }
-        const vx = (p.x - p.ox) * 0.986, vy = (p.y - p.oy) * 0.986;
-        p.ox = p.x; p.oy = p.y;
-        const turb = Math.sin(p.y * 0.028 + t * 3.8 + p.x * 0.012) * 0.22 * wScale;
-        p.x += vx + baseWind + turb;
-        p.y += vy + 0.44 + Math.cos(p.x * 0.02 + t * 2.4) * 0.06 * wScale;
-        p.z = Math.sin(p.x * 0.022 - t * 4.5 + p.y * 0.015) * (14 + windGust * 8);
-        if (mouse.inside && !tearing) {
+      for (let idx = 0; idx < clothPts.length; idx++) {
+        const p = clothPts[idx];
+        if (p.pin) { p.z = 0; p.oz = 0; continue; }
+        const vx = (p.x - p.ox) * 0.985;
+        const vy = (p.y - p.oy) * 0.985;
+        const vz = (p.z - p.oz) * 0.975;
+        p.ox = p.x; p.oy = p.y; p.oz = p.z;
+
+        // Smooth 3D wind wave creating realistic silk ripples & folds
+        const waveX = Math.sin(p.y * 0.022 + t * 2.9 + p.x * 0.011) * 0.11 * wScale;
+        const waveZ = Math.cos(p.x * 0.024 - t * 3.4 + p.y * 0.018) * (0.28 * wScale + windGust * 0.65);
+        p.x += vx + baseWind + waveX;
+        p.y += vy + 0.34;
+        p.z += vz + waveZ - p.z * 0.012;
+
+        // Soft Gaussian fabric grab ONLY when left-button is held down
+        if (dragging) {
           const dx = p.x - mouse.x, dy = p.y - mouse.y, d2 = dx * dx + dy * dy;
-          if (mouse.down && d2 < 85 * 85) {
-            p.x += (mouse.x - p.x) * 0.38; p.y += (mouse.y - p.y) * 0.38;
-          } else if (d2 < 120 * 120) {
-            const f = (1 - Math.sqrt(d2) / 120) * 0.58;
-            p.x += mouse.vx * f; p.y += mouse.vy * f;
+          const grabR = 72;
+          if (d2 < grabR * grabR) {
+            const w = Math.exp(-d2 / (grabR * grabR * 0.36));
+            p.x += mouse.vx * w * 0.85 + (mouse.x - p.x) * w * 0.06;
+            p.y += mouse.vy * w * 0.85 + (mouse.y - p.y) * w * 0.06;
+            p.z += w * 2.2;
           }
         }
       }
 
       if (tearing) {
+        cutTrail.push({ x: mouse.x, y: mouse.y, life: 1 });
+        if (cutTrail.length > 18) cutTrail.shift();
         for (const lk of clothLinks) {
           if (lk.broken) continue;
           const pa = clothPts[lk.a], pb = clothPts[lk.b];
           const mx = (pa.x + pb.x) * 0.5, my = (pa.y + pb.y) * 0.5;
-          if (distToSeg(mx, my, mouse.px, mouse.py, mouse.x, mouse.y) < 22) {
+          if (distToSeg(mx, my, mouse.px, mouse.py, mouse.x, mouse.y) < 14) {
             lk.broken = true;
-            for (let k = 0; k < 3; k++) {
-              clothSparks.push({ x: mx, y: my, vx: (Math.random() - 0.5) * 6 + mouse.vx * 0.3, vy: (Math.random() - 0.5) * 6, life: 1 });
+            if (!lk.bend && clothSparks.length < 90) {
+              clothSparks.push({ x: mx, y: my, vx: (Math.random() - 0.5) * 4 + mouse.vx * 0.25, vy: (Math.random() - 0.5) * 4 - 1, life: 1 });
             }
           }
         }
       }
 
-      for (let it = 0; it < 6; it++) {
+      // Decay pointer delta so stopped mouse doesn't keep pushing
+      mouse.vx *= 0.45;
+      mouse.vy *= 0.45;
+      mouse.px = mouse.x;
+      mouse.py = mouse.y;
+
+      // 8 relaxation iterations for crisp, non-stretchy silk drape
+      for (let it = 0; it < 8; it++) {
         for (const lk of clothLinks) {
           if (lk.broken) continue;
           const pa = clothPts[lk.a], pb = clothPts[lk.b];
-          const dx = pb.x - pa.x, dy = pb.y - pa.y, dist = Math.hypot(dx, dy) || 0.001;
-          if (dist > lk.rest * 3.8 && !pa.pin && !pb.pin) {
-            lk.broken = true;
-            clothSparks.push({ x: (pa.x + pb.x) * 0.5, y: (pa.y + pb.y) * 0.5, vx: (Math.random() - 0.5) * 5, vy: -2, life: 1 });
-            continue;
-          }
-          const diff = (dist - lk.rest) / dist;
+          const dx = pb.x - pa.x, dy = pb.y - pa.y, dz = pb.z - pa.z;
+          const dist = Math.hypot(dx, dy, dz) || 0.001;
+          const stiffness = lk.bend ? 0.18 : 1.0;
+          const diff = ((dist - lk.rest) / dist) * stiffness;
           if (!pa.pin && !pb.pin) {
-            pa.x += dx * diff * 0.5; pa.y += dy * diff * 0.5;
-            pb.x -= dx * diff * 0.5; pb.y -= dy * diff * 0.5;
-          } else if (!pa.pin) { pa.x += dx * diff; pa.y += dy * diff; }
-          else if (!pb.pin) { pb.x -= dx * diff; pb.y -= dy * diff; }
+            pa.x += dx * diff * 0.5; pa.y += dy * diff * 0.5; pa.z += dz * diff * 0.5;
+            pb.x -= dx * diff * 0.5; pb.y -= dy * diff * 0.5; pb.z -= dz * diff * 0.5;
+          } else if (!pa.pin) {
+            pa.x += dx * diff; pa.y += dy * diff; pa.z += dz * diff;
+          } else if (!pb.pin) {
+            pb.x -= dx * diff; pb.y -= dy * diff; pb.z -= dz * diff;
+          }
         }
       }
 
       for (const r of windRibbons) {
-        r.x += r.spd * (0.6 + wScale * 0.9 + windGust * 0.8);
+        r.x += r.spd * (0.5 + wScale * 0.8 + windGust * 0.7);
         if (r.x - r.len > W) { r.x = -r.len; r.y = 90 + Math.random() * 540; }
       }
       for (let i = clothSparks.length - 1; i >= 0; i--) {
-        const s = clothSparks[i]; s.x += s.vx; s.y += s.vy; s.vy += 0.14; s.life -= 0.032;
+        const s = clothSparks[i]; s.x += s.vx; s.y += s.vy; s.vy += 0.14; s.life -= 0.04;
         if (s.life <= 0) clothSparks.splice(i, 1);
+      }
+      for (let i = cutTrail.length - 1; i >= 0; i--) {
+        cutTrail[i].life -= 0.12;
+        if (cutTrail[i].life <= 0) cutTrail.splice(i, 1);
       }
     }
 
     function drawCloth() {
       const bg = ctx.createRadialGradient(640, 260, 60, 640, 360, 760);
-      bg.addColorStop(0, '#1a1236'); bg.addColorStop(0.55, '#0b0e1f'); bg.addColorStop(1, '#05070e');
+      bg.addColorStop(0, '#181132'); bg.addColorStop(0.55, '#0b0e1f'); bg.addColorStop(1, '#05070e');
       ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
 
-      // Ambient wind-stream ribbons behind cloth
+      // Subtle wind streamlines
       ctx.save(); ctx.globalCompositeOperation = 'lighter';
       for (const r of windRibbons) {
         const g = ctx.createLinearGradient(r.x - r.len, r.y, r.x, r.y);
-        g.addColorStop(0, 'rgba(56,189,248,0)'); g.addColorStop(0.65, 'rgba(125,211,252,0.16)'); g.addColorStop(1, 'rgba(254,240,138,0.28)');
-        ctx.strokeStyle = g; ctx.lineWidth = 1.6;
+        g.addColorStop(0, 'rgba(56,189,248,0)'); g.addColorStop(0.7, 'rgba(125,211,252,0.11)'); g.addColorStop(1, 'rgba(254,240,138,0.18)');
+        ctx.strokeStyle = g; ctx.lineWidth = 1.2;
         ctx.beginPath();
         for (let k = 0; k <= 8; k++) {
           const sx = r.x - (k / 8) * r.len;
-          const sy = r.y + Math.sin(sx * 0.018 + t * 5 + r.phase) * 14;
+          const sy = r.y + Math.sin(sx * 0.018 + t * 4.5 + r.phase) * 12;
           if (k === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
         }
         ctx.stroke();
       }
       ctx.restore();
 
-      // Floor ambient glow shadow
+      // Floor ambient reflection
       const fl = ctx.createRadialGradient(640, 650, 20, 640, 650, 380);
-      fl.addColorStop(0, 'rgba(244,63,94,0.22)'); fl.addColorStop(0.5, 'rgba(99,102,241,0.1)'); fl.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = fl; ctx.beginPath(); ctx.ellipse(640, 650, 420, 42, 0, 0, Math.PI * 2); ctx.fill();
+      fl.addColorStop(0, 'rgba(244,63,94,0.18)'); fl.addColorStop(0.5, 'rgba(99,102,241,0.08)'); fl.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = fl; ctx.beginPath(); ctx.ellipse(640, 650, 420, 38, 0, 0, Math.PI * 2); ctx.fill();
 
       // Ornate gilded curtain rod
-      const rodG = ctx.createLinearGradient(0, 86, 0, 102);
+      const rodG = ctx.createLinearGradient(0, 76, 0, 92);
       rodG.addColorStop(0, '#fef08a'); rodG.addColorStop(0.5, '#d97706'); rodG.addColorStop(1, '#78350f');
-      ctx.fillStyle = rodG; ctx.beginPath(); ctx.roundRect(210, 90, 860, 10, 5); ctx.fill();
+      ctx.fillStyle = rodG; ctx.beginPath(); ctx.roundRect(210, 80, 860, 9, 5); ctx.fill();
       for (const rx of [210, 1070]) {
-        ctx.fillStyle = '#fde68a'; ctx.beginPath(); ctx.arc(rx, 95, 11, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#fde68a'; ctx.beginPath(); ctx.arc(rx, 84.5, 10, 0, Math.PI * 2); ctx.fill();
       }
 
-      // Build fast link lookup for quad integrity
+      // Build structural link lookup (ignore bend links for quad integrity)
       const hOk = new Uint8Array(CW * CH), vOk = new Uint8Array(CW * CH);
       for (const lk of clothLinks) {
-        if (!lk.broken) { if (lk.horiz) hOk[lk.a] = 1; else vOk[lk.a] = 1; }
+        if (!lk.broken && !lk.bend) { if (lk.horiz) hOk[lk.a] = 1; else vOk[lk.a] = 1; }
       }
 
-      // Dynamic dual light vectors
-      const lx1 = Math.cos(t * 0.7) * 0.65 - 0.35, ly1 = -0.55, lz1 = 0.72;
-      const lx2 = 0.75, ly2 = 0.3, lz2 = 0.58;
+      // Dynamic key + rim light vectors for photorealistic silk sheen
+      const lx1 = Math.cos(t * 0.55) * 0.5 - 0.35, ly1 = -0.52, lz1 = 0.78;
+      const lx2 = 0.72, ly2 = 0.25, lz2 = 0.64;
 
+      ctx.lineWidth = 0.7;
       for (let y = 0; y < CH - 1; y++) {
         for (let x = 0; x < CW - 1; x++) {
           const i = y * CW + x;
@@ -827,64 +859,82 @@ npx -y vectorfilm mcp</pre>
           const p00 = clothPts[i], p10 = clothPts[i + 1], p11 = clothPts[i + CW + 1], p01 = clothPts[i + CW];
           const ux = p10.x - p00.x, uy = p10.y - p00.y, uz = p10.z - p00.z;
           const vx = p01.x - p00.x, vy = p01.y - p00.y, vz = p01.z - p00.z;
-          // 3D Cross product surface normal
+          // True 3D cross-product surface normal
           let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
           const nl = Math.hypot(nx, ny, nz) || 1;
           nx /= nl; ny /= nl; nz = Math.abs(nz / nl);
 
           const diff1 = Math.max(0, nx * lx1 + ny * ly1 + nz * lz1);
           const diff2 = Math.max(0, nx * lx2 + ny * ly2 + nz * lz2);
-          // Anisotropic silk sheen highlight
-          const spec = Math.pow(Math.max(0, nz * 0.85 + nx * 0.45 + ny * 0.2), 14);
+          // Velvet Fresnel rim + anisotropic silk sheen along fold crests
+          const fresnel = Math.pow(1 - nz, 2.2) * 0.42;
+          const spec = Math.pow(Math.max(0, nz * 0.86 + nx * 0.42 + ny * 0.22), 18);
           const u = x / (CW - 1), v = y / (CH - 1);
 
-          // Woven royal brocade damask pattern in UV space
-          const brocade = Math.sin(u * Math.PI * 10) * Math.sin(v * Math.PI * 8);
-          const goldThread = brocade > 0.72 ? 1 : 0;
+          // Fine woven damask pattern + delicate gold hem
+          const brocade = Math.sin(u * Math.PI * 14) * Math.sin(v * Math.PI * 10);
+          const microWeave = ((x + y) & 1) ? 1.015 : 0.985;
+          const goldThread = brocade > 0.78 ? 1 : 0;
           const isHem = y >= CH - 3;
 
           let r, g, b;
           if (isHem || goldThread) {
-            r = 225 + spec * 40; g = 165 + spec * 70; b = 45 + spec * 90;
+            r = 228 + spec * 32; g = 172 + spec * 60; b = 58 + spec * 80;
           } else {
-            // Crimson -> Royal Violet -> Indigo iridescent satin
-            r = 175 + Math.sin(u * 3.14) * 55 - v * 48;
-            g = 26 + v * 58 + Math.sin((u + v) * 5) * 18;
-            b = 78 + v * 125 + (1 - u) * 35;
+            // Deep crimson -> royal plum -> midnight indigo satin
+            r = (168 + Math.sin(u * 3.14) * 52 - v * 46) * microWeave;
+            g = (22 + v * 52 + Math.sin((u + v) * 4.5) * 14) * microWeave;
+            b = (74 + v * 124 + (1 - u) * 32) * microWeave;
           }
-          const light = 0.36 + diff1 * 0.72 + diff2 * 0.28;
-          const fr = Math.min(255, Math.round(r * light + spec * 155 + diff2 * 22));
-          const fg = Math.min(255, Math.round(g * light + spec * 135 + diff2 * 45));
-          const fb = Math.min(255, Math.round(b * light + spec * 175 + diff2 * 85));
+          const light = 0.28 + diff1 * 0.78 + diff2 * 0.26 + fresnel * 0.45;
+          const fr = Math.min(255, Math.round(r * light + spec * 165 + fresnel * 55));
+          const fg = Math.min(255, Math.round(g * light + spec * 145 + fresnel * 35));
+          const fb = Math.min(255, Math.round(b * light + spec * 185 + fresnel * 95));
 
-          ctx.fillStyle = `rgb(${fr},${fg},${fb})`;
+          const col = `rgb(${fr},${fg},${fb})`;
+          ctx.fillStyle = col;
+          ctx.strokeStyle = col; // eliminates hairline anti-aliasing seams between fine quads
           ctx.beginPath();
           ctx.moveTo(p00.x, p00.y); ctx.lineTo(p10.x, p10.y);
           ctx.lineTo(p11.x, p11.y); ctx.lineTo(p01.x, p01.y);
-          ctx.closePath(); ctx.fill();
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
         }
       }
 
       // Pin rings
       for (const p of clothPts) {
         if (!p.pin) continue;
-        ctx.strokeStyle = '#fde68a'; ctx.lineWidth = 2.5;
-        ctx.beginPath(); ctx.arc(p.x, p.y - 2, 5.5, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = '#fde68a'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(p.x, p.y - 2, 4.5, 0, Math.PI * 2); ctx.stroke();
+      }
+
+      // Crisp blade slice trail when actively cutting
+      if (cutTrail.length > 1) {
+        ctx.save(); ctx.globalCompositeOperation = 'lighter';
+        for (let i = 1; i < cutTrail.length; i++) {
+          const a = cutTrail[i - 1], b = cutTrail[i];
+          ctx.strokeStyle = `rgba(254, 240, 138, ${b.life * 0.85})`;
+          ctx.lineWidth = 1.5 + b.life * 2.5;
+          ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+        }
+        ctx.restore();
       }
 
       // Tear sparks
       ctx.save(); ctx.globalCompositeOperation = 'lighter';
       for (const s of clothSparks) {
         ctx.fillStyle = `rgba(254, 240, 138, ${s.life})`;
-        ctx.beginPath(); ctx.arc(s.x, s.y, 2.5 + s.life * 3, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(s.x, s.y, 1.8 + s.life * 2.2, 0, Math.PI * 2); ctx.fill();
       }
       ctx.restore();
 
       if (showWire) {
-        ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)'; ctx.lineWidth = 1;
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)'; ctx.lineWidth = 0.8;
         ctx.beginPath();
         for (const lk of clothLinks) {
-          if (lk.broken) continue;
+          if (lk.broken || lk.bend) continue;
           ctx.moveTo(clothPts[lk.a].x, clothPts[lk.a].y); ctx.lineTo(clothPts[lk.b].x, clothPts[lk.b].y);
         }
         ctx.stroke();
