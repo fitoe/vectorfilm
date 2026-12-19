@@ -36,11 +36,15 @@ fs.mkdirSync(outDir, { recursive: true });
 
 // ── 1. Speaker Casting & Voiceover Extraction ────────────────────────────────
 const VOICE_CAST = {
-  narrator: { voice: "zh-CN-XiaoxiaoNeural", rate: "+6%", pitch: "+0Hz", volume: 1.0, fx: {} },
-  mother:   { voice: "zh-CN-XiaoyiNeural",   rate: "+2%", pitch: "+1Hz", volume: 1.0, fx: {} },
-  queen:    { voice: "zh-CN-XiaoxiaoNeural", rate: "+4%", pitch: "-8Hz", volume: 1.0, fx: {} },
-  mirror:   { voice: "zh-CN-YunjianNeural",  rate: "+2%", pitch: "-8Hz", volume: 1.0, fx: { echo: 0.32, echo_delay: 0.17, lowpass: 2600 } },
-  prince:   { voice: "zh-CN-YunxiNeural",    rate: "+4%", pitch: "+0Hz", volume: 1.0, fx: {} },
+  narrator:   { voice: "zh-CN-XiaoxiaoNeural", rate: "+6%", pitch: "+0Hz", volume: 1.0, fx: {} },
+  mother:     { voice: "zh-CN-XiaoyiNeural",   rate: "+2%", pitch: "+1Hz", volume: 1.0, fx: {} },
+  snow_white: { voice: "zh-CN-XiaoyiNeural",   rate: "+2%", pitch: "+4Hz", volume: 1.0, fx: {} },
+  queen:      { voice: "zh-CN-XiaoxiaoNeural", rate: "+4%", pitch: "-8Hz", volume: 1.0, fx: {} },
+  peddler:    { voice: "zh-CN-XiaoxiaoNeural", rate: "-10%", pitch: "-14Hz", volume: 1.0, fx: { lowpass: 2400 } },
+  mirror:     { voice: "zh-CN-YunjianNeural",  rate: "+2%", pitch: "-8Hz", volume: 1.0, fx: { echo: 0.32, echo_delay: 0.17, lowpass: 2600 } },
+  prince:     { voice: "zh-CN-YunxiNeural",    rate: "+4%", pitch: "+0Hz", volume: 1.0, fx: {} },
+  huntsman:   { voice: "zh-CN-YunyangNeural",  rate: "+0%", pitch: "-6Hz", volume: 1.0, fx: {} },
+  dwarf:      { voice: "zh-CN-YunxiaNeural",   rate: "+6%", pitch: "+6Hz", volume: 1.0, fx: {} },
 };
 
 function inferSpeaker(shot, text) {
@@ -255,116 +259,125 @@ function synthesizeCinematicBgm(durationSec, mp3OutPath) {
   const L = new Float32Array(total);
   const R = new Float32Array(total);
 
-  // Narrative act chord progressions (MIDI notes) mapped proportionally across duration
+  // Warm, consonant fairytale orchestral chord progressions (MIDI notes)
   const acts = [
-    // Act 1 (0–18%): Winter Window — delicate D minor / F major lullaby
-    { from: 0.00, to: 0.18, chords: [[50, 57, 62, 65, 69], [48, 55, 60, 64, 67], [46, 53, 58, 62, 65], [45, 52, 57, 61, 64]], tempo: 2.8, harp: 0.22, dark: 0.15 },
-    // Act 2 (18–40%): Evil Queen & Magic Mirror — brooding C# diminished / D minor tension
-    { from: 0.18, to: 0.40, chords: [[38, 45, 50, 53, 57], [37, 43, 49, 55, 58], [38, 45, 50, 56, 60], [33, 40, 45, 49, 55]], tempo: 2.4, harp: 0.12, dark: 0.65 },
-    // Act 3 (40–52%): Dark Forest Chase — pulsing low strings
-    { from: 0.40, to: 0.52, chords: [[38, 45, 50, 53, 62], [36, 43, 48, 51, 60], [34, 41, 46, 50, 58], [33, 40, 45, 49, 57]], tempo: 1.6, harp: 0.18, dark: 0.55 },
-    // Act 4 (52–65%): Warm Cottage — cozy F major / C major pastoral
-    { from: 0.52, to: 0.65, chords: [[41, 48, 53, 57, 60], [46, 53, 58, 62, 65], [48, 55, 60, 64, 67], [41, 48, 53, 57, 65]], tempo: 2.5, harp: 0.28, dark: 0.05 },
-    // Act 5 (65–86%): Poison Apple & Glass Coffin — solemn A minor / F major elegy
-    { from: 0.65, to: 0.86, chords: [[45, 52, 57, 60, 64], [41, 48, 53, 57, 60], [43, 50, 55, 59, 62], [40, 47, 52, 56, 59]], tempo: 3.2, harp: 0.16, dark: 0.35 },
-    // Act 6 (86–100%): Awakening & Dawn Finale — radiant D major / G major resolution
-    { from: 0.86, to: 1.01, chords: [[43, 50, 55, 59, 62], [45, 52, 57, 61, 64], [50, 57, 62, 66, 69], [50, 57, 62, 66, 74]], tempo: 2.6, harp: 0.32, dark: 0.00 },
+    // Act 1 (0–25%): Regal Fairytale Palace — noble D minor / Bb major / C major / A minor
+    { from: 0.00, to: 0.25, chords: [[50, 57, 62, 65, 69], [46, 53, 58, 62, 65], [48, 55, 60, 64, 67], [45, 52, 57, 60, 64]], tempo: 3.6, harp: 0.14, dark: 0.12 },
+    // Act 2 (25–55%): Moonlit Forest — mysterious emotional A minor / F major / G major / E minor
+    { from: 0.25, to: 0.55, chords: [[45, 52, 57, 60, 64], [41, 48, 53, 57, 60], [43, 50, 55, 59, 62], [40, 47, 52, 55, 59]], tempo: 3.4, harp: 0.16, dark: 0.22 },
+    // Act 3 (55–75%): Warm Cottage Sanctuary — cozy F major / Bb major / C major / F major
+    { from: 0.55, to: 0.75, chords: [[41, 48, 53, 57, 60], [46, 53, 58, 62, 65], [48, 55, 60, 64, 67], [41, 48, 53, 57, 65]], tempo: 3.6, harp: 0.20, dark: 0.00 },
+    // Act 4 (75–88%): Dramatic Tension — solemn D minor / G minor / A minor / D minor
+    { from: 0.75, to: 0.88, chords: [[50, 57, 62, 65, 69], [43, 50, 55, 58, 62], [45, 52, 57, 60, 64], [50, 57, 62, 65, 69]], tempo: 3.2, harp: 0.12, dark: 0.28 },
+    // Act 5 (88–100%): Golden Dawn Finale — radiant G major / A major / D major resolution
+    { from: 0.88, to: 1.01, chords: [[43, 50, 55, 59, 62], [45, 52, 57, 61, 64], [50, 57, 62, 66, 69], [50, 57, 62, 66, 74]], tempo: 3.6, harp: 0.22, dark: 0.00 },
   ];
 
-  // Deterministic pseudo-random for gentle air shimmer
-  let seed = 4219;
-  const rand = () => { seed = (seed * 16807) % 2147483647; return (seed / 2147483647) * 2 - 1; };
-
-  // Pre-schedule celesta/harp pluck events across the score
+  // Gentle sparse music-box / harp notes (soft attack, never choppy)
   const plucks = [];
   for (const act of acts) {
     const t0 = act.from * durationSec;
     const t1 = Math.min(durationSec, act.to * durationSec);
-    const beat = act.tempo / 4;
+    const beat = act.tempo / 2; // calm 1.6s–1.8s spacing instead of rapid choppy notes
     let step = 0;
-    for (let t = t0; t < t1; t += beat) {
+    for (let t = t0 + 0.35; t < t1 - 0.5; t += beat) {
       const chordIdx = Math.floor(((t - t0) / act.tempo)) % act.chords.length;
       const chord = act.chords[chordIdx];
-      const note = chord[(step % chord.length)] + (step % 2 === 1 ? 12 : 0);
+      const note = chord[2 + (step % 3)] + 12;
       plucks.push({
         t,
         hz: midiToHz(note),
-        amp: act.harp * (step % 4 === 0 ? 1.0 : 0.65),
-        pan: ((step % 5) - 2) * 0.25,
-        decay: 1.45,
+        amp: act.harp * (step % 2 === 0 ? 0.9 : 0.65),
+        pan: ((step % 3) - 1) * 0.25,
+        decay: 2.2,
       });
       step++;
     }
   }
 
-  // Render string pad + sub-bass sample-by-sample
+  // True phase-accumulator orchestral string pad (ZERO FM-explosion or chord-change clicks!)
+  const numVoices = 5;
+  const curHz = new Float64Array(numVoices);
+  const phaseL = new Float64Array(numVoices);
+  const phaseR = new Float64Array(numVoices);
+  let subPhase = 0;
+  let curSubHz = midiToHz(acts[0].chords[0][0] - 12);
+  let curDark = acts[0].dark;
+  for (let k = 0; k < numVoices; k++) {
+    curHz[k] = midiToHz(acts[0].chords[0][k]);
+    phaseR[k] = k * 0.7;
+  }
+
+  const TWO_PI = 2 * Math.PI;
+  const smoothRate = 1 / (sr * 0.32); // silky 320ms orchestral portamento/legato
+
   for (let i = 0; i < total; i++) {
     const t = i / sr;
     const frac = t / Math.max(0.01, durationSec);
     const act = acts.find((a) => frac >= a.from && frac < a.to) || acts[acts.length - 1];
     const localT = Math.max(0, t - act.from * durationSec);
-    const chordFloat = localT / act.tempo;
-    const cIdx = Math.floor(chordFloat) % act.chords.length;
-    const cNext = (cIdx + 1) % act.chords.length;
-    const cBlend = Math.max(0, Math.min(1, (chordFloat - Math.floor(chordFloat) - 0.82) / 0.18));
+    const cIdx = Math.floor(localT / act.tempo) % act.chords.length;
     const chord = act.chords[cIdx];
-    const nextChord = act.chords[cNext];
 
-    // Gentle breathing swell
-    const swell = 0.78 + 0.22 * Math.sin(t * 0.55);
-    const vib = Math.sin(t * 5.1) * 0.0028;
+    // Gentle orchestral breathing swell + subtle true-phase vibrato (<= 0.15%)
+    const swell = 0.84 + 0.16 * Math.sin(t * 0.42);
+    const vib = Math.sin(t * 4.5) * 0.0014;
+    curDark += (act.dark - curDark) * smoothRate;
 
     let padL = 0, padR = 0;
-    for (let k = 0; k < chord.length; k++) {
-      const hzA = midiToHz(chord[k]);
-      const hzB = midiToHz(nextChord[k % nextChord.length]);
-      const hz = hzA * (1 - cBlend) + hzB * cBlend;
-      const wL = Math.sin(2 * Math.PI * hz * (1 + vib + k * 0.0005) * t);
-      const wR = Math.sin(2 * Math.PI * hz * (1 - vib - k * 0.0005) * t + 0.4);
-      const overtone = 0.24 * Math.sin(2 * Math.PI * hz * 2 * t);
-      const weight = k === 0 ? 0.34 : 0.16;
-      padL += (wL + overtone) * weight;
-      padR += (wR + overtone) * weight;
+    for (let k = 0; k < numVoices; k++) {
+      const targetHz = midiToHz(chord[k % chord.length]);
+      curHz[k] += (targetHz - curHz[k]) * smoothRate;
+      const fL = curHz[k] * (1 + vib + (k - 2) * 0.0006);
+      const fR = curHz[k] * (1 - vib - (k - 2) * 0.0006);
+      phaseL[k] = (phaseL[k] + (TWO_PI * fL) / sr) % TWO_PI;
+      phaseR[k] = (phaseR[k] + (TWO_PI * fR) / sr) % TWO_PI;
+
+      // Warm string timbre (fundamental + soft 2nd & 3rd harmonics)
+      const wL = Math.sin(phaseL[k]) + 0.22 * Math.sin(phaseL[k] * 2) + 0.06 * Math.sin(phaseL[k] * 3);
+      const wR = Math.sin(phaseR[k]) + 0.22 * Math.sin(phaseR[k] * 2) + 0.06 * Math.sin(phaseR[k] * 3);
+      const weight = k === 0 ? 0.30 : 0.15;
+      padL += wL * weight;
+      padR += wR * weight;
     }
 
-    // Subtle dark tension pulse in suspense acts
-    if (act.dark > 0.2) {
-      const pulse = 0.5 + 0.5 * Math.sin(t * Math.PI * 2.0);
-      const subHz = midiToHz(chord[0] - 12);
-      const sub = Math.sin(2 * Math.PI * subHz * t) * act.dark * 0.18 * (0.6 + 0.4 * pulse);
-      padL += sub;
-      padR += sub;
-    }
+    // Warm cello/contrabass foundation (phase-accumulated, zero clicks)
+    const targetSubHz = midiToHz(chord[0] - 12);
+    curSubHz += (targetSubHz - curSubHz) * smoothRate;
+    subPhase = (subPhase + (TWO_PI * curSubHz) / sr) % TWO_PI;
+    const sub = Math.sin(subPhase) * (0.08 + curDark * 0.10);
 
-    const air = rand() * 0.004;
-    L[i] = padL * 0.36 * swell + air;
-    R[i] = padR * 0.36 * swell + air;
+    L[i] = (padL * 0.32 + sub) * swell;
+    R[i] = (padR * 0.32 + sub) * swell;
   }
 
-  // Mix celesta/harp plucks with stereo pan
+  // Mix soft warm celesta/harp notes with gentle attack & natural stereo spread
   for (const p of plucks) {
     const startIdx = Math.floor(p.t * sr);
     const len = Math.min(total - startIdx, Math.floor(p.decay * sr));
-    const gainL = p.amp * (0.5 - p.pan * 0.4);
-    const gainR = p.amp * (0.5 + p.pan * 0.4);
+    const gainL = p.amp * (0.5 - p.pan * 0.35);
+    const gainR = p.amp * (0.5 + p.pan * 0.35);
+    let ph = 0;
+    const stepPh = (TWO_PI * p.hz) / sr;
     for (let j = 0; j < len; j++) {
       const dt = j / sr;
-      const env = Math.min(1, dt / 0.012) * Math.exp(-dt * 2.6);
-      const s = (Math.sin(2 * Math.PI * p.hz * dt) + 0.32 * Math.sin(2 * Math.PI * p.hz * 2 * dt) * Math.exp(-dt * 4)) * env;
+      const env = Math.min(1, dt / 0.035) * Math.exp(-dt * 1.9);
+      const s = (Math.sin(ph) + 0.18 * Math.sin(ph * 2) * Math.exp(-dt * 3.5)) * env;
+      ph += stepPh;
       L[startIdx + j] += s * gainL;
       R[startIdx + j] += s * gainR;
     }
   }
 
-  // Smooth master fade-in (1.2s) & fade-out (2.2s) + soft limiter
-  const fiSamples = Math.min(total, Math.floor(1.2 * sr));
-  const foSamples = Math.min(total, Math.floor(2.2 * sr));
+  // Smooth master fade-in (1.6s) & fade-out (2.6s) + soft limiter
+  const fiSamples = Math.min(total, Math.floor(1.6 * sr));
+  const foSamples = Math.min(total, Math.floor(2.6 * sr));
   for (let i = 0; i < total; i++) {
     let g = 1.0;
     if (i < fiSamples) g *= i / fiSamples;
     if (i > total - foSamples) g *= (total - i) / foSamples;
-    L[i] = Math.tanh(L[i] * g * 1.15);
-    R[i] = Math.tanh(R[i] * g * 1.15);
+    L[i] = Math.tanh(L[i] * g * 1.05);
+    R[i] = Math.tanh(R[i] * g * 1.05);
   }
 
   const wavPath = mp3OutPath.replace(/\.mp3$/i, ".wav");
@@ -372,8 +385,8 @@ function synthesizeCinematicBgm(durationSec, mp3OutPath) {
   execFileSync("ffmpeg", [
     "-y", "-v", "error",
     "-i", wavPath,
-    "-af", "lowpass=f=6800,aecho=0.8:0.7:45|75:0.22|0.14",
-    "-ac", "2", "-ar", "24000", "-b:a", "64k",
+    "-af", "lowpass=f=4200,aecho=0.85:0.78:55|95:0.18|0.12",
+    "-ac", "2", "-ar", "24000", "-b:a", "48k",
     mp3OutPath,
   ], { stdio: "pipe" });
   try { fs.unlinkSync(wavPath); } catch {}
