@@ -1,0 +1,9 @@
+{
+  "name": "@vectorfilm/canvas",
+  "version": "0.1.0",
+  "description": "LeaferJS-inspired high-performance declarative 2D vector canvas SDK for VectorFilm (QuadTree spatial index, dirty-flag batching, path/stroke hit-testing, editable: true)",
+  "main": "index.js",
+  "types": "index.d.ts",
+  "license": "Apache-2.0",
+  "keywords": ["vectorfilm", "canvas", "leafer", "vector", "editor", "graphics"]
+}
