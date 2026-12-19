@@ -260,7 +260,21 @@ pub fn import_swf_bytes(
         .into_values()
         .filter_map(|v| v.finalize(fps))
         .collect();
-    let extracted_images: Vec<SwfExtractedImage> = ctx.images.into_values().collect();
+    let extracted_images: Vec<SwfExtractedImage> = ctx.images.values().cloned().collect();
+    // Resolve any forward-referenced Bitmap Fills (`swf_bmp_ref:{id}`) now that all bitmaps are loaded
+    for sym in &mut ctx.symbols {
+        for part in &mut sym.parts {
+            if let Some(VectorFill::Bitmap { source, .. }) = &mut part.shape.fill {
+                if let Some(id_str) = source.strip_prefix("swf_bmp_ref:") {
+                    if let Ok(bid) = id_str.parse::<u16>() {
+                        if let Some(img) = ctx.images.get(&bid) {
+                            *source = format!("swf_images/{}", img.filename);
+                        }
+                    }
+                }
+            }
+        }
+    }
     let bitmap_count = extracted_images.len();
     let font_count = ctx.fonts.len();
     let sound_count = extracted_audio.len();
@@ -1870,21 +1884,24 @@ fn read_single_fill_style(
             let repeat = fill_type == 0x40 || fill_type == 0x42;
             let smoothed = fill_type == 0x40 || fill_type == 0x41;
             if bitmap_id != 0xFFFF {
-                if let Some(img) = images.get(&bitmap_id) {
-                    return Ok(VectorFill::Bitmap {
-                        source: format!("swf_images/{}", img.filename),
-                        matrix: [
-                            mat.a / TWIPS_PER_PX,
-                            mat.b / TWIPS_PER_PX,
-                            mat.c / TWIPS_PER_PX,
-                            mat.d / TWIPS_PER_PX,
-                            mat.tx as f32 / TWIPS_PER_PX,
-                            mat.ty as f32 / TWIPS_PER_PX,
-                        ],
-                        repeat,
-                        smoothed,
-                    });
-                }
+                let source = if let Some(img) = images.get(&bitmap_id) {
+                    format!("swf_images/{}", img.filename)
+                } else {
+                    format!("swf_bmp_ref:{bitmap_id}")
+                };
+                return Ok(VectorFill::Bitmap {
+                    source,
+                    matrix: [
+                        mat.a / TWIPS_PER_PX,
+                        mat.b / TWIPS_PER_PX,
+                        mat.c / TWIPS_PER_PX,
+                        mat.d / TWIPS_PER_PX,
+                        mat.tx as f32 / TWIPS_PER_PX,
+                        mat.ty as f32 / TWIPS_PER_PX,
+                    ],
+                    repeat,
+                    smoothed,
+                });
             }
             Ok(VectorFill::Solid {
                 color: Animated::Static([180, 188, 200, 0]),
@@ -3175,12 +3192,14 @@ fn parse_define_bits_jpeg(
 ) -> Result<(SwfExtractedImage, VectorSymbol), SwfImportError> {
     let mut r = SwfReader::new(bytes);
     let char_id = r.read_u16()?;
-    let img_data = if is_v3 {
+    let (img_data, alpha_zlib) = if is_v3 {
         let alpha_offset = r.read_u32()? as usize;
         let len = alpha_offset.min(r.remaining());
-        r.read_slice(len)?
+        let img = r.read_slice(len)?;
+        let alpha = r.read_slice(r.remaining())?;
+        (img, Some(alpha))
     } else {
-        r.read_slice(r.remaining())?
+        (r.read_slice(r.remaining())?, None)
     };
 
     // Strip legacy Flash 4-byte EOI/SOI prefix (`FF D9 FF D8`) if present
@@ -3194,6 +3213,47 @@ fn parse_define_bits_jpeg(
     } else {
         img_data
     };
+
+    // DefineBitsJPEG3 (Tag 35): composite JPEG RGB + zlib-compressed Alpha channel into true transparent RGBA PNG!
+    if is_v3 {
+        if let Some(az) = alpha_zlib {
+            if !az.is_empty() && !clean.starts_with(&[0x89, b'P', b'N', b'G']) {
+                let mut alpha_raw = Vec::new();
+                if ZlibDecoder::new(az).read_to_end(&mut alpha_raw).is_ok() {
+                    let mut dec = zune_jpeg::JpegDecoder::new(clean);
+                    if let Ok(pixels) = dec.decode() {
+                        if let Some(info) = dec.info() {
+                            let w = info.width as u32;
+                            let h = info.height as u32;
+                            let n = (w as usize) * (h as usize);
+                            if alpha_raw.len() >= n && pixels.len() >= n * 3 {
+                                let mut rgba = Vec::with_capacity(n * 4);
+                                for i in 0..n {
+                                    rgba.push(pixels[i * 3]);
+                                    rgba.push(pixels[i * 3 + 1]);
+                                    rgba.push(pixels[i * 3 + 2]);
+                                    rgba.push(alpha_raw[i]);
+                                }
+                                let png = encode_rgba_png(w, h, &rgba);
+                                let filename = format!("swf_bmp_{char_id}.png");
+                                let sym = build_bitmap_symbol(char_id, &filename, w, h);
+                                return Ok((
+                                    SwfExtractedImage {
+                                        char_id,
+                                        filename,
+                                        width: w,
+                                        height: h,
+                                        bytes: png,
+                                    },
+                                    sym,
+                                ));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     let ext = if clean.starts_with(&[0x89, b'P', b'N', b'G']) {
         "png"

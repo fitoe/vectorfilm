@@ -1218,6 +1218,34 @@ impl Project {
                 for b in eval_bones.values() {
                     debug_bones.push([b.start[0], b.start[1], b.end[0], b.end[1]]);
                 }
+                for wm in &skel.weighted_meshes {
+                    let dm = rig::evaluate_weighted_mesh(wm, &eval_bones);
+                    evaluated_layers.push(EvaluatedLayer {
+                        shot_id: shot.id.clone(),
+                        layer_id: format!("{}_{}", skel.id, wm.id),
+                        asset_id: String::new(),
+                        asset_source: String::new(),
+                        text: None,
+                        blend_mode: BlendMode::Normal,
+                        active_viseme: None,
+                        clip_rect: None,
+                        clip_mask: None,
+                        filters: Vec::new(),
+                        anchor: Anchor::TopLeft,
+                        screen_space: false,
+                        deformed_mesh: Some(dm),
+                        vector_shape: None,
+                        transform: EvaluatedTransform {
+                            position: [0.0, 0.0],
+                            scale: [1.0, 1.0],
+                            rotation: 0.0,
+                            opacity: shot_fade,
+                            z: 0.0,
+                            rotation_x: 0.0,
+                            rotation_y: 0.0,
+                        },
+                    });
+                }
                 evaluated_skeletons.insert(skel.id.as_str(), eval_bones);
             }
 

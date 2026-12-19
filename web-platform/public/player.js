@@ -3339,11 +3339,21 @@
           }
         } else if (l.text) {
           const tx = l.text;
-          ctx.font = `${tx.font_size}px ${tx.font_family || '"Microsoft YaHei", system-ui, sans-serif'}`;
+          const famParts = [tx.font_family || '"Microsoft YaHei"'];
+          if (Array.isArray(tx.font_fallback) && tx.font_fallback.length) {
+            famParts.push(...tx.font_fallback);
+          }
+          famParts.push("system-ui", "sans-serif");
+          ctx.font = `${tx.font_size}px ${famParts.join(", ")}`;
           ctx.textAlign = tx.align === "center" ? "center" : tx.align === "right" ? "right" : "left";
           ctx.textBaseline = l.anchor === "center" ? "middle" : "top";
+          if (tx.input) {
+            this._syncInputOverlay(l, tx, ctx.getTransform());
+          }
           // Live Flash-style variable interpolation in text (`{{varName}}`)
-          const rawContent = String(tx.content || "").replace(/\{\{(\w+)\}\}/g, (_, k) => (this.vars[k] !== undefined ? String(this.vars[k]) : ""));
+          const boundVal = tx.var_name && this.vars[tx.var_name] !== undefined ? String(this.vars[tx.var_name]) : null;
+          const srcText = boundVal !== null ? boundVal : String(tx.content || (tx.input ? (tx.placeholder || "") : ""));
+          const rawContent = srcText.replace(/\{\{(\w+)\}\}/g, (_, k) => (this.vars[k] !== undefined ? String(this.vars[k]) : ""));
           const lines = this._wrapLines(ctx, rawContent, tx.max_width || 0);
           const lh = tx.font_size * (tx.line_height || 1.3);
           const startY = l.anchor === "center" ? -((lines.length - 1) * lh) * 0.5 : 0;
@@ -3422,6 +3432,9 @@
         }
       }
       ctx.restore();
+      if (Array.isArray(shot.skeletons) && shot.skeletons.length) {
+        this._drawShotWeightedMeshes(ctx, shot, localT);
+      }
       const _nowMs = typeof performance !== "undefined" ? performance.now() : Date.now();
       if (this._prof._lastFrameTs > 0) {
         const dtMs = Math.max(1, _nowMs - this._prof._lastFrameTs);
@@ -3432,6 +3445,106 @@
       this._prof._lastFrameTs = _nowMs;
       this._prof.activeLayers = (shot.layers || []).length + this.spawnedLayers.length;
       this.onTimeUpdate(t, this.project.duration || 1, shot.id);
+    }
+
+    _syncInputOverlay(layer, tx, matrix) {
+      if (typeof document === "undefined" || !this.canvas || !this.canvas.parentElement) return;
+      if (!this._inputOverlays) this._inputOverlays = new Map();
+      let el = this._inputOverlays.get(layer.id);
+      if (!el) {
+        el = document.createElement(tx.multiline ? "textarea" : "input");
+        el.placeholder = tx.placeholder || "";
+        el.value = (tx.var_name && this.vars[tx.var_name] !== undefined) ? String(this.vars[tx.var_name]) : (tx.content || "");
+        el.style.cssText = "position:absolute;z-index:20;background:rgba(15,23,42,0.72);color:#f8fafc;border:1px solid rgba(148,163,184,0.45);border-radius:6px;padding:4px 8px;outline:none;box-sizing:border-box;";
+        el.addEventListener("input", () => {
+          tx.content = el.value;
+          if (tx.var_name) this.vars[tx.var_name] = el.value;
+          if (!this.playing && this.project) this.drawAt(this.curTime);
+        });
+        const parent = this.canvas.parentElement;
+        if (getComputedStyle(parent).position === "static") parent.style.position = "relative";
+        parent.appendChild(el);
+        this._inputOverlays.set(layer.id, el);
+      }
+      const rect = this.canvas.getBoundingClientRect();
+      const cw = this.canvas.width || 1280, ch = this.canvas.height || 720;
+      const scale = Math.min(rect.width / cw, rect.height / ch);
+      const offX = (rect.width - cw * scale) * 0.5, offY = (rect.height - ch * scale) * 0.5;
+      const pt = matrix.transformPoint(new DOMPoint(0, 0));
+      el.style.left = `${offX + pt.x * scale}px`;
+      el.style.top = `${offY + pt.y * scale}px`;
+      el.style.width = `${Math.max(80, (tx.max_width || 220) * scale)}px`;
+      el.style.fontSize = `${Math.max(11, (tx.font_size || 18) * scale)}px`;
+    }
+
+    _drawShotWeightedMeshes(ctx, shot, localT) {
+      for (const skel of shot.skeletons || []) {
+        if (!Array.isArray(skel.weighted_meshes) || !skel.weighted_meshes.length) continue;
+        // Evaluate bone rest & current transforms
+        const origin = this._sample(skel.origin, localT, [0, 0]);
+        const restBones = new Map();
+        const curBones = new Map();
+        for (const b of skel.bones || []) {
+          const rp = b.parent ? restBones.get(b.parent) : null;
+          const rParEnd = rp ? rp.end : origin;
+          const rParAng = rp ? rp.angle : 0;
+          const rRad = (rParAng * Math.PI) / 180;
+          const rs = [
+            rParEnd[0] + (b.rest_pos?.[0] || 0) * Math.cos(rRad) - (b.rest_pos?.[1] || 0) * Math.sin(rRad),
+            rParEnd[1] + (b.rest_pos?.[0] || 0) * Math.sin(rRad) + (b.rest_pos?.[1] || 0) * Math.cos(rRad),
+          ];
+          const rAng = rParAng + (b.rest_angle || 0);
+          const rAR = (rAng * Math.PI) / 180;
+          restBones.set(b.id, { start: rs, end: [rs[0] + (b.length || 0) * Math.cos(rAR), rs[1] + (b.length || 0) * Math.sin(rAR)], angle: rAng });
+
+          const cp = b.parent ? curBones.get(b.parent) : null;
+          const cParEnd = cp ? cp.end : origin;
+          const cParAng = cp ? cp.angle : 0;
+          const cRad = (cParAng * Math.PI) / 180;
+          const cs = [
+            cParEnd[0] + (b.rest_pos?.[0] || 0) * Math.cos(cRad) - (b.rest_pos?.[1] || 0) * Math.sin(cRad),
+            cParEnd[1] + (b.rest_pos?.[0] || 0) * Math.sin(cRad) + (b.rest_pos?.[1] || 0) * Math.cos(cRad),
+          ];
+          const delta = this._sample(b.pose_angle, localT, 0);
+          const cAng = cParAng + (b.rest_angle || 0) + delta;
+          const cAR = (cAng * Math.PI) / 180;
+          curBones.set(b.id, { start: cs, end: [cs[0] + (b.length || 0) * Math.cos(cAR), cs[1] + (b.length || 0) * Math.sin(cAR)], angle: cAng });
+        }
+        for (const wm of skel.weighted_meshes) {
+          const pts = (wm.vertices || []).map((v) => {
+            let sx = 0, sy = 0, tw = 0;
+            for (const bw of v.weights || []) {
+              const rb = restBones.get(bw.bone), cb = curBones.get(bw.bone);
+              if (!rb || !cb || bw.weight <= 0) continue;
+              const da = ((cb.angle - rb.angle) * Math.PI) / 180;
+              const lx = v.rest_pos[0] - rb.start[0], ly = v.rest_pos[1] - rb.start[1];
+              sx += (cb.start[0] + lx * Math.cos(da) - ly * Math.sin(da)) * bw.weight;
+              sy += (cb.start[1] + lx * Math.sin(da) + ly * Math.cos(da)) * bw.weight;
+              tw += bw.weight;
+            }
+            return { pos: tw > 1e-6 ? [sx / tw, sy / tw] : v.rest_pos, color: v.color || [255, 255, 255, 255] };
+          });
+          const idx = wm.indices || [];
+          ctx.save();
+          for (let i = 0; i + 2 < idx.length; i += 3) {
+            const p0 = pts[idx[i]], p1 = pts[idx[i + 1]], p2 = pts[idx[i + 2]];
+            if (!p0 || !p1 || !p2) continue;
+            ctx.beginPath();
+            ctx.moveTo(p0.pos[0], p0.pos[1]);
+            ctx.lineTo(p1.pos[0], p1.pos[1]);
+            ctx.lineTo(p2.pos[0], p2.pos[1]);
+            ctx.closePath();
+            ctx.fillStyle = this._rgba(p0.color, 1);
+            ctx.fill();
+            if (wm.outline_color) {
+              ctx.strokeStyle = this._rgba(wm.outline_color, 1);
+              ctx.lineWidth = wm.outline_width || 1.5;
+              ctx.stroke();
+            }
+          }
+          ctx.restore();
+        }
+      }
     }
 
     _getCxformFilterUrl(rm, gm, bm, am, ra, ga, ba, aa) {
