@@ -2271,12 +2271,25 @@
       if (deformed) ctx.restore();
     }
 
+    _hasActiveVoiceTrack(globalT, speaker) {
+      const tracks = this.project?.audio;
+      if (!Array.isArray(tracks) || !tracks.length) return false;
+      for (const tr of tracks) {
+        if ((tr.kind || "") !== "voice") continue;
+        if (speaker && speaker !== "any" && (!tr.speaker || tr.speaker !== speaker)) continue;
+        const local = globalT - (tr.start || 0);
+        const dur = tr.duration || 0;
+        if (local >= 0 && (dur <= 0 || local <= dur)) return true;
+      }
+      return false;
+    }
+
     _sampleVoiceViseme(globalT, speaker) {
       const tracks = this.project?.audio;
       if (!Array.isArray(tracks) || !tracks.length) return null;
       for (const tr of tracks) {
         if ((tr.kind || "") !== "voice") continue;
-        if (speaker && speaker !== "any" && tr.speaker && tr.speaker !== speaker) continue;
+        if (speaker && speaker !== "any" && (!tr.speaker || tr.speaker !== speaker)) continue;
         const local = globalT - (tr.start || 0);
         const dur = tr.duration || 0;
         if (local < 0 || (dur > 0 && local > dur)) continue;
@@ -2298,7 +2311,7 @@
       let peak = 0;
       for (const tr of tracks) {
         if ((tr.kind || "") !== "voice") continue;
-        if (speaker && speaker !== "any" && tr.speaker && tr.speaker !== speaker) continue;
+        if (speaker && speaker !== "any" && (!tr.speaker || tr.speaker !== speaker)) continue;
         const local = globalT - (tr.start || 0);
         const dur = tr.duration || 0;
         if (local < 0 || (dur > 0 && local > dur)) continue;
@@ -2946,20 +2959,25 @@
         rigVals.gaze_x = Math.max(-1, Math.min(1, yaw * 1.15));
         rigVals.gaze_y = Math.max(-1, Math.min(1, pitch * 1.1));
       }
-      // Deterministic + Live Voice Lip-Sync (Rhubarb 8-Viseme Phonemes + 15fps Envelope fallback!)
-      const lipSpeaker = inst.lip_sync_speaker ?? sym.lip_sync_speaker ?? (inst.auto_lip_sync ? "any" : null);
-      const visCode = (lipSpeaker && curExpr !== "sleep") ? this._sampleVoiceViseme(this.curTime, lipSpeaker) : null;
+      // Deterministic + Live Voice Lip-Sync (strictly scoped to active speaking character!)
+      const lipEnabled = inst.auto_lip_sync !== undefined ? !!inst.auto_lip_sync : !!sym.auto_lip_sync;
+      const lipSpeaker = lipEnabled
+        ? (inst.lip_sync_speaker ?? sym.lip_sync_speaker ?? "any")
+        : (inst.lip_sync_speaker ?? null);
+      const speakerActive = !!(lipSpeaker && curExpr !== "sleep" && this._hasActiveVoiceTrack(this.curTime, lipSpeaker));
+      const visCode = speakerActive ? this._sampleVoiceViseme(this.curTime, lipSpeaker) : null;
       if (visCode) rigVals.viseme = visCode;
       // Derive mouth openness directly from exact Rhubarb viseme code when present (never out-of-phase!)
       const visOpenMap = { X: 0, A: 0, B: 0.34, F: 0.36, G: 0.44, H: 0.50, C: 0.62, E: 0.72, D: 0.94 };
       const visLevel = visCode ? (visOpenMap[visCode] ?? 0) : null;
-      const envLevel = (visLevel === null && lipSpeaker && curExpr !== "sleep") ? this._sampleVoiceEnvelope(this.curTime, lipSpeaker) : 0;
-      const voiceLvl = curExpr === "sleep" ? 0 : Math.max(visLevel ?? envLevel, lipSpeaker ? this.liveVoiceLevel : 0);
+      const envLevel = (visLevel === null && speakerActive) ? this._sampleVoiceEnvelope(this.curTime, lipSpeaker) : 0;
+      const liveLvl = speakerActive ? this.liveVoiceLevel : 0;
+      const voiceLvl = curExpr === "sleep" ? 0 : Math.max(visLevel ?? envLevel, liveLvl);
       if (voiceLvl > 0.03) {
         rigVals.mouth_open = Math.max(rigVals.mouth_open || 0, Math.min(1, voiceLvl));
       }
       if (curExpr === "sleep") rigVals.mouth_open = 0;
-      if (inst.auto_lip_sync || sym.auto_lip_sync) {
+      if (lipEnabled) {
         const mo = Math.max(0, rigVals.mouth_open || 0);
         activeSlots.mouth = mo >= 0.55 ? "gasp" : mo >= 0.15 ? "speak" : "idle";
       }
