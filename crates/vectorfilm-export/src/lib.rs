@@ -743,6 +743,7 @@ pub fn export_web_bundle_json(
     }
 
     let total_frames = ((duration * fps).round() as usize).max(1);
+    vf_container::strip_default_json_fields(&mut bundled_project);
     let payload = serde_json::json!({
         "project": bundled_project,
         "fps": fps,

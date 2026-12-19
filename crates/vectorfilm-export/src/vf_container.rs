@@ -322,7 +322,7 @@ pub fn export_vf_bytes_with_media(
 }
 
 /// Recursively strips `null`, empty arrays/objects, and default runtime values from scene JSON.
-fn strip_default_json_fields(v: &mut serde_json::Value) {
+pub fn strip_default_json_fields(v: &mut serde_json::Value) {
     match v {
         serde_json::Value::Array(arr) => {
             for item in arr.iter_mut() {

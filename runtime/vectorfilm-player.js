@@ -36,6 +36,7 @@
       this.taperCache = new Map();
       this.svgPathCache = new Map();
       this.extentCache = new Map();
+      this.symbolBitmapCache = new Map();
       this.debugRig = false;
       this.grainCanvas = null;
       this.bloomCanvas = null;
@@ -764,6 +765,7 @@
       this.pathCache.clear();
       this.taperCache.clear();
       this.extentCache.clear();
+      this.symbolBitmapCache.clear();
       this.firedCues.clear();
       this.audioBuffers.clear();
       this.audioRawCache.clear();
@@ -2484,10 +2486,112 @@
       return tf;
     }
 
+    _computeSvgBounds(d, ox, oy) {
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      const add = (x, y) => {
+        const px = x + ox, py = y + oy;
+        if (px < minX) minX = px; if (px > maxX) maxX = px;
+        if (py < minY) minY = py; if (py > maxY) maxY = py;
+      };
+      const toks = d.match(/[a-zA-Z]|-?\d*\.?\d+/g);
+      if (!toks) return null;
+      let i = 0, cmd = "", cx = 0, cy = 0, sx = 0, sy = 0;
+      const num = () => parseFloat(toks[i++]) || 0;
+      while (i < toks.length) {
+        if (/^[a-zA-Z]$/.test(toks[i])) cmd = toks[i++];
+        if (!cmd) break;
+        if (cmd === "M" || cmd === "m") {
+          const x = num(), y = num();
+          cx = cmd === "m" ? cx + x : x; cy = cmd === "m" ? cy + y : y;
+          sx = cx; sy = cy; add(cx, cy);
+          cmd = cmd === "M" ? "L" : "l";
+        } else if (cmd === "L" || cmd === "l") {
+          const x = num(), y = num();
+          cx = cmd === "l" ? cx + x : x; cy = cmd === "l" ? cy + y : y;
+          add(cx, cy);
+        } else if (cmd === "H" || cmd === "h") {
+          const x = num();
+          cx = cmd === "h" ? cx + x : x; add(cx, cy);
+        } else if (cmd === "V" || cmd === "v") {
+          const y = num();
+          cy = cmd === "v" ? cy + y : y; add(cx, cy);
+        } else if (cmd === "Q" || cmd === "q") {
+          const x1 = num(), y1 = num(), x = num(), y = num();
+          const qx = cmd === "q" ? cx + x1 : x1, qy = cmd === "q" ? cy + y1 : y1;
+          cx = cmd === "q" ? cx + x : x; cy = cmd === "q" ? cy + y : y;
+          add(qx, qy); add(cx, cy);
+        } else if (cmd === "C" || cmd === "c") {
+          const x1 = num(), y1 = num(), x2 = num(), y2 = num(), x = num(), y = num();
+          const c1x = cmd === "c" ? cx + x1 : x1, c1y = cmd === "c" ? cy + y1 : y1;
+          const c2x = cmd === "c" ? cx + x2 : x2, c2y = cmd === "c" ? cy + y2 : y2;
+          cx = cmd === "c" ? cx + x : x; cy = cmd === "c" ? cy + y : y;
+          add(c1x, c1y); add(c2x, c2y); add(cx, cy);
+        } else if (cmd === "Z" || cmd === "z") {
+          cx = sx; cy = sy; cmd = "";
+        } else {
+          break;
+        }
+      }
+      return isFinite(minX) ? [minX, minY, maxX, maxY] : null;
+    }
+
+    _tryDrawCachedStaticSymbol(ctx, sym, inst) {
+      if (typeof document === "undefined") return false;
+      if (!sym || (sym.layers && sym.layers.length) || !sym.parts || sym.parts.length < 6) return false;
+      if (inst.color_overrides && Object.keys(inst.color_overrides).length > 0) return false;
+      let entry = this.symbolBitmapCache.get(sym.id);
+      if (entry === false) return false;
+      if (!entry) {
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        for (const p of sym.parts) {
+          const sh = p.shape;
+          if (!sh || (sh.path_keyframes && sh.path_keyframes.length) || (sh.deforms && sh.deforms.length) || !sh.d) {
+            this.symbolBitmapCache.set(sym.id, false);
+            return false;
+          }
+          const ox = p.offset?.[0] || 0, oy = p.offset?.[1] || 0;
+          const b = this._computeSvgBounds(sh.d, ox, oy);
+          if (b) {
+            if (b[0] < minX) minX = b[0]; if (b[1] < minY) minY = b[1];
+            if (b[2] > maxX) maxX = b[2]; if (b[3] > maxY) maxY = b[3];
+          }
+        }
+        const pad = 12;
+        const w = Math.ceil(maxX - minX + pad * 2);
+        const h = Math.ceil(maxY - minY + pad * 2);
+        if (!isFinite(w) || !isFinite(h) || w <= 2 || h <= 2 || w > 1024 || h > 1024) {
+          this.symbolBitmapCache.set(sym.id, false);
+          return false;
+        }
+        const dpr = Math.min(2, (w * h > 260000 ? 1 : 2));
+        const off = document.createElement("canvas");
+        off.width = Math.max(1, Math.round(w * dpr));
+        off.height = Math.max(1, Math.round(h * dpr));
+        const octx = off.getContext("2d");
+        octx.scale(dpr, dpr);
+        octx.translate(-(minX - pad), -(minY - pad));
+        for (const p of sym.parts) {
+          octx.save();
+          if (p.offset) octx.translate(p.offset[0] || 0, p.offset[1] || 0);
+          this._drawShape(octx, p.shape, 0, null, null);
+          octx.restore();
+        }
+        if (this.symbolBitmapCache.size >= 128) {
+          const firstKey = this.symbolBitmapCache.keys().next().value;
+          this.symbolBitmapCache.delete(firstKey);
+        }
+        entry = { canvas: off, x: minX - pad, y: minY - pad, w, h };
+        this.symbolBitmapCache.set(sym.id, entry);
+      }
+      ctx.drawImage(entry.canvas, entry.x, entry.y, entry.w, entry.h);
+      return true;
+    }
+
     _drawSymbol(ctx, inst, localT, depth) {
       if (depth > 4) return;
       const sym = this.symMap.get(inst.symbol);
       if (!sym) return;
+      if (this._tryDrawCachedStaticSymbol(ctx, sym, inst)) return;
       const dur = Math.max(0.05, sym.duration || 1.0);
       let st = localT * (inst.speed ?? 1.0) + (inst.time_offset || 0);
       if (inst.play_mode === "single_frame" && inst.frame_time != null) st = inst.frame_time;
