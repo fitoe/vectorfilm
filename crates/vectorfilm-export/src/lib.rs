@@ -189,10 +189,18 @@ where
         .map(|e| e.eq_ignore_ascii_case("webm"))
         .unwrap_or(false);
 
-    let gop = ((fps * 5.0).round() as u32).clamp(24, 300).to_string();
+    let gop = ((fps * 8.0).round() as u32).clamp(24, 300).to_string();
+    let enable_vfr = std::env::var("VECTORFILM_MP4_VFR")
+        .map(|v| v != "0" && !v.eq_ignore_ascii_case("false"))
+        .unwrap_or(true);
+    let audio_bitrate =
+        std::env::var("VECTORFILM_MP4_AUDIO_BITRATE").unwrap_or_else(|_| "64k".to_string());
 
     if is_webm {
         let crf = std::env::var("VECTORFILM_WEBM_CRF").unwrap_or_else(|_| "33".to_string());
+        if enable_vfr {
+            cmd.args(["-vf", "mpdecimate=hi=64*10:lo=64*4:frac=0.33", "-fps_mode", "vfr"]);
+        }
         cmd.args([
             "-c:v", "libvpx-vp9",
             "-crf", &crf,
@@ -205,28 +213,45 @@ where
             cmd.args(["-c:a", "libopus", "-b:a", "64k"]);
         }
     } else {
-        let use_hevc = std::env::var("VECTORFILM_MP4_CODEC")
-            .map(|v| v.eq_ignore_ascii_case("hevc") || v.eq_ignore_ascii_case("h265"))
-            .unwrap_or(false);
-        if use_hevc {
+        let codec = std::env::var("VECTORFILM_MP4_CODEC")
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        if enable_vfr {
+            cmd.args(["-vf", "mpdecimate=hi=64*10:lo=64*4:frac=0.33", "-fps_mode", "vfr"]);
+        }
+        if codec == "av1" || codec == "svtav1" {
+            let crf = std::env::var("VECTORFILM_MP4_CRF").unwrap_or_else(|_| "35".to_string());
+            cmd.args([
+                "-c:v", "libsvtav1",
+                "-preset", "6",
+                "-crf", &crf,
+                "-g", &gop,
+                "-svtav1-params", "tune=0:enable-overlays=1",
+                "-pix_fmt", "yuv420p",
+                "-movflags", "+faststart",
+            ]);
+        } else if codec == "hevc" || codec == "h265" {
             let crf = std::env::var("VECTORFILM_MP4_CRF").unwrap_or_else(|_| "28".to_string());
             cmd.args([
                 "-c:v", "libx265",
                 "-preset", "slow",
                 "-crf", &crf,
+                "-g", &gop,
                 "-tag:v", "hvc1",
+                "-x265-params", "aq-mode=3:bframes=8",
                 "-pix_fmt", "yuv420p",
                 "-movflags", "+faststart",
             ]);
         } else {
-            let crf = std::env::var("VECTORFILM_MP4_CRF").unwrap_or_else(|_| "26".to_string());
+            let crf = std::env::var("VECTORFILM_MP4_CRF").unwrap_or_else(|_| "27".to_string());
             cmd.args([
                 "-c:v", "libx264",
-                "-preset", "slow",
+                "-preset", "slower",
                 "-tune", "animation",
                 "-crf", &crf,
                 "-g", &gop,
-                "-bf", "6",
+                "-bf", "8",
+                "-x264-params", "ref=6:b-adapt=2:me=umh:subme=8:deblock=1,1:psy-rd=0.4,0:aq-mode=3:merange=24",
                 "-pix_fmt", "yuv420p",
                 "-colorspace", "bt709",
                 "-color_primaries", "bt709",
@@ -235,7 +260,7 @@ where
             ]);
         }
         if !audio_inputs.is_empty() {
-            cmd.args(["-c:a", "aac", "-b:a", "96k"]);
+            cmd.args(["-c:a", "aac", "-b:a", &audio_bitrate]);
         }
     }
     cmd.arg(output_path);
