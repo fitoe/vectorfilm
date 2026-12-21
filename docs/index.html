@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>VectorFilm — AI 时代的原生纯矢量 2.5D 物理与动画引擎</title>
-  <meta name="description" content="VectorFilm 是基于 Rust + WebGPU 的 AI 时代原生纯矢量 2.5D 物理与交互动画引擎：VF02 紧凑二进制格式、<vf-player> 零依赖 Web Component、Rive 级状态机与数据绑定、Verlet 布料/SPH 流体/多骨蒙皮、WASM/FFI 跨端内核与 14 个原生 MCP 工具。" />
+  <meta name="description" content="VectorFilm v0.6.0 — 基于 Rust + WebGPU/Vello 的 AI 时代原生纯矢量 2.5D/3D 骨架与物理动画引擎：VF02 二进制路径池、内置 WebCodecs 离线高速 MP4 导出、全屏与特写纯矢量防糊、Rive 级状态机与 16 个原生 MCP 工具。" />
   <style>
     :root {
       --bg: #06080e;
@@ -337,7 +337,8 @@
         <a href="#quickstart">快速开始</a>
       </div>
       <div class="nav-actions">
-        <a class="btn" href="https://github.com/fitoe/vectorfilm/releases/tag/v0.5.0" target="_blank" rel="noopener">v0.5.0</a>
+        <a class="btn" href="https://tianmadao.com" target="_blank" rel="noopener">天马岛 ↗</a>
+        <a class="btn" href="https://github.com/fitoe/vectorfilm/releases" target="_blank" rel="noopener">v0.6.0</a>
         <a class="btn primary" href="https://github.com/fitoe/vectorfilm" target="_blank" rel="noopener">GitHub ★</a>
       </div>
     </div>
@@ -346,13 +347,14 @@
   <!-- HERO + LIVE 5-TAB PHYSICS & VECTOR LAB -->
   <section class="hero" id="lab">
     <div class="container">
-      <div class="pill"><span class="dot"></span> v0.5.0 · Rust + WebGPU · 开源纯矢量 2.5D 交互引擎</div>
+      <div class="pill"><span class="dot"></span> v0.6.0 · Rust + WebGPU/Vello · 统一 WebCodecs 导出 &amp; 3D 骨架</div>
       <h1><span class="grad-text">AI 时代的纯矢量 2.5D 交互动画引擎</span></h1>
       <p class="hero-sub">
         像电影一样生动，像代码一样轻量。用纯矢量、实时物理与状态机，在网页、桌面与移动端 60fps 无限清晰运行。
       </p>
       <div class="hero-cta">
         <a class="btn primary" href="https://github.com/fitoe/vectorfilm" target="_blank" rel="noopener">前往 GitHub →</a>
+        <a class="btn" href="https://tianmadao.com" target="_blank" rel="noopener">天马岛放映厅 ↗</a>
         <a class="btn" href="#quickstart">30 秒上手</a>
       </div>
 
@@ -451,8 +453,28 @@
         </div>
       </div>
 
+      <!-- FEATURED ECOSYSTEM CASE STUDY: TIANMADAO & VF-FRAMEWORK -->
+      <div class="card" style="margin-top:20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:20px;background:linear-gradient(135deg,rgba(229,53,43,0.16),rgba(99,102,241,0.14));border-color:rgba(229,53,43,0.45);">
+        <div style="flex:1;min-width:260px;">
+          <div style="display:inline-flex;align-items:center;gap:8px;font-size:11.5px;font-weight:700;color:#fca5a5;margin-bottom:8px;">
+            <span>★ 官方 AI 电影工业生态</span>
+            <span style="color:var(--dim);">·</span>
+            <span style="color:#7dd3fc;">VF-Framework v7 + 统一引擎播放器 + WebCodecs 导出</span>
+          </div>
+          <h3 style="font-size:20px;margin-bottom:6px;">天马岛（tianmadao.com）— 纯矢量有声电影放映厅 &amp; AI 生产线</h3>
+          <p style="color:var(--muted);font-size:14px;">
+            面向 AI 驱动的电影工业全流程落地：五级导演微蒙太奇分镜、单文件 <code>.vf</code>（~3 MB / 5 分钟含内置 WebP 封面）、全屏与特写纯矢量无限清晰、时间码弹幕挑刺闭环，以及播放器内置 WebCodecs 离线高速 MP4/WebM/PNG 一键导出。
+          </p>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
+          <a class="btn primary" href="https://tianmadao.com" target="_blank" rel="noopener">🎬 进入天马岛看片 ↗</a>
+          <a class="btn" href="https://fitoe.github.io/vectorfilm-works/" target="_blank" rel="noopener">VF-Framework 官网</a>
+          <a class="btn" href="https://github.com/fitoe/vectorfilm-works" target="_blank" rel="noopener">GitHub</a>
+        </div>
+      </div>
+
       <!-- FEATURED ECOSYSTEM CASE STUDY: VECTORDRAW STUDIO -->
-      <div class="card" style="margin-top:20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:20px;background:linear-gradient(135deg,rgba(16,185,129,0.12),rgba(59,130,246,0.12));border-color:rgba(56,189,248,0.35);">
+      <div class="card" style="margin-top:16px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:20px;background:linear-gradient(135deg,rgba(16,185,129,0.12),rgba(59,130,246,0.12));border-color:rgba(56,189,248,0.35);">
         <div style="flex:1;min-width:260px;">
           <div style="display:inline-flex;align-items:center;gap:8px;font-size:11.5px;font-weight:700;color:#6ee7b7;margin-bottom:8px;">
             <span>★ 官方开源标杆案例</span>
@@ -522,18 +544,18 @@
       <div class="grid-3">
         <div class="card">
           <div class="icon-box">👗</div>
-          <h3>实时物理与多骨蒙皮</h3>
-          <p>内置布料、浅水波、SPH 流体、2D 刚体、双骨 IK 与多骨骼权重网格蒙皮。</p>
+          <h3>实时物理与 3D 骨架蒙皮</h3>
+          <p>内置布料、浅水波、SPH 流体、2D 刚体、双骨 IK、<code>rig3d</code> 3D 角色骨骼投影与多骨骼权重蒙皮。</p>
         </div>
         <div class="card">
-          <div class="icon-box">🎮</div>
-          <h3>状态机与原生交互</h3>
-          <p>多层级状态混合、数据绑定、零 eval 交互事件与三轨 WebAudio 混音总线。</p>
+          <div class="icon-box">🎬</div>
+          <h3>统一运行时与 WebCodecs 离线导出</h3>
+          <p><code>player.export()</code> 引擎内置 WebCodecs 离线高速 H.264+AAC FastStart MP4（含 BGM 闪避、镜头关键帧、VFR 合并），零后端支持 MP4/WebM/PNG/.vf。</p>
         </div>
         <div class="card">
           <div class="icon-box">✨</div>
-          <h3>GPU 4x MSAA 2.5D</h3>
-          <p>硬件抗锯齿、任意矢量遮罩、两遍高斯模糊与 2.5D 多平面透视摄像机。</p>
+          <h3>WebGPU / Vello 与特写防糊</h3>
+          <p>硬件 4x MSAA + Vello 矢量后端；运行时按 <code>devicePixelRatio</code> 与镜头缩放倍率实时纯矢量重绘，4K 全屏与面部特写永不模糊。</p>
         </div>
         <div class="card">
           <div class="icon-box">📦</div>
@@ -541,9 +563,9 @@
           <p>内置 O(1) WebP 封面与预编译 Float32 路径字节码池，支持图包一体活图与零 DOM 小程序/iOS/Web 直跑。</p>
         </div>
         <div class="card">
-          <div class="icon-box">🤖</div>
-          <h3>AI 原生 MCP 驱动</h3>
-          <p>16 个标准 MCP 工具直连主流大模型，对话即可导演、精修与广播级自动闪避混音导出。</p>
+          <div class="icon-box">🎮</div>
+          <h3>状态机、音画同步与 MCP 驱动</h3>
+          <p>Rive 级状态机与数据绑定、倍速音画同步与系统媒体会话，16 个标准 MCP 工具直连大模型对话导演与精修。</p>
         </div>
         <div class="card">
           <div class="icon-box">🔌</div>
@@ -596,7 +618,10 @@
           <pre id="webCode">npm i @vectorfilm/player
 
 <span class="cmt">&lt;!-- 一行嵌入 60fps 交互矢量 --&gt;</span>
-&lt;vf-player src=<span class="str">"demo.vf"</span> controls autoplay&gt;&lt;/vf-player&gt;</pre>
+&lt;vf-player src=<span class="str">"demo.vf"</span> controls autoplay&gt;&lt;/vf-player&gt;
+
+<span class="cmt">// 引擎内置 WebCodecs 离线高速 MP4 导出</span>
+const { blob } = await player.export({ format: <span class="str">"mp4"</span>, width: 1920, height: 1080 });</pre>
         </div>
         <div class="code-box">
           <div class="code-head">
@@ -622,7 +647,8 @@ npx -y vectorfilm mcp</pre>
         <p>完全开源 · MIT / Apache-2.0 · 欢迎在 GitHub 体验源码与最新版本。</p>
         <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:12px;">
           <a class="btn primary" href="https://github.com/fitoe/vectorfilm" target="_blank" rel="noopener">前往 GitHub 点 Star ★</a>
-          <a class="btn" href="https://github.com/fitoe/vectorfilm/releases/tag/v0.5.0" target="_blank" rel="noopener">下载 v0.5.0 Release</a>
+          <a class="btn" href="https://tianmadao.com" target="_blank" rel="noopener">进入天马岛放映厅 ↗</a>
+          <a class="btn" href="https://github.com/fitoe/vectorfilm/releases" target="_blank" rel="noopener">查看 Releases (v0.6.0)</a>
         </div>
       </div>
     </div>
@@ -634,6 +660,8 @@ npx -y vectorfilm mcp</pre>
         <div class="brand" style="font-size:15px;"><div class="logo" style="width:26px;height:26px;font-size:13px;">V</div><span>VectorFilm</span></div>
         <div style="display:flex;gap:20px;flex-wrap:wrap;">
           <a href="https://github.com/fitoe/vectorfilm" target="_blank" rel="noopener">GitHub</a>
+          <a href="https://tianmadao.com" target="_blank" rel="noopener">天马岛</a>
+          <a href="https://fitoe.github.io/vectorfilm-works/" target="_blank" rel="noopener">VF-Framework</a>
           <a href="https://fitoe.github.io/vectordraw/" target="_blank" rel="noopener">VectorDraw</a>
           <a href="https://fitoe.github.io/vectorfigma/" target="_blank" rel="noopener">VectorFigma</a>
           <a href="https://github.com/fitoe/vectorfilm/blob/main/docs/PLUGINS.md" target="_blank" rel="noopener">插件生态</a>
