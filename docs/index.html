@@ -2,1969 +2,1157 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>VectorFilm — AI 时代的原生纯矢量 2.5D 物理与动画引擎</title>
-  <meta name="description" content="VectorFilm v0.6.0 — 基于 Rust + WebGPU/Vello 的 AI 时代原生纯矢量 2.5D/3D 骨架与物理动画引擎：VF02 二进制路径池、内置 WebCodecs 离线高速 MP4 导出、全屏与特写纯矢量防糊、Rive 级状态机与 16 个原生 MCP 工具。" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <meta name="format-detection" content="telephone=no, email=no" />
+  <title>VectorFilm v0.6.0 — AI 时代的原生纯矢量 2.5D/3D 动画引擎</title>
+  <meta name="description" content="VectorFilm 是基于 Rust + WebGPU/Vello 的开源纯矢量 2.5D/3D 物理与交互动画引擎：实时布料/流体/IK/3D 骨架、VF02 二进制路径池、统一 WebCodecs 离线高速 MP4 导出、16 个 MCP 工具与 19 个官方插件。" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' fill='%23e5352b'/><path d='M9 8h4.5L16 18.5 18.5 8H23l-4.8 16h-4.4L9 8z' fill='%23ffffff'/></svg>" />
   <style>
     :root {
-      --bg: #06080e;
-      --bg-2: #0b0f19;
-      --card: rgba(15, 20, 34, 0.78);
-      --card-hi: rgba(24, 31, 52, 0.9);
-      --border: rgba(148, 163, 184, 0.14);
-      --border-hi: rgba(99, 102, 241, 0.52);
-      --text: #f1f5f9;
-      --muted: #94a3b8;
-      --dim: #64748b;
-      --indigo: #6366f1;
-      --cyan: #38bdf8;
-      --emerald: #10b981;
-      --amber: #f59e0b;
-      --rose: #f43f5e;
+      --bg: #060608;
+      --bg-alt: #0c0c10;
+      --surface: #131319;
+      --line: #1e1e27;
+      --line-strong: #323240;
+      --ink: #f5f5f7;
+      --muted: #9898a8;
+      --faint: #646474;
+      --red: #e5352b;
+      --red-hover: #ff453a;
+      --nav-h: 52px;
+      --sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Helvetica Neue", Arial, sans-serif;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    html { scroll-behavior: smooth; }
-    body {
-      background:
-        radial-gradient(1100px 580px at 14% -4%, rgba(99, 102, 241, 0.2), transparent 58%),
-        radial-gradient(900px 500px at 88% 4%, rgba(56, 189, 248, 0.14), transparent 58%),
-        var(--bg);
-      color: var(--text);
-      font-family: "Inter", "Microsoft YaHei", "PingFang SC", system-ui, -apple-system, sans-serif;
-      line-height: 1.65;
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      border-radius: 0 !important;
+    }
+
+    html {
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--sans);
+      font-size: 15px;
+      line-height: 1.6;
+      width: 100%;
+      scroll-behavior: smooth;
+      scroll-padding-top: var(--nav-h);
       -webkit-font-smoothing: antialiased;
-    }
-    a { color: inherit; text-decoration: none; }
-    code {
-      font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
-      font-size: 0.88em; padding: 2px 6px; border-radius: 5px;
-      background: rgba(99, 102, 241, 0.14); color: #c7d2fe;
+      -webkit-text-size-adjust: 100%;
+      text-size-adjust: 100%;
     }
 
-    /* Sticky Nav */
+    body {
+      margin: 0;
+      padding-top: var(--nav-h);
+      width: 100%;
+      background: var(--bg);
+      overflow-x: hidden;
+      -webkit-text-size-adjust: 100%;
+    }
+
+    a { color: inherit; text-decoration: none; -webkit-tap-highlight-color: transparent; }
+    button { font-family: inherit; color: inherit; background: none; border: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+    code { font-family: var(--mono); font-size: 0.9em; color: #d4d4e0; }
+
+    .wrap {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 0 28px;
+    }
+
+    /* TOP BAR */
+    .topbar {
+      position: fixed;
+      top: 0; left: 0; right: 0;
+      height: var(--nav-h);
+      z-index: 80;
+      background: rgba(6, 6, 8, 0.97);
+      border-bottom: 1px solid var(--line);
+    }
+    .topbar-inner {
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      white-space: nowrap;
+    }
+    .brand-mark { width: 8px; height: 8px; background: var(--red); display: inline-block; }
+    .brand-ver {
+      color: var(--faint);
+      font-weight: 500;
+      padding-left: 8px;
+      border-left: 1px solid var(--line-strong);
+      letter-spacing: 0.04em;
+    }
     .nav {
-      position: sticky; top: 0; z-index: 50;
-      backdrop-filter: blur(16px);
-      background: rgba(6, 8, 14, 0.82);
-      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 26px;
     }
-    .nav-inner {
-      max-width: 1220px; margin: 0 auto; padding: 13px 24px;
-      display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    .nav a {
+      font-size: 13.5px;
+      color: var(--muted);
+      white-space: nowrap;
+      transition: color 0.14s;
     }
-    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 17px; letter-spacing: -0.02em; }
-    .logo {
-      width: 32px; height: 32px; border-radius: 9px;
-      background: linear-gradient(135deg, #6366f1, #38bdf8);
-      display: grid; place-items: center; font-weight: 900; color: #fff; font-size: 16px;
-      box-shadow: 0 4px 20px rgba(99, 102, 241, 0.45);
+    .nav a:hover { color: var(--ink); }
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
     }
-    .nav-links { display: flex; align-items: center; gap: 22px; font-size: 13.5px; color: var(--muted); }
-    .nav-links a { transition: color .15s; }
-    .nav-links a:hover { color: #fff; }
-    .nav-actions { display: flex; align-items: center; gap: 10px; }
+    .topbar-link {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      color: var(--muted);
+      padding: 6px 10px;
+      border: 1px solid var(--line-strong);
+      white-space: nowrap;
+      transition: color 0.14s, border-color 0.14s;
+    }
+    .topbar-link:hover { color: #fff; border-color: var(--ink); }
+    .topbar-cta {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      font-weight: 700;
+      color: #fff;
+      background: var(--red);
+      padding: 7px 13px;
+      white-space: nowrap;
+      transition: background 0.14s;
+    }
+    .topbar-cta:hover { background: var(--red-hover); }
 
+    /* BUTTONS */
     .btn {
-      display: inline-flex; align-items: center; justify-content: center; gap: 7px;
-      padding: 8px 16px; border-radius: 9px; font-size: 13px; font-weight: 600;
-      border: 1px solid var(--border); background: rgba(255,255,255,0.04); color: var(--text);
-      cursor: pointer; transition: all .18s ease; white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 40px;
+      padding: 0 20px;
+      font-size: 13.5px;
+      font-weight: 600;
+      border: 1px solid transparent;
+      white-space: nowrap;
+      transition: background 0.14s, color 0.14s, border-color 0.14s;
     }
-    .btn:hover { border-color: rgba(255,255,255,0.28); background: rgba(255,255,255,0.09); }
-    .btn.primary {
-      background: linear-gradient(135deg, #6366f1, #3b82f6);
-      border-color: transparent; color: #fff;
-      box-shadow: 0 8px 26px rgba(99, 102, 241, 0.36);
-    }
-    .btn.primary:hover { filter: brightness(1.1); transform: translateY(-1px); }
-    .btn.active { border-color: var(--cyan); color: #7dd3fc; background: rgba(56, 189, 248, 0.14); }
-    .btn.sm { padding: 6px 12px; font-size: 12px; border-radius: 7px; }
+    .btn-red { background: var(--red); border-color: var(--red); color: #fff; }
+    .btn-red:hover { background: var(--red-hover); border-color: var(--red-hover); }
+    .btn-line { background: transparent; border-color: var(--line-strong); color: var(--ink); }
+    .btn-line:hover { background: var(--ink); border-color: var(--ink); color: var(--bg); }
 
-    /* Containers & Typography */
-    .container { max-width: 1220px; margin: 0 auto; padding: 0 24px; }
-    .section { padding: 84px 0; border-top: 1px solid rgba(148, 163, 184, 0.08); }
-    .sec-head { text-align: center; max-width: 740px; margin: 0 auto 48px; }
-    .sec-eyebrow {
-      display: inline-block; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
-      color: var(--cyan); margin-bottom: 10px;
+    /* ACT 1 · HERO + LIVE VECTOR PHYSICS LAB */
+    .hero {
+      padding: 52px 0 0;
+      border-bottom: 1px solid var(--line);
     }
-    .sec-head h2 { font-size: clamp(26px, 3.4vw, 40px); line-height: 1.18; letter-spacing: -0.025em; margin-bottom: 12px; }
-    .sec-head p { color: var(--muted); font-size: 15.5px; }
-
-    /* Hero */
-    .hero { padding: 56px 0 64px; text-align: center; }
-    .pill {
-      display: inline-flex; align-items: center; gap: 8px;
-      padding: 6px 15px; border-radius: 999px; font-size: 12px; font-weight: 600;
-      background: rgba(99, 102, 241, 0.14); border: 1px solid rgba(99, 102, 241, 0.35); color: #c7d2fe;
-      margin-bottom: 20px;
+    .hero-head {
+      display: grid;
+      grid-template-columns: 1.25fr 0.75fr;
+      gap: 32px;
+      align-items: end;
+      margin-bottom: 30px;
     }
-    .pill .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--cyan); box-shadow: 0 0 10px var(--cyan); }
-    h1 {
-      font-size: clamp(36px, 5.2vw, 62px); line-height: 1.1; letter-spacing: -0.03em; font-weight: 800;
-      margin-bottom: 18px;
+    .kicker {
+      display: inline-block;
+      font-family: var(--mono);
+      font-size: 11px;
+      letter-spacing: 0.14em;
+      color: var(--red);
+      margin-bottom: 12px;
     }
-    .grad-text {
-      background: linear-gradient(135deg, #fff 12%, #a5b4fc 52%, #38bdf8 94%);
-      -webkit-background-clip: text; background-clip: text; color: transparent;
+    .hero h1 {
+      margin: 0;
+      font-size: 40px;
+      font-size: clamp(28px, 3.8vw, 48px);
+      font-weight: 700;
+      line-height: 1.14;
+      letter-spacing: -0.025em;
     }
-    .hero-sub { max-width: 780px; margin: 0 auto 28px; color: var(--muted); font-size: 16.5px; }
-    .hero-cta { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-bottom: 34px; }
-
-    /* Interactive Demo Lab */
-    .demo-tabs { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-bottom: 14px; }
-    .tab-btn {
-      padding: 8px 15px; border-radius: 10px; font-size: 13px; font-weight: 600;
-      border: 1px solid var(--border); background: rgba(15, 20, 34, 0.8); color: var(--muted);
-      cursor: pointer; transition: all .18s ease; display: inline-flex; align-items: center; gap: 6px;
+    .hero-side {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
     }
-    .tab-btn:hover { color: #fff; border-color: rgba(255,255,255,0.25); }
-    .tab-btn.active {
-      background: linear-gradient(135deg, rgba(99,102,241,0.32), rgba(56,189,248,0.22));
-      border-color: rgba(99, 102, 241, 0.75); color: #fff;
-      box-shadow: 0 6px 24px rgba(99, 102, 241, 0.25);
+    .hero-sub {
+      margin: 0;
+      font-size: 14.5px;
+      color: var(--muted);
+      line-height: 1.7;
     }
-    .stage-shell {
-      max-width: 1080px; margin: 0 auto;
-      background: var(--bg-2); border: 1px solid var(--border); border-radius: 16px;
-      overflow: hidden; box-shadow: 0 32px 100px rgba(0, 0, 0, 0.72);
-    }
-    .stage-topbar {
-      display: flex; align-items: center; justify-content: space-between; gap: 12px;
-      padding: 10px 16px; border-bottom: 1px solid var(--border); font-size: 12px; color: var(--muted);
-      background: rgba(255,255,255,0.02);
-    }
-    .lights { display: flex; gap: 6px; }
-    .lights span { width: 10px; height: 10px; border-radius: 50%; }
-    .lights span:nth-child(1) { background: #ef4444; }
-    .lights span:nth-child(2) { background: #f59e0b; }
-    .lights span:nth-child(3) { background: #10b981; }
-    .stage-wrap { position: relative; aspect-ratio: 16 / 9; background: #070a14; cursor: crosshair; user-select: none; }
-    canvas#heroStage { width: 100%; height: 100%; display: block; }
-    .stage-hint {
-      position: absolute; bottom: 14px; left: 16px; pointer-events: none;
-      padding: 6px 12px; border-radius: 8px; font-size: 12px; color: #e2e8f0;
-      background: rgba(6, 8, 14, 0.74); border: 1px solid rgba(255,255,255,0.12);
-      backdrop-filter: blur(8px);
-    }
-    .stage-controls {
-      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
-      padding: 10px 16px; border-top: 1px solid var(--border); background: rgba(6, 8, 14, 0.92);
-      font-size: 12px; color: var(--muted);
-    }
-    .ctrl-left, .ctrl-right { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-    .slider-grp { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
-    .slider-grp input { width: 88px; accent-color: var(--indigo); cursor: pointer; }
-    .tag-chip {
-      padding: 3px 9px; border-radius: 6px; font-size: 11px; font-weight: 600;
-      background: rgba(56, 189, 248, 0.12); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.25);
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
     }
 
-    /* Stats Strip */
-    .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-top: 28px; }
-    .stat { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 20px; text-align: center; }
-    .stat .num {
-      font-size: 28px; font-weight: 800; letter-spacing: -0.03em;
-      background: linear-gradient(135deg, #fff, #7dd3fc);
-      -webkit-background-clip: text; background-clip: text; color: transparent;
+    /* Interactive Stage */
+    .lab-shell {
+      border: 1px solid var(--line-strong);
+      background: #050507;
     }
-    .stat .lbl { font-size: 12.5px; color: var(--muted); margin-top: 4px; }
+    .lab-bar {
+      display: flex;
+      align-items: stretch;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--line);
+      background: var(--bg-alt);
+    }
+    .lab-tabs {
+      display: flex;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .lab-tabs::-webkit-scrollbar { display: none; }
+    .lab-tab {
+      padding: 11px 18px;
+      font-size: 12.5px;
+      color: var(--muted);
+      border-right: 1px solid var(--line);
+      white-space: nowrap;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      transition: background 0.12s, color 0.12s;
+    }
+    .lab-tab:hover { background: var(--surface); color: var(--ink); }
+    .lab-tab.active {
+      background: var(--surface);
+      color: #fff;
+      font-weight: 600;
+      box-shadow: inset 0 -2px 0 var(--red);
+    }
+    .lab-tab span { font-family: var(--mono); font-size: 10.5px; color: var(--red); }
+    .lab-fps {
+      display: flex;
+      align-items: center;
+      padding: 0 14px;
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--faint);
+      border-left: 1px solid var(--line);
+      white-space: nowrap;
+    }
 
-    /* Grids & Cards */
-    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
-    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
-    .card {
-      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
-      padding: 24px; transition: border-color .2s, transform .2s, background .2s;
+    .lab-stage {
+      position: relative;
+      width: 100%;
+      height: 0;
+      padding-bottom: 48%;
+      background: #050507;
+      overflow: hidden;
+      cursor: crosshair;
+      touch-action: none;
     }
-    .card:hover { border-color: var(--border-hi); transform: translateY(-2px); background: var(--card-hi); }
-    .icon-box {
-      width: 42px; height: 42px; border-radius: 11px; display: grid; place-items: center;
-      font-size: 20px; margin-bottom: 14px;
-      background: rgba(99, 102, 241, 0.14); border: 1px solid rgba(99, 102, 241, 0.3);
+    .lab-stage canvas {
+      position: absolute;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      display: block;
     }
-    .card h3 { font-size: 17px; margin-bottom: 8px; }
-    .card p { color: var(--muted); font-size: 14px; }
 
-    /* Live Showcase Gallery */
-    .gallery-card {
-      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
-      overflow: hidden; transition: border-color .2s, transform .2s;
+    .lab-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 8px 12px;
+      border-top: 1px solid var(--line);
+      background: var(--bg-alt);
     }
-    .gallery-card:hover { border-color: var(--border-hi); transform: translateY(-3px); }
-    .gallery-canvas-wrap { position: relative; aspect-ratio: 16 / 9; background: #070a14; border-bottom: 1px solid var(--border); }
-    .gallery-canvas-wrap canvas { width: 100%; height: 100%; display: block; }
-    .gallery-badge {
-      position: absolute; top: 10px; right: 10px;
-      padding: 3px 8px; border-radius: 6px; font-size: 11px; font-weight: 600;
-      background: rgba(6, 8, 14, 0.78); color: #e2e8f0; border: 1px solid rgba(255,255,255,0.14);
+    .lab-ctrls {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
     }
-    .gallery-body { padding: 18px 20px; }
-    .gallery-body h3 { font-size: 16px; margin-bottom: 6px; }
-    .gallery-body p { font-size: 13.5px; color: var(--muted); }
+    .mini-btn {
+      height: 28px;
+      padding: 0 10px;
+      font-size: 12px;
+      color: var(--muted);
+      border: 1px solid var(--line-strong);
+      background: var(--bg);
+      transition: color 0.12s, border-color 0.12s, background 0.12s;
+    }
+    .mini-btn:hover { color: #fff; border-color: var(--ink); }
+    .mini-btn.active { background: var(--red); border-color: var(--red); color: #fff; }
+    .lab-hint {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--faint);
+    }
 
-    /* Architecture Explorer */
-    .arch-wrap { display: grid; grid-template-columns: 1.05fr 1.25fr; gap: 22px; align-items: start; }
-    .crate-list { display: grid; gap: 10px; }
-    .crate-item {
-      padding: 14px 18px; border-radius: 12px; border: 1px solid var(--border);
-      background: var(--card); cursor: pointer; transition: all .18s;
-      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    /* Spec Strip */
+    .spec-strip {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      border-left: 1px solid var(--line);
+      border-right: 1px solid var(--line);
     }
-    .crate-item:hover { border-color: rgba(255,255,255,0.25); }
-    .crate-item.active {
-      border-color: var(--indigo); background: rgba(99, 102, 241, 0.14);
-      box-shadow: 0 6px 24px rgba(99, 102, 241, 0.2);
+    .spec-cell {
+      padding: 20px 18px;
+      border-right: 1px solid var(--line);
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
     }
-    .crate-name { font-family: Consolas, monospace; font-weight: 700; font-size: 14px; color: #fff; }
-    .crate-sub { font-size: 12.5px; color: var(--muted); }
-    .crate-detail {
-      background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 26px;
-      min-height: 360px;
+    .spec-cell:last-child { border-right: none; }
+    .spec-cell strong {
+      font-family: var(--mono);
+      font-size: 19px;
+      font-weight: 700;
+      color: var(--ink);
     }
-    .crate-detail h3 { font-size: 20px; margin-bottom: 6px; font-family: Consolas, monospace; color: #a5b4fc; }
-    .crate-detail .desc { color: var(--muted); font-size: 14.5px; margin-bottom: 18px; }
-    .chip-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
-    .chip {
-      font-size: 12px; padding: 4px 10px; border-radius: 7px;
-      background: rgba(56, 189, 248, 0.1); border: 1px solid rgba(56, 189, 248, 0.25); color: #7dd3fc;
-    }
-    .crate-bullets { list-style: none; display: grid; gap: 10px; font-size: 14px; color: #cbd5e1; }
-    .crate-bullets li::before { content: "▸ "; color: var(--cyan); font-weight: 700; }
+    .spec-cell span { font-size: 12.5px; color: var(--faint); }
 
-    /* Comparison Table */
-    .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 14px; background: var(--card); }
-    table { width: 100%; border-collapse: collapse; font-size: 14px; min-width: 720px; }
-    th, td { padding: 14px 18px; text-align: left; border-bottom: 1px solid var(--border); }
-    th { font-size: 13px; color: var(--muted); font-weight: 600; background: rgba(255,255,255,0.02); }
-    tr:last-child td { border-bottom: none; }
-    td.hi, th.hi { background: rgba(99, 102, 241, 0.1); color: #fff; font-weight: 600; }
-    .ok { color: var(--emerald); font-weight: 700; }
-    .warn { color: var(--amber); }
-    .no { color: var(--dim); }
-
-    /* MCP & Code */
-    .mcp-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 24px; }
-    .mcp-card {
-      background: var(--card); border: 1px solid var(--border); border-radius: 11px; padding: 14px 16px;
+    /* SHARED SECTION BLOCK */
+    .block {
+      padding: 72px 0;
+      border-bottom: 1px solid var(--line);
     }
-    .mcp-card .fn { font-family: Consolas, monospace; font-size: 13px; font-weight: 700; color: #7dd3fc; margin-bottom: 4px; }
-    .mcp-card .info { font-size: 12.5px; color: var(--muted); }
+    .block-alt { background: var(--bg-alt); }
+    .block-head { margin-bottom: 38px; }
+    .block-head h2 {
+      margin: 0;
+      font-size: 28px;
+      font-size: clamp(22px, 2.7vw, 32px);
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      line-height: 1.25;
+    }
 
-    .code-box { background: #090d16; border: 1px solid var(--border); border-radius: 14px; overflow: hidden; }
+    /* ACT 2 · FOUR CORE CAPABILITY ROWS */
+    .cap-list { border-top: 1px solid var(--line-strong); }
+    .cap-row {
+      display: grid;
+      grid-template-columns: 64px 1fr 230px;
+      gap: 24px;
+      align-items: start;
+      padding: 30px 0;
+      border-bottom: 1px solid var(--line);
+    }
+    .cap-num {
+      font-family: var(--mono);
+      font-size: 20px;
+      color: var(--faint);
+      line-height: 1.2;
+    }
+    .cap-main h3 {
+      margin: 0 0 8px;
+      font-size: 19px;
+      font-weight: 700;
+    }
+    .cap-main p {
+      margin: 0;
+      font-size: 14px;
+      color: var(--muted);
+      line-height: 1.75;
+      max-width: 620px;
+    }
+    .cap-tags {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 6px;
+    }
+    .cap-tags span {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--muted);
+      border: 1px solid var(--line-strong);
+      padding: 3px 8px;
+      white-space: nowrap;
+    }
+
+    /* ACT 3 · ECOSYSTEM 2x2 MONOCHROME GRID */
+    .eco-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      border-top: 1px solid var(--line-strong);
+      border-left: 1px solid var(--line-strong);
+    }
+    .eco-card {
+      padding: 28px 26px;
+      border-right: 1px solid var(--line-strong);
+      border-bottom: 1px solid var(--line-strong);
+      background: var(--bg);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 18px;
+      transition: background 0.14s;
+    }
+    .eco-card:hover { background: var(--surface); }
+    .eco-meta {
+      font-family: var(--mono);
+      font-size: 10.5px;
+      color: var(--red);
+      letter-spacing: 0.08em;
+      margin-bottom: 8px;
+    }
+    .eco-card h3 { margin: 0 0 8px; font-size: 18px; font-weight: 700; }
+    .eco-card p { margin: 0; font-size: 13.5px; color: var(--muted); line-height: 1.65; }
+    .eco-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      font-family: var(--mono);
+      font-size: 12px;
+    }
+    .eco-links a {
+      color: var(--ink);
+      border-bottom: 1px solid var(--line-strong);
+      padding-bottom: 2px;
+      transition: border-color 0.12s, color 0.12s;
+    }
+    .eco-links a:hover { border-color: var(--red); color: #fff; }
+    .eco-links a.lead { color: var(--red); border-color: var(--red); font-weight: 700; }
+
+    /* ACT 4 · QUICK START */
+    .code-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 18px;
+    }
+    .code-panel {
+      border: 1px solid var(--line-strong);
+      background: #08080b;
+      display: flex;
+      flex-direction: column;
+    }
     .code-head {
-      padding: 10px 16px; border-bottom: 1px solid var(--border);
-      display: flex; justify-content: space-between; align-items: center;
-      font-size: 12px; color: var(--muted); background: rgba(255,255,255,0.02);
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--line);
+      background: var(--bg-alt);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      color: var(--muted);
     }
-    pre {
-      padding: 18px; overflow-x: auto; font-size: 13px; line-height: 1.65;
-      font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace; color: #e2e8f0;
+    .code-panel pre {
+      margin: 0;
+      padding: 18px 16px;
+      font-family: var(--mono);
+      font-size: 12.5px;
+      line-height: 1.7;
+      color: #e4e4ec;
+      overflow-x: auto;
     }
-    .str { color: #34d399; }
-    .cmt { color: #64748b; }
+    .cmt { color: var(--faint); }
+    .str { color: #ff8a80; }
 
-    /* Roadmap */
-    .roadmap { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; }
-    .rm-card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 20px; }
-    .rm-status {
-      display: inline-block; font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 999px; margin-bottom: 10px;
+    /* FOOTER */
+    .footer {
+      padding: 24px 0;
+      padding-bottom: calc(24px + env(safe-area-inset-bottom));
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--faint);
     }
-    .rm-done { background: rgba(16, 185, 129, 0.16); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.35); }
-    .rm-next { background: rgba(245, 158, 11, 0.14); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.35); }
-    .rm-card h3 { font-size: 16px; margin-bottom: 8px; }
-    .rm-card ul { list-style: none; display: grid; gap: 6px; font-size: 13px; color: var(--muted); }
-    .rm-card li::before { content: "• "; color: var(--cyan); }
+    .footer-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+    .footer-links { display: flex; gap: 18px; flex-wrap: wrap; }
+    .footer-links a:hover { color: var(--ink); }
 
-    /* FAQ */
-    .faq-list { max-width: 860px; margin: 0 auto; display: grid; gap: 12px; }
-    details.faq {
-      background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px 20px;
-    }
-    details.faq[open] { border-color: var(--border-hi); }
-    details.faq summary {
-      font-weight: 600; font-size: 15px; cursor: pointer; list-style: none;
-      display: flex; justify-content: space-between; align-items: center;
-    }
-    details.faq summary::after { content: "+"; font-size: 18px; color: var(--cyan); }
-    details.faq[open] summary::after { content: "−"; }
-    details.faq p { margin-top: 10px; font-size: 14px; color: var(--muted); }
-
-    /* Final CTA */
-    .cta-banner {
-      background: linear-gradient(135deg, rgba(99, 102, 241, 0.22), rgba(56, 189, 248, 0.14));
-      border: 1px solid rgba(99, 102, 241, 0.4); border-radius: 20px;
-      padding: 52px 28px; text-align: center;
-    }
-    .cta-banner h2 { font-size: clamp(24px, 3vw, 36px); margin-bottom: 12px; }
-    .cta-banner p { color: #cbd5e1; max-width: 620px; margin: 0 auto 24px; font-size: 15px; }
-
-    /* Footer */
-    footer { border-top: 1px solid var(--border); padding: 48px 0 36px; color: var(--muted); font-size: 13.5px; }
-    .footer-grid { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 28px; margin-bottom: 32px; }
-    .footer-col h4 { color: #fff; font-size: 13px; margin-bottom: 12px; }
-    .footer-col ul { list-style: none; display: grid; gap: 8px; }
-    .footer-col a:hover { color: #fff; }
-    .footer-bottom {
-      border-top: 1px solid var(--border); padding-top: 20px;
-      display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; font-size: 12.5px;
-    }
-
+    /* RESPONSIVE */
     @media (max-width: 960px) {
-      .grid-3, .mcp-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .arch-wrap, .grid-2 { grid-template-columns: 1fr; }
-      .roadmap { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .footer-grid { grid-template-columns: 1fr 1fr; }
-      .nav-links { display: none; }
+      .hero-head { grid-template-columns: 1fr; gap: 18px; }
+      .cap-row { grid-template-columns: 44px 1fr; gap: 14px; }
+      .cap-tags { grid-column: 2; flex-direction: row; flex-wrap: wrap; align-items: flex-start; }
+      .code-grid { grid-template-columns: 1fr; }
     }
-    @media (max-width: 600px) {
-      .grid-3, .mcp-grid, .stats, .roadmap, .footer-grid { grid-template-columns: 1fr; }
+
+    @media (max-width: 680px) {
+      :root { --nav-h: 48px; }
+      .wrap { padding: 0 16px; }
+      .nav, .topbar-link { display: none; }
+      .brand { font-size: 11px; letter-spacing: 0.1em; }
+      .topbar-cta { padding: 6px 11px; font-size: 11px; }
+
+      .hero { padding-top: 26px; }
+      .hero h1 { font-size: 26px; }
+      .hero-sub { font-size: 13.5px; }
+      .hero-actions { flex-direction: column; }
+      .hero-actions .btn { width: 100%; min-height: 44px; }
+
+      .lab-stage { padding-bottom: 62%; }
+      .lab-tab { padding: 10px 12px; font-size: 12px; }
+      .lab-fps { display: none; }
+      .lab-hint { display: none; }
+
+      .spec-strip { grid-template-columns: repeat(2, 1fr); }
+      .spec-cell { padding: 14px; border-bottom: 1px solid var(--line); }
+      .spec-cell:nth-child(2n) { border-right: none; }
+      .spec-cell:nth-last-child(-n + 2) { border-bottom: none; }
+      .spec-cell strong { font-size: 17px; }
+
+      .block { padding: 44px 0; }
+      .block-head { margin-bottom: 24px; }
+      .block-head h2 { font-size: 21px; }
+
+      .cap-row { grid-template-columns: 1fr; gap: 8px; padding: 22px 0; }
+      .cap-num { font-size: 13px; color: var(--red); }
+      .cap-main h3 { font-size: 17px; }
+      .cap-main p { font-size: 13.5px; }
+      .cap-tags { grid-column: auto; }
+
+      .eco-grid { grid-template-columns: 1fr; }
+      .eco-card { padding: 20px 16px; }
     }
   </style>
 </head>
 <body>
-  <nav class="nav">
-    <div class="nav-inner">
-      <a class="brand" href="#">
-        <div class="logo">V</div>
-        <span>VectorFilm</span>
+
+  <!-- MINIMAL TOP BAR -->
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <a href="#top" class="brand">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span>VECTORFILM</span>
+        <span class="brand-ver">v0.6.0</span>
       </a>
-      <div class="nav-links">
+      <nav class="nav" aria-label="主导航">
         <a href="#lab">实时演示</a>
-        <a href="#gallery">作品画廊</a>
-        <a href="#features">核心能力</a>
-        <a href="#plugins">插件生态</a>
-        <a href="#quickstart">快速开始</a>
-      </div>
-      <div class="nav-actions">
-        <a class="btn" href="https://tianmadao.com" target="_blank" rel="noopener">天马岛 ↗</a>
-        <a class="btn" href="https://github.com/fitoe/vectorfilm/releases" target="_blank" rel="noopener">v0.6.0</a>
-        <a class="btn primary" href="https://github.com/fitoe/vectorfilm" target="_blank" rel="noopener">GitHub ★</a>
+        <a href="#capabilities">核心能力</a>
+        <a href="#ecosystem">生态案例</a>
+        <a href="#quickstart">快速接入</a>
+      </nav>
+      <div class="topbar-actions">
+        <a href="https://tianmadao.com" target="_blank" rel="noopener" class="topbar-link">天马岛 ↗</a>
+        <a href="https://github.com/fitoe/vectorfilm" target="_blank" rel="noopener" class="topbar-cta">GitHub ★</a>
       </div>
     </div>
-  </nav>
+  </header>
 
-  <!-- HERO + LIVE 5-TAB PHYSICS & VECTOR LAB -->
-  <section class="hero" id="lab">
-    <div class="container">
-      <div class="pill"><span class="dot"></span> v0.6.0 · Rust + WebGPU/Vello · 统一 WebCodecs 导出 &amp; 3D 骨架</div>
-      <h1><span class="grad-text">AI 时代的纯矢量 2.5D 交互动画引擎</span></h1>
-      <p class="hero-sub">
-        像电影一样生动，像代码一样轻量。用纯矢量、实时物理与状态机，在网页、桌面与移动端 60fps 无限清晰运行。
-      </p>
-      <div class="hero-cta">
-        <a class="btn primary" href="https://github.com/fitoe/vectorfilm" target="_blank" rel="noopener">前往 GitHub →</a>
-        <a class="btn" href="https://tianmadao.com" target="_blank" rel="noopener">天马岛放映厅 ↗</a>
-        <a class="btn" href="#quickstart">30 秒上手</a>
-      </div>
+  <main id="top">
 
-      <div class="demo-tabs" id="demoTabs">
-        <button class="tab-btn active" data-demo="cloth">👗 可撕裂 3D 光照丝绸</button>
-        <button class="tab-btn" data-demo="water">🌊 SPH 液态流体海面</button>
-        <button class="tab-btn" data-demo="godrays">✨ 2.5D 异界体积光</button>
-        <button class="tab-btn" data-demo="physics">⚙️ 机械爪 IK + 刚体碰撞</button>
-        <button class="tab-btn" data-demo="morph">✒️ 虹彩 Bézier 形变</button>
-      </div>
+    <!-- ACT 1 · HERO + LIVE 60FPS PURE-VECTOR PHYSICS LAB -->
+    <section class="hero" id="lab">
+      <div class="wrap">
+        <div class="hero-head">
+          <div>
+            <span class="kicker">RUST · WEBGPU / VELLO · PURE-VECTOR ENGINE</span>
+            <h1>AI 时代的原生纯矢量 2.5D/3D 动画引擎。</h1>
+          </div>
+          <div class="hero-side">
+            <p class="hero-sub">用纯矢量路径、实时物理、3D 骨架与状态机，在网页、桌面与移动端 60fps 无限清晰运行，并内置 WebCodecs 离线高速 MP4 导出。</p>
+            <div class="hero-actions">
+              <a href="https://github.com/fitoe/vectorfilm" target="_blank" rel="noopener" class="btn btn-red">GitHub 源码 →</a>
+              <a href="https://tianmadao.com" target="_blank" rel="noopener" class="btn btn-line">去天马岛看成片 ↗</a>
+            </div>
+          </div>
+        </div>
 
-      <div class="stage-shell">
-        <div class="stage-topbar">
-          <div class="lights"><span></span><span></span><span></span></div>
-          <div id="stageTitle">Verlet 56×34 精细 3D 真实丝绸布料</div>
-          <span class="tag-chip" id="fpsBadge">60 FPS · LIVE</span>
-        </div>
-        <div class="stage-wrap" id="stageWrap">
-          <canvas id="heroStage" width="1280" height="720"></canvas>
-          <div class="stage-hint" id="stageHint">💡 左键按住拖拽拉扯丝绸；开启「切割模式」后拖动（或右键 / Shift+拖动）精准裁开布料</div>
-        </div>
-        <div class="stage-controls">
-          <div class="ctrl-left">
-            <button id="playBtn" class="btn primary sm">暂停</button>
-            <button id="wireBtn" class="btn sm">网格调试</button>
-            <button id="actionBtn" class="btn sm">风暴冲击</button>
-            <button id="auxBtn" class="btn sm">✂️ 切割: 关</button>
-            <button id="resetBtn" class="btn sm">重置</button>
-            <label class="slider-grp">
-              <span id="paramLbl">风力强度</span>
-              <input id="paramSlider" type="range" min="0" max="100" value="52" />
-            </label>
+        <div class="lab-shell">
+          <div class="lab-bar">
+            <div class="lab-tabs" id="labTabs" role="tablist">
+              <button class="lab-tab active" type="button" data-mode="cloth" role="tab" aria-selected="true"><span>01</span>3D 丝绸布料</button>
+              <button class="lab-tab" type="button" data-mode="water" role="tab" aria-selected="false"><span>02</span>液态流体波面</button>
+              <button class="lab-tab" type="button" data-mode="ik" role="tab" aria-selected="false"><span>03</span>双骨 IK 机械臂</button>
+            </div>
+            <div class="lab-fps" id="labFps">60 FPS · PURE VECTOR</div>
           </div>
-          <div class="ctrl-right">
-            <span id="techTag">VerletCloth + AnisotropicSilk</span>
-          </div>
-        </div>
-      </div>
 
-      <div class="stats" style="grid-template-columns:repeat(3,minmax(0,1fr));max-width:860px;margin:28px auto 0;">
-        <div class="stat"><div class="num">100% 纯矢量</div><div class="lbl">任意缩放永不模糊，极致轻量</div></div>
-        <div class="stat"><div class="num">60fps 全端原生</div><div class="lbl">Web · 桌面 GPU · WASM · 移动端</div></div>
-        <div class="stat"><div class="num">AI 原生驱动</div><div class="lbl">内置 14 个 MCP 工具，对话即创作</div></div>
-      </div>
-    </div>
-  </section>
+          <div class="lab-stage" id="labStage">
+            <canvas id="labCanvas"></canvas>
+          </div>
 
-  <!-- LIVE SHOWCASE GALLERY (4 REAL-TIME MINI CANVASES) -->
-  <section class="section" id="gallery">
-    <div class="container">
-      <div class="sec-head">
-        <span class="sec-eyebrow">Live Vector Gallery</span>
-        <h2>实时渲染画廊</h2>
-        <p>全部 4 个画面均由当前浏览器 60fps 实时计算，零位图、零视频流。</p>
-      </div>
-      <div class="grid-2">
-        <div class="gallery-card">
-          <div class="gallery-canvas-wrap">
-            <canvas id="gal1" width="640" height="360"></canvas>
-            <span class="gallery-badge">2.5D 有声动画</span>
-          </div>
-          <div class="gallery-body">
-            <h3>多幕纯矢量动画短片</h3>
-            <p>剧本分镜直出多平面镜头、光影氛围、角色表演与字幕。</p>
+          <div class="lab-foot">
+            <div class="lab-ctrls">
+              <button class="mini-btn" id="labPlayBtn" type="button">暂停</button>
+              <button class="mini-btn" id="labPulseBtn" type="button">脉冲冲击</button>
+              <button class="mini-btn" id="labWireBtn" type="button">线框</button>
+              <button class="mini-btn" id="labResetBtn" type="button">重置</button>
+            </div>
+            <span class="lab-hint" id="labHint">拖拽画面实时拉扯丝绸 · 纯矢量实时计算</span>
           </div>
         </div>
-        <div class="gallery-card">
-          <div class="gallery-canvas-wrap">
-            <canvas id="gal2" width="640" height="360"></canvas>
-            <span class="gallery-badge">GPU 空间剔除</span>
-          </div>
-          <div class="gallery-body">
-            <h3>百万级矢量实例渲染</h3>
-            <p>均匀空间网格裁剪 + GPU 硬件实例化，丝滑承载海量星海与粒子。</p>
-          </div>
-        </div>
-        <div class="gallery-card">
-          <div class="gallery-canvas-wrap">
-            <canvas id="gal3" width="640" height="360"></canvas>
-            <span class="gallery-badge">元件嵌套</span>
-          </div>
-          <div class="gallery-body">
-            <h3>可复用矢量元件时间轴</h3>
-            <p>独立嵌套循环与口型/表情帧切换，轻松批量驱动角色群像。</p>
-          </div>
-        </div>
-        <div class="gallery-card">
-          <div class="gallery-canvas-wrap">
-            <canvas id="gal4" width="640" height="360"></canvas>
-            <span class="gallery-badge">开放格式互通</span>
-          </div>
-          <div class="gallery-body">
-            <h3>外部矢量资产无损变形</h3>
-            <p>无缝导入 Figma SVG、PNG 矢量化与经典动画资产，直接参与物理变形。</p>
-          </div>
-        </div>
-      </div>
 
-      <!-- FEATURED ECOSYSTEM CASE STUDY: TIANMADAO & VF-FRAMEWORK -->
-      <div class="card" style="margin-top:20px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:20px;background:linear-gradient(135deg,rgba(229,53,43,0.16),rgba(99,102,241,0.14));border-color:rgba(229,53,43,0.45);">
-        <div style="flex:1;min-width:260px;">
-          <div style="display:inline-flex;align-items:center;gap:8px;font-size:11.5px;font-weight:700;color:#fca5a5;margin-bottom:8px;">
-            <span>★ 官方 AI 电影工业生态</span>
-            <span style="color:var(--dim);">·</span>
-            <span style="color:#7dd3fc;">VF-Framework v7 + 统一引擎播放器 + WebCodecs 导出</span>
-          </div>
-          <h3 style="font-size:20px;margin-bottom:6px;">天马岛（tianmadao.com）— 纯矢量有声电影放映厅 &amp; AI 生产线</h3>
-          <p style="color:var(--muted);font-size:14px;">
-            面向 AI 驱动的电影工业全流程落地：五级导演微蒙太奇分镜、单文件 <code>.vf</code>（~3 MB / 5 分钟含内置 WebP 封面）、全屏与特写纯矢量无限清晰、时间码弹幕挑刺闭环，以及播放器内置 WebCodecs 离线高速 MP4/WebM/PNG 一键导出。
-          </p>
-        </div>
-        <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
-          <a class="btn primary" href="https://tianmadao.com" target="_blank" rel="noopener">🎬 进入天马岛看片 ↗</a>
-          <a class="btn" href="https://fitoe.github.io/vectorfilm-works/" target="_blank" rel="noopener">VF-Framework 官网</a>
-          <a class="btn" href="https://github.com/fitoe/vectorfilm-works" target="_blank" rel="noopener">GitHub</a>
+        <div class="spec-strip">
+          <div class="spec-cell"><strong>100% 纯矢量</strong><span>4K 全屏与特写永不模糊</span></div>
+          <div class="spec-cell"><strong>WebCodecs</strong><span>引擎内置离线高速 MP4 导出</span></div>
+          <div class="spec-cell"><strong>~3 MB</strong><span>5 分钟有声 .vf 含内置封面</span></div>
+          <div class="spec-cell"><strong>16 MCP / 19 插件</strong><span>AI 原生导演与全格式互通</span></div>
         </div>
       </div>
+    </section>
 
-      <!-- FEATURED ECOSYSTEM CASE STUDY: VECTORDRAW STUDIO -->
-      <div class="card" style="margin-top:16px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:20px;background:linear-gradient(135deg,rgba(16,185,129,0.12),rgba(59,130,246,0.12));border-color:rgba(56,189,248,0.35);">
-        <div style="flex:1;min-width:260px;">
-          <div style="display:inline-flex;align-items:center;gap:8px;font-size:11.5px;font-weight:700;color:#6ee7b7;margin-bottom:8px;">
-            <span>★ 官方开源标杆案例</span>
-            <span style="color:var(--dim);">·</span>
-            <span style="color:#7dd3fc;">基于 vectorfilm-plugin-editor 框架构建</span>
-          </div>
-          <h3 style="font-size:20px;margin-bottom:6px;">VectorDraw Studio — CorelDRAW 风格在线矢量设计软件</h3>
-          <p style="color:var(--muted);font-size:14px;">
-            完整对标 CorelDRAW 专业界面与功能：上下文动态属性栏、贝塞尔节点、7 种造型布尔、轮廓图/调和/立体化/封套/PowerClip、CMYK 色板与印刷 PDF/EPS 导出，设计完一键发送至 VectorFilm 生成 60fps 物理动画。
-          </p>
+    <!-- ACT 2 · FOUR CORE ENGINE CAPABILITIES -->
+    <section class="block" id="capabilities">
+      <div class="wrap">
+        <div class="block-head">
+          <span class="kicker">01 / 核心引擎能力</span>
+          <h2>一套极简 Rust + WebGPU 内核，打通创作、渲染与全端交付</h2>
         </div>
-        <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
-          <a class="btn primary" href="https://fitoe.github.io/vectordraw/app.html" target="_blank" rel="noopener">🚀 在线直接使用 →</a>
-          <a class="btn" href="https://fitoe.github.io/vectordraw/" target="_blank" rel="noopener">项目官网</a>
-          <a class="btn" href="https://github.com/fitoe/vectordraw" target="_blank" rel="noopener">GitHub 源码</a>
-        </div>
-      </div>
 
-      <!-- FEATURED ECOSYSTEM CASE STUDY: VECTORFIGMA -->
-      <div class="card" style="margin-top:16px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:20px;background:linear-gradient(135deg,rgba(151,71,255,0.14),rgba(13,153,255,0.12));border-color:rgba(151,71,255,0.38);">
-        <div style="flex:1;min-width:260px;">
-          <div style="display:inline-flex;align-items:center;gap:8px;font-size:11.5px;font-weight:700;color:#c4b5fd;margin-bottom:8px;">
-            <span>★ 官方开源标杆案例</span>
-            <span style="color:var(--dim);">·</span>
-            <span style="color:#7dd3fc;">基于 vectorfilm-plugin-editor (figma_core) 构建</span>
-          </div>
-          <h3 style="font-size:20px;margin-bottom:6px;">VectorFigma — 开源 Figma UI3 界面设计与原型工具</h3>
-          <p style="color:var(--muted);font-size:14px;">
-            完整复刻 Figma UI3 界面与核心能力：Auto Layout 自动布局、主组件与实例实时联动、Prototype 蓝色连线与 ▶ Present 交互演示、Dev Mode 一键输出 CSS Flexbox / Tailwind 代码与画布评论。
-          </p>
-        </div>
-        <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
-          <a class="btn primary" href="https://fitoe.github.io/vectorfigma/app.html" target="_blank" rel="noopener">🚀 在线直接使用 →</a>
-          <a class="btn" href="https://fitoe.github.io/vectorfigma/" target="_blank" rel="noopener">项目官网</a>
-          <a class="btn" href="https://github.com/fitoe/vectorfigma" target="_blank" rel="noopener">GitHub 源码</a>
-        </div>
-      </div>
+        <div class="cap-list">
+          <article class="cap-row">
+            <div class="cap-num">01</div>
+            <div class="cap-main">
+              <h3>实时物理、3D 骨架与状态机</h3>
+              <p>原生支持 Verlet 布料、浅水波与 SPH 流体、2D 刚体碰撞、双骨 IK、<code>rig3d</code> 3D 角色骨架投影、多骨骼权重蒙皮，以及 Rive 级多层级状态机与数据绑定。</p>
+            </div>
+            <div class="cap-tags">
+              <span>Verlet / SPH / IK</span>
+              <span>rig3d 3D 骨架</span>
+              <span>状态机与数据绑定</span>
+            </div>
+          </article>
 
-      <!-- FEATURED ECOSYSTEM CASE STUDY: VECTORREEL -->
-      <div class="card" style="margin-top:16px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:20px;background:linear-gradient(135deg,rgba(254,44,85,0.14),rgba(37,244,238,0.12));border-color:rgba(254,44,85,0.38);">
-        <div style="flex:1;min-width:260px;">
-          <div style="display:inline-flex;align-items:center;gap:8px;font-size:11.5px;font-weight:700;color:#fda4af;margin-bottom:8px;">
-            <span>★ 官方开源标杆案例</span>
-            <span style="color:var(--dim);">·</span>
-            <span style="color:#67e8f9;">基于零 DOM 跨端内核 + .vf.webp 活图构建</span>
-          </div>
-          <h3 style="font-size:20px;margin-bottom:6px;">VectorReel 矢音 — 抖音风格纯矢量 60fps 短视频平台</h3>
-          <p style="color:var(--muted);font-size:14px;">
-            覆盖 Web/PWA、Apple iOS 与微信小程序三端：每条作品仅 5~70 KB 纯矢量直出，零缓冲秒开、4K 无限清晰，支持画面内 VF-Action 直接点按/拖拽互动，以及一键导出 7KB 级 <code>.vf.webp</code> 图包一体活图。
-          </p>
-        </div>
-        <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
-          <a class="btn primary" href="https://fitoe.github.io/vectorreel/" target="_blank" rel="noopener">🚀 在线刷片体验 →</a>
-          <a class="btn" href="https://github.com/fitoe/vectorreel" target="_blank" rel="noopener">GitHub 源码</a>
-        </div>
-      </div>
-    </div>
-  </section>
+          <article class="cap-row">
+            <div class="cap-num">02</div>
+            <div class="cap-main">
+              <h3>WebGPU / Vello 后端与特写防糊</h3>
+              <p>桌面与服务端提供 4× MSAA WebGPU 与 <code>vello_backend</code> 纯矢量渲染；网页端按 <code>devicePixelRatio</code> 与镜头缩放倍率实时纯矢量重绘，推近面部特写与 4K 全屏同样锐利。</p>
+            </div>
+            <div class="cap-tags">
+              <span>WebGPU 4× MSAA</span>
+              <span>Vello 矢量后端</span>
+              <span>缩放感知零锯齿</span>
+            </div>
+          </article>
 
-  <!-- CORE CAPABILITIES (CLEAN 6-CARD OVERVIEW) -->
-  <section class="section" id="features">
-    <div class="container">
-      <div class="sec-head">
-        <span class="sec-eyebrow">Core Capabilities</span>
-        <h2>一套内核，覆盖创作、交互与全端交付</h2>
-      </div>
-      <div class="grid-3">
-        <div class="card">
-          <div class="icon-box">👗</div>
-          <h3>实时物理与 3D 骨架蒙皮</h3>
-          <p>内置布料、浅水波、SPH 流体、2D 刚体、双骨 IK、<code>rig3d</code> 3D 角色骨骼投影与多骨骼权重蒙皮。</p>
-        </div>
-        <div class="card">
-          <div class="icon-box">🎬</div>
-          <h3>统一运行时与 WebCodecs 离线导出</h3>
-          <p><code>player.export()</code> 引擎内置 WebCodecs 离线高速 H.264+AAC FastStart MP4（含 BGM 闪避、镜头关键帧、VFR 合并），零后端支持 MP4/WebM/PNG/.vf。</p>
-        </div>
-        <div class="card">
-          <div class="icon-box">✨</div>
-          <h3>WebGPU / Vello 与特写防糊</h3>
-          <p>硬件 4x MSAA + Vello 矢量后端；运行时按 <code>devicePixelRatio</code> 与镜头缩放倍率实时纯矢量重绘，4K 全屏与面部特写永不模糊。</p>
-        </div>
-        <div class="card">
-          <div class="icon-box">📦</div>
-          <h3>.vf 字节码与 .vf.webp 活图</h3>
-          <p>内置 O(1) WebP 封面与预编译 Float32 路径字节码池，支持图包一体活图与零 DOM 小程序/iOS/Web 直跑。</p>
-        </div>
-        <div class="card">
-          <div class="icon-box">🎮</div>
-          <h3>状态机、音画同步与 MCP 驱动</h3>
-          <p>Rive 级状态机与数据绑定、倍速音画同步与系统媒体会话，16 个标准 MCP 工具直连大模型对话导演与精修。</p>
-        </div>
-        <div class="card">
-          <div class="icon-box">🔌</div>
-          <h3>极简核心 + 19 插件生态</h3>
-          <p>内核零格式冗余，通过 19 个官方独立插件覆盖 CorelDRAW 级矢量编辑器、全格式、移动端与游戏引擎。</p>
-        </div>
-      </div>
-    </div>
-  </section>
+          <article class="cap-row">
+            <div class="cap-num">03</div>
+            <div class="cap-main">
+              <h3>统一运行时与 WebCodecs 离线导出</h3>
+              <p><code>@vectorfilm/player</code> 统一提供 <code>&lt;vf-player&gt;</code>、React/Vue 封装与 <code>player.export()</code>：内置 WebCodecs 离线逐帧 H.264+AAC FastStart MP4（含 BGM 自动闪避、镜头关键帧与 VFR 静止帧合并），零后端支持 MP4 / WebM / PNG / <code>.vf</code>。</p>
+            </div>
+            <div class="cap-tags">
+              <span>WebCodecs MP4</span>
+              <span>离线 BGM 闪避</span>
+              <span>全端一致播放器</span>
+            </div>
+          </article>
 
-  <!-- OFFICIAL PLUGINS ECOSYSTEM (CLEAN COMPACT GRID) -->
-  <section class="section" id="plugins">
-    <div class="container">
-      <div class="sec-head">
-        <span class="sec-eyebrow">Plugin Ecosystem</span>
-        <h2>极简内核，19 个官方独立插件按需挂载</h2>
-        <p>核心引擎保持轻量纯净，全部插件统一接入 CLI <code>vectorfilm import</code> 与 16 工具 MCP Server。</p>
+          <article class="cap-row">
+            <div class="cap-num">04</div>
+            <div class="cap-main">
+              <h3>VF02 字节码、16 MCP 工具与 19 插件生态</h3>
+              <p><code>.vf</code> 二进制容器内嵌 Float32 路径字节码池与 O(1) WebP 封面，零 DOM 兼容 Web / iOS / 小程序；16 个标准 MCP 工具直连大模型，19 个官方插件按需覆盖 SWF / Lottie / SVGA / Spine / PSD / Figma / Unity / Godot。</p>
+            </div>
+            <div class="cap-tags">
+              <span>VF02 + .vf.webp</span>
+              <span>16 个 MCP 工具</span>
+              <span>19 个独立插件</span>
+            </div>
+          </article>
+        </div>
       </div>
-      <div class="mcp-grid">
-        <div class="mcp-card"><div class="fn">⚡ SWF / Lottie / SVGA</div><div class="info">双向无损 Flash .swf、Lottie JSON 与 SVGA 2.0</div></div>
-        <div class="mcp-card"><div class="fn">🦴 Spine &amp; 龙骨</div><div class="info">骨骼层级、IK、权重网格与旋转关键帧导入</div></div>
-        <div class="mcp-card"><div class="fn">🎨 PSD &amp; Figma Bridge</div><div class="info">Photoshop 8BPS 图层树与 Figma 节点树双向同步</div></div>
-        <div class="mcp-card"><div class="fn">💬 字幕 / TTS / 抠图</div><div class="info">SRT/ASS 字幕、可插拔配音自动口型、VTracer 分层矢量化</div></div>
-        <div class="mcp-card"><div class="fn">🎭 Live2D 面捕 &amp; 物理</div><div class="info">摄像头/语音流实时驱动、头发二级弹簧物理与 2D 关节求解</div></div>
-        <div class="mcp-card"><div class="fn">📱 移动端 &amp; 小程序 SDK</div><div class="info">Flutter、React Native 与微信/抖音小程序 Canvas 2D</div></div>
-        <div class="mcp-card"><div class="fn">🕹️ Unity &amp; Godot 4</div><div class="info">原生 C# P/Invoke 与 Godot Node2D 60fps 矢量运行时</div></div>
-        <div class="mcp-card"><div class="fn">🎛️ WebGPU + CorelDRAW 级编辑器</div><div class="info">独立矢量绘图框架（贝塞尔节点、布尔运算、吸附、vectorfilm draw）与 WebGPU 桥接</div></div>
-        <div class="mcp-card"><div class="fn">🤝 .vfpack &amp; CRDT 协同</div><div class="info">参数化组件模板、多人实时协同同步与 VS Code 实时预览</div></div>
-      </div>
-      <div style="text-align:center;">
-        <a class="btn" href="https://github.com/fitoe/vectorfilm/blob/main/docs/PLUGINS.md" target="_blank" rel="noopener">查看全部 19 个插件源码与文档 →</a>
-      </div>
-    </div>
-  </section>
+    </section>
 
-  <!-- MINIMAL QUICKSTART -->
-  <section class="section" id="quickstart">
-    <div class="container" style="max-width:920px;">
-      <div class="sec-head">
-        <span class="sec-eyebrow">Quick Start</span>
-        <h2>30 秒开始使用</h2>
-        <p>详细文档、架构说明与完整 API 请查阅 <a href="https://github.com/fitoe/vectorfilm/blob/main/README.md" target="_blank" rel="noopener" style="color:#7dd3fc;text-decoration:underline;">GitHub README</a>。</p>
-      </div>
-      <div class="grid-2">
-        <div class="code-box">
-          <div class="code-head">
-            <span>网页嵌入 · @vectorfilm/player</span>
-            <button class="btn sm" onclick="copyCode('webCode', this)">复制</button>
-          </div>
-          <pre id="webCode">npm i @vectorfilm/player
+    <!-- ACT 3 · ECOSYSTEM SHOWCASE (CLEAN 2x2 MONOCHROME GRID) -->
+    <section class="block block-alt" id="ecosystem">
+      <div class="wrap">
+        <div class="block-head">
+          <span class="kicker">02 / 生态标杆应用</span>
+          <h2>同一套纯矢量内核，驱动放映厅、设计软件与短视频</h2>
+        </div>
 
-<span class="cmt">&lt;!-- 一行嵌入 60fps 交互矢量 --&gt;</span>
+        <div class="eco-grid">
+          <article class="eco-card">
+            <div>
+              <div class="eco-meta">AI CINEMA · SCREENING ROOM</div>
+              <h3>天马岛（tianmadao.com）&amp; VF-Framework</h3>
+              <p>纯矢量有声电影放映厅与 AI 导演生产线：单文件 <code>.vf</code> 瞬读内置封面、全屏特写不糊、时间码弹幕挑刺闭环与一键导出 MP4。</p>
+            </div>
+            <div class="eco-links">
+              <a class="lead" href="https://tianmadao.com" target="_blank" rel="noopener">进入天马岛 ↗</a>
+              <a href="https://fitoe.github.io/vectorfilm-works/" target="_blank" rel="noopener">VF-Framework 官网</a>
+              <a href="https://github.com/fitoe/vectorfilm-works" target="_blank" rel="noopener">GitHub</a>
+            </div>
+          </article>
+
+          <article class="eco-card">
+            <div>
+              <div class="eco-meta">VECTOR DESIGN · EDITOR PLUGIN</div>
+              <h3>VectorDraw Studio</h3>
+              <p>CorelDRAW 风格在线矢量设计软件：贝塞尔节点、7 种布尔造型、轮廓/调和/封套、CMYK 与 PDF/EPS 导出，一键送入引擎生成物理动画。</p>
+            </div>
+            <div class="eco-links">
+              <a class="lead" href="https://fitoe.github.io/vectordraw/app.html" target="_blank" rel="noopener">在线使用 ↗</a>
+              <a href="https://fitoe.github.io/vectordraw/" target="_blank" rel="noopener">官网</a>
+              <a href="https://github.com/fitoe/vectordraw" target="_blank" rel="noopener">GitHub</a>
+            </div>
+          </article>
+
+          <article class="eco-card">
+            <div>
+              <div class="eco-meta">UI DESIGN &amp; PROTOTYPING</div>
+              <h3>VectorFigma</h3>
+              <p>开源 Figma UI3 界面设计与原型工具：Auto Layout、主组件与实例联动、Prototype 交互演示与 Dev Mode 一键输出 CSS / Tailwind。</p>
+            </div>
+            <div class="eco-links">
+              <a class="lead" href="https://fitoe.github.io/vectorfigma/app.html" target="_blank" rel="noopener">在线使用 ↗</a>
+              <a href="https://fitoe.github.io/vectorfigma/" target="_blank" rel="noopener">官网</a>
+              <a href="https://github.com/fitoe/vectorfigma" target="_blank" rel="noopener">GitHub</a>
+            </div>
+          </article>
+
+          <article class="eco-card">
+            <div>
+              <div class="eco-meta">SHORT VIDEO · LIVE .VF.WEBP</div>
+              <h3>VectorReel 矢音</h3>
+              <p>60fps 纯矢量短视频平台，覆盖 Web / iOS / 微信小程序：每条 5~70 KB 秒开、支持画面内点按拖拽互动与 <code>.vf.webp</code> 图包一体活图。</p>
+            </div>
+            <div class="eco-links">
+              <a class="lead" href="https://fitoe.github.io/vectorreel/" target="_blank" rel="noopener">在线体验 ↗</a>
+              <a href="https://github.com/fitoe/vectorreel" target="_blank" rel="noopener">GitHub</a>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ACT 4 · QUICK START -->
+    <section class="block" id="quickstart">
+      <div class="wrap">
+        <div class="block-head">
+          <span class="kicker">03 / 快速接入</span>
+          <h2>两行代码嵌入播放器，一行命令接入 AI MCP</h2>
+        </div>
+
+        <div class="code-grid">
+          <div class="code-panel">
+            <div class="code-head">
+              <span>@vectorfilm/player · 嵌入与统一导出</span>
+              <button class="mini-btn" type="button" data-copy="webCode">复制</button>
+            </div>
+            <pre id="webCode">npm i @vectorfilm/player
+
+<span class="cmt">&lt;!-- 一行嵌入 60fps 纯矢量交互动画 --&gt;</span>
 &lt;vf-player src=<span class="str">"demo.vf"</span> controls autoplay&gt;&lt;/vf-player&gt;
 
 <span class="cmt">// 引擎内置 WebCodecs 离线高速 MP4 导出</span>
 const { blob } = await player.export({ format: <span class="str">"mp4"</span>, width: 1920, height: 1080 });</pre>
-        </div>
-        <div class="code-box">
-          <div class="code-head">
-            <span>CLI 与 AI MCP · vectorfilm</span>
-            <button class="btn sm" onclick="copyCode('cliCode', this)">复制</button>
           </div>
-          <pre id="cliCode"><span class="cmt"># 启动 Studio 预览或导出 .vf / .html / .mp4</span>
-npx vectorfilm preview film.json --port 7878
+
+          <div class="code-panel">
+            <div class="code-head">
+              <span>CLI &amp; AI MCP Server · vectorfilm</span>
+              <button class="mini-btn" type="button" data-copy="cliCode">复制</button>
+            </div>
+            <pre id="cliCode"><span class="cmt"># 启动 Studio 预览或导出 .vf / .mp4 / .html</span>
+npx vectorfilm preview film.json --port 7879
 npx vectorfilm export film.json --out film.vf
 
 <span class="cmt"># 接入 Claude / Cursor / Antigravity MCP</span>
 npx -y vectorfilm mcp</pre>
+          </div>
         </div>
       </div>
-    </div>
-  </section>
+    </section>
 
-  <!-- FINAL CTA -->
-  <section class="section" style="padding-top:20px;">
-    <div class="container">
-      <div class="cta-banner">
-        <h2>用纯矢量与 AI，重新定义 2D 动画</h2>
-        <p>完全开源 · MIT / Apache-2.0 · 欢迎在 GitHub 体验源码与最新版本。</p>
-        <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:12px;">
-          <a class="btn primary" href="https://github.com/fitoe/vectorfilm" target="_blank" rel="noopener">前往 GitHub 点 Star ★</a>
-          <a class="btn" href="https://tianmadao.com" target="_blank" rel="noopener">进入天马岛放映厅 ↗</a>
-          <a class="btn" href="https://github.com/fitoe/vectorfilm/releases" target="_blank" rel="noopener">查看 Releases (v0.6.0)</a>
-        </div>
-      </div>
-    </div>
-  </section>
+  </main>
 
-  <footer>
-    <div class="container">
-      <div class="footer-bottom" style="border-top:none;padding-top:0;">
-        <div class="brand" style="font-size:15px;"><div class="logo" style="width:26px;height:26px;font-size:13px;">V</div><span>VectorFilm</span></div>
-        <div style="display:flex;gap:20px;flex-wrap:wrap;">
-          <a href="https://github.com/fitoe/vectorfilm" target="_blank" rel="noopener">GitHub</a>
-          <a href="https://tianmadao.com" target="_blank" rel="noopener">天马岛</a>
-          <a href="https://fitoe.github.io/vectorfilm-works/" target="_blank" rel="noopener">VF-Framework</a>
-          <a href="https://fitoe.github.io/vectordraw/" target="_blank" rel="noopener">VectorDraw</a>
-          <a href="https://fitoe.github.io/vectorfigma/" target="_blank" rel="noopener">VectorFigma</a>
-          <a href="https://github.com/fitoe/vectorfilm/blob/main/docs/PLUGINS.md" target="_blank" rel="noopener">插件生态</a>
-          <a href="https://github.com/fitoe/vectorfilm/blob/main/README.md" target="_blank" rel="noopener">文档</a>
-          <a href="https://github.com/fitoe/vectorfilm/releases" target="_blank" rel="noopener">Releases</a>
-          <span>© 2026 VectorFilm · MIT / Apache-2.0</span>
-        </div>
+  <footer class="footer">
+    <div class="wrap footer-inner">
+      <span>VECTORFILM v0.6.0 · RUST + WEBGPU · MIT / APACHE-2.0</span>
+      <div class="footer-links">
+        <a href="https://github.com/fitoe/vectorfilm" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://tianmadao.com" target="_blank" rel="noopener">天马岛</a>
+        <a href="https://fitoe.github.io/vectorfilm-works/" target="_blank" rel="noopener">VF-Framework</a>
+        <a href="https://github.com/fitoe/vectorfilm/blob/main/docs/PLUGINS.md" target="_blank" rel="noopener">19 插件文档</a>
+        <a href="https://github.com/fitoe/vectorfilm/releases" target="_blank" rel="noopener">Releases</a>
+        <a href="#top">顶部 ↑</a>
       </div>
     </div>
   </footer>
 
   <script>
-    function copyCode(id, btn) {
-      const txt = document.getElementById(id).innerText;
-      navigator.clipboard?.writeText(txt).then(() => {
-        const orig = btn.textContent;
-        btn.textContent = '已复制 ✓';
-        setTimeout(() => btn.textContent = orig, 1500);
-      });
-    }
+    (function () {
+      var canvas = document.getElementById("labCanvas");
+      var stage = document.getElementById("labStage");
+      var ctx = canvas.getContext("2d");
+      var fpsEl = document.getElementById("labFps");
+      var hintEl = document.getElementById("labHint");
+      var playBtn = document.getElementById("labPlayBtn");
+      var wireBtn = document.getElementById("labWireBtn");
 
-    // =========================================================================
-    // MAIN HERO 5-TAB LIVE 60FPS EXTREME PHYSICS & VECTOR LAB
-    // =========================================================================
-    const canvas = document.getElementById('heroStage');
-    const ctx = canvas.getContext('2d');
-    const wrap = document.getElementById('stageWrap');
-    const playBtn = document.getElementById('playBtn');
-    const wireBtn = document.getElementById('wireBtn');
-    const actionBtn = document.getElementById('actionBtn');
-    const auxBtn = document.getElementById('auxBtn');
-    const resetBtn = document.getElementById('resetBtn');
-    const paramLbl = document.getElementById('paramLbl');
-    const paramSlider = document.getElementById('paramSlider');
-    const stageTitle = document.getElementById('stageTitle');
-    const stageHint = document.getElementById('stageHint');
-    const techTag = document.getElementById('techTag');
-    const fpsBadge = document.getElementById('fpsBadge');
+      var W = 1120, H = 538, dpr = 1;
+      var mode = "cloth";
+      var playing = true;
+      var wireframe = false;
+      var pointer = { down: false, x: W * 0.5, y: H * 0.5, px: W * 0.5, py: H * 0.5 };
 
-    const W = 1280, H = 720;
-    let activeDemo = 'cloth', playing = true, showWire = false;
-    let t = 0, lastTs = 0, fpsAcc = 0, fpsCnt = 0;
-
-    const auxState = { cloth: false, water: false, godrays: false, physics: false, morph: true };
-    const mouse = { x: 640, y: 360, px: 640, py: 360, vx: 0, vy: 0, down: false, right: false, shift: false, inside: false };
-
-    function setPointer(clientX, clientY) {
-      const r = wrap.getBoundingClientRect();
-      const nx = ((clientX - r.left) / r.width) * W;
-      const ny = ((clientY - r.top) / r.height) * H;
-      mouse.px = mouse.x; mouse.py = mouse.y;
-      mouse.vx = nx - mouse.x; mouse.vy = ny - mouse.y;
-      mouse.x = nx; mouse.y = ny; mouse.inside = true;
-    }
-    wrap.addEventListener('mousemove', (e) => { mouse.shift = e.shiftKey; setPointer(e.clientX, e.clientY); });
-    wrap.addEventListener('mousedown', (e) => {
-      mouse.shift = e.shiftKey;
-      setPointer(e.clientX, e.clientY);
-      if (e.button === 2) mouse.right = true; else mouse.down = true;
-      onStageClick();
-    });
-    wrap.addEventListener('contextmenu', (e) => e.preventDefault());
-    window.addEventListener('mouseup', () => { mouse.down = false; mouse.right = false; });
-    wrap.addEventListener('mouseleave', () => { mouse.inside = false; mouse.vx = 0; mouse.vy = 0; });
-    wrap.addEventListener('touchstart', (e) => { if (e.touches[0]) { setPointer(e.touches[0].clientX, e.touches[0].clientY); mouse.down = true; onStageClick(); } }, { passive: true });
-    wrap.addEventListener('touchmove', (e) => { if (e.touches[0]) setPointer(e.touches[0].clientX, e.touches[0].clientY); }, { passive: true });
-    wrap.addEventListener('touchend', () => { mouse.down = false; mouse.inside = false; });
-
-    playBtn.onclick = () => { playing = !playing; playBtn.textContent = playing ? '暂停' : '播放'; };
-    wireBtn.onclick = () => { showWire = !showWire; wireBtn.classList.toggle('active', showWire); };
-
-    const DEMO_META = {
-      cloth: {
-        title: 'Verlet 56×34 精细 3D 真实丝绸布料（真实 3D 褶皱物理 + 各向异性高光 + 可控切割）',
-        hint: '💡 左键按住拖拽拉扯丝绸；开启「切割模式」后拖动（或右键 / Shift+拖动）即可精准裁开布料',
-        action: '风暴冲击', param: '风力强度', tag: '3D VerletCloth · 56×34 Fine Weave',
-        aux: (on) => `✂️ 切割模式: ${on ? '开' : '关'}`
-      },
-      water: {
-        title: '融合态 2D SPH 液态流体（Metaball 等值面）+ 140 节点极光焦散浅水海面',
-        hint: '💡 划过水面激起飞溅水珠与极光倒影，鼠标伸入右侧水晶槽搅动实时融合态液态流体！',
-        action: '陨星砸水', param: '重力倾角', tag: 'vectorfilm-core::physics::WaterSurface + SphMetaball',
-        aux: (on) => `💧 流体质感: ${on ? '液态霓虹' : '荧光深海'}`
-      },
-      godrays: {
-        title: '2.5D 异界星门（3D 透视 Stencil 遮罩 + 体积丁达尔光束 + 260 条 Curl-Noise 能量丝带）',
-        hint: '💡 移动鼠标 3D 环绕观察多平面景深与星门内部平行世界，点击舞台引爆维度冲击波！',
-        action: '维度光爆', param: '光束强度', tag: 'vectorfilm-render::gpu (3D Stencil) + GodRays + CurlRibbons',
-        aux: (on) => `🌌 异界主题: ${on ? '赛博深渊' : '星云极光'}`
-      },
-      physics: {
-        title: '双臂赛博机械爪 Two-Bone IK + 3D 切面霓虹晶体刚体碰撞与引力牵引井',
-        hint: '💡 移动鼠标同时驱动左右双臂 IK 精准追光；按住左键开启引力光束吸附甩飞晶体，点击投放新宝石！',
-        action: '宝石流星雨', param: '重力大小', tag: 'vectorfilm-core::physics::RigidBody + DualTwoBoneIK',
-        aux: (on) => `🧲 机械爪力场: ${on ? '引力黑洞' : '斥力冲击'}`
-      },
-      morph: {
-        title: '3 层虹彩 32 锚点三次 Bézier 拓扑形变（莲花 → 星芒 → 凤翼 → 水母 → 量子曼陀罗）',
-        hint: '💡 划动鼠标挥洒速度感应发光笔刷，开启「物理网格」可实时检视 32 组 Bézier 切线控制柄！',
-        action: '切换形态', param: '形变速率', tag: 'vectorfilm-core::vector::MultiLayerMorph + TaperedRibbon',
-        aux: (on) => `✨ 自动光灵绘纹: ${on ? '开' : '关'}`
+      function resizeCanvas() {
+        var r = stage.getBoundingClientRect();
+        if (r.width <= 0 || r.height <= 0) return;
+        dpr = Math.min(2, window.devicePixelRatio || 1);
+        W = Math.round(r.width);
+        H = Math.round(r.height);
+        canvas.width = Math.round(W * dpr);
+        canvas.height = Math.round(H * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        resetScene();
       }
-    };
 
-    function syncAuxBtn() {
-      const on = auxState[activeDemo];
-      auxBtn.textContent = DEMO_META[activeDemo].aux(on);
-      auxBtn.classList.toggle('active', on);
-    }
+      // ---- MODE 1: VERLET 3D SILK CLOTH ----
+      var cloth = null;
+      function initCloth() {
+        var cols = 34, rows = 20;
+        var spanW = Math.min(W * 0.72, 760);
+        var spanH = Math.min(H * 0.66, 340);
+        var sx = (W - spanW) * 0.5, sy = Math.max(36, (H - spanH) * 0.24);
+        var dx = spanW / (cols - 1), dy = spanH / (rows - 1);
+        var pts = [], links = [];
+        for (var j = 0; j < rows; j++) {
+          for (var i = 0; i < cols; i++) {
+            var x = sx + i * dx, y = sy + j * dy;
+            pts.push({ x: x, y: y, ox: x, oy: y, pin: j === 0 && (i % 4 === 0 || i === cols - 1) });
+          }
+        }
+        for (var j2 = 0; j2 < rows; j2++) {
+          for (var i2 = 0; i2 < cols; i2++) {
+            var idx = j2 * cols + i2;
+            if (i2 < cols - 1) links.push([idx, idx + 1, dx]);
+            if (j2 < rows - 1) links.push([idx, idx + cols, dy]);
+          }
+        }
+        cloth = { cols: cols, rows: rows, pts: pts, links: links };
+      }
 
-    document.querySelectorAll('.tab-btn').forEach(btn => {
-      btn.onclick = () => {
-        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        activeDemo = btn.dataset.demo;
-        const m = DEMO_META[activeDemo];
-        stageTitle.textContent = m.title;
-        stageHint.textContent = m.hint;
-        actionBtn.textContent = m.action;
-        paramLbl.textContent = m.param;
-        techTag.textContent = m.tag;
-        syncAuxBtn();
+      function stepCloth(t) {
+        if (!cloth) return;
+        var pts = cloth.pts, links = cloth.links;
+        var wind = Math.sin(t * 1.4) * 0.16 + Math.cos(t * 2.7) * 0.08 + 0.06;
+        for (var i = 0; i < pts.length; i++) {
+          var p = pts[i];
+          if (p.pin) continue;
+          var vx = (p.x - p.ox) * 0.985;
+          var vy = (p.y - p.oy) * 0.985;
+          p.ox = p.x; p.oy = p.y;
+          p.x += vx + wind * (0.4 + (i % cloth.cols) / cloth.cols);
+          p.y += vy + 0.34;
+          if (pointer.down) {
+            var dx = p.x - pointer.x, dy = p.y - pointer.y;
+            var d2 = dx * dx + dy * dy;
+            if (d2 < 3600) {
+              var k = 1 - Math.sqrt(d2) / 60;
+              p.x += (pointer.x - pointer.px) * k * 0.85;
+              p.y += (pointer.y - pointer.py) * k * 0.85;
+            }
+          }
+        }
+        for (var iter = 0; iter < 5; iter++) {
+          for (var l = 0; l < links.length; l++) {
+            var a = pts[links[l][0]], b = pts[links[l][1]], rest = links[l][2];
+            var dx2 = b.x - a.x, dy2 = b.y - a.y;
+            var dist = Math.sqrt(dx2 * dx2 + dy2 * dy2) || 0.001;
+            var diff = (dist - rest) / dist;
+            if (!a.pin && !b.pin) {
+              a.x += dx2 * diff * 0.5; a.y += dy2 * diff * 0.5;
+              b.x -= dx2 * diff * 0.5; b.y -= dy2 * diff * 0.5;
+            } else if (!a.pin) {
+              a.x += dx2 * diff; a.y += dy2 * diff;
+            } else if (!b.pin) {
+              b.x -= dx2 * diff; b.y -= dy2 * diff;
+            }
+          }
+        }
+      }
+
+      function drawCloth() {
+        var c = cloth, pts = c.pts, cols = c.cols, rows = c.rows;
+        for (var j = 0; j < rows - 1; j++) {
+          for (var i = 0; i < cols - 1; i++) {
+            var p0 = pts[j * cols + i], p1 = pts[j * cols + i + 1];
+            var p2 = pts[(j + 1) * cols + i + 1], p3 = pts[(j + 1) * cols + i];
+            ctx.beginPath();
+            ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y);
+            ctx.lineTo(p2.x, p2.y); ctx.lineTo(p3.x, p3.y);
+            ctx.closePath();
+            if (wireframe) {
+              ctx.strokeStyle = "rgba(229, 53, 43, 0.55)";
+              ctx.lineWidth = 0.8;
+              ctx.stroke();
+            } else {
+              var nx = (p1.y - p0.y) - (p3.y - p0.y);
+              var shade = Math.max(0.18, Math.min(1, 0.52 + nx * 0.018));
+              var r = Math.round(28 + shade * 195);
+              var g = Math.round(14 + shade * 36);
+              var b = Math.round(18 + shade * 38);
+              ctx.fillStyle = "rgb(" + r + "," + g + "," + b + ")";
+              ctx.fill();
+            }
+          }
+        }
+        // Pin markers
+        ctx.fillStyle = "#f5f5f7";
+        for (var k = 0; k < cols; k++) {
+          if (pts[k].pin) ctx.fillRect(pts[k].x - 2.5, pts[k].y - 2.5, 5, 5);
+        }
+      }
+
+      // ---- MODE 2: SHALLOW WATER FLUID ----
+      var water = null;
+      function initWater() {
+        var n = 84;
+        var h = new Float32Array(n), v = new Float32Array(n);
+        for (var i = 0; i < n; i++) h[i] = Math.sin(i * 0.25) * 8;
+        water = { n: n, h: h, v: v };
+      }
+
+      function stepWater(t) {
+        if (!water) return;
+        var n = water.n, h = water.h, v = water.v;
+        if (pointer.down) {
+          var idx = Math.max(1, Math.min(n - 2, Math.floor((pointer.x / W) * n)));
+          v[idx] += (pointer.y - pointer.py) * 0.42;
+        }
+        for (var i = 0; i < n; i++) {
+          var left = i > 0 ? h[i - 1] : h[i];
+          var right = i < n - 1 ? h[i + 1] : h[i];
+          var acc = (left + right - 2 * h[i]) * 0.24 - h[i] * 0.014;
+          v[i] = (v[i] + acc) * 0.988;
+        }
+        for (var j = 0; j < n; j++) h[j] += v[j];
+        h[2] += Math.sin(t * 2.1) * 0.35;
+      }
+
+      function drawWater() {
+        var n = water.n, h = water.h, baseY = H * 0.56;
+        var step = W / (n - 1);
+        // Subtle reflection grid
+        ctx.strokeStyle = "rgba(255,255,255,0.04)";
+        ctx.lineWidth = 1;
+        for (var gy = 48; gy < H; gy += 48) {
+          ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(W, gy); ctx.stroke();
+        }
+        ctx.beginPath();
+        ctx.moveTo(0, H);
+        for (var i = 0; i < n; i++) ctx.lineTo(i * step, baseY + h[i]);
+        ctx.lineTo(W, H);
+        ctx.closePath();
+        if (!wireframe) {
+          var grad = ctx.createLinearGradient(0, baseY - 60, 0, H);
+          grad.addColorStop(0, "rgba(229, 53, 43, 0.36)");
+          grad.addColorStop(0.45, "rgba(24, 24, 34, 0.92)");
+          grad.addColorStop(1, "#060608");
+          ctx.fillStyle = grad;
+          ctx.fill();
+        }
+        ctx.beginPath();
+        for (var j = 0; j < n; j++) {
+          var x = j * step, y = baseY + h[j];
+          if (j === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+        }
+        ctx.strokeStyle = "#f5f5f7";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        if (wireframe) {
+          ctx.fillStyle = "#e5352b";
+          for (var k = 0; k < n; k += 2) ctx.fillRect(k * step - 2, baseY + h[k] - 2, 4, 4);
+        }
+      }
+
+      // ---- MODE 3: TWO-BONE IK ROBOTIC ARM ----
+      var ik = { tx: 0, ty: 0, sx: 0, sy: 0 };
+      function initIk() {
+        ik.tx = W * 0.64; ik.ty = H * 0.42;
+        ik.sx = ik.tx; ik.sy = ik.ty;
+      }
+
+      function stepIk(t) {
+        if (pointer.down) {
+          ik.tx = pointer.x; ik.ty = pointer.y;
+        } else {
+          ik.tx = W * 0.5 + Math.cos(t * 1.1) * Math.min(W * 0.25, 220);
+          ik.ty = H * 0.46 + Math.sin(t * 1.7) * Math.min(H * 0.24, 110);
+        }
+        ik.sx += (ik.tx - ik.sx) * 0.16;
+        ik.sy += (ik.ty - ik.sy) * 0.16;
+      }
+
+      function drawIk() {
+        var bx = W * 0.36, by = H * 0.78;
+        var l1 = Math.min(W, H) * 0.38, l2 = l1 * 0.86;
+        var dx = ik.sx - bx, dy = ik.sy - by;
+        var d = Math.max(20, Math.min(l1 + l2 - 2, Math.sqrt(dx * dx + dy * dy)));
+        var a0 = Math.atan2(dy, dx);
+        var cosA = Math.max(-1, Math.min(1, (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d)));
+        var ang1 = a0 - Math.acos(cosA);
+        var jx = bx + Math.cos(ang1) * l1, jy = by + Math.sin(ang1) * l1;
+        var ex = bx + Math.cos(a0) * d, ey = by + Math.sin(a0) * d;
+
+        // Ground baseline
+        ctx.strokeStyle = "#262632";
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(0, by); ctx.lineTo(W, by); ctx.stroke();
+
+        // Reach circle
+        ctx.strokeStyle = "rgba(255,255,255,0.08)";
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath(); ctx.arc(bx, by, l1 + l2, 0, Math.PI * 2); ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Bones
+        ctx.strokeStyle = wireframe ? "#e5352b" : "#f5f5f7";
+        ctx.lineWidth = wireframe ? 2 : 10;
+        ctx.lineCap = "square";
+        ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(jx, jy); ctx.stroke();
+
+        ctx.strokeStyle = wireframe ? "#f5f5f7" : "#9898a8";
+        ctx.lineWidth = wireframe ? 2 : 7;
+        ctx.beginPath(); ctx.moveTo(jx, jy); ctx.lineTo(ex, ey); ctx.stroke();
+
+        // Joints & Target
+        ctx.fillStyle = "#e5352b";
+        ctx.fillRect(bx - 7, by - 7, 14, 14);
+        ctx.fillRect(jx - 5, jy - 5, 10, 10);
+        ctx.strokeStyle = "#e5352b";
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(ex - 9, ey - 9, 18, 18);
+      }
+
+      function resetScene() {
+        initCloth();
+        initWater();
+        initIk();
+      }
+
+      function triggerPulse() {
+        if (mode === "cloth" && cloth) {
+          for (var i = 0; i < cloth.pts.length; i++) {
+            if (!cloth.pts[i].pin) cloth.pts[i].x += (Math.random() - 0.2) * 24;
+          }
+        } else if (mode === "water" && water) {
+          var mid = Math.floor(water.n * 0.5);
+          water.v[mid] = -42;
+          water.v[mid - 1] = -28;
+          water.v[mid + 1] = -28;
+        } else if (mode === "ik") {
+          ik.tx = W * (0.28 + Math.random() * 0.5);
+          ik.ty = H * (0.22 + Math.random() * 0.45);
+        }
+      }
+
+      var HINTS = {
+        cloth: "拖拽画面实时拉扯丝绸 · Verlet 布料实时计算",
+        water: "按住画布上下搅动水面 · 浅水波方程实时计算",
+        ik: "拖动任意点牵引机械臂末端 · 双骨解析 IK 求解"
       };
-    });
-    auxBtn.onclick = () => { auxState[activeDemo] = !auxState[activeDemo]; syncAuxBtn(); };
-    syncAuxBtn();
 
-    // =========================================================================
-    // DEMO 1: FINE 56x34 REALISTIC 3D VERLET SILK CLOTH (STRICT DRAG & CUT)
-    // =========================================================================
-    const CW = 56, CH = 34, SPACING = 14.5;
-    let clothPts = [], clothLinks = [], clothSparks = [], windRibbons = [], cutTrail = [];
-    let windGust = 0;
+      document.getElementById("labTabs").addEventListener("click", function (e) {
+        var btn = e.target.closest ? e.target.closest(".lab-tab") : null;
+        if (!btn) return;
+        mode = btn.getAttribute("data-mode");
+        var all = document.querySelectorAll(".lab-tab");
+        for (var i = 0; i < all.length; i++) {
+          var act = all[i] === btn;
+          all[i].classList.toggle("active", act);
+          all[i].setAttribute("aria-selected", act ? "true" : "false");
+        }
+        if (hintEl) hintEl.textContent = HINTS[mode] || "";
+        resetScene();
+      });
 
-    function initCloth() {
-      clothPts = []; clothLinks = []; clothSparks = []; cutTrail = [];
-      const ox = (W - (CW - 1) * SPACING) * 0.5, oy = 86;
-      for (let y = 0; y < CH; y++) for (let x = 0; x < CW; x++) {
-        const px = ox + x * SPACING, py = oy + y * SPACING;
-        // Subtle natural initial drape fold in Z
-        const pz = Math.sin(x * 0.42) * 4.5 * (y / (CH - 1));
-        clothPts.push({
-          x: px, y: py, z: pz,
-          ox: px, oy: py, oz: pz,
-          pin: y === 0 && (x % 5 === 0 || x === CW - 1)
+      playBtn.addEventListener("click", function () {
+        playing = !playing;
+        playBtn.textContent = playing ? "暂停" : "播放";
+      });
+      wireBtn.addEventListener("click", function () {
+        wireframe = !wireframe;
+        wireBtn.classList.toggle("active", wireframe);
+      });
+      document.getElementById("labPulseBtn").addEventListener("click", triggerPulse);
+      document.getElementById("labResetBtn").addEventListener("click", resetScene);
+
+      function updatePt(ev) {
+        var r = stage.getBoundingClientRect();
+        var cx = ev.touches ? ev.touches[0].clientX : ev.clientX;
+        var cy = ev.touches ? ev.touches[0].clientY : ev.clientY;
+        pointer.px = pointer.x; pointer.py = pointer.y;
+        pointer.x = cx - r.left; pointer.y = cy - r.top;
+      }
+      stage.addEventListener("pointerdown", function (e) { pointer.down = true; updatePt(e); pointer.px = pointer.x; pointer.py = pointer.y; });
+      stage.addEventListener("pointermove", function (e) { if (pointer.down) updatePt(e); });
+      window.addEventListener("pointerup", function () { pointer.down = false; });
+
+      // Copy Code Buttons (WeChat-safe)
+      function copyText(text, btn) {
+        function done(ok) {
+          var prev = btn.textContent;
+          btn.textContent = ok ? "已复制" : "请手动复制";
+          setTimeout(function () { btn.textContent = prev; }, 1400);
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(fallbackCopy(text)); });
+        } else {
+          done(fallbackCopy(text));
+        }
+      }
+      function fallbackCopy(text) {
+        try {
+          var ta = document.createElement("textarea");
+          ta.value = text;
+          ta.setAttribute("readonly", "");
+          ta.style.position = "fixed"; ta.style.top = "-9999px";
+          document.body.appendChild(ta);
+          ta.select();
+          var ok = document.execCommand("copy");
+          document.body.removeChild(ta);
+          return ok;
+        } catch (err) { return false; }
+      }
+      var copyBtns = document.querySelectorAll("[data-copy]");
+      for (var c = 0; c < copyBtns.length; c++) {
+        copyBtns[c].addEventListener("click", function () {
+          var el = document.getElementById(this.getAttribute("data-copy"));
+          if (el) copyText(el.textContent || "", this);
         });
       }
-      for (let y = 0; y < CH; y++) for (let x = 0; x < CW; x++) {
-        const i = y * CW + x;
-        if (x < CW - 1) clothLinks.push({ a: i, b: i + 1, rest: SPACING, broken: false, horiz: true, bend: false });
-        if (y < CH - 1) clothLinks.push({ a: i, b: i + CW, rest: SPACING, broken: false, horiz: false, bend: false });
-        // Bending constraints (every 2nd node) for smooth organic silk folds
-        if (x < CW - 2) clothLinks.push({ a: i, b: i + 2, rest: SPACING * 2, broken: false, horiz: true, bend: true });
-        if (y < CH - 2) clothLinks.push({ a: i, b: i + CW * 2, rest: SPACING * 2, broken: false, horiz: false, bend: true });
-      }
-      windRibbons = Array.from({ length: 18 }, () => ({
-        x: Math.random() * W, y: 100 + Math.random() * 520,
-        len: 70 + Math.random() * 130, spd: 3.0 + Math.random() * 4.2, phase: Math.random() * 6.28
-      }));
-    }
-    initCloth();
 
-    function distToSeg(px, py, x1, y1, x2, y2) {
-      const dx = x2 - x1, dy = y2 - y1, l2 = dx * dx + dy * dy || 1;
-      const u = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / l2));
-      return Math.hypot(px - (x1 + u * dx), py - (y1 + u * dy));
-    }
-
-    function stepCloth() {
-      windGust *= 0.93;
-      const wScale = parseInt(paramSlider.value, 10) / 52;
-      const baseWind = (0.14 + Math.sin(t * 1.7) * 0.11 + Math.cos(t * 3.1) * 0.05) * wScale + windGust * 0.55;
-      // Strict interaction: ONLY tear when actively dragging in Cut Mode / Right-click / Shift+Drag.
-      // Passive hover NEVER grabs or tears the cloth.
-      const tearing = mouse.inside && (mouse.right || (mouse.down && (mouse.shift || auxState.cloth)));
-      const dragging = mouse.inside && mouse.down && !tearing;
-
-      for (let idx = 0; idx < clothPts.length; idx++) {
-        const p = clothPts[idx];
-        if (p.pin) { p.z = 0; p.oz = 0; continue; }
-        const vx = (p.x - p.ox) * 0.985;
-        const vy = (p.y - p.oy) * 0.985;
-        const vz = (p.z - p.oz) * 0.975;
-        p.ox = p.x; p.oy = p.y; p.oz = p.z;
-
-        // Smooth 3D wind wave creating realistic silk ripples & folds
-        const waveX = Math.sin(p.y * 0.022 + t * 2.9 + p.x * 0.011) * 0.11 * wScale;
-        const waveZ = Math.cos(p.x * 0.024 - t * 3.4 + p.y * 0.018) * (0.28 * wScale + windGust * 0.65);
-        p.x += vx + baseWind + waveX;
-        p.y += vy + 0.34;
-        p.z += vz + waveZ - p.z * 0.012;
-
-        // Soft Gaussian fabric grab ONLY when left-button is held down
-        if (dragging) {
-          const dx = p.x - mouse.x, dy = p.y - mouse.y, d2 = dx * dx + dy * dy;
-          const grabR = 72;
-          if (d2 < grabR * grabR) {
-            const w = Math.exp(-d2 / (grabR * grabR * 0.36));
-            p.x += mouse.vx * w * 0.85 + (mouse.x - p.x) * w * 0.06;
-            p.y += mouse.vy * w * 0.85 + (mouse.y - p.y) * w * 0.06;
-            p.z += w * 2.2;
-          }
+      // Main 60fps Loop
+      var frames = 0, lastFpsT = performance.now(), startT = performance.now();
+      function tick(now) {
+        frames++;
+        if (now - lastFpsT >= 500) {
+          var fps = Math.round((frames * 1000) / (now - lastFpsT));
+          if (fpsEl) fpsEl.textContent = fps + " FPS · PURE VECTOR";
+          frames = 0; lastFpsT = now;
         }
-      }
-
-      if (tearing) {
-        cutTrail.push({ x: mouse.x, y: mouse.y, life: 1 });
-        if (cutTrail.length > 18) cutTrail.shift();
-        for (const lk of clothLinks) {
-          if (lk.broken) continue;
-          const pa = clothPts[lk.a], pb = clothPts[lk.b];
-          const mx = (pa.x + pb.x) * 0.5, my = (pa.y + pb.y) * 0.5;
-          if (distToSeg(mx, my, mouse.px, mouse.py, mouse.x, mouse.y) < 14) {
-            lk.broken = true;
-            if (!lk.bend && clothSparks.length < 90) {
-              clothSparks.push({ x: mx, y: my, vx: (Math.random() - 0.5) * 4 + mouse.vx * 0.25, vy: (Math.random() - 0.5) * 4 - 1, life: 1 });
-            }
-          }
+        var t = (now - startT) / 1000;
+        ctx.fillStyle = "#050507";
+        ctx.fillRect(0, 0, W, H);
+        if (playing) {
+          if (mode === "cloth") stepCloth(t);
+          else if (mode === "water") stepWater(t);
+          else stepIk(t);
         }
-      }
-
-      // Decay pointer delta so stopped mouse doesn't keep pushing
-      mouse.vx *= 0.45;
-      mouse.vy *= 0.45;
-      mouse.px = mouse.x;
-      mouse.py = mouse.y;
-
-      // 8 relaxation iterations for crisp, non-stretchy silk drape
-      for (let it = 0; it < 8; it++) {
-        for (const lk of clothLinks) {
-          if (lk.broken) continue;
-          const pa = clothPts[lk.a], pb = clothPts[lk.b];
-          const dx = pb.x - pa.x, dy = pb.y - pa.y, dz = pb.z - pa.z;
-          const dist = Math.hypot(dx, dy, dz) || 0.001;
-          const stiffness = lk.bend ? 0.18 : 1.0;
-          const diff = ((dist - lk.rest) / dist) * stiffness;
-          if (!pa.pin && !pb.pin) {
-            pa.x += dx * diff * 0.5; pa.y += dy * diff * 0.5; pa.z += dz * diff * 0.5;
-            pb.x -= dx * diff * 0.5; pb.y -= dy * diff * 0.5; pb.z -= dz * diff * 0.5;
-          } else if (!pa.pin) {
-            pa.x += dx * diff; pa.y += dy * diff; pa.z += dz * diff;
-          } else if (!pb.pin) {
-            pb.x -= dx * diff; pb.y -= dy * diff; pb.z -= dz * diff;
-          }
-        }
-      }
-
-      for (const r of windRibbons) {
-        r.x += r.spd * (0.5 + wScale * 0.8 + windGust * 0.7);
-        if (r.x - r.len > W) { r.x = -r.len; r.y = 90 + Math.random() * 540; }
-      }
-      for (let i = clothSparks.length - 1; i >= 0; i--) {
-        const s = clothSparks[i]; s.x += s.vx; s.y += s.vy; s.vy += 0.14; s.life -= 0.04;
-        if (s.life <= 0) clothSparks.splice(i, 1);
-      }
-      for (let i = cutTrail.length - 1; i >= 0; i--) {
-        cutTrail[i].life -= 0.12;
-        if (cutTrail[i].life <= 0) cutTrail.splice(i, 1);
-      }
-    }
-
-    function drawCloth() {
-      const bg = ctx.createRadialGradient(640, 260, 60, 640, 360, 760);
-      bg.addColorStop(0, '#181132'); bg.addColorStop(0.55, '#0b0e1f'); bg.addColorStop(1, '#05070e');
-      ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
-
-      // Subtle wind streamlines
-      ctx.save(); ctx.globalCompositeOperation = 'lighter';
-      for (const r of windRibbons) {
-        const g = ctx.createLinearGradient(r.x - r.len, r.y, r.x, r.y);
-        g.addColorStop(0, 'rgba(56,189,248,0)'); g.addColorStop(0.7, 'rgba(125,211,252,0.11)'); g.addColorStop(1, 'rgba(254,240,138,0.18)');
-        ctx.strokeStyle = g; ctx.lineWidth = 1.2;
-        ctx.beginPath();
-        for (let k = 0; k <= 8; k++) {
-          const sx = r.x - (k / 8) * r.len;
-          const sy = r.y + Math.sin(sx * 0.018 + t * 4.5 + r.phase) * 12;
-          if (k === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
-        }
-        ctx.stroke();
-      }
-      ctx.restore();
-
-      // Floor ambient reflection
-      const fl = ctx.createRadialGradient(640, 650, 20, 640, 650, 380);
-      fl.addColorStop(0, 'rgba(244,63,94,0.18)'); fl.addColorStop(0.5, 'rgba(99,102,241,0.08)'); fl.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = fl; ctx.beginPath(); ctx.ellipse(640, 650, 420, 38, 0, 0, Math.PI * 2); ctx.fill();
-
-      // Ornate gilded curtain rod
-      const rodG = ctx.createLinearGradient(0, 76, 0, 92);
-      rodG.addColorStop(0, '#fef08a'); rodG.addColorStop(0.5, '#d97706'); rodG.addColorStop(1, '#78350f');
-      ctx.fillStyle = rodG; ctx.beginPath(); ctx.roundRect(210, 80, 860, 9, 5); ctx.fill();
-      for (const rx of [210, 1070]) {
-        ctx.fillStyle = '#fde68a'; ctx.beginPath(); ctx.arc(rx, 84.5, 10, 0, Math.PI * 2); ctx.fill();
-      }
-
-      // Build structural link lookup (ignore bend links for quad integrity)
-      const hOk = new Uint8Array(CW * CH), vOk = new Uint8Array(CW * CH);
-      for (const lk of clothLinks) {
-        if (!lk.broken && !lk.bend) { if (lk.horiz) hOk[lk.a] = 1; else vOk[lk.a] = 1; }
-      }
-
-      // Dynamic key + rim light vectors for photorealistic silk sheen
-      const lx1 = Math.cos(t * 0.55) * 0.5 - 0.35, ly1 = -0.52, lz1 = 0.78;
-      const lx2 = 0.72, ly2 = 0.25, lz2 = 0.64;
-
-      ctx.lineWidth = 0.7;
-      for (let y = 0; y < CH - 1; y++) {
-        for (let x = 0; x < CW - 1; x++) {
-          const i = y * CW + x;
-          if (!hOk[i] || !vOk[i] || !hOk[i + CW] || !vOk[i + 1]) continue;
-          const p00 = clothPts[i], p10 = clothPts[i + 1], p11 = clothPts[i + CW + 1], p01 = clothPts[i + CW];
-          const ux = p10.x - p00.x, uy = p10.y - p00.y, uz = p10.z - p00.z;
-          const vx = p01.x - p00.x, vy = p01.y - p00.y, vz = p01.z - p00.z;
-          // True 3D cross-product surface normal
-          let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-          const nl = Math.hypot(nx, ny, nz) || 1;
-          nx /= nl; ny /= nl; nz = Math.abs(nz / nl);
-
-          const diff1 = Math.max(0, nx * lx1 + ny * ly1 + nz * lz1);
-          const diff2 = Math.max(0, nx * lx2 + ny * ly2 + nz * lz2);
-          // Velvet Fresnel rim + anisotropic silk sheen along fold crests
-          const fresnel = Math.pow(1 - nz, 2.2) * 0.42;
-          const spec = Math.pow(Math.max(0, nz * 0.86 + nx * 0.42 + ny * 0.22), 18);
-          const u = x / (CW - 1), v = y / (CH - 1);
-
-          // Fine woven damask pattern + delicate gold hem
-          const brocade = Math.sin(u * Math.PI * 14) * Math.sin(v * Math.PI * 10);
-          const microWeave = ((x + y) & 1) ? 1.015 : 0.985;
-          const goldThread = brocade > 0.78 ? 1 : 0;
-          const isHem = y >= CH - 3;
-
-          let r, g, b;
-          if (isHem || goldThread) {
-            r = 228 + spec * 32; g = 172 + spec * 60; b = 58 + spec * 80;
-          } else {
-            // Deep crimson -> royal plum -> midnight indigo satin
-            r = (168 + Math.sin(u * 3.14) * 52 - v * 46) * microWeave;
-            g = (22 + v * 52 + Math.sin((u + v) * 4.5) * 14) * microWeave;
-            b = (74 + v * 124 + (1 - u) * 32) * microWeave;
-          }
-          const light = 0.28 + diff1 * 0.78 + diff2 * 0.26 + fresnel * 0.45;
-          const fr = Math.min(255, Math.round(r * light + spec * 165 + fresnel * 55));
-          const fg = Math.min(255, Math.round(g * light + spec * 145 + fresnel * 35));
-          const fb = Math.min(255, Math.round(b * light + spec * 185 + fresnel * 95));
-
-          const col = `rgb(${fr},${fg},${fb})`;
-          ctx.fillStyle = col;
-          ctx.strokeStyle = col; // eliminates hairline anti-aliasing seams between fine quads
-          ctx.beginPath();
-          ctx.moveTo(p00.x, p00.y); ctx.lineTo(p10.x, p10.y);
-          ctx.lineTo(p11.x, p11.y); ctx.lineTo(p01.x, p01.y);
-          ctx.closePath();
-          ctx.fill();
-          ctx.stroke();
-        }
-      }
-
-      // Pin rings
-      for (const p of clothPts) {
-        if (!p.pin) continue;
-        ctx.strokeStyle = '#fde68a'; ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.arc(p.x, p.y - 2, 4.5, 0, Math.PI * 2); ctx.stroke();
-      }
-
-      // Crisp blade slice trail when actively cutting
-      if (cutTrail.length > 1) {
-        ctx.save(); ctx.globalCompositeOperation = 'lighter';
-        for (let i = 1; i < cutTrail.length; i++) {
-          const a = cutTrail[i - 1], b = cutTrail[i];
-          ctx.strokeStyle = `rgba(254, 240, 138, ${b.life * 0.85})`;
-          ctx.lineWidth = 1.5 + b.life * 2.5;
-          ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
-        }
-        ctx.restore();
-      }
-
-      // Tear sparks
-      ctx.save(); ctx.globalCompositeOperation = 'lighter';
-      for (const s of clothSparks) {
-        ctx.fillStyle = `rgba(254, 240, 138, ${s.life})`;
-        ctx.beginPath(); ctx.arc(s.x, s.y, 1.8 + s.life * 2.2, 0, Math.PI * 2); ctx.fill();
-      }
-      ctx.restore();
-
-      if (showWire) {
-        ctx.strokeStyle = 'rgba(56, 189, 248, 0.45)'; ctx.lineWidth = 0.8;
-        ctx.beginPath();
-        for (const lk of clothLinks) {
-          if (lk.broken || lk.bend) continue;
-          ctx.moveTo(clothPts[lk.a].x, clothPts[lk.a].y); ctx.lineTo(clothPts[lk.b].x, clothPts[lk.b].y);
-        }
-        ctx.stroke();
-      }
-    }
-
-    // =========================================================================
-    // DEMO 2: COHESIVE METABALL SPH FLUID + CAUSTIC BIOLUMINESCENT OCEAN
-    // =========================================================================
-    const WN = 140, waterH = new Float32Array(WN), waterV = new Float32Array(WN);
-    let sph = [], droplets = [], bubbles = [];
-    const TANK = { x: 750, y: 105, w: 460, h: 335 };
-    // Offscreen metaball iso-surface buffer (1/2 scale for 60fps crisp liquid surface!)
-    const MB_W = 230, MB_H = 168;
-    const mbCanvas = document.createElement('canvas'); mbCanvas.width = MB_W; mbCanvas.height = MB_H;
-    const mbCtx = mbCanvas.getContext('2d', { willReadFrequently: true });
-
-    function initWater() {
-      waterH.fill(0); waterV.fill(0); droplets = [];
-      sph = Array.from({ length: 185 }, (_, i) => ({
-        x: TANK.x + 65 + (i % 17) * 20 + Math.random() * 6,
-        y: TANK.y + 45 + Math.floor(i / 17) * 20,
-        vx: (Math.random() - 0.5) * 2.5, vy: 0, energy: 0
-      }));
-      bubbles = Array.from({ length: 42 }, () => ({
-        x: Math.random() * W, y: 520 + Math.random() * 200, r: 1.5 + Math.random() * 4, spd: 0.5 + Math.random() * 1.4
-      }));
-    }
-    initWater();
-
-    function splashWater(wx, str, emitDrops = true) {
-      const idx = Math.floor((wx / W) * WN);
-      for (let k = -5; k <= 5; k++) {
-        const j = idx + k;
-        if (j >= 1 && j < WN - 1) waterV[j] += str * Math.cos((k / 6) * Math.PI * 0.5);
-      }
-      if (emitDrops && Math.abs(str) > 8) {
-        const cnt = Math.min(18, Math.floor(Math.abs(str) * 0.65));
-        for (let k = 0; k < cnt; k++) {
-          droplets.push({
-            x: wx + (Math.random() - 0.5) * 34, y: 495,
-            vx: (Math.random() - 0.5) * 7.5, vy: -4 - Math.random() * Math.min(12, Math.abs(str) * 0.45),
-            r: 2 + Math.random() * 3.5
-          });
-        }
-      }
-    }
-
-    function stepWater() {
-      for (let i = 0; i < WN; i++) { waterV[i] = (waterV[i] - 0.042 * waterH[i]) * 0.985; waterH[i] += waterV[i]; }
-      const L = new Float32Array(WN), R = new Float32Array(WN);
-      for (let pass = 0; pass < 4; pass++) {
-        for (let i = 0; i < WN; i++) {
-          if (i > 0) { L[i] = 0.24 * (waterH[i] - waterH[i - 1]); waterV[i - 1] += L[i]; }
-          if (i < WN - 1) { R[i] = 0.24 * (waterH[i] - waterH[i + 1]); waterV[i + 1] += R[i]; }
-        }
-        for (let i = 0; i < WN; i++) { if (i > 0) waterH[i - 1] += L[i]; if (i < WN - 1) waterH[i + 1] += R[i]; }
-      }
-      if (mouse.inside && Math.abs(mouse.y - 498) < 60 && Math.hypot(mouse.vx, mouse.vy) > 2.5) {
-        splashWater(mouse.x, Math.max(-22, Math.min(22, mouse.vy * 0.95)), true);
-      }
-      if (Math.random() < 0.035) splashWater(80 + Math.random() * 620, 15, true);
-
-      // Ballistic splash droplets
-      for (let i = droplets.length - 1; i >= 0; i--) {
-        const d = droplets[i]; d.vy += 0.34; d.x += d.vx; d.y += d.vy;
-        if (d.y > 502 && d.vy > 0) { splashWater(d.x, 4.5, false); droplets.splice(i, 1); }
-      }
-      for (const b of bubbles) {
-        b.y -= b.spd; b.x += Math.sin(t * 2 + b.y * 0.04) * 0.4;
-        if (b.y < 510) { b.y = H + 10; b.x = Math.random() * W; }
-      }
-
-      // Fast Spatial-Hash 2D SPH Solver
-      const tiltX = ((parseInt(paramSlider.value, 10) - 50) / 50) * 0.34;
-      const hRad = 30, h2 = hRad * hRad;
-      const grid = new Map();
-      for (let i = 0; i < sph.length; i++) {
-        const p = sph[i];
-        const gx = Math.floor((p.x - TANK.x) / hRad), gy = Math.floor((p.y - TANK.y) / hRad);
-        const key = (gx << 8) ^ gy;
-        let cell = grid.get(key); if (!cell) { cell = []; grid.set(key, cell); }
-        cell.push(i);
-      }
-      for (let i = 0; i < sph.length; i++) {
-        const a = sph[i]; a.vx += tiltX; a.vy += 0.34; a.energy *= 0.94;
-        if (mouse.inside && mouse.x > TANK.x && mouse.x < TANK.x + TANK.w && mouse.y > TANK.y && mouse.y < TANK.y + TANK.h) {
-          const dx = a.x - mouse.x, dy = a.y - mouse.y, d = Math.hypot(dx, dy);
-          if (d < 95 && d > 1) {
-            a.vx += mouse.vx * 0.22 + (dx / d) * 1.1; a.vy += mouse.vy * 0.22 + (dy / d) * 1.1;
-            a.energy = Math.min(1, a.energy + 0.35);
-          }
-        }
-        const gx = Math.floor((a.x - TANK.x) / hRad), gy = Math.floor((a.y - TANK.y) / hRad);
-        for (let ox = -1; ox <= 1; ox++) for (let oy = -1; oy <= 1; oy++) {
-          const cell = grid.get(((gx + ox) << 8) ^ (gy + oy));
-          if (!cell) continue;
-          for (const j of cell) {
-            if (j <= i) continue;
-            const b = sph[j], dx = b.x - a.x, dy = b.y - a.y, d2 = dx * dx + dy * dy;
-            if (d2 < h2 && d2 > 0.01) {
-              const d = Math.sqrt(d2), q = 1 - d / hRad, f = q * q * 0.64, nx = dx / d, ny = dy / d;
-              a.vx -= nx * f; a.vy -= ny * f; b.vx += nx * f; b.vy += ny * f;
-              const dvx = (b.vx - a.vx) * 0.028 * q, dvy = (b.vy - a.vy) * 0.028 * q;
-              a.vx += dvx; a.vy += dvy; b.vx -= dvx; b.vy -= dvy;
-            }
-          }
-        }
-      }
-      for (const p of sph) {
-        const spd = Math.hypot(p.vx, p.vy);
-        if (spd > 4) p.energy = Math.min(1, p.energy + 0.12);
-        p.vx *= 0.992; p.vy *= 0.992; p.x += p.vx; p.y += p.vy;
-        if (p.x < TANK.x + 14) { p.x = TANK.x + 14; p.vx *= -0.55; }
-        if (p.x > TANK.x + TANK.w - 14) { p.x = TANK.x + TANK.w - 14; p.vx *= -0.55; }
-        if (p.y < TANK.y + 14) { p.y = TANK.y + 14; p.vy *= -0.55; }
-        if (p.y > TANK.y + TANK.h - 14) { p.y = TANK.y + TANK.h - 14; p.vy *= -0.45; }
-      }
-    }
-
-    function drawWater() {
-      const neon = auxState.water;
-      const sky = ctx.createLinearGradient(0, 0, 0, H);
-      sky.addColorStop(0, '#040817'); sky.addColorStop(0.55, '#0e1f42'); sky.addColorStop(1, '#051526');
-      ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
-
-      // Aurora Borealis ribbons in sky
-      ctx.save(); ctx.globalCompositeOperation = 'lighter';
-      for (let band = 0; band < 3; band++) {
-        const ag = ctx.createLinearGradient(0, 60, 0, 320);
-        ag.addColorStop(0, 'rgba(0,0,0,0)');
-        ag.addColorStop(0.5, neon ? `rgba(232,121,249,${0.14 - band * 0.03})` : `rgba(52,211,153,${0.16 - band * 0.03})`);
-        ag.addColorStop(1, 'rgba(56,189,248,0)');
-        ctx.fillStyle = ag; ctx.beginPath(); ctx.moveTo(0, 310);
-        for (let x = 0; x <= 740; x += 30) {
-          const y = 135 + band * 26 + Math.sin(x * 0.008 + t * (0.9 + band * 0.25) + band) * 42;
-          ctx.lineTo(x, y);
-        }
-        ctx.lineTo(740, 340); ctx.closePath(); ctx.fill();
-      }
-      ctx.restore();
-
-      // Moon + halo
-      ctx.save(); ctx.shadowColor = neon ? 'rgba(232,121,249,0.9)' : 'rgba(186,230,253,0.9)'; ctx.shadowBlur = 46;
-      ctx.fillStyle = '#f8fafc'; ctx.beginPath(); ctx.arc(260, 155, 44, 0, Math.PI * 2); ctx.fill(); ctx.restore();
-
-      // Crystal SPH Vessel + TRUE METABALL ISO-SURFACE RENDER
-      ctx.save();
-      ctx.fillStyle = 'rgba(8, 15, 32, 0.72)'; ctx.strokeStyle = neon ? 'rgba(232,121,249,0.55)' : 'rgba(125,211,252,0.55)'; ctx.lineWidth = 2.5;
-      ctx.beginPath(); ctx.roundRect(TANK.x, TANK.y, TANK.w, TANK.h, 20); ctx.fill(); ctx.stroke();
-
-      if (!showWire) {
-        mbCtx.clearRect(0, 0, MB_W, MB_H);
-        mbCtx.globalCompositeOperation = 'lighter';
-        for (const p of sph) {
-          const mx = (p.x - TANK.x) * 0.5, my = (p.y - TANK.y) * 0.5;
-          const rad = 16;
-          const g = mbCtx.createRadialGradient(mx, my, 1, mx, my, rad);
-          g.addColorStop(0, 'rgba(255,255,255,0.9)'); g.addColorStop(0.55, 'rgba(180,220,255,0.42)'); g.addColorStop(1, 'rgba(0,0,0,0)');
-          mbCtx.fillStyle = g; mbCtx.beginPath(); mbCtx.arc(mx, my, rad, 0, Math.PI * 2); mbCtx.fill();
-        }
-        const img = mbCtx.getImageData(0, 0, MB_W, MB_H), d = img.data;
-        for (let k = 0; k < d.length; k += 4) {
-          const a = d[k + 3];
-          if (a < 115) { d[k + 3] = 0; }
-          else if (a < 155) {
-            // Crisp glossy rim highlight!
-            d[k] = neon ? 255 : 210; d[k + 1] = neon ? 200 : 248; d[k + 2] = 255; d[k + 3] = 245;
-          } else {
-            const core = Math.min(1, (a - 155) / 100);
-            if (neon) {
-              d[k] = Math.round(140 + core * 115); d[k + 1] = Math.round(40 + core * 150); d[k + 2] = Math.round(235 + core * 20); d[k + 3] = 235;
-            } else {
-              d[k] = Math.round(14 + core * 110); d[k + 1] = Math.round(155 + core * 88); d[k + 2] = Math.round(230 + core * 25); d[k + 3] = 232;
-            }
-          }
-        }
-        mbCtx.putImageData(img, 0, 0);
-        ctx.save(); ctx.beginPath(); ctx.roundRect(TANK.x + 2, TANK.y + 2, TANK.w - 4, TANK.h - 4, 18); ctx.clip();
-        ctx.drawImage(mbCanvas, TANK.x, TANK.y, TANK.w, TANK.h);
-        // Specular glass reflection streak
-        ctx.fillStyle = 'rgba(255,255,255,0.06)';
-        ctx.beginPath(); ctx.moveTo(TANK.x + 24, TANK.y); ctx.lineTo(TANK.x + 88, TANK.y); ctx.lineTo(TANK.x + 36, TANK.y + TANK.h); ctx.lineTo(TANK.x - 16, TANK.y + TANK.h); ctx.fill();
-        ctx.restore();
-      } else {
-        for (const p of sph) {
-          ctx.fillStyle = '#38bdf8'; ctx.beginPath(); ctx.arc(p.x, p.y, 4, 0, Math.PI * 2); ctx.fill();
-        }
-      }
-      ctx.fillStyle = 'rgba(226,232,240,0.88)'; ctx.font = '600 12.5px Inter, sans-serif';
-      ctx.fillText('2D SPH METABALL ISO-SURFACE · 185 PARTICLES', TANK.x + 16, TANK.y + 26);
-      ctx.restore();
-
-      // Background parallax wave crest
-      const baseY = 500;
-      ctx.fillStyle = neon ? 'rgba(139, 92, 246, 0.34)' : 'rgba(14, 116, 144, 0.42)';
-      ctx.beginPath(); ctx.moveTo(0, H);
-      for (let i = 0; i < WN; i++) {
-        const x = (i / (WN - 1)) * W;
-        ctx.lineTo(x, baseY - 12 + Math.sin(x * 0.015 + t * 2.4) * 9 - waterH[i] * 0.35);
-      }
-      ctx.lineTo(W, H); ctx.closePath(); ctx.fill();
-
-      // Main interactive 1D Shallow-Water body with Underwater Caustics
-      ctx.save();
-      ctx.beginPath(); ctx.moveTo(0, H);
-      for (let i = 0; i < WN; i++) ctx.lineTo((i / (WN - 1)) * W, baseY + waterH[i]);
-      ctx.lineTo(W, H); ctx.closePath();
-      const wg = ctx.createLinearGradient(0, baseY - 15, 0, H);
-      wg.addColorStop(0, neon ? 'rgba(217,70,239,0.78)' : 'rgba(56,189,248,0.78)');
-      wg.addColorStop(0.35, neon ? 'rgba(79,70,229,0.86)' : 'rgba(12,110,152,0.88)');
-      wg.addColorStop(1, 'rgba(5,16,38,0.98)');
-      ctx.fillStyle = wg; ctx.fill();
-      ctx.clip();
-
-      // Underwater caustic light shafts + moon shimmer reflection
-      ctx.globalCompositeOperation = 'lighter';
-      for (let i = 0; i < 12; i++) {
-        const cx = 80 + i * 105 + Math.sin(t * 1.4 + i * 1.7) * 28;
-        const cg = ctx.createLinearGradient(cx, baseY, cx + 45, H);
-        cg.addColorStop(0, neon ? 'rgba(240,171,252,0.22)' : 'rgba(125,211,252,0.24)');
-        cg.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.fillStyle = cg;
-        ctx.beginPath(); ctx.moveTo(cx - 18, baseY - 20); ctx.lineTo(cx + 18, baseY - 20); ctx.lineTo(cx + 75, H); ctx.lineTo(cx + 5, H); ctx.closePath(); ctx.fill();
-      }
-      // Rising bubbles
-      for (const b of bubbles) {
-        ctx.strokeStyle = 'rgba(224,242,254,0.45)'; ctx.lineWidth = 1.2;
-        ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2); ctx.stroke();
-      }
-      ctx.restore();
-
-      // Glowing bioluminescent water crest line
-      ctx.save(); ctx.shadowColor = neon ? '#f0abfc' : '#7dd3fc'; ctx.shadowBlur = 14;
-      ctx.strokeStyle = '#f0f9ff'; ctx.lineWidth = 3;
-      ctx.beginPath();
-      for (let i = 0; i < WN; i++) {
-        const x = (i / (WN - 1)) * W, y = baseY + waterH[i];
-        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-      }
-      ctx.stroke(); ctx.restore();
-
-      // Flying ballistic splash droplets
-      ctx.save(); ctx.globalCompositeOperation = 'lighter';
-      for (const d of droplets) {
-        ctx.fillStyle = neon ? '#f5d0fe' : '#bae6fd';
-        ctx.beginPath(); ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2); ctx.fill();
-      }
-      ctx.restore();
-
-      if (showWire) {
-        ctx.strokeStyle = 'rgba(250,204,21,0.75)'; ctx.lineWidth = 1;
-        for (let i = 0; i < WN; i += 3) {
-          const x = (i / (WN - 1)) * W;
-          ctx.beginPath(); ctx.moveTo(x, baseY + waterH[i]); ctx.lineTo(x, baseY + 55); ctx.stroke();
-        }
-      }
-    }
-
-    // =========================================================================
-    // DEMO 3: 2.5D MULTIVERSE STENCIL PORTAL + GOD RAYS + CURL RIBBONS
-    // =========================================================================
-    let curlRibbons = [], shockwaves = [], shards = [];
-    let burstEnergy = 0;
-    function initPortal() {
-      curlRibbons = Array.from({ length: 240 }, () => {
-        const px = 640 + (Math.random() - 0.5) * 680, py = 360 + (Math.random() - 0.5) * 440;
-        return { x: px, y: py, pts: [[px, py]], life: Math.random(), hue: 185 + Math.random() * 110 };
-      });
-      shards = Array.from({ length: 22 }, (_, i) => ({
-        ang: (i / 22) * Math.PI * 2, rad: 210 + (i % 4) * 58, yOff: (Math.random() - 0.5) * 260,
-        spd: 0.35 + (i % 3) * 0.22, sz: 10 + (i % 4) * 6
-      }));
-      shockwaves = [];
-    }
-    initPortal();
-
-    function stepGodRays() {
-      burstEnergy *= 0.93;
-      for (const r of curlRibbons) {
-        const ang = Math.sin(r.x * 0.0055 + t * 0.85) * 3.2 + Math.cos(r.y * 0.0055 - t * 0.75) * 3.2;
-        const spd = 2.8 + burstEnergy * 8.5;
-        r.x += Math.cos(ang) * spd; r.y += Math.sin(ang) * spd - 0.35;
-        r.pts.push([r.x, r.y]); if (r.pts.length > 9) r.pts.shift();
-        r.life -= 0.006;
-        if (r.life <= 0 || r.x < -30 || r.x > W + 30 || r.y < -30 || r.y > H + 30) {
-          const a = Math.random() * Math.PI * 2, rad = 110 + Math.random() * 210;
-          r.x = 640 + Math.cos(a) * rad; r.y = 360 + Math.sin(a) * rad * 0.85;
-          r.pts = [[r.x, r.y]]; r.life = 0.75 + Math.random() * 0.25;
-        }
-      }
-      for (let i = shockwaves.length - 1; i >= 0; i--) {
-        const s = shockwaves[i]; s.r += 14; s.a *= 0.92;
-        if (s.a < 0.02) shockwaves.splice(i, 1);
-      }
-    }
-
-    function drawShard3D(x, y, s, cyber) {
-      ctx.save(); ctx.translate(x, y); ctx.rotate(t * 0.8 + s);
-      const g = ctx.createLinearGradient(-s, -s * 1.4, s, s * 1.4);
-      g.addColorStop(0, cyber ? '#f472b6' : '#fef08a'); g.addColorStop(1, cyber ? '#4f46e5' : '#0284c7');
-      ctx.fillStyle = g;
-      ctx.beginPath(); ctx.moveTo(0, -s * 1.6); ctx.lineTo(s, 0); ctx.lineTo(0, s * 1.6); ctx.lineTo(-s, 0); ctx.closePath(); ctx.fill();
-      ctx.strokeStyle = 'rgba(255,255,255,0.65)'; ctx.lineWidth = 1; ctx.stroke();
-      ctx.restore();
-    }
-
-    function drawGodRays() {
-      const cyber = auxState.godrays;
-      const mx = mouse.inside ? (mouse.x / W - 0.5) * 2 : Math.sin(t * 0.65) * 0.65;
-      const my = mouse.inside ? (mouse.y / H - 0.5) * 2 : Math.cos(t * 0.5) * 0.35;
-      const rayStr = 0.14 + (parseInt(paramSlider.value, 10) / 100) * 0.32;
-
-      const bg = ctx.createRadialGradient(640, 360, 40, 640, 360, 760);
-      bg.addColorStop(0, cyber ? '#270b3b' : '#1b164e'); bg.addColorStop(0.6, '#0b0e24'); bg.addColorStop(1, '#04060f');
-      ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
-
-      const cx = 640 + mx * 40, cy = 360 + my * 24;
-      const yaw = mx * 0.65 + Math.sin(t * 0.85) * 0.22;
-      const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
-
-      // 1. Volumetric God Rays streaming OUT of the portal
-      ctx.save(); ctx.globalCompositeOperation = 'lighter';
-      for (let i = 0; i < 14; i++) {
-        const a = (i / 14) * Math.PI * 2 + t * 0.18;
-        const len = 520 + Math.sin(t * 2 + i) * 140 + burstEnergy * 240;
-        const sp = 0.055;
-        const g = ctx.createLinearGradient(cx, cy, cx + Math.cos(a) * len, cy + Math.sin(a) * len);
-        g.addColorStop(0, cyber ? `rgba(244,114,182,${rayStr})` : `rgba(254,240,138,${rayStr})`);
-        g.addColorStop(0.5, cyber ? `rgba(99,102,241,${rayStr * 0.45})` : `rgba(56,189,248,${rayStr * 0.48})`);
-        g.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(cx, cy);
-        ctx.lineTo(cx + Math.cos(a - sp) * len, cy + Math.sin(a - sp) * len);
-        ctx.lineTo(cx + Math.cos(a + sp) * len, cy + Math.sin(a + sp) * len);
-        ctx.closePath(); ctx.fill();
-      }
-      ctx.restore();
-
-      // 2. Z-Sorted Back Shards
-      for (const sh of shards) {
-        const a = sh.ang + t * sh.spd;
-        const z = Math.sin(a) * sh.rad;
-        if (z >= 0) continue;
-        const sc = 560 / (560 - z);
-        drawShard3D(cx + Math.cos(a) * sh.rad * sc, cy + sh.yOff * sc, sh.sz * sc, cyber);
-      }
-
-      // 3. 2.5D Perspective Stencil-Clipped Multiverse Portal
-      ctx.save(); ctx.translate(cx, cy); ctx.scale(cosY, 1);
-      ctx.save();
-      ctx.beginPath(); ctx.ellipse(0, 0, 146, 198, 0, 0, Math.PI * 2); ctx.clip();
-      // Parallel World inside the Stencil Mask (with parallax shift!)
-      const pSky = ctx.createLinearGradient(0, -210, 0, 210);
-      if (cyber) {
-        pSky.addColorStop(0, '#090422'); pSky.addColorStop(0.5, '#7e22ce'); pSky.addColorStop(1, '#ec4899');
-      } else {
-        pSky.addColorStop(0, '#090c2e'); pSky.addColorStop(0.45, '#3b248c'); pSky.addColorStop(0.8, '#0284c7'); pSky.addColorStop(1, '#0f172a');
-      }
-      ctx.fillStyle = pSky; ctx.fillRect(-180, -220, 360, 440);
-      // Parallax inner sun/nebula
-      const px = -mx * 55, py = -my * 35;
-      ctx.save(); ctx.globalCompositeOperation = 'lighter';
-      const orb = ctx.createRadialGradient(px, -45 + py, 6, px, -45 + py, 130);
-      orb.addColorStop(0, '#ffffff'); orb.addColorStop(0.3, cyber ? '#f472b6' : '#fef08a'); orb.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = orb; ctx.beginPath(); ctx.arc(px, -45 + py, 130, 0, Math.PI * 2); ctx.fill();
-      ctx.restore();
-      // Parallax alien mountains inside portal
-      ctx.fillStyle = cyber ? '#1e1b4b' : '#0f294a';
-      ctx.beginPath(); ctx.moveTo(-180, 220); ctx.lineTo(-140 + px * 0.5, 45); ctx.lineTo(-40 + px * 0.5, 110);
-      ctx.lineTo(55 + px * 0.5, 25); ctx.lineTo(175 + px * 0.5, 115); ctx.lineTo(180, 220); ctx.fill();
-      // Sweeping prismatic light band
-      const sx = -240 + ((t * 175) % 480);
-      ctx.fillStyle = 'rgba(255,255,255,0.34)';
-      ctx.beginPath(); ctx.moveTo(sx - 28, -220); ctx.lineTo(sx + 28, -220); ctx.lineTo(sx - 45, 220); ctx.lineTo(sx - 100, 220); ctx.closePath(); ctx.fill();
-      ctx.restore();
-
-      // 4. Multi-Ring Ornate Astrolabe Frame (EvenOdd Ring + Rotating Runes)
-      ctx.save(); ctx.shadowColor = cyber ? 'rgba(236,72,153,0.9)' : 'rgba(251,191,36,0.9)'; ctx.shadowBlur = 32;
-      const fg = ctx.createLinearGradient(-160, -210, 160, 210);
-      fg.addColorStop(0, cyber ? '#f9a8d4' : '#fef08a'); fg.addColorStop(0.5, cyber ? '#9333ea' : '#d97706'); fg.addColorStop(1, '#1e1b4b');
-      ctx.fillStyle = fg;
-      ctx.beginPath();
-      ctx.ellipse(0, 0, 174, 226, 0, 0, Math.PI * 2);
-      ctx.ellipse(0, 0, 145, 197, 0, 0, Math.PI * 2, true);
-      ctx.fill('evenodd');
-      // Outer counter-rotating arcane dial ticks
-      ctx.strokeStyle = cyber ? 'rgba(56,189,248,0.85)' : 'rgba(254,240,138,0.85)'; ctx.lineWidth = 2;
-      for (let i = 0; i < 24; i++) {
-        const a = (i / 24) * Math.PI * 2 + t * 0.5;
-        ctx.beginPath();
-        ctx.moveTo(Math.cos(a) * 182, Math.sin(a) * 234);
-        ctx.lineTo(Math.cos(a) * 198, Math.sin(a) * 252);
-        ctx.stroke();
-      }
-      ctx.restore();
-      if (showWire) {
-        ctx.strokeStyle = '#38bdf8'; ctx.setLineDash([6, 4]); ctx.lineWidth = 2;
-        ctx.beginPath(); ctx.ellipse(0, 0, 146, 198, 0, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
-      }
-      ctx.restore();
-
-      // 5. Z-Sorted Front Shards
-      for (const sh of shards) {
-        const a = sh.ang + t * sh.spd;
-        const z = Math.sin(a) * sh.rad;
-        if (z < 0) continue;
-        const sc = 560 / (560 - z);
-        drawShard3D(cx + Math.cos(a) * sh.rad * sc, cy + sh.yOff * sc, sh.sz * sc, cyber);
-      }
-
-      // 6. 240 Curl-Noise Glowing Energy Ribbons + Dimensional Shockwaves
-      ctx.save(); ctx.globalCompositeOperation = 'lighter';
-      for (const r of curlRibbons) {
-        if (r.pts.length < 2) continue;
-        ctx.strokeStyle = cyber ? `hsla(${r.hue + 80},95%,72%,${r.life * 0.85})` : `hsla(${r.hue},95%,74%,${r.life * 0.85})`;
-        ctx.lineWidth = 1.5 + r.life * 2.5; ctx.lineCap = 'round';
-        ctx.beginPath();
-        for (let k = 0; k < r.pts.length; k++) { if (k === 0) ctx.moveTo(r.pts[k][0], r.pts[k][1]); else ctx.lineTo(r.pts[k][0], r.pts[k][1]); }
-        ctx.stroke();
-      }
-      for (const s of shockwaves) {
-        ctx.strokeStyle = `rgba(254,240,138,${s.a})`; ctx.lineWidth = 4;
-        ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.stroke();
-      }
-      ctx.restore();
-    }
-
-    // =========================================================================
-    // DEMO 4: DUAL CYBERNETIC MECHA IK ARMS + FACETED NEON CRYSTALS
-    // =========================================================================
-    let bodies = [], impactRings = [], sparks4 = [];
-    function spawnGem(x, y) {
-      if (bodies.length > 44) bodies.shift();
-      bodies.push({
-        x, y, vx: (Math.random() - 0.5) * 8, vy: -2 - Math.random() * 5,
-        r: 18 + Math.random() * 14, rot: Math.random() * 6, vrot: (Math.random() - 0.5) * 0.14,
-        sides: Math.random() < 0.5 ? 6 : 5, hue: [190, 215, 275, 325, 42][Math.floor(Math.random() * 5)],
-        trail: []
-      });
-    }
-    function initPhysics() {
-      bodies = []; impactRings = []; sparks4 = [];
-      for (let i = 0; i < 24; i++) spawnGem(340 + (i % 8) * 82, 120 + Math.floor(i / 8) * 72);
-    }
-    initPhysics();
-
-    function solveTwoBoneIK(sx, sy, tx, ty, l1, l2, flip = 1) {
-      const dx = tx - sx, dy = ty - sy, dist = Math.max(18, Math.min(l1 + l2 - 1, Math.hypot(dx, dy)));
-      const base = Math.atan2(dy, dx), cosA = (l1 * l1 + dist * dist - l2 * l2) / (2 * l1 * dist);
-      const j1 = base - flip * Math.acos(Math.max(-1, Math.min(1, cosA)));
-      return { ex: sx + Math.cos(j1) * l1, ey: sy + Math.sin(j1) * l1, hx: sx + Math.cos(base) * dist, hy: sy + Math.sin(base) * dist };
-    }
-
-    function emitImpact(x, y, hue) {
-      impactRings.push({ x, y, r: 6, a: 0.9, hue });
-      for (let k = 0; k < 5; k++) sparks4.push({ x, y, vx: (Math.random() - 0.5) * 7, vy: (Math.random() - 0.5) * 7, life: 1, hue });
-    }
-
-    function stepPhysics() {
-      const grav = 0.12 + (parseInt(paramSlider.value, 10) / 100) * 0.65;
-      for (let i = 0; i < bodies.length; i++) {
-        const a = bodies[i];
-        a.vy += grav; a.x += a.vx; a.y += a.vy; a.rot += a.vrot;
-        a.trail.push([a.x, a.y]); if (a.trail.length > 7) a.trail.shift();
-        if (a.y + a.r > 642) {
-          if (Math.abs(a.vy) > 5) emitImpact(a.x, 642, a.hue);
-          a.y = 642 - a.r; a.vy *= -0.74; a.vx *= 0.96; a.vrot = a.vx * 0.032;
-        }
-        if (a.y - a.r < 68) { a.y = 68 + a.r; a.vy *= -0.7; }
-        if (a.x - a.r < 85) { a.x = 85 + a.r; a.vx *= -0.78; }
-        if (a.x + a.r > W - 85) { a.x = W - 85 - a.r; a.vx *= -0.78; }
-        for (let j = i + 1; j < bodies.length; j++) {
-          const b = bodies[j], dx = b.x - a.x, dy = b.y - a.y, dist = Math.hypot(dx, dy) || 0.01, minD = a.r + b.r;
-          if (dist < minD) {
-            const nx = dx / dist, ny = dy / dist, ov = (minD - dist) * 0.5;
-            a.x -= nx * ov; a.y -= ny * ov; b.x += nx * ov; b.y += ny * ov;
-            const vn = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
-            if (vn < 0) {
-              if (vn < -4.5) emitImpact((a.x + b.x) * 0.5, (a.y + b.y) * 0.5, a.hue);
-              const imp = -0.84 * vn;
-              a.vx -= nx * imp; a.vy -= ny * imp; b.vx += nx * imp; b.vy += ny * imp;
-            }
-          }
-        }
-      }
-      for (let i = impactRings.length - 1; i >= 0; i--) { impactRings[i].r += 4.2; impactRings[i].a *= 0.87; if (impactRings[i].a < 0.03) impactRings.splice(i, 1); }
-      for (let i = sparks4.length - 1; i >= 0; i--) { const s = sparks4[i]; s.x += s.vx; s.y += s.vy; s.life -= 0.04; if (s.life <= 0) sparks4.splice(i, 1); }
-    }
-
-    function drawMechaArm(sx, sy, ik, accent) {
-      ctx.save(); ctx.lineCap = 'round';
-      // Outer metallic casing
-      ctx.strokeStyle = '#1e293b'; ctx.lineWidth = 30;
-      ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ik.ex, ik.ey); ctx.stroke();
-      ctx.lineWidth = 22; ctx.beginPath(); ctx.moveTo(ik.ex, ik.ey); ctx.lineTo(ik.hx, ik.hy); ctx.stroke();
-      // Glowing energy conduit
-      ctx.shadowColor = accent; ctx.shadowBlur = 16;
-      ctx.strokeStyle = accent; ctx.lineWidth = 5;
-      ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ik.ex, ik.ey); ctx.lineTo(ik.hx, ik.hy); ctx.stroke();
-      // Articulated 3-finger claw
-      const ang = Math.atan2(ik.hy - ik.ey, ik.hx - ik.ex);
-      const spread = mouse.down ? 0.34 : 0.62;
-      ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 4;
-      for (const sgn of [-1, 1]) {
-        ctx.beginPath(); ctx.moveTo(ik.hx, ik.hy);
-        ctx.lineTo(ik.hx + Math.cos(ang + sgn * spread) * 26, ik.hy + Math.sin(ang + sgn * spread) * 26);
-        ctx.stroke();
-      }
-      // Joints
-      for (const [jx, jy, r, col] of [[sx, sy, 16, '#f59e0b'], [ik.ex, ik.ey, 13, '#f8fafc'], [ik.hx, ik.hy, 10, accent]]) {
-        ctx.fillStyle = col; ctx.beginPath(); ctx.arc(jx, jy, r, 0, Math.PI * 2); ctx.fill();
-      }
-      if (showWire) {
-        ctx.strokeStyle = '#facc15'; ctx.lineWidth = 2; ctx.setLineDash([5, 4]);
-        ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ik.ex, ik.ey); ctx.lineTo(ik.hx, ik.hy); ctx.stroke(); ctx.setLineDash([]);
-      }
-      ctx.restore();
-    }
-
-    function drawPhysics() {
-      const bg = ctx.createRadialGradient(640, 360, 40, 640, 360, 740);
-      bg.addColorStop(0, '#121833'); bg.addColorStop(1, '#060812');
-      ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
-
-      // Perspective cyber floor grid
-      ctx.strokeStyle = 'rgba(99,102,241,0.16)'; ctx.lineWidth = 1;
-      for (let x = 85; x <= W - 85; x += 65) { ctx.beginPath(); ctx.moveTo(x, 642); ctx.lineTo(640 + (x - 640) * 1.35, H); ctx.stroke(); }
-      ctx.strokeStyle = 'rgba(56,189,248,0.45)'; ctx.lineWidth = 2; ctx.strokeRect(85, 68, W - 170, 574);
-
-      const tx = mouse.inside ? mouse.x : 640 + Math.cos(t * 1.35) * 260;
-      const ty = mouse.inside ? mouse.y : 340 + Math.sin(t * 2.1) * 145;
-      const ikL = solveTwoBoneIK(120, 360, tx, ty, 275, 255, 1);
-      const ikR = solveTwoBoneIK(W - 120, 360, tx, ty, 275, 255, -1);
-
-      // Tractor beam or repulsion force from both claws
-      const attract = auxState.physics || mouse.down;
-      for (const ik of [ikL, ikR]) {
-        for (const b of bodies) {
-          const dx = b.x - ik.hx, dy = b.y - ik.hy, d = Math.hypot(dx, dy) || 1;
-          if (attract && d < 220) {
-            b.vx -= (dx / d) * 0.72; b.vy -= (dy / d) * 0.72;
-          } else if (d < b.r + 36) {
-            b.vx += (dx / d) * 3.8; b.vy += (dy / d) * 3.8 - 1.4;
-          }
-        }
-      }
-
-      // Draw faceted neon crystals + motion trails
-      for (const b of bodies) {
-        if (b.trail.length > 2) {
-          ctx.strokeStyle = `hsla(${b.hue},92%,65%,0.24)`; ctx.lineWidth = b.r * 0.45; ctx.lineCap = 'round';
-          ctx.beginPath();
-          for (let k = 0; k < b.trail.length; k++) { if (k === 0) ctx.moveTo(b.trail[k][0], b.trail[k][1]); else ctx.lineTo(b.trail[k][0], b.trail[k][1]); }
-          ctx.stroke();
-        }
-        ctx.save(); ctx.translate(b.x, b.y); ctx.rotate(b.rot);
-        const g = ctx.createRadialGradient(-b.r * 0.3, -b.r * 0.3, 2, 0, 0, b.r);
-        g.addColorStop(0, `hsl(${b.hue},100%,86%)`); g.addColorStop(0.55, `hsl(${b.hue},90%,52%)`); g.addColorStop(1, `hsl(${b.hue},88%,24%)`);
-        ctx.fillStyle = g; ctx.beginPath();
-        for (let s = 0; s < b.sides; s++) {
-          const a = (s / b.sides) * Math.PI * 2;
-          if (s === 0) ctx.moveTo(Math.cos(a) * b.r, Math.sin(a) * b.r); else ctx.lineTo(Math.cos(a) * b.r, Math.sin(a) * b.r);
-        }
-        ctx.closePath(); ctx.fill();
-        // Inner specular crystal facet
-        ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 1.4; ctx.stroke();
-        ctx.fillStyle = 'rgba(255,255,255,0.28)';
-        ctx.beginPath(); ctx.moveTo(0, -b.r * 0.55); ctx.lineTo(b.r * 0.45, 0); ctx.lineTo(0, b.r * 0.55); ctx.lineTo(-b.r * 0.45, 0); ctx.closePath(); ctx.fill();
-        ctx.restore();
-      }
-
-      // Impact shockwaves + sparks
-      ctx.save(); ctx.globalCompositeOperation = 'lighter';
-      for (const r of impactRings) {
-        ctx.strokeStyle = `hsla(${r.hue},95%,75%,${r.a})`; ctx.lineWidth = 2.5;
-        ctx.beginPath(); ctx.arc(r.x, r.y, r.r, 0, Math.PI * 2); ctx.stroke();
-      }
-      for (const s of sparks4) {
-        ctx.fillStyle = `hsla(${s.hue},100%,82%,${s.life})`;
-        ctx.beginPath(); ctx.arc(s.x, s.y, 2.5, 0, Math.PI * 2); ctx.fill();
-      }
-      if (attract) {
-        const g = ctx.createRadialGradient(tx, ty, 4, tx, ty, 95);
-        g.addColorStop(0, 'rgba(56,189,248,0.45)'); g.addColorStop(1, 'rgba(99,102,241,0)');
-        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(tx, ty, 95, 0, Math.PI * 2); ctx.fill();
-      }
-      ctx.restore();
-
-      drawMechaArm(120, 360, ikL, '#38bdf8');
-      drawMechaArm(W - 120, 360, ikR, '#f472b6');
-    }
-
-    // =========================================================================
-    // DEMO 5: 3-LAYER IRIDESCENT 32-NODE BEZIER MORPH + CALLIGRAPHIC RIBBONS
-    // =========================================================================
-    let morphOverride = 0;
-    const trailA = [], trailB = [];
-    function morphPt(si, i, n) {
-      const a = (i / n) * Math.PI * 2;
-      if (si === 0) { const r = 135 + Math.cos(a * 6) * 58 + Math.sin(a * 12) * 14; return [Math.cos(a) * r, Math.sin(a) * r]; } // Sacred Lotus
-      if (si === 1) { const r = i % 2 === 0 ? 195 : 74; return [Math.cos(a) * r, Math.sin(a) * r]; } // Celestial Starburst
-      if (si === 2) { const r = 128 + Math.sin(a * 2) * 74 + Math.cos(a * 4) * 32; return [Math.cos(a) * r * 1.25, Math.sin(a) * r * 0.82]; } // Phoenix Wings
-      if (si === 3) { const r = 140 + Math.sin(a * 3) * 48 + Math.cos(a * 5) * 36; return [Math.cos(a) * r, Math.sin(a) * r]; } // Jellyfish Crown
-      const r = 148 + Math.cos(a * 8) * 42 * Math.sin(a * 2); return [Math.cos(a) * r, Math.sin(a) * r]; // Quantum Mandala
-    }
-
-    function drawClosedBezier(pts) {
-      const N = pts.length;
-      ctx.beginPath();
-      for (let i = 0; i < N; i++) {
-        const p0 = pts[(i - 1 + N) % N], p1 = pts[i], p2 = pts[(i + 1) % N], p3 = pts[(i + 2) % N];
-        if (i === 0) ctx.moveTo(p1[0], p1[1]);
-        ctx.bezierCurveTo(
-          p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6,
-          p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6,
-          p2[0], p2[1]
-        );
-      }
-      ctx.closePath();
-    }
-
-    function drawMorph() {
-      const bg = ctx.createRadialGradient(640, 360, 30, 640, 360, 720);
-      bg.addColorStop(0, '#1c1444'); bg.addColorStop(0.6, '#0b0c20'); bg.addColorStop(1, '#04060d');
-      ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
-
-      const spd = 0.25 + (parseInt(paramSlider.value, 10) / 100) * 1.1;
-      const N = 32;
-      const hueBase = (t * 28) % 360;
-
-      // 3 nested phase-delayed iridescent morphing vector layers
-      const layerSpecs = [
-        { scale: 1.24, delay: 0.32, alpha: 0.28, rot: -t * 0.22 },
-        { scale: 1.06, delay: 0.16, alpha: 0.45, rot: t * 0.18 },
-        { scale: 0.92, delay: 0.0, alpha: 0.96, rot: t * 0.08 }
-      ];
-      let frontPts = null;
-      for (let li = 0; li < layerSpecs.length; li++) {
-        const sp = layerSpecs[li];
-        const phase = (t * spd + morphOverride - sp.delay + 50) % 5;
-        const i0 = Math.floor(phase), i1 = (i0 + 1) % 5, f = phase - i0;
-        const ease = f < 0.5 ? 4 * f * f * f : 1 - Math.pow(-2 * f + 2, 3) / 2;
-        const pts = [];
-        for (let i = 0; i < N; i++) {
-          const a = morphPt(i0, i, N), b = morphPt(i1, i, N);
-          const lx = (a[0] + (b[0] - a[0]) * ease) * sp.scale;
-          const ly = (a[1] + (b[1] - a[1]) * ease) * sp.scale;
-          const cr = Math.cos(sp.rot), sr = Math.sin(sp.rot);
-          pts.push([640 + lx * cr - ly * sr, 360 + lx * sr + ly * cr]);
-        }
-        if (li === 2) frontPts = pts;
-        ctx.save();
-        ctx.globalAlpha = sp.alpha;
-        ctx.shadowColor = `hsla(${(hueBase + li * 55) % 360}, 95%, 65%, 0.75)`; ctx.shadowBlur = 32;
-        const g = ctx.createLinearGradient(440, 160, 840, 560);
-        g.addColorStop(0, `hsl(${(hueBase + li * 40) % 360}, 95%, 62%)`);
-        g.addColorStop(0.5, `hsl(${(hueBase + 65 + li * 40) % 360}, 92%, 64%)`);
-        g.addColorStop(1, `hsl(${(hueBase + 135 + li * 40) % 360}, 95%, 68%)`);
-        ctx.fillStyle = g;
-        drawClosedBezier(pts);
-        if (li === 2) {
-          // EvenOdd inner glowing star aperture cutout!
-          ctx.moveTo(640 + 48, 360);
-          ctx.arc(640, 360, 48 + Math.sin(t * 3) * 8, 0, Math.PI * 2, true);
-          ctx.fill('evenodd');
-        } else {
-          ctx.fill();
-        }
-        ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.lineWidth = 1.6; ctx.stroke();
-        ctx.restore();
-      }
-
-      // Dual Calligraphic Tapered Brush Ribbons
-      const rx = mouse.inside ? mouse.x : 640 + Math.cos(t * 2.1) * 320;
-      const ry = mouse.inside ? mouse.y : 360 + Math.sin(t * 3.15) * 190;
-      trailA.push([rx, ry]); if (trailA.length > 48) trailA.shift();
-      if (auxState.morph) {
-        trailB.push([640 + Math.sin(t * 1.85) * 340, 360 + Math.cos(t * 2.7) * 205]);
-        if (trailB.length > 44) trailB.shift();
-      } else { trailB.length = 0; }
-
-      ctx.save(); ctx.globalCompositeOperation = 'lighter';
-      for (const [tr, hue] of [[trailA, 48], [trailB, 195]]) {
-        for (let i = 1; i < tr.length; i++) {
-          const u = i / tr.length, w = Math.sin(u * Math.PI) * 18;
-          ctx.strokeStyle = `hsla(${(hue + u * 60) % 360}, 98%, 74%, ${u * 0.85})`;
-          ctx.lineWidth = w; ctx.lineCap = 'round';
-          ctx.beginPath(); ctx.moveTo(tr[i - 1][0], tr[i - 1][1]); ctx.lineTo(tr[i][0], tr[i][1]); ctx.stroke();
-          ctx.strokeStyle = `rgba(255,255,255,${u * 0.9})`; ctx.lineWidth = w * 0.32;
-          ctx.beginPath(); ctx.moveTo(tr[i - 1][0], tr[i - 1][1]); ctx.lineTo(tr[i][0], tr[i][1]); ctx.stroke();
-        }
-      }
-      ctx.restore();
-
-      if (showWire && frontPts) {
-        for (let i = 0; i < N; i++) {
-          const p0 = frontPts[(i - 1 + N) % N], p1 = frontPts[i], p2 = frontPts[(i + 1) % N];
-          const hx = p1[0] + (p2[0] - p0[0]) / 6, hy = p1[1] + (p2[1] - p0[1]) / 6;
-          ctx.strokeStyle = 'rgba(250,204,21,0.55)'; ctx.lineWidth = 1;
-          ctx.beginPath(); ctx.moveTo(p1[0], p1[1]); ctx.lineTo(hx, hy); ctx.stroke();
-          ctx.fillStyle = '#38bdf8'; ctx.beginPath(); ctx.arc(p1[0], p1[1], 3.8, 0, Math.PI * 2); ctx.fill();
-          ctx.fillStyle = '#facc15'; ctx.beginPath(); ctx.arc(hx, hy, 2.2, 0, Math.PI * 2); ctx.fill();
-        }
-      }
-    }
-
-    function onStageClick() {
-      if (activeDemo === 'water') splashWater(mouse.x, 30, true);
-      else if (activeDemo === 'physics') spawnGem(mouse.x, mouse.y);
-      else if (activeDemo === 'godrays') { burstEnergy = 1.5; shockwaves.push({ x: mouse.x, y: mouse.y, r: 10, a: 1 }); }
-      else if (activeDemo === 'morph') morphOverride += 1;
-    }
-    actionBtn.onclick = () => {
-      if (activeDemo === 'cloth') windGust = 4.2;
-      else if (activeDemo === 'water') { splashWater(340, 38, true); for (const p of sph) { p.vy -= 10; p.vx += (Math.random() - 0.5) * 6; } }
-      else if (activeDemo === 'godrays') { burstEnergy = 2.0; shockwaves.push({ x: 640, y: 360, r: 20, a: 1 }); }
-      else if (activeDemo === 'physics') { for (let i = 0; i < 8; i++) spawnGem(360 + i * 78, 110); }
-      else if (activeDemo === 'morph') morphOverride += 1;
-    };
-    resetBtn.onclick = () => {
-      if (activeDemo === 'cloth') initCloth();
-      else if (activeDemo === 'water') initWater();
-      else if (activeDemo === 'godrays') initPortal();
-      else if (activeDemo === 'physics') initPhysics();
-      else if (activeDemo === 'morph') { trailA.length = 0; trailB.length = 0; morphOverride = 0; }
-    };
-
-    // =========================================================================
-    // 4 HIGH-DETAIL LIVE MINI-CANVASES IN GALLERY
-    // =========================================================================
-    const g1 = document.getElementById('gal1').getContext('2d');
-    const g2 = document.getElementById('gal2').getContext('2d');
-    const g3 = document.getElementById('gal3').getContext('2d');
-    const g4 = document.getElementById('gal4').getContext('2d');
-    const galStars = Array.from({ length: 520 }, (_, i) => {
-      const arm = i % 3, dist = 16 + Math.pow(Math.random(), 0.72) * 245;
-      return { arm, dist, ang: arm * 2.094 + dist * 0.022 + (Math.random() - 0.5) * 0.55, sz: 0.8 + Math.random() * 2.1, h: 190 + (dist / 260) * 125 };
-    });
-    const fireflies = Array.from({ length: 24 }, (_, i) => ({ x: Math.random() * 640, y: 120 + Math.random() * 170, p: i * 0.9 }));
-
-    function drawGallery(time) {
-      // Gal 1: Multi-act 2.5D Fairy-Tale Forest + Volumetric Moonbeams + Cottage + Fireflies
-      const sky = g1.createLinearGradient(0, 0, 0, 270);
-      sky.addColorStop(0, '#0c1030'); sky.addColorStop(0.55, '#3b246e'); sky.addColorStop(1, '#d97b66');
-      g1.fillStyle = sky; g1.fillRect(0, 0, 640, 360);
-      g1.save(); g1.shadowColor = '#fde68a'; g1.shadowBlur = 32; g1.fillStyle = '#fffbe6';
-      g1.beginPath(); g1.arc(500, 76, 28, 0, Math.PI * 2); g1.fill(); g1.restore();
-      // Volumetric moonlight shafts
-      g1.save(); g1.globalCompositeOperation = 'lighter';
-      for (let i = 0; i < 4; i++) {
-        const rx = 470 - i * 85;
-        const rg = g1.createLinearGradient(500, 76, rx - 90, 300);
-        rg.addColorStop(0, 'rgba(254,240,138,0.18)'); rg.addColorStop(1, 'rgba(254,240,138,0)');
-        g1.fillStyle = rg; g1.beginPath(); g1.moveTo(500, 76); g1.lineTo(rx - 30, 300); g1.lineTo(rx - 115, 300); g1.closePath(); g1.fill();
-      }
-      g1.restore();
-      // Parallax dark pine silhouette ridge
-      g1.fillStyle = '#182b3a';
-      g1.beginPath(); g1.moveTo(0, 260);
-      for (let x = 0; x <= 640; x += 28) g1.lineTo(x, 222 - Math.abs(Math.sin(x * 0.04)) * 34);
-      g1.lineTo(640, 360); g1.lineTo(0, 360); g1.fill();
-      // Meadow
-      g1.fillStyle = '#245940'; g1.beginPath(); g1.moveTo(0, 268); g1.quadraticCurveTo(320, 234, 640, 272); g1.lineTo(640, 360); g1.lineTo(0, 360); g1.fill();
-      // Cozy cottage + curling smoke + glowing window
-      for (let k = 0; k < 4; k++) {
-        const sy = 154 - ((time * 22 + k * 24) % 90);
-        g1.fillStyle = `rgba(226,232,240,${0.32 * (1 - (154 - sy) / 95)})`;
-        g1.beginPath(); g1.arc(166 + Math.sin(time * 2 + k) * 9, sy, 6 + (154 - sy) * 0.14, 0, Math.PI * 2); g1.fill();
-      }
-      g1.fillStyle = '#78350f'; g1.fillRect(158, 152, 16, 36);
-      g1.fillStyle = '#f3d9b1'; g1.fillRect(80, 198, 96, 58);
-      g1.fillStyle = '#a83c2a'; g1.beginPath(); g1.moveTo(64, 200); g1.lineTo(128, 146); g1.lineTo(192, 200); g1.closePath(); g1.fill();
-      g1.save(); g1.shadowColor = '#fbbf24'; g1.shadowBlur = 18; g1.fillStyle = '#fef08a'; g1.fillRect(138, 214, 20, 24); g1.restore();
-      // 5 Marching MovieClip Characters
-      const hats = ['#ef4444', '#f59e0b', '#a855f7', '#14b8a6', '#f97316'];
-      for (let i = 0; i < 5; i++) {
-        const dx = 248 + i * 64 + Math.sin(time * 0.9) * 20;
-        const bob = Math.abs(Math.sin(time * 6.5 + i * 1.1)) * 6;
-        g1.fillStyle = '#4a2e1f'; g1.beginPath(); g1.roundRect(dx - 11, 250 - bob, 22, 30, 5); g1.fill();
-        g1.fillStyle = '#f8fafc'; g1.beginPath(); g1.arc(dx, 248 - bob, 11, 0, Math.PI * 2); g1.fill();
-        g1.fillStyle = hats[i]; g1.beginPath(); g1.moveTo(dx - 12, 240 - bob); g1.lineTo(dx + 3, 210 - bob); g1.lineTo(dx + 12, 240 - bob); g1.closePath(); g1.fill();
-      }
-      // Twinkling fireflies
-      g1.save(); g1.globalCompositeOperation = 'lighter';
-      for (const f of fireflies) {
-        const a = 0.35 + 0.65 * Math.abs(Math.sin(time * 3 + f.p));
-        g1.fillStyle = `rgba(254,240,138,${a})`;
-        g1.beginPath(); g1.arc(f.x + Math.sin(time + f.p) * 14, f.y + Math.cos(time * 1.2 + f.p) * 10, 2.2, 0, Math.PI * 2); g1.fill();
-      }
-      g1.restore();
-      g1.fillStyle = 'rgba(6,10,22,0.78)'; g1.beginPath(); g1.roundRect(76, 312, 488, 32, 8); g1.fill();
-      g1.fillStyle = '#fff9e6'; g1.font = '600 13.5px "Microsoft YaHei", sans-serif'; g1.textAlign = 'center';
-      g1.fillText('「欢迎来到林间小屋！以后这里就是你的家！」', 320, 333); g1.textAlign = 'left';
-
-      // Gal 2: Million-Instance 3D Spiral Galaxy + Live SpatialGrid Culling Scanner
-      g2.fillStyle = '#050711'; g2.fillRect(0, 0, 640, 360);
-      const scanX = 110 + (Math.sin(time * 0.85) * 0.5 + 0.5) * 260, scanY = 64, scanW = 190, scanH = 225;
-      g2.save(); g2.globalCompositeOperation = 'lighter';
-      const coreG = g2.createRadialGradient(320, 180, 4, 320, 180, 130);
-      coreG.addColorStop(0, 'rgba(255,255,255,0.85)'); coreG.addColorStop(0.25, 'rgba(129,140,248,0.4)'); coreG.addColorStop(1, 'rgba(0,0,0,0)');
-      g2.fillStyle = coreG; g2.beginPath(); g2.arc(320, 180, 130, 0, Math.PI * 2); g2.fill();
-      let activeCnt = 0;
-      for (const s of galStars) {
-        const ang = s.ang + time * (0.48 / (0.35 + s.dist * 0.007));
-        const x = 320 + Math.cos(ang) * s.dist * 1.15, y = 180 + Math.sin(ang) * s.dist * 0.52;
-        const inBox = x > scanX && x < scanX + scanW && y > scanY && y < scanY + scanH;
-        if (inBox) activeCnt++;
-        g2.fillStyle = inBox ? '#34d399' : `hsla(${s.h},90%,68%,0.55)`;
-        g2.beginPath(); g2.arc(x, y, inBox ? s.sz * 1.35 : s.sz, 0, Math.PI * 2); g2.fill();
-      }
-      g2.restore();
-      g2.strokeStyle = 'rgba(52,211,153,0.85)'; g2.lineWidth = 1.6; g2.strokeRect(scanX, scanY, scanW, scanH);
-      g2.fillStyle = 'rgba(52,211,153,0.12)'; g2.fillRect(scanX, scanY, scanW, scanH);
-      g2.fillStyle = '#6ee7b7'; g2.font = '600 11px Consolas, monospace';
-      g2.fillText(`SPATIAL CULLING · ACTIVE: ${activeCnt * 420} / 1,000,000 · 0.38ms`, 16, 342);
-
-      // Gal 3: 3-Level Nested MovieClip Clockwork Astrolabe + Timeline HUD
-      g3.fillStyle = '#070c1a'; g3.fillRect(0, 0, 640, 360);
-      g3.save(); g3.translate(320, 162);
-      // Level 1 Parent Clip
-      g3.rotate(time * 0.55);
-      g3.strokeStyle = 'rgba(99,102,241,0.65)'; g3.lineWidth = 4;
-      g3.beginPath(); g3.arc(0, 0, 108, 0, Math.PI * 1.75); g3.stroke();
-      for (let i = 0; i < 3; i++) {
-        const a = (i / 3) * Math.PI * 2;
-        g3.save(); g3.translate(Math.cos(a) * 108, Math.sin(a) * 108);
-        // Level 2 Child MovieClip (independent loop speed)
-        g3.rotate(-time * 2.2);
-        g3.strokeStyle = '#38bdf8'; g3.lineWidth = 3;
-        g3.beginPath(); g3.arc(0, 0, 32, 0, Math.PI * 1.5); g3.stroke();
-        // Level 3 Grandchild Clip
-        g3.fillStyle = '#f59e0b'; g3.beginPath(); g3.arc(32, 0, 6.5, 0, Math.PI * 2); g3.fill();
-        g3.restore();
-      }
-      // Inner pulsing core
-      const pulse = 22 + Math.sin(time * 5) * 6;
-      const cg3 = g3.createRadialGradient(0, 0, 2, 0, 0, pulse);
-      cg3.addColorStop(0, '#fff'); cg3.addColorStop(0.5, '#818cf8'); cg3.addColorStop(1, 'rgba(99,102,241,0)');
-      g3.fillStyle = cg3; g3.beginPath(); g3.arc(0, 0, pulse, 0, Math.PI * 2); g3.fill();
-      g3.restore();
-      // Live Nested Timeline Playhead HUD
-      g3.fillStyle = 'rgba(15,23,42,0.85)'; g3.fillRect(24, 302, 592, 42);
-      g3.strokeStyle = 'rgba(148,163,184,0.22)'; g3.strokeRect(24, 302, 592, 42);
-      const tracks = [['MainStage', 1, '#6366f1', 313], ['SubClip·Loop', 2.4, '#38bdf8', 325], ['Mouth·SingleFrame', 4, '#f59e0b', 337]];
-      for (const [lbl, spd, col, ty] of tracks) {
-        g3.fillStyle = '#94a3b8'; g3.font = '10px Consolas, monospace'; g3.fillText(lbl, 34, ty + 3);
-        g3.fillStyle = 'rgba(255,255,255,0.08)'; g3.fillRect(156, ty - 4, 444, 6);
-        const px = 156 + ((time * 60 * spd) % 444);
-        g3.fillStyle = col; g3.fillRect(156, ty - 4, px - 156, 6);
-        g3.fillStyle = '#fff'; g3.fillRect(px - 1, ty - 6, 2.5, 10);
-      }
-
-      // Gal 4: SVG Blueprint-to-Shaded Laser Scanner -> Deformable VectorSymbol
-      g4.fillStyle = '#070b17'; g4.fillRect(0, 0, 640, 360);
-      const wv = Math.sin(time * 3.1) * 16;
-      const scanPos = 140 + (Math.sin(time * 1.1) * 0.5 + 0.5) * 360;
-      function pathFoxEmblem(c) {
-        c.beginPath();
-        c.moveTo(320, 66 + wv * 0.3);
-        c.bezierCurveTo(385, 66, 435 + wv, 118, 420 + wv, 182);
-        c.bezierCurveTo(405 + wv, 248, 360, 286, 320, 302);
-        c.bezierCurveTo(280, 286, 235 - wv, 248, 220 - wv, 182);
-        c.bezierCurveTo(205 - wv, 118, 255, 66, 320, 66 + wv * 0.3);
-        c.closePath();
-      }
-      // Left side of laser: Raw SVG Wireframe + Bézier Nodes
-      g4.save(); g4.beginPath(); g4.rect(0, 0, scanPos, 360); g4.clip();
-      g4.strokeStyle = '#38bdf8'; g4.lineWidth = 2; g4.setLineDash([5, 4]);
-      pathFoxEmblem(g4); g4.stroke(); g4.setLineDash([]);
-      for (const [nx, ny] of [[320, 66 + wv * 0.3], [420 + wv, 182], [320, 302], [220 - wv, 182]]) {
-        g4.fillStyle = '#facc15'; g4.beginPath(); g4.arc(nx, ny, 4.5, 0, Math.PI * 2); g4.fill();
-      }
-      g4.fillStyle = '#7dd3fc'; g4.font = '600 11px Consolas, monospace'; g4.fillText('RAW SVG PATH <d>', 22, 34);
-      g4.restore();
-      // Right side of laser: Full Shaded Deformable VectorSymbol
-      g4.save(); g4.beginPath(); g4.rect(scanPos, 0, 640 - scanPos, 360); g4.clip();
-      const fg4 = g4.createLinearGradient(220, 70, 420, 300);
-      fg4.addColorStop(0, '#34d399'); fg4.addColorStop(0.5, '#38bdf8'); fg4.addColorStop(1, '#818cf8');
-      g4.fillStyle = fg4; pathFoxEmblem(g4);
-      g4.moveTo(320 + 28, 175); g4.arc(320, 175, 28, 0, Math.PI * 2, true);
-      g4.fill('evenodd');
-      g4.fillStyle = '#c4b5fd'; g4.font = '600 11px Consolas, monospace'; g4.fillText('NATIVE VECTORSYMBOL', 472, 34);
-      g4.restore();
-      // Sweeping Laser Line
-      g4.save(); g4.shadowColor = '#38bdf8'; g4.shadowBlur = 18;
-      g4.strokeStyle = '#e0f2fe'; g4.lineWidth = 2.5;
-      g4.beginPath(); g4.moveTo(scanPos, 20); g4.lineTo(scanPos, 340); g4.stroke(); g4.restore();
-    }
-
-    function loop(ts) {
-      const dt = lastTs ? Math.min(0.05, (ts - lastTs) / 1000) : 0.016;
-      lastTs = ts;
-      if (dt > 0) {
-        fpsAcc += 1 / dt; fpsCnt++;
-        if (fpsCnt >= 20) { fpsBadge.textContent = `${Math.round(fpsAcc / fpsCnt)} FPS · LIVE`; fpsAcc = 0; fpsCnt = 0; }
-      }
-      if (playing) {
-        t += dt;
-        if (activeDemo === 'cloth') stepCloth();
-        else if (activeDemo === 'water') stepWater();
-        else if (activeDemo === 'godrays') stepGodRays();
-        else if (activeDemo === 'physics') stepPhysics();
-      }
-      if (activeDemo === 'cloth') drawCloth();
-      else if (activeDemo === 'water') drawWater();
-      else if (activeDemo === 'godrays') drawGodRays();
-      else if (activeDemo === 'physics') drawPhysics();
-      else if (activeDemo === 'morph') drawMorph();
-
-      drawGallery(t);
-      mouse.vx *= 0.8; mouse.vy *= 0.8;
-      requestAnimationFrame(loop);
-    }
-    requestAnimationFrame(loop);
+        if (mode === "cloth") drawCloth();
+        else if (mode === "water") drawWater();
+        else drawIk();
+        requestAnimationFrame(tick);
+      }
+
+      resizeCanvas();
+      window.addEventListener("resize", resizeCanvas);
+      requestAnimationFrame(tick);
+    })();
   </script>
 </body>
 </html>
