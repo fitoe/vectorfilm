@@ -200,6 +200,7 @@ pub fn import_spine_or_dragonbones_bytes(
         glyph_fonts: HashMap::new(),
         state_machines: Vec::new(),
         data_bindings: Vec::new(),
+        tracks: Vec::new(),
         shots: vec![Shot {
             id: "spine_stage".to_string(),
             start: 0.0,

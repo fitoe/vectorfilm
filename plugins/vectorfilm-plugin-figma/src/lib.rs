@@ -344,6 +344,7 @@ pub fn import_figma_bytes(bytes: &[u8], name: &str) -> Result<Project, FigmaPlug
         glyph_fonts: HashMap::new(),
         state_machines: Vec::new(),
         data_bindings: Vec::new(),
+        tracks: Vec::new(),
         shots: vec![Shot {
             id: "figma_frame_1".to_string(),
             start: 0.0,

@@ -114,6 +114,11 @@ fn vs_main(in: VsIn) -> VsOut {
 fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     return in.color;
 }
+
+@fragment
+fn fs_premul(in: VsOut) -> @location(0) vec4<f32> {
+    return vec4<f32>(in.color.rgb * in.color.a, in.color.a);
+}
 "#;
 
 const WGSL_TEX_SHADER: &str = r#"
@@ -329,6 +334,7 @@ impl WgpuRenderer {
         };
 
         let make_vector_pipeline = |label: &str,
+                                    fs_entry: &str,
                                     write_mask: wgpu::ColorWrites,
                                     blend: wgpu::BlendState,
                                     compare: wgpu::CompareFunction,
@@ -393,7 +399,7 @@ impl WgpuRenderer {
                 },
                 fragment: Some(wgpu::FragmentState {
                     module: &shader,
-                    entry_point: Some("fs_main"),
+                    entry_point: Some(fs_entry),
                     targets: &[Some(wgpu::ColorTargetState {
                         format: wgpu::TextureFormat::Rgba8Unorm,
                         blend: Some(blend),
@@ -423,7 +429,7 @@ impl WgpuRenderer {
         };
         let blend_screen = wgpu::BlendState {
             color: wgpu::BlendComponent {
-                src_factor: wgpu::BlendFactor::SrcAlpha,
+                src_factor: wgpu::BlendFactor::One,
                 dst_factor: wgpu::BlendFactor::OneMinusSrc,
                 operation: wgpu::BlendOperation::Add,
             },
@@ -440,6 +446,7 @@ impl WgpuRenderer {
 
         let pipeline = make_vector_pipeline(
             "vectorfilm_instanced_pipeline",
+            "fs_main",
             wgpu::ColorWrites::ALL,
             wgpu::BlendState::ALPHA_BLENDING,
             wgpu::CompareFunction::Always,
@@ -447,6 +454,7 @@ impl WgpuRenderer {
         );
         let pipeline_add = make_vector_pipeline(
             "vectorfilm_pipeline_add",
+            "fs_main",
             wgpu::ColorWrites::ALL,
             blend_add,
             wgpu::CompareFunction::Always,
@@ -454,6 +462,7 @@ impl WgpuRenderer {
         );
         let pipeline_screen = make_vector_pipeline(
             "vectorfilm_pipeline_screen",
+            "fs_premul",
             wgpu::ColorWrites::ALL,
             blend_screen,
             wgpu::CompareFunction::Always,
@@ -461,6 +470,7 @@ impl WgpuRenderer {
         );
         let pipeline_multiply = make_vector_pipeline(
             "vectorfilm_pipeline_multiply",
+            "fs_premul",
             wgpu::ColorWrites::ALL,
             blend_multiply,
             wgpu::CompareFunction::Always,
@@ -525,6 +535,7 @@ impl WgpuRenderer {
         });
         let mask_write_pipeline = make_vector_pipeline(
             "vectorfilm_stencil_mask_write",
+            "fs_main",
             wgpu::ColorWrites::empty(),
             wgpu::BlendState::ALPHA_BLENDING,
             wgpu::CompareFunction::Always,
@@ -532,6 +543,7 @@ impl WgpuRenderer {
         );
         let masked_pipeline = make_vector_pipeline(
             "vectorfilm_stencil_masked_pipeline",
+            "fs_main",
             wgpu::ColorWrites::ALL,
             wgpu::BlendState::ALPHA_BLENDING,
             wgpu::CompareFunction::Equal,
@@ -1411,16 +1423,16 @@ impl VectorRenderer for WgpuRenderer {
                 camera_transform
             };
             let cam_25d = if layer.screen_space { None } else { scene.camera };
+            let cam_has_3d = cam_25d.is_some_and(|c| {
+                c.perspective > 10.0
+                    || c.z.abs() > 1e-4
+                    || c.yaw.abs() > 1e-4
+                    || c.pitch.abs() > 1e-4
+            });
             let use_25d = !is_world_space
-                && (layer.transform.z.abs() > 1e-4
-                    || layer.transform.rotation_x.abs() > 1e-4
+                && (layer.transform.rotation_x.abs() > 1e-4
                     || layer.transform.rotation_y.abs() > 1e-4
-                    || cam_25d.is_some_and(|c| {
-                        c.perspective > 0.0
-                            || c.z.abs() > 1e-4
-                            || c.yaw.abs() > 1e-4
-                            || c.pitch.abs() > 1e-4
-                    }));
+                    || cam_has_3d);
 
             let ndc = if use_25d {
                 build_25d_ndc_matrix(
@@ -1497,15 +1509,9 @@ impl VectorRenderer for WgpuRenderer {
                     let mask_dyn_idx = dynamic_meshes.len();
                     dynamic_meshes.push((vb, ib, m_indices.len() as u32));
 
-                    let mask_use_25d = mask.transform.z.abs() > 1e-4
-                        || mask.transform.rotation_x.abs() > 1e-4
+                    let mask_use_25d = mask.transform.rotation_x.abs() > 1e-4
                         || mask.transform.rotation_y.abs() > 1e-4
-                        || cam_25d.is_some_and(|c| {
-                            c.perspective > 0.0
-                                || c.z.abs() > 1e-4
-                                || c.yaw.abs() > 1e-4
-                                || c.pitch.abs() > 1e-4
-                        });
+                        || cam_has_3d;
                     let mask_ndc = if mask_use_25d {
                         build_25d_ndc_matrix(
                             mask.transform,
@@ -2157,8 +2163,9 @@ fn tessellate_vector_shape(
     // 1. Fill tessellation (compound multi-subpath cubic Bézier -> GPU triangles with adaptive gradient subdivision)
     if let Some(fill) = &vs.fill {
         let lyon_path = build_lyon_bezier_path(&vs.path);
+        let fill_start_vert = buffers.vertices.len();
         let fill_start_idx = buffers.indices.len();
-        let _ = fill_tess.tessellate_path(
+        let primary_res = fill_tess.tessellate_path(
             &lyon_path,
             &fill_options_for(&vs.path),
             &mut BuffersBuilder::new(&mut buffers, |v: FillVertex| {
@@ -2171,6 +2178,26 @@ fn tessellate_vector_shape(
                 }
             }),
         );
+        if primary_res.is_err() {
+            buffers.vertices.truncate(fill_start_vert);
+            buffers.indices.truncate(fill_start_idx);
+            if let Some(clean_path) = vs.path.sanitize_self_intersections(5) {
+                let clean_lyon = build_lyon_bezier_path(&clean_path);
+                let _ = fill_tess.tessellate_path(
+                    &clean_lyon,
+                    &fill_options_for(&clean_path),
+                    &mut BuffersBuilder::new(&mut buffers, |v: FillVertex| {
+                        let p = v.position();
+                        let color =
+                            vectorfilm_core::vector::sample_vector_fill_color(fill, [p.x, p.y]);
+                        Vertex {
+                            position: [p.x, p.y],
+                            color,
+                        }
+                    }),
+                );
+            }
+        }
         let max_edge = match fill {
             vectorfilm_core::vector::EvaluatedVectorFill::RadialGradient { radius, .. } => {
                 Some((*radius * 0.16).clamp(18.0, 56.0))
@@ -2425,10 +2452,16 @@ fn build_25d_ndc_matrix(
     };
 
     // Model matrix: local -> pivot -> scale -> 3D Euler (Rz * Ry * Rx) -> world position (x, y, z)
+    // Only treat `tf.z` as 3D depth when camera explicitly enables 2.5D perspective/dolly/orbit;
+    // otherwise `tf.z` is a pure 2D draw-order index (parity with CPU & H5 `VectorFilmPlayer._apply25D`).
+    let cam_has_3d = cam.is_some_and(|c| {
+        c.perspective > 10.0 || c.z.abs() > 1e-4 || c.yaw.abs() > 1e-4 || c.pitch.abs() > 1e-4
+    });
+    let model_z = if cam_has_3d { tf.z } else { 0.0 };
     let mut model = mat4_translate(
         tf.position[0] + anchor_offset[0] + half_w,
         tf.position[1] + anchor_offset[1] + half_h,
-        tf.z,
+        model_z,
     );
     model = mat4_mul(model, mat4_rot_z(tf.rotation));
     model = mat4_mul(model, mat4_rot_y(tf.rotation_y));

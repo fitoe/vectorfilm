@@ -1,4 +1,8 @@
 use crate::{Animated, Easing};
+use i_overlay::core::fill_rule::FillRule as OverlayFillRule;
+use i_overlay::core::overlay_rule::OverlayRule;
+use i_overlay::float::single::SingleFloatOverlay;
+use kurbo::{BezPath as KurboBezPath, PathEl as KurboPathEl, Point as KurboPoint, Shape as KurboShape};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
@@ -38,49 +42,33 @@ fn default_closed() -> bool {
 }
 
 impl BezierPath {
-    /// Parses a standard SVG `d` path string (`M/m, L/l, H/h, V/v, C/c, S/s, Q/q, Z/z`) into a native `BezierPath`.
+    /// Parses a standard W3C SVG `d` path string (`M/m, L/l, H/h, V/v, C/c, S/s, Q/q, T/t, A/a, Z/z`)
+    /// into a native cubic `BezierPath` via `kurbo::BezPath::from_svg`.
     pub fn from_svg_d(d: &str) -> Result<Self, String> {
-        let tokens = tokenize_svg_d(d);
-        let mut idx = 0usize;
-        let mut cmd = b'\0';
+        let trimmed = d.trim();
+        if trimmed.is_empty() {
+            return Ok(Self {
+                start: [0.0, 0.0],
+                segments: Vec::new(),
+                closed: false,
+                subpaths: Vec::new(),
+                fill_rule: FillRule::NonZero,
+            });
+        }
+        let kpath = KurboBezPath::from_svg(trimmed)
+            .map_err(|e| format!("kurbo SVG path parse error: {e:?}"))?;
+
         let mut start = [0.0_f32; 2];
         let mut cur = [0.0_f32; 2];
-        let mut last_ctrl: Option<[f32; 2]> = None;
         let mut segments = Vec::new();
         let mut closed = false;
         let mut has_start = false;
         let mut finished_subpaths: Vec<BezierPath> = Vec::new();
 
-        let next_f32 = |tokens: &[String], idx: &mut usize| -> Result<f32, String> {
-            let s = tokens
-                .get(*idx)
-                .ok_or_else(|| "unexpected end of SVG path d".to_string())?;
-            *idx += 1;
-            s.parse::<f32>()
-                .map_err(|_| format!("invalid float '{s}' in SVG path d"))
-        };
-
-        let is_cmd = |s: &str| {
-            s.len() == 1 && s.as_bytes()[0].is_ascii_alphabetic()
-        };
-
-        while idx < tokens.len() {
-            if is_cmd(&tokens[idx]) {
-                cmd = tokens[idx].as_bytes()[0];
-                idx += 1;
-            } else if cmd == b'\0' {
-                return Err(format!("expected SVG path command, got '{}'", tokens[idx]));
-            }
-
-            match cmd {
-                b'M' | b'm' => {
-                    let x = next_f32(&tokens, &mut idx)?;
-                    let y = next_f32(&tokens, &mut idx)?;
-                    let pt = if cmd == b'm' && has_start {
-                        [cur[0] + x, cur[1] + y]
-                    } else {
-                        [x, y]
-                    };
+        for el in kpath.elements() {
+            match *el {
+                KurboPathEl::MoveTo(p) => {
+                    let pt = [p.x as f32, p.y as f32];
                     if has_start && !segments.is_empty() {
                         finished_subpaths.push(BezierPath {
                             start,
@@ -92,92 +80,32 @@ impl BezierPath {
                         closed = false;
                     }
                     start = pt;
-                    has_start = true;
                     cur = pt;
-                    last_ctrl = None;
-                    // Subsequent coordinate pairs after M/m are treated as implicit L/l
-                    cmd = if cmd == b'M' { b'L' } else { b'l' };
+                    has_start = true;
                 }
-                b'L' | b'l' => {
-                    let x = next_f32(&tokens, &mut idx)?;
-                    let y = next_f32(&tokens, &mut idx)?;
-                    let to = if cmd == b'l' { [cur[0] + x, cur[1] + y] } else { [x, y] };
+                KurboPathEl::LineTo(p) => {
+                    let to = [p.x as f32, p.y as f32];
                     let c1 = [cur[0] + (to[0] - cur[0]) / 3.0, cur[1] + (to[1] - cur[1]) / 3.0];
                     let c2 = [cur[0] + (to[0] - cur[0]) * 2.0 / 3.0, cur[1] + (to[1] - cur[1]) * 2.0 / 3.0];
                     segments.push(CubicSegment { ctrl1: c1, ctrl2: c2, to });
                     cur = to;
-                    last_ctrl = None;
                 }
-                b'H' | b'h' => {
-                    let x = next_f32(&tokens, &mut idx)?;
-                    let to = [if cmd == b'h' { cur[0] + x } else { x }, cur[1]];
-                    let c1 = [cur[0] + (to[0] - cur[0]) / 3.0, cur[1]];
-                    let c2 = [cur[0] + (to[0] - cur[0]) * 2.0 / 3.0, cur[1]];
-                    segments.push(CubicSegment { ctrl1: c1, ctrl2: c2, to });
-                    cur = to;
-                    last_ctrl = None;
-                }
-                b'V' | b'v' => {
-                    let y = next_f32(&tokens, &mut idx)?;
-                    let to = [cur[0], if cmd == b'v' { cur[1] + y } else { y }];
-                    let c1 = [cur[0], cur[1] + (to[1] - cur[1]) / 3.0];
-                    let c2 = [cur[0], cur[1] + (to[1] - cur[1]) * 2.0 / 3.0];
-                    segments.push(CubicSegment { ctrl1: c1, ctrl2: c2, to });
-                    cur = to;
-                    last_ctrl = None;
-                }
-                b'C' | b'c' => {
-                    let x1 = next_f32(&tokens, &mut idx)?;
-                    let y1 = next_f32(&tokens, &mut idx)?;
-                    let x2 = next_f32(&tokens, &mut idx)?;
-                    let y2 = next_f32(&tokens, &mut idx)?;
-                    let x = next_f32(&tokens, &mut idx)?;
-                    let y = next_f32(&tokens, &mut idx)?;
-                    let (ctrl1, ctrl2, to) = if cmd == b'c' {
-                        ([cur[0] + x1, cur[1] + y1], [cur[0] + x2, cur[1] + y2], [cur[0] + x, cur[1] + y])
-                    } else {
-                        ([x1, y1], [x2, y2], [x, y])
-                    };
+                KurboPathEl::QuadTo(q, p) => {
+                    let qp = [q.x as f32, q.y as f32];
+                    let to = [p.x as f32, p.y as f32];
+                    let ctrl1 = [cur[0] + (qp[0] - cur[0]) * (2.0 / 3.0), cur[1] + (qp[1] - cur[1]) * (2.0 / 3.0)];
+                    let ctrl2 = [to[0] + (qp[0] - to[0]) * (2.0 / 3.0), to[1] + (qp[1] - to[1]) * (2.0 / 3.0)];
                     segments.push(CubicSegment { ctrl1, ctrl2, to });
-                    last_ctrl = Some(ctrl2);
                     cur = to;
                 }
-                b'S' | b's' => {
-                    let x2 = next_f32(&tokens, &mut idx)?;
-                    let y2 = next_f32(&tokens, &mut idx)?;
-                    let x = next_f32(&tokens, &mut idx)?;
-                    let y = next_f32(&tokens, &mut idx)?;
-                    let ctrl1 = match last_ctrl {
-                        Some(lc) => [2.0 * cur[0] - lc[0], 2.0 * cur[1] - lc[1]],
-                        None => cur,
-                    };
-                    let (ctrl2, to) = if cmd == b's' {
-                        ([cur[0] + x2, cur[1] + y2], [cur[0] + x, cur[1] + y])
-                    } else {
-                        ([x2, y2], [x, y])
-                    };
+                KurboPathEl::CurveTo(c1, c2, p) => {
+                    let ctrl1 = [c1.x as f32, c1.y as f32];
+                    let ctrl2 = [c2.x as f32, c2.y as f32];
+                    let to = [p.x as f32, p.y as f32];
                     segments.push(CubicSegment { ctrl1, ctrl2, to });
-                    last_ctrl = Some(ctrl2);
                     cur = to;
                 }
-                b'Q' | b'q' => {
-                    let qx = next_f32(&tokens, &mut idx)?;
-                    let qy = next_f32(&tokens, &mut idx)?;
-                    let x = next_f32(&tokens, &mut idx)?;
-                    let y = next_f32(&tokens, &mut idx)?;
-                    let (q, to) = if cmd == b'q' {
-                        ([cur[0] + qx, cur[1] + qy], [cur[0] + x, cur[1] + y])
-                    } else {
-                        ([qx, qy], [x, y])
-                    };
-                    // Exact degree elevation from quadratic to cubic Bézier
-                    let ctrl1 = [cur[0] + (q[0] - cur[0]) * (2.0 / 3.0), cur[1] + (q[1] - cur[1]) * (2.0 / 3.0)];
-                    let ctrl2 = [to[0] + (q[0] - to[0]) * (2.0 / 3.0), to[1] + (q[1] - to[1]) * (2.0 / 3.0)];
-                    segments.push(CubicSegment { ctrl1, ctrl2, to });
-                    last_ctrl = Some(ctrl2);
-                    cur = to;
-                }
-                b'Z' | b'z' => {
+                KurboPathEl::ClosePath => {
                     closed = true;
                     if (cur[0] - start[0]).hypot(cur[1] - start[1]) > 0.5 {
                         let c1 = [cur[0] + (start[0] - cur[0]) / 3.0, cur[1] + (start[1] - cur[1]) / 3.0];
@@ -185,11 +113,6 @@ impl BezierPath {
                         segments.push(CubicSegment { ctrl1: c1, ctrl2: c2, to: start });
                     }
                     cur = start;
-                    last_ctrl = None;
-                    cmd = b'\0';
-                }
-                other => {
-                    return Err(format!("unsupported SVG path command '{}'", other as char));
                 }
             }
         }
@@ -217,6 +140,41 @@ impl BezierPath {
             primary.fill_rule = FillRule::EvenOdd;
             Ok(primary)
         }
+    }
+
+    /// Serializes this `BezierPath` (including compound `subpaths` holes/islands) into a compact SVG `d` string.
+    pub fn to_svg_d(&self) -> String {
+        fn write_single(p: &BezierPath, out: &mut String) {
+            use std::fmt::Write;
+            if p.segments.is_empty() {
+                return;
+            }
+            if !out.is_empty() {
+                out.push(' ');
+            }
+            let _ = write!(out, "M {:.2},{:.2}", p.start[0], p.start[1]);
+            for seg in &p.segments {
+                let _ = write!(
+                    out,
+                    " C {:.2},{:.2} {:.2},{:.2} {:.2},{:.2}",
+                    seg.ctrl1[0],
+                    seg.ctrl1[1],
+                    seg.ctrl2[0],
+                    seg.ctrl2[1],
+                    seg.to[0],
+                    seg.to[1]
+                );
+            }
+            if p.closed {
+                out.push_str(" Z");
+            }
+        }
+        let mut out = String::with_capacity((self.segments.len() + 1) * 44);
+        write_single(self, &mut out);
+        for sub in &self.subpaths {
+            write_single(sub, &mut out);
+        }
+        out
     }
 
     /// Builds a smooth closed or open cubic Bézier path from control points using Catmull-Rom tangents.
@@ -339,40 +297,6 @@ impl BezierPath {
         }
         pts
     }
-}
-
-fn tokenize_svg_d(d: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    let bytes = d.as_bytes();
-    let mut i = 0;
-    while i < bytes.len() {
-        let b = bytes[i];
-        if b.is_ascii_whitespace() || b == b',' {
-            i += 1;
-        } else if b.is_ascii_alphabetic() {
-            out.push((b as char).to_string());
-            i += 1;
-        } else if b == b'-' || b == b'+' || b == b'.' || b.is_ascii_digit() {
-            let start = i;
-            let mut has_dot = b == b'.';
-            i += 1;
-            while i < bytes.len() {
-                let c = bytes[i];
-                if c.is_ascii_digit() {
-                    i += 1;
-                } else if c == b'.' && !has_dot {
-                    has_dot = true;
-                    i += 1;
-                } else {
-                    break;
-                }
-            }
-            out.push(d[start..i].to_string());
-        } else {
-            i += 1;
-        }
-    }
-    out
 }
 
 /// Rotates the starting segment of a closed Bézier path by `shift` segments (anti-twist / Shape Hints).
@@ -1150,6 +1074,8 @@ struct VectorSymbolWire {
     auto_lip_sync: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     lip_sync_speaker: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    rig3d: Option<serde_json::Value>,
 }
 
 impl<'de> Deserialize<'de> for VectorSymbol {
@@ -1162,6 +1088,11 @@ impl<'de> Deserialize<'de> for VectorSymbol {
         if let Some(spk) = w.lip_sync_speaker {
             if !spk.is_empty() {
                 w.default_slots.insert("__lip_sync_speaker".to_string(), spk);
+            }
+        }
+        if let Some(r3) = w.rig3d {
+            if let Ok(raw) = serde_json::to_string(&r3) {
+                w.default_slots.insert("__rig3d".to_string(), raw);
             }
         }
         Ok(Self {
@@ -1182,6 +1113,9 @@ impl Serialize for VectorSymbol {
             .remove("__auto_lip_sync")
             .map(|v| v == "true");
         let lip_sync_speaker = clean_slots.remove("__lip_sync_speaker");
+        let rig3d = clean_slots
+            .remove("__rig3d")
+            .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok());
         let wire = VectorSymbolWire {
             id: self.id.clone(),
             duration: self.duration,
@@ -1191,6 +1125,7 @@ impl Serialize for VectorSymbol {
             default_slots: clean_slots,
             auto_lip_sync,
             lip_sync_speaker,
+            rig3d,
         };
         wire.serialize(serializer)
     }
@@ -1202,6 +1137,11 @@ impl VectorSymbol {
     }
     pub fn lip_sync_speaker(&self) -> Option<&str> {
         self.default_slots.get("__lip_sync_speaker").map(|s| s.as_str())
+    }
+    pub fn rig3d_value(&self) -> Option<serde_json::Value> {
+        self.default_slots
+            .get("__rig3d")
+            .and_then(|raw| serde_json::from_str(raw).ok())
     }
 }
 
@@ -1239,6 +1179,8 @@ struct SymbolInstanceWire {
     lip_sync_speaker: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     expression: Option<serde_json::Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    rig3d_track: Option<serde_json::Value>,
 }
 
 impl<'de> Deserialize<'de> for SymbolInstance {
@@ -1254,6 +1196,9 @@ impl<'de> Deserialize<'de> for SymbolInstance {
         }
         if let Some(expr) = w.expression {
             w.slots.insert("__expression".to_string(), expr);
+        }
+        if let Some(rtrack) = w.rig3d_track {
+            w.slots.insert("__rig3d_track".to_string(), rtrack);
         }
         Ok(Self {
             symbol: w.symbol,
@@ -1275,6 +1220,7 @@ impl Serialize for SymbolInstance {
             .remove("__lip_sync_speaker")
             .and_then(|v| v.as_str().map(|s| s.to_string()));
         let expression = clean_slots.remove("__expression");
+        let rig3d_track = clean_slots.remove("__rig3d_track");
         let wire = SymbolInstanceWire {
             symbol: self.symbol.clone(),
             color_overrides: self.color_overrides.clone(),
@@ -1286,6 +1232,7 @@ impl Serialize for SymbolInstance {
             auto_lip_sync,
             lip_sync_speaker,
             expression,
+            rig3d_track,
         };
         wire.serialize(serializer)
     }
@@ -1302,6 +1249,9 @@ impl SymbolInstance {
         self.slots
             .get("__expression")
             .and_then(|v| resolve_slot_value(v, local_time))
+    }
+    pub fn rig3d_track(&self) -> Option<&serde_json::Value> {
+        self.slots.get("__rig3d_track")
     }
 }
 
@@ -1882,4 +1832,215 @@ mod tests {
         let far = path.segments[1].to;
         assert!((far[0] - 100.0).abs() < 1.0);
     }
+
+    #[test]
+    fn boolean_union_merges_overlapping_contours_without_internal_seams() {
+        let a = BezierPath::from_svg_d("M 0 0 L 60 0 L 60 40 L 0 40 Z").unwrap();
+        let b = BezierPath::from_svg_d("M 40 10 L 100 10 L 100 30 L 40 30 Z").unwrap();
+        let merged = boolean_union_bezier_paths(&[a, b], 4).expect("union path");
+        assert!(merged.closed);
+        assert!(merged.subpaths.is_empty(), "two overlapping rectangles should merge into 1 outer contour");
+        let bbox = merged.bounding_box();
+        assert!((bbox[0] - 0.0).abs() < 0.5 && (bbox[2] - 100.0).abs() < 0.5);
+    }
+}
+
+/// Computes the exact 2D Boolean Union (`A ∪ B ∪ ...`) of multiple `BezierPath`s using `i_overlay`,
+/// eliminating internal seam edges where connected limbs, fingers, or silhouettes overlap.
+impl BezierPath {
+    /// Computes the exact tight axis-aligned bounding box `[min_x, min_y, max_x, max_y]` via `kurbo::BezPath::bounding_box`.
+    pub fn bounding_box(&self) -> [f32; 4] {
+        let mut kp = KurboBezPath::new();
+        let mut push_sub = |bp: &BezierPath| {
+            if bp.segments.is_empty() {
+                if bp.start[0].is_finite() && bp.start[1].is_finite() {
+                    kp.move_to(KurboPoint::new(bp.start[0] as f64, bp.start[1] as f64));
+                    kp.line_to(KurboPoint::new(bp.start[0] as f64, bp.start[1] as f64));
+                }
+                return;
+            }
+            kp.move_to(KurboPoint::new(bp.start[0] as f64, bp.start[1] as f64));
+            for seg in &bp.segments {
+                kp.curve_to(
+                    KurboPoint::new(seg.ctrl1[0] as f64, seg.ctrl1[1] as f64),
+                    KurboPoint::new(seg.ctrl2[0] as f64, seg.ctrl2[1] as f64),
+                    KurboPoint::new(seg.to[0] as f64, seg.to[1] as f64),
+                );
+            }
+            if bp.closed {
+                kp.close_path();
+            }
+        };
+        push_sub(self);
+        for sp in &self.subpaths {
+            push_sub(sp);
+        }
+        if kp.elements().is_empty() {
+            return [0.0, 0.0, 0.0, 0.0];
+        }
+        let r = kp.bounding_box();
+        if !r.x0.is_finite() || !r.y0.is_finite() || !r.x1.is_finite() || !r.y1.is_finite() {
+            [0.0, 0.0, 0.0, 0.0]
+        } else {
+            [r.x0 as f32, r.y0 as f32, r.x1 as f32, r.y1 as f32]
+        }
+    }
+
+    /// Resolves all self-intersections, pinch vertices, and overlapping holes into strictly simple
+    /// polygons via `i_overlay` planar sweep so `lyon_tessellation` never drops a complex path.
+    pub fn sanitize_self_intersections(&self, samples_per_seg: usize) -> Option<BezierPath> {
+        let steps = samples_per_seg.clamp(2, 12);
+        let mut subj_contours: Vec<Vec<[f32; 2]>> = Vec::new();
+        let collect = |bp: &BezierPath, out: &mut Vec<Vec<[f32; 2]>>| {
+            if bp.segments.is_empty() {
+                return;
+            }
+            let mut pts = Vec::with_capacity(bp.segments.len() * steps + 1);
+            let mut p0 = bp.start;
+            for seg in &bp.segments {
+                for s in 0..steps {
+                    let t = (s as f32) / (steps as f32);
+                    let mt = 1.0 - t;
+                    let x = mt * mt * mt * p0[0]
+                        + 3.0 * mt * mt * t * seg.ctrl1[0]
+                        + 3.0 * mt * t * t * seg.ctrl2[0]
+                        + t * t * t * seg.to[0];
+                    let y = mt * mt * mt * p0[1]
+                        + 3.0 * mt * mt * t * seg.ctrl1[1]
+                        + 3.0 * mt * t * t * seg.ctrl2[1]
+                        + t * t * t * seg.to[1];
+                    pts.push([x, y]);
+                }
+                p0 = seg.to;
+            }
+            if pts.len() >= 3 {
+                out.push(pts);
+            }
+        };
+        collect(self, &mut subj_contours);
+        for sp in &self.subpaths {
+            collect(sp, &mut subj_contours);
+        }
+        if subj_contours.is_empty() {
+            return None;
+        }
+        let fill_rule = match self.fill_rule {
+            FillRule::EvenOdd => OverlayFillRule::EvenOdd,
+            FillRule::NonZero => OverlayFillRule::NonZero,
+        };
+        let empty_clip: Vec<Vec<[f32; 2]>> = Vec::new();
+        let shapes = subj_contours.overlay(&empty_clip, OverlayRule::Subject, fill_rule);
+        let mut built: Vec<BezierPath> = Vec::new();
+        for shape in shapes {
+            for contour in shape {
+                if contour.len() < 3 {
+                    continue;
+                }
+                let start = contour[0];
+                let mut segments = Vec::with_capacity(contour.len());
+                for idx in 0..contour.len() {
+                    let cur = contour[idx];
+                    let nxt = contour[(idx + 1) % contour.len()];
+                    segments.push(CubicSegment {
+                        ctrl1: [cur[0] + (nxt[0] - cur[0]) / 3.0, cur[1] + (nxt[1] - cur[1]) / 3.0],
+                        ctrl2: [cur[0] + (nxt[0] - cur[0]) * 2.0 / 3.0, cur[1] + (nxt[1] - cur[1]) * 2.0 / 3.0],
+                        to: nxt,
+                    });
+                }
+                built.push(BezierPath {
+                    start,
+                    segments,
+                    closed: true,
+                    subpaths: Vec::new(),
+                    fill_rule: FillRule::EvenOdd,
+                });
+            }
+        }
+        let mut iter = built.into_iter();
+        let mut primary = iter.next()?;
+        primary.subpaths = iter.collect();
+        Some(primary)
+    }
+}
+
+pub fn boolean_union_bezier_paths(paths: &[BezierPath], samples_per_seg: usize) -> Option<BezierPath> {
+    if paths.is_empty() {
+        return None;
+    }
+    if paths.len() == 1 {
+        return Some(paths[0].clone());
+    }
+    let steps = samples_per_seg.clamp(2, 16);
+    let mut subj_contours: Vec<Vec<[f32; 2]>> = Vec::new();
+    let collect_contour = |bp: &BezierPath, out: &mut Vec<Vec<[f32; 2]>>| {
+        if bp.segments.is_empty() {
+            return;
+        }
+        let mut pts = Vec::with_capacity(bp.segments.len() * steps + 1);
+        let mut p0 = bp.start;
+        for seg in &bp.segments {
+            for s in 0..steps {
+                let t = (s as f32) / (steps as f32);
+                let mt = 1.0 - t;
+                let x = mt * mt * mt * p0[0]
+                    + 3.0 * mt * mt * t * seg.ctrl1[0]
+                    + 3.0 * mt * t * t * seg.ctrl2[0]
+                    + t * t * t * seg.to[0];
+                let y = mt * mt * mt * p0[1]
+                    + 3.0 * mt * mt * t * seg.ctrl1[1]
+                    + 3.0 * mt * t * t * seg.ctrl2[1]
+                    + t * t * t * seg.to[1];
+                pts.push([x, y]);
+            }
+            p0 = seg.to;
+        }
+        if pts.len() >= 3 {
+            out.push(pts);
+        }
+    };
+
+    for p in paths {
+        collect_contour(p, &mut subj_contours);
+        for sp in &p.subpaths {
+            collect_contour(sp, &mut subj_contours);
+        }
+    }
+    if subj_contours.is_empty() {
+        return None;
+    }
+
+    let empty_clip: Vec<Vec<[f32; 2]>> = Vec::new();
+    let shapes = subj_contours.overlay(&empty_clip, OverlayRule::Union, OverlayFillRule::NonZero);
+    let mut built_paths: Vec<BezierPath> = Vec::new();
+
+    for shape in shapes {
+        for contour in shape {
+            if contour.len() < 3 {
+                continue;
+            }
+            let start = contour[0];
+            let mut segments = Vec::with_capacity(contour.len());
+            for idx in 0..contour.len() {
+                let cur = contour[idx];
+                let nxt = contour[(idx + 1) % contour.len()];
+                segments.push(CubicSegment {
+                    ctrl1: [cur[0] + (nxt[0] - cur[0]) / 3.0, cur[1] + (nxt[1] - cur[1]) / 3.0],
+                    ctrl2: [cur[0] + (nxt[0] - cur[0]) * 2.0 / 3.0, cur[1] + (nxt[1] - cur[1]) * 2.0 / 3.0],
+                    to: nxt,
+                });
+            }
+            built_paths.push(BezierPath {
+                start,
+                segments,
+                closed: true,
+                subpaths: Vec::new(),
+                fill_rule: FillRule::EvenOdd,
+            });
+        }
+    }
+
+    let mut iter = built_paths.into_iter();
+    let mut primary = iter.next()?;
+    primary.subpaths = iter.collect();
+    Some(primary)
 }

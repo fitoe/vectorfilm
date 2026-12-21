@@ -211,13 +211,26 @@ enum Command {
         input: PathBuf,
         #[arg(long, default_value = "traced_symbol")]
         id: String,
-        #[arg(long, default_value_t = 12)]
+        #[arg(long, default_value_t = 18)]
         colors: usize,
-        /// Strip uniform corner background color (chroma-key / white screen).
+        /// Strip uniform border / chroma-key background color (#00FF00 / #FF00FF / studio border).
         #[arg(long)]
         chroma_key: bool,
+        #[arg(long, default_value_t = 38)]
+        tolerance: u8,
         #[arg(long)]
         bottom_pivot: bool,
+        #[arg(long, default_value_t = 380)]
+        max_dim: u32,
+        #[arg(long, default_value_t = 0.95)]
+        simplify: f32,
+        #[arg(long, default_value_t = 10)]
+        min_area: usize,
+        #[arg(long)]
+        target_height: Option<f32>,
+        /// Optional full-bleed canvas cover WxH (e.g. "1280x720") with +24% camera pan/roll overscan.
+        #[arg(long)]
+        canvas_cover: Option<String>,
         #[arg(long)]
         out: PathBuf,
     },
@@ -1144,13 +1157,34 @@ fn run(args: Args) -> Result<(), String> {
             id,
             colors,
             chroma_key,
+            tolerance,
             bottom_pivot,
+            max_dim,
+            simplify,
+            min_area,
+            target_height,
+            canvas_cover,
             out,
         } => {
             let mut opts = vectorfilm_render::trace_image::TraceOptions::default();
-            opts.max_colors = colors.clamp(2, 32);
+            opts.max_colors = colors.clamp(2, 64);
             opts.chroma_key_bg = chroma_key;
+            opts.chroma_tolerance = tolerance;
             opts.pivot_bottom_center = bottom_pivot;
+            opts.max_dimension = max_dim.clamp(64, 1024);
+            opts.simplify_epsilon = simplify.clamp(0.25, 4.0);
+            opts.min_region_area = min_area.max(2);
+            opts.target_height = target_height;
+            if let Some(ref raw_cov) = canvas_cover {
+                let parts: Vec<&str> = raw_cov.split(|c| c == 'x' || c == 'X' || c == ',').collect();
+                if parts.len() == 2 {
+                    if let (Ok(cw), Ok(ch)) = (parts[0].trim().parse::<f32>(), parts[1].trim().parse::<f32>()) {
+                        if cw > 16.0 && ch > 16.0 {
+                            opts.target_canvas_cover = Some([cw, ch]);
+                        }
+                    }
+                }
+            }
             let sym = vectorfilm_render::trace_image::trace_png_file_as_symbol(&input, &id, &opts)
                 .map_err(|e| e.to_string())?;
             if let Some(parent) = out.parent() {

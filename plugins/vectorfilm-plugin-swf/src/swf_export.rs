@@ -931,6 +931,7 @@ mod tests {
             glyph_fonts: std::collections::HashMap::new(),
             state_machines: Vec::new(),
             data_bindings: Vec::new(),
+            tracks: Vec::new(),
             shots: vec![Shot {
                 id: "hero_shot".to_string(),
                 start: 0.0,

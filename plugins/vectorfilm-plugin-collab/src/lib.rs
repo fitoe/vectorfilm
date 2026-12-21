@@ -123,6 +123,7 @@ mod tests {
             glyph_fonts: HashMap::new(),
             state_machines: Vec::new(),
             data_bindings: Vec::new(),
+            tracks: Vec::new(),
             shots: Vec::new(),
         };
         let tpl = VfPackTemplate {

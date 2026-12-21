@@ -2,963 +2,1814 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>天马岛 · VectorFilm 矢量动画社区</title>
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23c94a2b'/><path d='M11 9l13 7-13 7V9z' fill='%23ffffff'/></svg>" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <meta name="format-detection" content="telephone=no, email=no" />
+  <title>天马岛 · 纯矢量放映厅</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' fill='%23e5352b'/><path d='M11 9l13 7-13 7V9z' fill='%23ffffff'/></svg>" />
   <style>
     :root {
-      --bg: #f6f5f0;
-      --surface: #ffffff;
-      --surface-alt: #efede6;
-      --ink: #181715;
-      --muted: #6e6a61;
-      --faint: #9b968c;
-      --line: #e4e1d8;
-      --line-strong: #cfcabe;
-      --accent: #c94a2b;
-      --accent-hover: #b03d20;
-      --stage: #111113;
-      --radius: 8px;
-      --font-sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif;
-      --font-serif: "Songti SC", "Noto Serif SC", Georgia, serif;
+      --bg: #09090b;
+      --panel: #101014;
+      --surface: #18181f;
+      --line: #22222b;
+      --line-strong: #343442;
+      --ink: #f4f4f6;
+      --muted: #9898a6;
+      --faint: #626272;
+      --accent: #e5352b;
+      --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
       --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    html, body { background: var(--bg); color: var(--ink); font-family: var(--font-sans); min-height: 100vh; -webkit-font-smoothing: antialiased; }
-    button, input, textarea, select { font-family: inherit; }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; border-radius: 0; }
+    html, body {
+      background: var(--bg); color: var(--ink); font-family: var(--font-sans);
+      min-height: 100vh; width: 100%; overflow-x: hidden;
+      -webkit-font-smoothing: antialiased; -webkit-text-size-adjust: 100%;
+    }
+    a { color: inherit; text-decoration: none; -webkit-tap-highlight-color: transparent; }
+    button, input { font-family: inherit; color: inherit; -webkit-tap-highlight-color: transparent; }
+    button { background: none; border: none; cursor: pointer; }
+    svg { display: block; flex-shrink: 0; }
 
-    /* Top Bar */
-    header {
-      position: sticky; top: 0; z-index: 40; height: 60px;
-      background: rgba(246, 245, 240, 0.94); backdrop-filter: blur(8px);
+    /* Shared Top Bar (Gallery) */
+    .topbar {
+      position: sticky; top: 0; z-index: 40; height: 48px;
+      background: rgba(9, 9, 11, 0.97); border-bottom: 1px solid var(--line);
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 14px; gap: 10px;
+    }
+    .brand { display: inline-flex; align-items: center; gap: 7px; font-weight: 700; font-size: 13.5px; letter-spacing: 0.06em; white-space: nowrap; flex-shrink: 0; }
+    .brand-dot { width: 7px; height: 7px; background: var(--accent); display: inline-block; }
+
+    .tabs { display: flex; align-items: center; gap: 2px; overflow-x: auto; scrollbar-width: none; }
+    .tabs::-webkit-scrollbar { display: none; }
+    .tab {
+      background: none; border: 1px solid transparent; color: var(--muted);
+      padding: 5px 10px; font-size: 13px; white-space: nowrap;
+    }
+    .tab:hover { color: var(--ink); background: var(--surface); }
+    .tab.active { color: #fff; background: var(--accent); border-color: var(--accent); }
+
+    .input {
+      background: var(--panel); color: var(--ink); border: 1px solid var(--line-strong);
+      padding: 6px 10px; font-size: 13.5px; outline: none; min-height: 34px;
+    }
+    .input:focus { border-color: var(--muted); }
+
+    /* Compact Icon Buttons */
+    .icon-btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+      height: 28px; min-width: 28px; padding: 0 6px;
+      color: rgba(244, 244, 246, 0.82); background: transparent;
+      font-size: 11.5px; font-family: var(--font-mono); white-space: nowrap;
+      transition: color 0.12s, background 0.12s;
+    }
+    .icon-btn:hover { color: #fff; background: rgba(255, 255, 255, 0.1); }
+    .icon-btn.active { color: #fff; }
+    .icon-btn.liked { color: var(--accent); }
+    .icon-btn.dim { color: rgba(244, 244, 246, 0.42); }
+    .icon-btn svg { width: 15px; height: 15px; }
+    .icon-btn.sm svg { width: 14px; height: 14px; }
+
+    /* Gallery View */
+    #galleryView { padding: 14px; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+      gap: 14px;
+    }
+    .film-card {
+      display: flex; flex-direction: column;
+      background: var(--panel); border: 1px solid var(--line);
+      transition: border-color 0.15s;
+    }
+    .film-card:hover { border-color: var(--accent); }
+    .film-thumb {
+      position: relative; width: 100%; height: 0; padding-bottom: 56.25%;
+      background: linear-gradient(135deg, #15151c 0%, #0b0b0f 100%);
+      border-bottom: 1px solid var(--line); overflow: hidden;
+    }
+    .film-cover {
+      position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+      object-fit: cover; display: block; z-index: 1;
+    }
+    .film-ver, .film-play, .film-shots, .film-dur { z-index: 2; }
+    .film-thumb::before {
+      content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0;
+      background-image:
+        linear-gradient(to right, rgba(255,255,255,0.03) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255,255,255,0.03) 1px, transparent 1px);
+      background-size: 32px 32px; pointer-events: none;
+    }
+    .film-play {
+      position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+      width: 42px; height: 42px; border: 1px solid var(--line-strong);
+      background: rgba(9, 9, 11, 0.72); color: var(--ink);
+      display: flex; align-items: center; justify-content: center; font-size: 14px;
+      transition: background 0.14s, border-color 0.14s;
+    }
+    .film-card:hover .film-play { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .film-shots {
+      position: absolute; left: 8px; bottom: 8px;
+      background: rgba(9, 9, 11, 0.84); border: 1px solid var(--line-strong);
+      padding: 2px 6px; font-family: var(--font-mono); font-size: 11px; color: var(--muted);
+    }
+    .film-dur {
+      position: absolute; right: 8px; bottom: 8px;
+      background: rgba(9, 9, 11, 0.84); border: 1px solid var(--line-strong);
+      padding: 2px 6px; font-family: var(--font-mono); font-size: 11px; color: var(--ink);
+    }
+    .film-ver {
+      position: absolute; left: 8px; top: 8px;
+      background: rgba(229, 53, 43, 0.9);
+      padding: 2px 6px; font-family: var(--font-mono); font-size: 11px; font-weight: 600; color: #fff;
+    }
+    .film-title {
+      padding: 10px 12px; font-size: 14px; font-weight: 600;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+
+    /* ==================== MATURE WATCH VIEW ==================== */
+    #watchView { display: none; min-height: 100vh; flex-direction: column; background: var(--bg); }
+    #watchView.active { display: flex; }
+
+    /* Minimal Page Header */
+    .watch-bar-top {
+      height: 44px; background: var(--panel); border-bottom: 1px solid var(--line);
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 12px; gap: 10px;
+    }
+    .watch-left { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
+    .watch-sep { color: var(--line-strong); font-size: 12px; flex-shrink: 0; }
+    .watch-title {
+      font-size: 13.5px; font-weight: 600; color: var(--ink);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .watch-right { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
+    .watch-bar-top .icon-btn { color: var(--muted); }
+    .watch-bar-top .icon-btn:hover { color: var(--ink); background: var(--surface); }
+    .watch-bar-top .icon-btn.liked { color: var(--accent); }
+
+    /* Unified Cinema Player Shell (Bilibili / YouTube Pattern) */
+    .player-shell {
+      position: relative; width: 100%; background: #000;
+      display: flex; align-items: center; justify-content: center;
+      overflow: hidden; user-select: none; -webkit-user-select: none;
+    }
+    .player-shell.pseudo-fs {
+      position: fixed; top: 0; right: 0; bottom: 0; left: 0;
+      width: 100vw; height: 100vh; z-index: 200;
+    }
+    .player-shell.is-fs {
+      width: 100vw; height: 100vh; max-width: none; background: #000;
+    }
+
+    .watch-stage {
+      position: relative; width: 100%; max-width: calc((100vh - 150px) * 16 / 9);
+      background: #000; overflow: hidden; cursor: pointer;
+    }
+    .player-shell.is-fs .watch-stage {
+      max-width: none; width: 100%; height: 100%;
+    }
+    .watch-stage-ratio {
+      position: relative; width: 100%; height: 0; padding-bottom: 56.25%;
+    }
+    .player-shell.is-fs .watch-stage-ratio {
+      width: 100%; height: 100%; padding-bottom: 0;
+    }
+    .watch-stage canvas {
+      position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+      display: block; object-fit: contain; background: #000;
+    }
+
+    /* Fullscreen Top Bar Overlay */
+    .fs-topbar {
+      display: none; position: absolute; top: 0; left: 0; right: 0; z-index: 12;
+      padding: 12px 16px 26px;
+      background: linear-gradient(to bottom, rgba(0, 0, 0, 0.78) 0%, rgba(0, 0, 0, 0) 100%);
+      align-items: center; justify-content: space-between; gap: 10px;
+      transition: opacity 0.22s ease, transform 0.22s ease;
+    }
+    .player-shell.is-fs .fs-topbar {
+      display: flex;
+    }
+    .fs-topbar-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .fs-title {
+      font-size: 14px; font-weight: 600; color: #fff;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .fs-shot {
+      font-family: var(--font-mono); font-size: 11px; color: rgba(255, 255, 255, 0.7);
+      border: 1px solid rgba(255, 255, 255, 0.2); padding: 1px 6px; flex-shrink: 0;
+    }
+
+    /* Clean Unobtrusive Danmaku Layer (Top 60% only, never blocks subtitles) */
+    .danmaku-layer {
+      position: absolute; top: 0; right: 0; bottom: 0; left: 0;
+      pointer-events: none; overflow: hidden; z-index: 5;
+    }
+    .danmaku-layer.hidden { display: none; }
+    .danmaku-layer.paused .dm-item { animation-play-state: paused; }
+    .dm-item {
+      position: absolute; left: 100%; white-space: nowrap;
+      font-size: 14px; font-weight: 500; line-height: 1.25;
+      color: rgba(255, 255, 255, 0.92);
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95), 0 0 6px rgba(0, 0, 0, 0.72);
+      pointer-events: auto; cursor: pointer;
+      animation: dm-scroll var(--dm-dur, 7.6s) linear forwards;
+    }
+    .dm-item:hover { animation-play-state: paused; color: #fff; z-index: 9; }
+    .dm-item.mine { color: #ffdf6b; text-decoration: underline; text-underline-offset: 3px; }
+    @keyframes dm-scroll {
+      from { transform: translateX(0); }
+      to { transform: translateX(calc(-100% - 100vw)); }
+    }
+
+    /* Center Play Button + Gesture Flash + OSD Toast + Loading */
+    .center-play-btn {
+      position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+      z-index: 8; width: 54px; height: 54px;
+      background: rgba(9, 9, 11, 0.72); border: 1px solid rgba(255, 255, 255, 0.24);
+      color: #fff; display: flex; align-items: center; justify-content: center;
+      transition: opacity 0.16s, background 0.14s, border-color 0.14s;
+    }
+    .center-play-btn:hover { background: var(--accent); border-color: var(--accent); }
+    .center-play-btn svg { width: 22px; height: 22px; }
+    .center-play-btn.hidden { opacity: 0; pointer-events: none; }
+
+    .gesture-flash {
+      position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%) scale(0.9);
+      z-index: 9; width: 52px; height: 52px;
+      background: rgba(9, 9, 11, 0.74); color: #fff;
+      display: flex; align-items: center; justify-content: center;
+      font-family: var(--font-mono); font-size: 13px; font-weight: 700;
+      pointer-events: none; opacity: 0;
+    }
+    .gesture-flash.show { animation: flash-pop 0.48s ease-out forwards; }
+    @keyframes flash-pop {
+      0% { opacity: 0.95; transform: translate(-50%, -50%) scale(0.9); }
+      100% { opacity: 0; transform: translate(-50%, -50%) scale(1.28); }
+    }
+
+    .osd-toast {
+      position: absolute; top: 14px; left: 14px; z-index: 13;
+      background: rgba(9, 9, 11, 0.82); border: 1px solid rgba(255, 255, 255, 0.16);
+      color: #fff; padding: 4px 10px;
+      font-family: var(--font-mono); font-size: 11.5px;
+      pointer-events: none; opacity: 0; transition: opacity 0.18s ease;
+    }
+    .osd-toast.show { opacity: 1; }
+
+    .unmute-pill {
+      position: absolute; top: 14px; right: 14px; z-index: 14;
+      display: none; align-items: center; gap: 6px;
+      background: rgba(9, 9, 11, 0.86); border: 1px solid var(--accent);
+      color: #fff; padding: 5px 10px; font-size: 12px; cursor: pointer;
+    }
+    .unmute-pill.show { display: inline-flex; }
+    .unmute-pill svg { width: 14px; height: 14px; color: var(--accent); }
+
+    .stage-loading {
+      position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: 10;
+      background: rgba(9, 9, 11, 0.78); color: var(--muted);
+      display: none; align-items: center; justify-content: center; gap: 8px;
+      font-family: var(--font-mono); font-size: 12px;
+    }
+    .stage-loading.active { display: flex; }
+    .spinner {
+      width: 14px; height: 14px; border: 2px solid var(--line-strong);
+      border-top-color: var(--accent); animation: spin 0.75s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Unified Bottom HUD Overlay (Auto-Hides in Normal & Fullscreen!) */
+    .player-hud {
+      position: absolute; left: 0; right: 0; bottom: 0; z-index: 12;
+      padding: 26px 12px 6px;
+      padding-bottom: calc(6px + env(safe-area-inset-bottom));
+      background: linear-gradient(to top, rgba(0, 0, 0, 0.9) 0%, rgba(0, 0, 0, 0.56) 62%, rgba(0, 0, 0, 0) 100%);
+      transition: opacity 0.22s ease, transform 0.22s ease;
+    }
+    .player-shell.hud-hidden .player-hud {
+      opacity: 0; transform: translateY(6px); pointer-events: none;
+    }
+    .player-shell.hud-hidden .fs-topbar {
+      opacity: 0; transform: translateY(-6px); pointer-events: none;
+    }
+    .player-shell.hud-hidden,
+    .player-shell.hud-hidden .watch-stage {
+      cursor: none;
+    }
+
+    /* Mature Custom Pointer-Capture Progress Bar */
+    .prog-wrap {
+      position: relative; width: 100%; height: 18px;
+      display: flex; align-items: center; cursor: pointer; touch-action: none;
+    }
+    .prog-track {
+      position: relative; width: 100%; height: 3px;
+      background: rgba(255, 255, 255, 0.24);
+      transition: height 0.12s ease;
+    }
+    .prog-wrap:hover .prog-track,
+    .prog-wrap.dragging .prog-track {
+      height: 5px;
+    }
+    .prog-fill {
+      position: absolute; top: 0; left: 0; bottom: 0; width: 0%;
+      background: var(--accent); pointer-events: none;
+    }
+    .prog-ticks {
+      position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+      pointer-events: none; overflow: hidden;
+    }
+    .prog-tick {
+      position: absolute; top: 0; bottom: 0; width: 1px;
+      background: rgba(0, 0, 0, 0.65);
+    }
+    .prog-thumb {
+      position: absolute; top: 50%; left: 0%;
+      width: 11px; height: 11px; background: #fff; border: 2px solid var(--accent);
+      transform: translate(-50%, -50%) scale(0);
+      transition: transform 0.12s ease; pointer-events: none;
+    }
+    .prog-wrap:hover .prog-thumb,
+    .prog-wrap.dragging .prog-thumb {
+      transform: translate(-50%, -50%) scale(1);
+    }
+    .prog-tip {
+      position: absolute; bottom: 20px; left: 0; transform: translateX(-50%);
+      background: rgba(9, 9, 11, 0.92); border: 1px solid var(--line-strong);
+      color: #fff; padding: 2px 6px;
+      font-family: var(--font-mono); font-size: 11px; white-space: nowrap;
+      pointer-events: none; opacity: 0; transition: opacity 0.1s;
+    }
+    .prog-wrap:hover .prog-tip,
+    .prog-wrap.dragging .prog-tip {
+      opacity: 1;
+    }
+
+    /* Controls Bar Row */
+    .controls-row {
+      height: 32px; display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    }
+    .ctrl-group { display: flex; align-items: center; gap: 2px; min-width: 0; }
+    .time-lbl {
+      font-family: var(--font-mono); font-size: 11.5px; color: rgba(255, 255, 255, 0.65);
+      padding: 0 6px; white-space: nowrap;
+    }
+    .time-lbl .t-cur { color: #fff; }
+
+    /* Expandable Volume Control */
+    .vol-box {
+      display: inline-flex; align-items: center; position: relative;
+    }
+    .vol-slider-wrap {
+      width: 0; overflow: hidden; display: flex; align-items: center;
+      transition: width 0.16s ease, padding 0.16s ease;
+    }
+    .vol-box:hover .vol-slider-wrap,
+    .vol-box:focus-within .vol-slider-wrap {
+      width: 68px; padding: 0 6px 0 2px;
+    }
+    .vol-range {
+      -webkit-appearance: none; appearance: none; width: 60px; height: 3px;
+      background: rgba(255, 255, 255, 0.28); outline: none; cursor: pointer;
+    }
+    .vol-range::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none;
+      width: 9px; height: 9px; background: #fff; cursor: pointer;
+    }
+    .vol-range::-moz-range-thumb {
+      width: 9px; height: 9px; background: #fff; border: none; border-radius: 0; cursor: pointer;
+    }
+
+    /* Speed Popover Menu */
+    .speed-wrap { position: relative; }
+    .speed-menu {
+      display: none; position: absolute; right: 0; bottom: 34px; z-index: 20;
+      background: rgba(14, 14, 18, 0.96); border: 1px solid var(--line-strong);
+      min-width: 64px; flex-direction: column;
+    }
+    .speed-menu.open { display: flex; }
+    .speed-opt {
+      padding: 6px 10px; font-family: var(--font-mono); font-size: 11.5px;
+      color: var(--muted); text-align: center; white-space: nowrap;
+    }
+    .speed-opt:hover { background: var(--surface); color: #fff; }
+    .speed-opt.active { color: var(--accent); font-weight: 700; }
+
+    /* Minimal Single-Line Danmaku Input Bar (Under Player) */
+    .danmaku-bar {
+      display: flex; align-items: center; gap: 6px;
+      padding: 8px 12px; background: var(--panel); border-top: 1px solid var(--line);
       border-bottom: 1px solid var(--line);
     }
-    .header-inner {
-      max-width: 1200px; height: 100%; margin: 0 auto; padding: 0 24px;
-      display: flex; align-items: center; justify-content: space-between; gap: 20px;
+    .danmaku-input {
+      flex: 1; min-width: 0; height: 32px;
+      background: var(--bg); color: var(--ink); border: 1px solid var(--line);
+      padding: 0 10px; font-size: 13px; outline: none;
     }
-    .brand { display: flex; align-items: baseline; gap: 10px; cursor: pointer; text-decoration: none; color: var(--ink); }
-    .brand-mark { font-family: var(--font-serif); font-size: 20px; font-weight: 700; letter-spacing: 0.04em; }
-    .brand-sub { font-size: 12px; color: var(--faint); letter-spacing: 0.06em; text-transform: uppercase; }
+    .danmaku-input:focus { border-color: var(--line-strong); }
+    .danmaku-input::placeholder { color: var(--faint); }
+    .dm-send-btn {
+      height: 32px; padding: 0 12px; background: var(--surface);
+      border: 1px solid var(--line-strong); color: var(--ink);
+      font-size: 12px; font-weight: 600; white-space: nowrap; flex-shrink: 0;
+      transition: background 0.12s, border-color 0.12s;
+    }
+    .dm-send-btn:hover { background: var(--accent); border-color: var(--accent); color: #fff; }
 
-    nav { display: flex; align-items: center; gap: 26px; height: 100%; }
-    .nav-btn {
-      position: relative; height: 100%; background: none; border: none;
-      color: var(--muted); font-size: 14px; font-weight: 500; cursor: pointer;
-      padding: 0 2px; transition: color 0.15s;
+    /* Collapsible Compact Danmaku Log */
+    .dm-drawer {
+      display: none; background: var(--panel); border-bottom: 1px solid var(--line);
+      max-height: 210px; overflow-y: auto; padding: 4px 12px 10px;
     }
-    .nav-btn:hover { color: var(--ink); }
-    .nav-btn.active { color: var(--ink); font-weight: 600; }
-    .nav-btn.active::after {
-      content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px;
-      background: var(--ink);
+    .dm-drawer.open { display: block; }
+    .dm-row {
+      display: flex; align-items: baseline; gap: 8px; padding: 6px 0;
+      border-bottom: 1px solid var(--line); font-size: 12.5px; color: var(--ink);
     }
+    .dm-row:last-child { border-bottom: none; }
+    .dm-jump {
+      font-family: var(--font-mono); font-size: 11px; color: var(--muted);
+      padding: 1px 5px; background: var(--surface); border: 1px solid var(--line);
+      flex-shrink: 0;
+    }
+    .dm-jump:hover { border-color: var(--accent); color: #fff; }
 
-    .header-actions { display: flex; align-items: center; gap: 10px; }
-    .btn {
-      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-      background: var(--surface); color: var(--ink); border: 1px solid var(--line-strong);
-      padding: 7px 14px; border-radius: var(--radius); font-size: 13px; font-weight: 500;
-      cursor: pointer; transition: background 0.15s, border-color 0.15s, color 0.15s;
+    /* ==================== HISTORICAL VERSIONS THUMBNAIL LIST ==================== */
+    .versions-section {
+      display: none; padding: 14px 12px 28px;
+      padding-bottom: calc(28px + env(safe-area-inset-bottom));
+      max-width: 1360px; width: 100%; margin: 0 auto;
     }
-    .btn:hover { background: var(--surface-alt); border-color: var(--ink); }
-    .btn.primary { background: var(--ink); border-color: var(--ink); color: #fff; }
-    .btn.primary:hover { background: #2e2c28; border-color: #2e2c28; }
-    .btn.accent { background: var(--accent); border-color: var(--accent); color: #fff; }
-    .btn.accent:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
-    .btn.ghost { background: transparent; border-color: transparent; color: var(--muted); }
-    .btn.ghost:hover { color: var(--ink); background: var(--surface-alt); }
-    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .versions-section.has-items { display: block; }
+    .versions-head {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 10px;
+    }
+    .versions-heading {
+      font-size: 12px; font-family: var(--font-mono); letter-spacing: 0.06em;
+      color: var(--muted); display: inline-flex; align-items: center; gap: 6px;
+    }
+    .versions-heading::before {
+      content: ""; width: 6px; height: 6px; background: var(--accent); display: inline-block;
+    }
+    .versions-count { font-family: var(--font-mono); font-size: 11px; color: var(--faint); }
 
-    main { max-width: 1200px; margin: 0 auto; padding: 32px 24px 80px; }
-    .view { display: none; }
-    .view.active { display: block; }
+    .versions-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+      gap: 10px;
+    }
+    .ver-card {
+      display: flex; flex-direction: column; text-align: left;
+      background: var(--panel); border: 1px solid var(--line);
+      cursor: pointer; transition: border-color 0.14s, background 0.14s;
+      overflow: hidden;
+    }
+    .ver-card:hover { border-color: var(--line-strong); background: var(--surface); }
+    .ver-card.active { border-color: var(--accent); background: var(--surface); }
 
-    /* Page Intro */
-    .page-head {
-      display: flex; align-items: flex-end; justify-content: space-between;
-      gap: 20px; padding-bottom: 20px; margin-bottom: 24px; border-bottom: 1px solid var(--line);
-      flex-wrap: wrap;
+    .ver-thumb {
+      position: relative; width: 100%; height: 0; padding-bottom: 56.25%;
+      background: #0d0d12; border-bottom: 1px solid var(--line); overflow: hidden;
     }
-    .page-title { font-family: var(--font-serif); font-size: 28px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.25; }
-    .page-desc { font-size: 14px; color: var(--muted); margin-top: 6px; max-width: 620px; line-height: 1.6; }
-
-    /* Filter Bar */
-    .filter-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 22px; }
-    .tabs { display: flex; flex-wrap: wrap; gap: 6px; }
-    .tab {
-      padding: 6px 13px; border-radius: 6px; font-size: 13px;
-      background: transparent; border: 1px solid transparent; color: var(--muted);
-      cursor: pointer; transition: all 0.14s;
+    .ver-thumb img {
+      position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+      object-fit: cover; display: block;
     }
-    .tab:hover { color: var(--ink); background: var(--surface-alt); }
-    .tab.active { background: var(--ink); color: #fff; }
-    .controls-row { display: flex; align-items: center; gap: 8px; }
-    .input, .select {
-      background: var(--surface); color: var(--ink); border: 1px solid var(--line-strong);
-      border-radius: var(--radius); padding: 7px 11px; font-size: 13px; outline: none;
+    .ver-tag {
+      position: absolute; left: 6px; top: 6px; z-index: 2;
+      background: rgba(9, 9, 11, 0.85); border: 1px solid var(--line-strong);
+      padding: 1px 5px; font-family: var(--font-mono); font-size: 10px; color: var(--ink);
     }
-    .input:focus, .select:focus, textarea:focus { border-color: var(--ink); }
-
-    /* Films Grid */
-    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 24px; }
-    .film-card {
-      background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
-      overflow: hidden; cursor: pointer; transition: border-color 0.18s, transform 0.18s, box-shadow 0.18s;
-      display: flex; flex-direction: column;
+    .ver-card.active .ver-tag { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .ver-dur {
+      position: absolute; right: 6px; bottom: 6px; z-index: 2;
+      background: rgba(9, 9, 11, 0.84); padding: 1px 5px;
+      font-family: var(--font-mono); font-size: 10px; color: var(--ink);
     }
-    .film-card:hover { border-color: var(--line-strong); transform: translateY(-2px); box-shadow: 0 10px 26px rgba(24,23,21,0.06); }
-    .film-thumb {
-      position: relative; aspect-ratio: 16 / 9; background: var(--stage); overflow: hidden;
+    .ver-meta { padding: 8px 9px; display: flex; flex-direction: column; gap: 3px; }
+    .ver-name {
+      font-size: 12.5px; font-weight: 600; color: var(--ink);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
-    .film-thumb canvas { width: 100%; height: 100%; display: block; object-fit: cover; }
-    .film-thumb-loading {
-      position: absolute; inset: 0; display: grid; place-items: center;
-      color: #8c8a85; font-size: 12px; letter-spacing: 0.04em; pointer-events: none;
-    }
-    .film-kicker {
-      display: flex; align-items: center; justify-content: space-between; gap: 8px;
-      font-size: 11px; color: var(--faint); margin-bottom: 2px;
-    }
-    .film-kicker-dur { font-family: var(--font-mono); }
-    .film-body { padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
-    .film-title { font-size: 16px; font-weight: 600; line-height: 1.35; color: var(--ink); }
-    .film-summary {
-      font-size: 13px; color: var(--muted); line-height: 1.55;
-      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
-    }
-    .film-meta {
-      margin-top: auto; padding-top: 10px; border-top: 1px solid var(--line);
-      font-size: 12px; color: var(--faint); display: flex; justify-content: space-between; align-items: center;
+    .ver-sub {
+      font-family: var(--font-mono); font-size: 10.5px; color: var(--faint);
+      display: flex; justify-content: space-between; gap: 6px;
     }
 
-    /* Create Studio */
-    .studio-layout { display: grid; grid-template-columns: 1fr 340px; gap: 24px; align-items: start; }
-    .panel {
-      background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 22px;
+    /* Export Modal (Reusing 7879 Export UX) */
+    .exp-backdrop {
+      position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 260;
+      background: rgba(5, 5, 8, 0.82); display: none;
+      align-items: center; justify-content: center; padding: 14px;
     }
-    .label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 8px; letter-spacing: 0.02em; }
-    textarea {
-      width: 100%; min-height: 148px; background: var(--bg); border: 1px solid var(--line-strong);
-      border-radius: var(--radius); color: var(--ink); padding: 14px; font-size: 14px;
-      line-height: 1.7; resize: vertical; outline: none;
+    .exp-backdrop.open { display: flex; }
+    .exp-modal {
+      width: 100%; max-width: 440px; background: var(--panel);
+      border: 1px solid var(--line-strong); color: var(--ink);
     }
-    .prompts-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 18px; }
-    .prompt-chip {
-      font-size: 12px; color: var(--muted); background: var(--bg); border: 1px solid var(--line);
-      padding: 5px 10px; border-radius: 6px; cursor: pointer; transition: all 0.14s;
+    .exp-head {
+      height: 42px; padding: 0 14px; border-bottom: 1px solid var(--line);
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 13.5px; font-weight: 600;
     }
-    .prompt-chip:hover { color: var(--ink); border-color: var(--ink); background: var(--surface); }
-    .studio-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
-    .status-note { font-size: 12px; color: var(--muted); }
-    .studio-stage-wrap { display: none; margin-top: 24px; }
-    .studio-stage-wrap.show { display: grid; grid-template-columns: 1fr 340px; gap: 24px; align-items: start; }
+    .exp-body { padding: 14px; display: flex; flex-direction: column; gap: 12px; }
+    .exp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .exp-field { display: flex; flex-direction: column; gap: 5px; }
+    .exp-field label { font-size: 11.5px; color: var(--muted); }
+    .exp-select {
+      background: var(--bg); color: var(--ink); border: 1px solid var(--line-strong);
+      height: 34px; padding: 0 8px; font-size: 13px; outline: none; width: 100%;
+    }
+    .exp-select:focus { border-color: var(--ink); }
+    .exp-check {
+      display: inline-flex; align-items: center; gap: 7px;
+      font-size: 12.5px; color: var(--ink); cursor: pointer; height: 34px;
+    }
+    .exp-check input { accent-color: var(--accent); width: 14px; height: 14px; }
+    .exp-prog { display: none; flex-direction: column; gap: 6px; padding-top: 2px; }
+    .exp-prog.show { display: flex; }
+    .exp-prog-meta {
+      display: flex; justify-content: space-between;
+      font-family: var(--font-mono); font-size: 11px; color: var(--muted);
+    }
+    .exp-bar { width: 100%; height: 4px; background: var(--line); overflow: hidden; }
+    .exp-bar-fill { width: 0%; height: 100%; background: var(--accent); transition: width 0.12s linear; }
+    .exp-foot {
+      padding: 10px 14px; border-top: 1px solid var(--line);
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .exp-hint { font-size: 11.5px; color: var(--faint); min-width: 0; }
+    .exp-btns { display: flex; gap: 8px; flex-shrink: 0; }
+    .exp-btn {
+      height: 32px; padding: 0 14px; font-size: 12.5px; font-weight: 600;
+      border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink);
+    }
+    .exp-btn:hover { border-color: var(--ink); }
+    .exp-btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .exp-btn.primary:hover { background: #ff453a; border-color: #ff453a; }
+    .exp-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
-    /* Player Box */
-    .player-card { background: var(--stage); border-radius: 10px; overflow: hidden; border: 1px solid #26262a; }
-    .player-card canvas { width: 100%; aspect-ratio: 16 / 9; display: block; background: #0b0b0d; }
-    .player-bar {
-      padding: 10px 14px; display: flex; align-items: center; gap: 12px;
-      background: #18181b; border-top: 1px solid #2a2a2f; color: #e4e4e7;
-    }
-    .player-bar input[type="range"] { flex: 1; accent-color: var(--accent); cursor: pointer; }
-    .player-bar .btn { background: #27272a; border-color: #3f3f46; color: #fafafa; padding: 5px 12px; }
-    .player-bar .btn:hover { background: #3f3f46; }
-    .time-lbl { font-family: var(--font-mono); font-size: 12px; color: #a1a1aa; min-width: 96px; text-align: right; }
-
-    /* Packs */
-    .packs-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 18px; }
-    .pack-card {
-      background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
-      padding: 18px; display: flex; flex-direction: column; gap: 10px;
-    }
-    .pack-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
-    .pack-name { font-size: 15px; font-weight: 600; }
-    .tag {
-      display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 4px;
-      background: var(--surface-alt); color: var(--muted); border: 1px solid var(--line);
-    }
-    .tag.ok { background: #eef6ee; color: #266135; border-color: #cde3d0; }
-    .pack-pills { display: flex; flex-wrap: wrap; gap: 6px; }
-
-    /* Agents / MCP */
-    .two-col { display: grid; grid-template-columns: 1.25fr 1fr; gap: 24px; align-items: start; }
-    .code-block {
-      background: #18181b; color: #e4e4e7; border-radius: 8px; padding: 14px 16px;
-      font-family: var(--font-mono); font-size: 12px; line-height: 1.6; overflow-x: auto;
-    }
-
-    /* Modal */
-    .modal-bg {
-      position: fixed; inset: 0; background: rgba(24, 23, 21, 0.56); backdrop-filter: blur(2px);
-      display: none; align-items: center; justify-content: center; z-index: 90; padding: 20px;
-    }
-    .modal-bg.open { display: flex; }
-    .modal {
-      background: var(--surface); border: 1px solid var(--line-strong); border-radius: 12px;
-      width: min(980px, 96vw); max-height: 92vh; overflow: auto;
-      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.22);
-    }
-    .modal-head {
-      padding: 16px 20px; border-bottom: 1px solid var(--line);
-      display: flex; justify-content: space-between; align-items: center; gap: 12px;
-    }
-    .modal-title { font-size: 16px; font-weight: 600; }
-    .modal-body { padding: 20px; display: flex; flex-direction: column; gap: 16px; }
-    .comment-item { padding: 10px 12px; background: var(--bg); border-radius: 8px; border: 1px solid var(--line); }
-
-    @media (max-width: 900px) {
-      .studio-layout, .studio-stage-wrap.show, .two-col { grid-template-columns: 1fr; }
-      .grid { grid-template-columns: 1fr; }
-      nav { gap: 14px; }
+    /* Mobile Adjustments */
+    @media (max-width: 640px) {
+      .grid { grid-template-columns: 1fr; gap: 12px; }
+      #discoverSearch { width: 92px; font-size: 13px; padding: 5px 8px; }
+      .watch-bar-top { padding: 0 10px; }
+      .watch-stage { max-width: 100%; }
+      .player-hud { padding: 18px 8px 4px; }
+      .vol-slider-wrap { display: none !important; }
+      .danmaku-bar { padding: 8px 10px; }
+      .dm-item { font-size: 12.5px; }
+      .versions-section { padding: 12px 10px 24px; }
+      .versions-grid { grid-template-columns: repeat(2, 1fr); gap: 8px; }
+      .ver-meta { padding: 7px 8px; }
+      .ver-name { font-size: 12px; }
+      .prog-thumb { transform: translate(-50%, -50%) scale(1); }
     }
   </style>
 </head>
 <body>
-  <header>
-    <div class="header-inner">
-      <div class="brand" id="brandHome">
-        <span class="brand-mark">天马岛</span>
-        <span class="brand-sub">VectorFilm</span>
-      </div>
-      <nav>
-        <button class="nav-btn active" data-view="discover">作品广场</button>
-        <button class="nav-btn" data-view="packs">素材库</button>
-        <button class="nav-btn" data-view="agents">本地接入</button>
-      </nav>
-      <div class="header-actions"></div>
-    </div>
-  </header>
 
-  <main>
-    <!-- 1. 作品广场（默认首页） -->
-    <section id="view-discover" class="view active">
-      <div class="page-head">
-        <div>
-          <h1 class="page-title">纯矢量动画广场</h1>
-          <p class="page-desc">这里收录的作品全部由 VectorFilm 引擎实时渲染，无位图视频流、体积极小，支持直接播放或下载纯矢量工程文件。</p>
-        </div>
+  <!-- 1. GALLERY VIEW -->
+  <div id="galleryShell">
+    <header class="topbar">
+      <a href="/" class="brand"><span class="brand-dot"></span><span>天马岛</span></a>
+      <div id="channelTabs" class="tabs">
+        <button class="tab active" data-ch="all">全部</button>
+        <button class="tab" data-ch="fairy_tale">童话</button>
+        <button class="tab" data-ch="scifi">科幻</button>
+        <button class="tab" data-ch="experimental">实验</button>
+        <button class="tab" data-ch="explainer">科普</button>
+        <button class="tab" data-ch="ink_myth">国风</button>
       </div>
+      <input id="discoverSearch" class="input" style="width:144px;" placeholder="搜索" />
+    </header>
 
-      <div class="filter-bar">
-        <div class="tabs" id="channelTabs">
-          <button class="tab active" data-ch="all">全部</button>
-          <button class="tab" data-ch="fairy_tale">童话与故事</button>
-          <button class="tab" data-ch="scifi">赛博与科幻</button>
-          <button class="tab" data-ch="experimental">形态与实验</button>
-          <button class="tab" data-ch="explainer">科普与解说</button>
-          <button class="tab" data-ch="ink_myth">国风与武侠</button>
-        </div>
-        <div class="controls-row">
-          <input id="discoverSearch" class="input" style="width:200px;" placeholder="搜索标题或简介" />
-          <select id="discoverSort" class="select">
-            <option value="new">最新</option>
-            <option value="hot">热门</option>
-          </select>
-        </div>
-      </div>
-
+    <main id="galleryView">
       <div id="filmsGrid" class="grid"></div>
-    </section>
-
-    <!-- 2. 新建作品 -->
-    <section id="view-studio" class="view">
-      <div class="page-head">
-        <div>
-          <h1 class="page-title">新建矢量动画</h1>
-          <p class="page-desc">写下你的故事梗概或分镜脚本，系统会自动匹配素材库中的角色与场景元件，编排成可播放、可导出的纯矢量工程。</p>
-        </div>
-      </div>
-
-      <div class="studio-layout">
-        <div class="panel">
-          <label class="label" for="storyInput">故事文本或分镜描述</label>
-          <textarea id="storyInput" placeholder="输入故事内容，例如：&#10;深冬的窗前，三滴红血落在雪地上。公主在月夜逃入森林，遇见了点着暖灯的木屋……"></textarea>
-          <div class="prompts-row">
-            <span class="prompt-chip" data-prompt="深冬窗前，王后看着雪地上的三滴红血许下心愿。白雪公主逃入暗夜森林，在木屋里遇见七个小矮人，历经毒苹果劫难后在晨光中苏醒。">童话：白雪公主</span>
-            <span class="prompt-chip" data-prompt="雨夜的高楼天台，提着微光灯笼的机械猫武士与暗影浪人对峙，经历击退与决意后，一剑劈开雨幕迎来破晓。">科幻：雨夜灯笼武士</span>
-            <span class="prompt-chip" data-prompt="云海与孤亭之间，白衣剑客踏雾而来，拔剑卷起墨浪与飞雪，最后收剑归隐青山明月。">国风：云海孤剑</span>
-          </div>
-          <div class="studio-footer">
-            <div class="controls-row">
-              <select id="studioChannel" class="select">
-                <option value="auto">频道：自动判断</option>
-                <option value="fairy_tale">童话与故事</option>
-                <option value="scifi">赛博与科幻</option>
-                <option value="experimental">形态与实验</option>
-                <option value="explainer">科普与解说</option>
-                <option value="ink_myth">国风与武侠</option>
-              </select>
-              <span id="aiModeBadge" class="status-note">当前模型：Cloudflare 默认内置</span>
-            </div>
-            <button id="generateBtn" class="btn accent">生成动画草稿</button>
-          </div>
-        </div>
-
-        <div class="panel" style="display:flex;flex-direction:column;gap:14px;">
-          <div style="font-size:14px;font-weight:600;">创作说明</div>
-          <p style="font-size:13px;color:var(--muted);line-height:1.65;">
-            1. 无需手动拖拽时间轴，先生成结构化的纯矢量工程，再通过下方指令微调节奏、景别或天气氛围。
-          </p>
-          <p style="font-size:13px;color:var(--muted);line-height:1.65;">
-            2. 如需更精细的剧本编排或自定义角色，可以在右上角「模型配置」中填入你自己的 API Key，或通过「本地接入」让本地编辑工具直接推送完整工程。
-          </p>
-        </div>
-      </div>
-
-      <div id="studioStageWrap" class="studio-stage-wrap">
-        <div class="player-card">
-          <canvas id="studioCanvas" width="1280" height="720"></canvas>
-          <div class="player-bar">
-            <button id="studioPlayBtn" class="btn">播放</button>
-            <input id="studioScrub" type="range" min="0" max="1000" value="0" />
-            <span id="studioTimeLbl" class="time-lbl">0.0s / 0.0s</span>
-          </div>
-        </div>
-        <div class="panel" style="display:flex;flex-direction:column;gap:14px;">
-          <div>
-            <div style="font-weight:600;font-size:15px;" id="studioFilmTitle">-</div>
-            <div style="font-size:12px;color:var(--faint);margin-top:4px;" id="studioEngineUsed">-</div>
-          </div>
-          <div>
-            <div class="label">引用的素材积木</div>
-            <div id="studioPickedPacks" class="pack-pills"></div>
-          </div>
-          <div style="display:flex;flex-direction:column;gap:8px;padding-top:10px;border-top:1px solid var(--line);">
-            <div class="label" style="margin-bottom:0;">继续调整</div>
-            <input id="patchInput" class="input" placeholder="如：节奏加快 / 推进特写 / 改为雪夜" />
-            <button id="patchBtn" class="btn">应用修改</button>
-          </div>
-          <div style="display:flex;flex-direction:column;gap:8px;padding-top:10px;border-top:1px solid var(--line);">
-            <button id="publishBtn" class="btn primary">发布到作品广场</button>
-            <button id="downloadJsonBtn" class="btn">下载工程文件 (.vf.json)</button>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- 3. 素材库 -->
-    <section id="view-packs" class="view">
-      <div class="page-head">
-        <div>
-          <h1 class="page-title">.vfpack 素材积木库</h1>
-          <p class="page-desc">角色、场景与特效均采用纯矢量封装。兼容 12 骨骼标准的角色素材可直接复用同一套动作库。</p>
-        </div>
-        <input id="packSearch" class="input" style="width:240px;" placeholder="搜索素材名称或标签" />
-      </div>
-      <div id="packsGrid" class="packs-grid"></div>
-    </section>
-
-    <!-- 4. 本地工具与 MCP 接入 -->
-    <section id="view-agents" class="view">
-      <div class="page-head">
-        <div>
-          <h1 class="page-title">本地工具与 MCP 接入</h1>
-          <p class="page-desc">通过 OAuth Device Flow 授权你的本地开发工具或客户端，直接检索素材库、上传本地打磨好的工程并发布到天马岛。</p>
-        </div>
-      </div>
-
-      <div class="two-col">
-        <div class="panel" style="display:flex;flex-direction:column;gap:14px;">
-          <div style="font-size:15px;font-weight:600;">1. 设备码授权</div>
-          <p style="font-size:13px;color:var(--muted);line-height:1.6;">在本地客户端发起登录后，将终端显示的 6 位授权码填在下方完成确认。</p>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-            <input id="authCodeInput" class="input" style="width:200px;text-transform:uppercase;font-family:var(--font-mono);" placeholder="例如 VF-8K2P" />
-            <button id="approveCodeBtn" class="btn primary">确认授权</button>
-            <span id="approveMsg" style="font-size:13px;color:#266135;"></span>
-          </div>
-
-          <div style="font-size:15px;font-weight:600;margin-top:8px;">2. 远程 MCP 配置</div>
-          <p style="font-size:13px;color:var(--muted);line-height:1.6;">将以下配置加入支持 MCP 的本地客户端（如 Antigravity、Cursor、Claude Code 等）：</p>
-          <pre id="mcpConfigPre" class="code-block"></pre>
-        </div>
-
-        <div class="panel" style="display:flex;flex-direction:column;gap:12px;">
-          <div style="display:flex;justify-content:space-between;align-items:center;">
-            <span style="font-size:15px;font-weight:600;">已授权设备</span>
-            <button id="refreshTokensBtn" class="btn">刷新</button>
-          </div>
-          <div id="tokensList" style="display:flex;flex-direction:column;gap:8px;font-size:13px;color:var(--muted);"></div>
-        </div>
-      </div>
-    </section>
-  </main>
-
-  <!-- 模型配置弹窗（BYOK） -->
-  <div id="byokModal" class="modal-bg">
-    <div class="modal" style="width:460px;">
-      <div class="modal-head">
-        <span class="modal-title">自定义模型接口（BYOK）</span>
-        <button id="byokClose" class="btn ghost">关闭</button>
-      </div>
-      <div class="modal-body">
-        <p style="font-size:13px;color:var(--muted);line-height:1.6;">
-          不填 API Key 时默认使用 Cloudflare 内置免费模型。填写后密钥仅保存在当前浏览器本地，每次生成时通过 HTTPS 透传，服务端不会持久化保存。
-        </p>
-        <div>
-          <label class="label">Base URL（OpenAI 兼容格式）</label>
-          <input id="byokBaseUrl" class="input" style="width:100%;" placeholder="https://api.openai.com/v1" />
-        </div>
-        <div>
-          <label class="label">API Key</label>
-          <input id="byokApiKey" type="password" class="input" style="width:100%;" placeholder="sk-..." />
-        </div>
-        <div>
-          <label class="label">模型名称</label>
-          <input id="byokModel" class="input" style="width:100%;" placeholder="gpt-4o-mini / deepseek-chat" />
-        </div>
-        <div style="display:flex;justify-content:space-between;margin-top:6px;">
-          <button id="byokClearBtn" class="btn">恢复默认免费模型</button>
-          <button id="byokSaveBtn" class="btn primary">保存配置</button>
-        </div>
-      </div>
-    </div>
+    </main>
   </div>
 
-  <!-- 作品放映室弹窗 -->
-  <div id="watchModal" class="modal-bg">
-    <div class="modal">
-      <div class="modal-head">
-        <div>
-          <div id="watchTitle" class="modal-title">作品放映</div>
-          <div id="watchAuthor" style="font-size:12px;color:var(--faint);margin-top:2px;">-</div>
-        </div>
-        <button id="watchClose" class="btn ghost">关闭</button>
+  <!-- 2. MATURE FULL-WIDTH WATCH VIEW (?watch=<id>) -->
+  <div id="watchView">
+    <div class="watch-bar-top">
+      <div class="watch-left">
+        <a href="/" class="brand"><span class="brand-dot"></span><span>天马岛</span></a>
+        <span class="watch-sep">/</span>
+        <div id="watchTitle" class="watch-title">加载中...</div>
       </div>
-      <div class="modal-body">
-        <div class="player-card">
+      <div class="watch-right">
+        <button id="watchLikeBtn" class="icon-btn sm" title="点赞" aria-label="点赞">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter">
+            <path d="M7 10v11H3V10h4zm3 11h8.2l1.8-8.5V10h-6.5l1-5.2L13.2 3 9 9.5V21h1z"/>
+          </svg>
+          <span id="watchLikeCount">0</span>
+        </button>
+        <button id="watchExportBtn" class="icon-btn sm" title="导出成片" aria-label="导出成片">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square">
+            <path d="M12 3v12m0 0l-4-4m4 4l4-4M4 19h16"/>
+          </svg>
+        </button>
+        <button id="watchShareBtn" class="icon-btn sm" title="复制链接" aria-label="复制链接">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square">
+            <path d="M10 13a5 5 0 0 0 7.07 0l2.83-2.83a5 5 0 0 0-7.07-7.07L11 4.93"/>
+            <path d="M14 11a5 5 0 0 0-7.07 0L4.1 13.83a5 5 0 0 0 7.07 7.07L13 19.07"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <div id="playerShell" class="player-shell">
+      <!-- Fullscreen Top Overlay -->
+      <div class="fs-topbar">
+        <div class="fs-topbar-left">
+          <button id="fsBackBtn" class="icon-btn" title="退出全屏" aria-label="退出全屏">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M15 18l-6-6 6-6"/></svg>
+          </button>
+          <span id="fsTitle" class="fs-title"></span>
+        </div>
+        <span id="fsShot" class="fs-shot">--</span>
+      </div>
+
+      <!-- Video Stage -->
+      <div id="watchStage" class="watch-stage">
+        <div class="watch-stage-ratio">
           <canvas id="watchCanvas" width="1280" height="720"></canvas>
-          <div class="player-bar">
-            <button id="watchPlayBtn" class="btn">暂停</button>
-            <button id="watchMuteBtn" class="btn">声音：开</button>
-            <input id="watchScrub" type="range" min="0" max="1000" value="0" />
-            <span id="watchTimeLbl" class="time-lbl">0.0s / 0.0s</span>
+          <div id="danmakuLayer" class="danmaku-layer"></div>
+          <button id="centerPlayBtn" class="center-play-btn hidden" type="button" aria-label="播放"></button>
+          <div id="gestureFlash" class="gesture-flash"></div>
+          <div id="osdToast" class="osd-toast"></div>
+          <button id="unmutePill" class="unmute-pill" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M22 9l-6 6M16 9l6 6"/></svg>
+            <span>点击开启声音</span>
+          </button>
+          <div id="stageLoading" class="stage-loading active">
+            <span class="spinner"></span><span>加载影片...</span>
           </div>
         </div>
+      </div>
 
-        <div style="display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:14px;">
-          <div style="flex:1;min-width:260px;">
-            <p id="watchSummary" style="font-size:14px;color:var(--ink);line-height:1.6;"></p>
-            <div id="watchPacks" class="pack-pills" style="margin-top:10px;"></div>
+      <!-- Unified Auto-Hiding Bottom HUD -->
+      <div id="playerHud" class="player-hud">
+        <div id="progWrap" class="prog-wrap" role="slider" aria-label="播放进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <div class="prog-track">
+            <div id="progTicks" class="prog-ticks"></div>
+            <div id="progFill" class="prog-fill"></div>
+            <div id="progThumb" class="prog-thumb"></div>
           </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button id="watchLikeBtn" class="btn">赞 (0)</button>
-            <button id="watchDownloadBtn" class="btn">下载 .vf.json</button>
-          </div>
+          <div id="progTip" class="prog-tip">00:00</div>
         </div>
 
-        <div style="border-top:1px solid var(--line);padding-top:14px;display:flex;flex-direction:column;gap:10px;">
-          <div style="font-size:13px;font-weight:600;">评论</div>
-          <div style="display:flex;gap:8px;">
-            <input id="commentInput" class="input" style="flex:1;" placeholder="写下你的观后感或修改建议..." />
-            <button id="commentSubmitBtn" class="btn">发布</button>
+        <div class="controls-row">
+          <div class="ctrl-group">
+            <button id="watchPlayBtn" class="icon-btn active" title="播放/暂停 (Space)" aria-label="播放/暂停"></button>
+            <button id="prevShotBtn" class="icon-btn sm" title="上一镜头 ([)" aria-label="上一镜头">
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
+            </button>
+            <button id="nextShotBtn" class="icon-btn sm" title="下一镜头 (])" aria-label="下一镜头">
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg>
+            </button>
+            <div class="vol-box">
+              <button id="watchMuteBtn" class="icon-btn active" title="静音 (M)" aria-label="静音"></button>
+              <div class="vol-slider-wrap">
+                <input id="volRange" class="vol-range" type="range" min="0" max="100" value="100" aria-label="音量" />
+              </div>
+            </div>
+            <span id="watchTimeLbl" class="time-lbl"><span class="t-cur">00:00</span> / 00:00</span>
           </div>
-          <div id="commentsList" style="display:flex;flex-direction:column;gap:8px;font-size:13px;"></div>
+
+          <div class="ctrl-group">
+            <div class="speed-wrap">
+              <button id="watchSpeedBtn" class="icon-btn" title="倍速" aria-label="倍速">1x</button>
+              <div id="speedMenu" class="speed-menu">
+                <button class="speed-opt" data-rate="2">2.0x</button>
+                <button class="speed-opt" data-rate="1.5">1.5x</button>
+                <button class="speed-opt" data-rate="1.25">1.25x</button>
+                <button class="speed-opt active" data-rate="1">1.0x</button>
+                <button class="speed-opt" data-rate="0.75">0.75x</button>
+                <button class="speed-opt" data-rate="0.5">0.5x</button>
+              </div>
+            </div>
+            <button id="watchDanmakuBtn" class="icon-btn active" title="开关弹幕 (D)" aria-label="开关弹幕"></button>
+            <button id="toggleDrawerBtn" class="icon-btn sm" title="弹幕记录" aria-label="弹幕记录">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square">
+                <path d="M4 6h16M4 12h16M4 18h10"/>
+              </svg>
+              <span id="dmCountLbl">0</span>
+            </button>
+            <button id="watchFsBtn" class="icon-btn sm" title="全屏 (F)" aria-label="全屏"></button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 简洁单行弹幕输入 -->
+    <div class="danmaku-bar">
+      <input id="commentInput" class="danmaku-input" placeholder="00:00 发一条弹幕..." />
+      <button id="commentSubmitBtn" class="dm-send-btn">发送</button>
+    </div>
+
+    <!-- 折叠弹幕记录 -->
+    <div id="dmDrawer" class="dm-drawer"></div>
+
+    <!-- 历史版本缩略图列表 -->
+    <section id="versionsSection" class="versions-section" aria-label="历史版本">
+      <div class="versions-head">
+        <div class="versions-heading">历史版本</div>
+        <span id="versionsCount" class="versions-count"></span>
+      </div>
+      <div id="versionsGrid" class="versions-grid"></div>
+    </section>
+
+    <!-- 导出成片弹窗（复用 7879 导出能力） -->
+    <div id="exportModal" class="exp-backdrop" role="dialog" aria-modal="true" aria-label="导出成片">
+      <div class="exp-modal">
+        <div class="exp-head">
+          <span>导出成片</span>
+          <button id="expCloseBtn" class="icon-btn sm" type="button" aria-label="关闭">×</button>
+        </div>
+        <div class="exp-body">
+          <div class="exp-field">
+            <label for="expFormat">导出格式</label>
+            <select id="expFormat" class="exp-select">
+              <option value="mp4">MP4 视频（音画同步 · 矢量优化压缩）</option>
+              <option value="webm">WebM 视频（轻量网页视频）</option>
+              <option value="vf">VF 原生矢量包（.vf · 单文件母带）</option>
+              <option value="png">当前帧高清截图（.png）</option>
+            </select>
+          </div>
+          <div id="expVideoOpts" class="exp-grid">
+            <div class="exp-field">
+              <label for="expRes">输出分辨率</label>
+              <select id="expRes" class="exp-select">
+                <option value="1920x1080">1080p (1920×1080)</option>
+                <option value="1280x720" selected>720p (1280×720)</option>
+                <option value="854x480">480p (854×480)</option>
+              </select>
+            </div>
+            <div class="exp-field">
+              <label for="expFps">帧率 (FPS)</label>
+              <select id="expFps" class="exp-select">
+                <option value="24" selected>24 fps（电影标准）</option>
+                <option value="30">30 fps（流畅视频）</option>
+                <option value="60">60 fps（高帧率）</option>
+              </select>
+            </div>
+            <div class="exp-field">
+              <label for="expBitrate">画质码率</label>
+              <select id="expBitrate" class="exp-select">
+                <option value="1200000">高画质（1.2 Mbps）</option>
+                <option value="600000" selected>标准推荐（600 kbps）</option>
+                <option value="300000">极轻体积（300 kbps）</option>
+              </select>
+            </div>
+            <div class="exp-field" style="justify-content:flex-end;">
+              <label class="exp-check">
+                <input id="expAudio" type="checkbox" checked />
+                <span>包含配乐与配音</span>
+              </label>
+            </div>
+          </div>
+          <div id="expProg" class="exp-prog">
+            <div class="exp-prog-meta">
+              <span id="expProgText">准备导出...</span>
+              <span id="expProgPct">0%</span>
+            </div>
+            <div class="exp-bar"><div id="expBarFill" class="exp-bar-fill"></div></div>
+          </div>
+        </div>
+        <div class="exp-foot">
+          <span id="expHint" class="exp-hint">引擎内置 WebCodecs 离线高速导出</span>
+          <div class="exp-btns">
+            <button id="expCancelBtn" class="exp-btn" type="button">取消</button>
+            <button id="expStartBtn" class="exp-btn primary" type="button">开始导出</button>
+          </div>
         </div>
       </div>
     </div>
   </div>
 
-  <script type="module">
-    import { VectorFilmPlayer } from "/player.js";
+  <script src="/player.js?v=vf24engine"></script>
+  <script>
+    (function () {
+      const VectorFilmPlayer = globalThis.VectorFilmPlayer;
+      const $ = (id) => document.getElementById(id);
 
-    const $ = (id) => document.getElementById(id);
-    const CHANNEL_LABEL = {
-      fairy_tale: "童话与故事",
-      scifi: "赛博与科幻",
-      experimental: "形态与实验",
-      explainer: "科普与解说",
-      ink_myth: "国风与武侠",
-      anime: "二次元短剧",
-    };
-
-    const sceneCache = new Map();
-    const cardPlayers = new Map();
-
-    const state = {
-      view: "discover",
-      channel: "all",
-      currentDraft: null,
-      currentMeta: null,
-      watchFilm: null,
-      watchScene: null,
-      remixParentId: null,
-    };
-
-    const studioPlayer = new VectorFilmPlayer($("studioCanvas"), (t, dur) => {
-      $("studioScrub").value = Math.round((t / Math.max(0.1, dur)) * 1000);
-      $("studioTimeLbl").textContent = `${t.toFixed(1)}s / ${dur.toFixed(1)}s`;
-    });
-    const watchPlayer = new VectorFilmPlayer($("watchCanvas"), (t, dur) => {
-      $("watchScrub").value = Math.round((t / Math.max(0.1, dur)) * 1000);
-      $("watchTimeLbl").textContent = `${t.toFixed(1)}s / ${dur.toFixed(1)}s`;
-    });
-
-    function getByok() {
-      try { return JSON.parse(localStorage.getItem("vf_byok") || "{}"); } catch { return {}; }
-    }
-    function byokHeaders() {
-      const b = getByok();
-      const h = { "Content-Type": "application/json" };
-      if (b.apiKey) {
-        h["x-ai-key"] = b.apiKey;
-        if (b.baseUrl) h["x-ai-base-url"] = b.baseUrl;
-        if (b.model) h["x-ai-model"] = b.model;
-      }
-      return h;
-    }
-    function refreshByokBadge() {
-      const b = getByok();
-      const el = $("aiModeBadge");
-      if (b.apiKey) {
-        el.textContent = `当前模型：自定义 (${b.model || "默认"})`;
-      } else {
-        el.textContent = "当前模型：Cloudflare 默认内置";
-      }
-    }
-
-    function escapeHtml(s) {
-      return String(s || "").replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
-    }
-
-    function switchView(v) {
-      state.view = v;
-      document.querySelectorAll(".view").forEach((el) => el.classList.toggle("active", el.id === `view-${v}`));
-      document.querySelectorAll(".nav-btn").forEach((el) => el.classList.toggle("active", el.dataset.view === v));
-      if (v === "discover") loadFilms();
-      if (v === "packs") loadPacks();
-      if (v === "agents") loadTokens();
-    }
-
-    document.querySelectorAll(".nav-btn").forEach((btn) => btn.addEventListener("click", () => switchView(btn.dataset.view)));
-    $("brandHome").addEventListener("click", () => switchView("discover"));
-
-    // Prompt chips
-    document.querySelectorAll(".prompt-chip").forEach((ch) => {
-      ch.addEventListener("click", () => { $("storyInput").value = ch.dataset.prompt; });
-    });
-
-    // Studio Generate
-    $("generateBtn").addEventListener("click", async () => {
-      const prompt = $("storyInput").value.trim();
-      if (!prompt) return alert("请先输入故事内容或描述。");
-      const btn = $("generateBtn");
-      btn.disabled = true;
-      btn.textContent = "生成中...";
-      try {
-        const res = await fetch("/api/ai/generate", {
-          method: "POST",
-          headers: byokHeaders(),
-          body: JSON.stringify({ prompt, channel: $("studioChannel").value }),
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || "生成失败");
-        state.currentDraft = data.project;
-        state.currentMeta = data;
-        state.remixParentId = null;
-        showStudioDraft(data);
-      } catch (e) {
-        alert("生成失败：" + e.message);
-      } finally {
-        btn.disabled = false;
-        btn.textContent = "生成动画草稿";
-      }
-    });
-
-    function showStudioDraft(data) {
-      $("studioStageWrap").classList.add("show");
-      $("studioFilmTitle").textContent = data.title || "未命名作品";
-      $("studioEngineUsed").textContent = `引擎：${data.engine_used || "VectorFilm"} · 时长 ${Number(data.project?.duration || 0).toFixed(1)} 秒`;
-      $("studioPickedPacks").innerHTML = (data.picked_packs || [])
-        .map((p) => `<span class="tag">${escapeHtml(p)}</span>`)
-        .join("");
-      studioPlayer.load(data.project, 0.2);
-      studioPlayer.play();
-      $("studioPlayBtn").textContent = "暂停";
-    }
-
-    $("studioPlayBtn").addEventListener("click", () => {
-      const p = studioPlayer.toggle();
-      $("studioPlayBtn").textContent = p ? "暂停" : "播放";
-    });
-    $("studioScrub").addEventListener("input", (e) => {
-      if (!state.currentDraft) return;
-      studioPlayer.pause();
-      $("studioPlayBtn").textContent = "播放";
-      studioPlayer.seek((Number(e.target.value) / 1000) * (state.currentDraft.duration || 1));
-    });
-
-    $("patchBtn").addEventListener("click", async () => {
-      if (!state.currentDraft) return;
-      const inst = $("patchInput").value.trim();
-      if (!inst) return;
-      $("patchBtn").disabled = true;
-      try {
-        const res = await fetch("/api/ai/patch", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ project: state.currentDraft, instruction: inst }),
-        });
-        const data = await res.json();
-        state.currentDraft = data.project;
-        studioPlayer.load(state.currentDraft, 0.2);
-        studioPlayer.play();
-        $("studioPlayBtn").textContent = "暂停";
-        $("patchInput").value = "";
-      } finally {
-        $("patchBtn").disabled = false;
-      }
-    });
-
-    $("publishBtn").addEventListener("click", async () => {
-      if (!state.currentDraft || !state.currentMeta) return;
-      const btn = $("publishBtn");
-      btn.disabled = true;
-      btn.textContent = "发布中...";
-      try {
-        const res = await fetch("/api/films", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            title: state.currentMeta.title,
-            summary: state.currentMeta.summary,
-            channel: state.currentMeta.channel,
-            project: state.currentDraft,
-            pack_ids: state.currentMeta.picked_packs || [],
-            remix_parent_id: state.remixParentId,
-          }),
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || "发布失败");
-        switchView("discover");
-        openWatchModal(data.id);
-      } catch (e) {
-        alert("发布失败：" + e.message);
-      } finally {
-        btn.disabled = false;
-        btn.textContent = "发布到作品广场";
-      }
-    });
-
-    $("downloadJsonBtn").addEventListener("click", () => {
-      if (!state.currentDraft) return;
-      downloadJson(state.currentDraft, `${(state.currentMeta?.title || "vectorfilm").replace(/\s+/g, "_")}.vf.json`);
-    });
-
-    function downloadJson(obj, filename) {
-      const blob = new Blob([JSON.stringify(obj, null, 2)], { type: "application/json" });
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = filename;
-      a.click();
-      URL.revokeObjectURL(a.href);
-    }
-
-    async function fetchScene(filmId) {
-      if (sceneCache.has(filmId)) return sceneCache.get(filmId);
-      const res = await fetch(`/api/films/${filmId}/scene`);
-      if (!res.ok) throw new Error("无法加载工程");
-      const json = await res.json();
-      sceneCache.set(filmId, json);
-      return json;
-    }
-
-    let cardObserver = null;
-    function cleanupCardPlayers() {
-      if (cardObserver) {
-        cardObserver.disconnect();
-        cardObserver = null;
-      }
-      for (const p of cardPlayers.values()) p.destroy();
-      cardPlayers.clear();
-    }
-
-    // Discover Feed with REAL VectorFilm Canvas thumbnails & hover preview
-    async function loadFilms() {
-      cleanupCardPlayers();
-      const q = encodeURIComponent($("discoverSearch").value.trim());
-      const sort = $("discoverSort").value;
-      const res = await fetch(`/api/films?channel=${state.channel}&sort=${sort}&q=${q}`);
-      const data = await res.json();
-      const films = data.films || [];
-      if (!films.length) {
-        $("filmsGrid").innerHTML = `<div style="color:var(--muted);font-size:14px;">当前分类下暂无作品。</div>`;
-        return;
-      }
-      $("filmsGrid").innerHTML = films.map((f) => {
-        const chName = CHANNEL_LABEL[f.channel] || f.channel;
-        return `
-          <article class="film-card" data-id="${f.id}">
-            <div class="film-thumb">
-              <canvas width="640" height="360" data-thumb="${f.id}"></canvas>
-              <div class="film-thumb-loading" data-load="${f.id}">渲染封面中…</div>
-            </div>
-            <div class="film-body">
-              <div class="film-kicker">
-                <span>${escapeHtml(chName)}</span>
-                <span class="film-kicker-dur">${Number(f.duration_sec || 0).toFixed(1)}s · ${f.shot_count || 1} 镜</span>
-              </div>
-              <div class="film-title">${escapeHtml(f.title)}</div>
-              <div class="film-summary">${escapeHtml(f.summary || "")}</div>
-              <div class="film-meta">
-                <span>${escapeHtml(f.author_name || "创作者")}</span>
-                <span>${f.views_count || 0} 观看 · ${f.likes_count || 0} 赞</span>
-              </div>
-            </div>
-          </article>
-        `;
-      }).join("");
-
-      const loadCardPreview = (card) => {
-        if (card.dataset.loaded) return;
-        card.dataset.loaded = "1";
-        const id = card.dataset.id;
-        const canvas = card.querySelector("canvas");
-        const loader = card.querySelector(`[data-load="${id}"]`);
-
-        fetchScene(id).then((scene) => {
-          if (!document.body.contains(canvas)) return;
-          const p = new VectorFilmPlayer(canvas);
-          p.setMuted(true);
-          // Pick a representative mid-shot hero frame (~25% into first shot or 1.6s)
-          const previewT = Math.min(Math.max(1.2, (scene.duration || 6) * 0.18), Math.max(0.5, (scene.duration || 6) - 0.5));
-          p.load(scene, previewT);
-          p.pause();
-          if (loader) loader.remove();
-          cardPlayers.set(id, p);
-
-          card.addEventListener("mouseenter", () => { p.play(); });
-          card.addEventListener("mouseleave", () => { p.pause(); p.seek(previewT); });
-        }).catch(() => {
-          if (loader) loader.textContent = "预览暂不可用";
-        });
+      const ICONS = {
+        play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 5v14l12-7z"/></svg>',
+        pause: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>',
+        replay: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>',
+        volOn: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.8 5.5a9 9 0 0 1 0 13"/></svg>',
+        volLow: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>',
+        volOff: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M22 9l-6 6M16 9l6 6"/></svg>',
+        dmOn: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><rect x="3" y="4" width="18" height="14"/><path d="M7 9h6M7 13h10M8 21l3-3"/></svg>',
+        dmOff: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><rect x="3" y="4" width="18" height="14"/><path d="M3 3l18 18"/></svg>',
+        fsEnter: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>',
+        fsExit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>',
+        check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"><path d="M5 13l4 4L19 7"/></svg>',
+        link: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square"><path d="M10 13a5 5 0 0 0 7.07 0l2.83-2.83a5 5 0 0 0-7.07-7.07L11 4.93"/><path d="M14 11a5 5 0 0 0-7.07 0L4.1 13.83a5 5 0 0 0 7.07 7.07L13 19.07"/></svg>',
       };
 
-      if ("IntersectionObserver" in window) {
-        cardObserver = new IntersectionObserver((entries) => {
-          for (const entry of entries) {
-            if (!entry.isIntersecting) continue;
-            cardObserver.unobserve(entry.target);
-            loadCardPreview(entry.target);
-          }
-        }, { rootMargin: "120px" });
+      const escapeHtml = (s) => String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+      const fmtDur = (sec) => {
+        const s = Math.max(0, Math.floor(Number(sec || 0)));
+        return String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0");
+      };
+      const fmtVerTime = (ts) => {
+        if (!ts) return "";
+        const d = new Date(Number(ts) * 1000);
+        const pad = (n) => String(n).padStart(2, "0");
+        return pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + " " + pad(d.getHours()) + ":" + pad(d.getMinutes());
+      };
+      const normTitle = (t) => {
+        const s = String(t || "").trim();
+        if (/白雪公主|小矮人|魔镜|snow[\s_-]*white/i.test(s)) return "白雪公主";
+        if (/快乐王子|happy[\s_-]*prince/i.test(s)) return "快乐王子";
+        return s.split(/[：:·—（(]/)[0].trim() || s;
+      };
+
+      function copyText(text) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          return navigator.clipboard.writeText(text).then(() => true).catch(() => fallbackCopy(text));
+        }
+        return Promise.resolve(fallbackCopy(text));
+      }
+      function fallbackCopy(text) {
+        try {
+          const ta = document.createElement("textarea");
+          ta.value = text;
+          ta.setAttribute("readonly", "");
+          ta.style.position = "fixed";
+          ta.style.top = "-9999px";
+          document.body.appendChild(ta);
+          ta.select();
+          const ok = document.execCommand("copy");
+          document.body.removeChild(ta);
+          return ok;
+        } catch (e) {
+          return false;
+        }
       }
 
-      document.querySelectorAll(".film-card").forEach((card) => {
-        const id = card.dataset.id;
-        card.addEventListener("click", () => openWatchModal(id));
-        if (cardObserver) cardObserver.observe(card);
-        else loadCardPreview(card);
-      });
-    }
+      function groupFilmsByTitle(films) {
+        const map = new Map();
+        for (const f of films) {
+          const key = normTitle(f.title);
+          if (!map.has(key)) map.set(key, []);
+          map.get(key).push(f);
+        }
+        const groups = [];
+        for (const [groupTitle, list] of map.entries()) {
+          list.sort((a, b) => Number(b.created_at || 0) - Number(a.created_at || 0));
+          groups.push({ groupTitle, latest: list[0], versions: list });
+        }
+        groups.sort((a, b) => Number(b.latest.created_at || 0) - Number(a.latest.created_at || 0));
+        return groups;
+      }
 
-    document.querySelectorAll("#channelTabs .tab").forEach((t) => {
-      t.addEventListener("click", () => {
-        state.channel = t.dataset.ch;
-        document.querySelectorAll("#channelTabs .tab").forEach((x) => x.classList.toggle("active", x === t));
-        loadFilms();
-      });
-    });
-    let searchTimer = null;
-    $("discoverSearch").addEventListener("input", () => {
-      clearTimeout(searchTimer);
-      searchTimer = setTimeout(() => loadFilms(), 300);
-    });
-    $("discoverSort").addEventListener("change", () => loadFilms());
+      const sceneCache = new Map();
+      async function fetchScene(filmId) {
+        if (sceneCache.has(filmId)) return sceneCache.get(filmId);
+        const res = await fetch("/api/films/" + encodeURIComponent(filmId) + "/scene");
+        if (!res.ok) throw new Error("scene HTTP " + res.status);
+        const buf = await res.arrayBuffer();
+        const data = await VectorFilmPlayer.decodeVf(buf);
+        sceneCache.set(filmId, data);
+        return data;
+      }
 
-    // Watch Modal
-    async function openWatchModal(filmId) {
-      $("watchModal").classList.add("open");
-      const [detailRes, scene] = await Promise.all([
-        fetch(`/api/films/${filmId}`),
-        fetchScene(filmId),
-      ]);
-      const detail = await detailRes.json();
-      state.watchFilm = detail.film;
-      state.watchScene = scene;
+      const params = new URLSearchParams(location.search);
+      const watchId = params.get("watch");
 
-      $("watchTitle").textContent = detail.film.title;
-      $("watchAuthor").textContent = `${detail.film.author_name || "创作者"} · ${Number(detail.film.duration_sec || 0).toFixed(1)} 秒 · ${detail.film.shot_count || 1} 镜头`;
-      $("watchSummary").textContent = detail.film.summary || "";
-      $("watchLikeBtn").textContent = `赞 (${detail.film.likes_count || 0})`;
-      $("watchPacks").innerHTML = (detail.packs || [])
-        .map((p) => `<span class="tag">${escapeHtml(p.name)}</span>`)
-        .join("");
-      renderComments(detail.comments || []);
+      if (watchId) {
+        $("galleryShell").style.display = "none";
+        $("watchView").classList.add("active");
+        initWatchPage(watchId);
+      } else {
+        initGallery();
+      }
 
-      watchPlayer.load(scene, 0);
-      watchPlayer.play();
-      $("watchPlayBtn").textContent = "暂停";
-    }
+      // ==================== GALLERY MODE ====================
+      function initGallery() {
+        let channel = "all";
 
-    function renderComments(list) {
-      $("commentsList").innerHTML = list.length
-        ? list.map((c) => `<div class="comment-item"><div style="font-size:12px;color:var(--faint);margin-bottom:3px;">${escapeHtml(c.author_name || "创作者")}</div><div>${escapeHtml(c.content)}</div></div>`).join("")
-        : `<div style="color:var(--faint);">还没有评论，欢迎留下反馈。</div>`;
-    }
+        async function loadFilms() {
+          const q = encodeURIComponent($("discoverSearch").value.trim());
+          const res = await fetch("/api/films?channel=" + channel + "&sort=new&q=" + q + "&_=" + Date.now(), { cache: "no-store" });
+          const data = await res.json();
+          const groups = groupFilmsByTitle(data.films || []);
 
-    function closeWatchModal() {
-      watchPlayer.pause();
-      $("watchModal").classList.remove("open");
-    }
-    $("watchClose").addEventListener("click", closeWatchModal);
-    $("watchModal").addEventListener("click", (e) => { if (e.target === $("watchModal")) closeWatchModal(); });
+          $("filmsGrid").innerHTML = groups.map(({ latest: f, versions }) => {
+            const hasBuiltInCover = Boolean(f.r2_scene_key && /\.vf(\.webp|\.png)?$/i.test(f.r2_scene_key));
+            return (
+              '<a class="film-card" href="/?watch=' + encodeURIComponent(f.id) + '" target="_blank" rel="noopener">' +
+                '<div class="film-thumb">' +
+                  (hasBuiltInCover ? '<img class="film-cover" src="/api/films/' + encodeURIComponent(f.id) + '/thumb" loading="lazy" alt="' + escapeHtml(f.title) + '" onerror="this.remove()" />' : "") +
+                  (versions.length > 1 ? '<span class="film-ver">' + versions.length + '版</span>' : "") +
+                  '<span class="film-play" aria-hidden="true">▶</span>' +
+                  '<span class="film-shots">' + (f.shot_count || 1) + ' 镜</span>' +
+                  '<span class="film-dur">' + fmtDur(f.duration_sec) + '</span>' +
+                '</div>' +
+                '<div class="film-title">' + escapeHtml(f.title) + '</div>' +
+              '</a>'
+            );
+          }).join("") || '<div style="color:var(--faint);padding:40px 0;">暂无作品</div>';
+        }
 
-    $("watchPlayBtn").addEventListener("click", () => {
-      const p = watchPlayer.toggle();
-      $("watchPlayBtn").textContent = p ? "暂停" : "播放";
-    });
-    $("watchMuteBtn").addEventListener("click", () => {
-      const m = watchPlayer.setMuted(!watchPlayer.muted);
-      $("watchMuteBtn").textContent = m ? "声音：关" : "声音：开";
-    });
-    $("watchScrub").addEventListener("input", (e) => {
-      if (!state.watchScene) return;
-      watchPlayer.pause();
-      $("watchPlayBtn").textContent = "播放";
-      watchPlayer.seek((Number(e.target.value) / 1000) * (state.watchScene.duration || 1));
-    });
-    $("watchLikeBtn").addEventListener("click", async () => {
-      if (!state.watchFilm) return;
-      const res = await fetch(`/api/films/${state.watchFilm.id}/like`, { method: "POST" });
-      const d = await res.json();
-      $("watchLikeBtn").textContent = `赞 (${d.likes_count})`;
-    });
-    $("watchDownloadBtn").addEventListener("click", () => {
-      if (!state.watchScene || !state.watchFilm) return;
-      downloadJson(state.watchScene, `${state.watchFilm.id}.vf.json`);
-    });
-    $("commentSubmitBtn").addEventListener("click", async () => {
-      if (!state.watchFilm) return;
-      const content = $("commentInput").value.trim();
-      if (!content) return;
-      await fetch(`/api/films/${state.watchFilm.id}/comments`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ content }),
-      });
-      $("commentInput").value = "";
-      const detail = await (await fetch(`/api/films/${state.watchFilm.id}`)).json();
-      renderComments(detail.comments || []);
-    });
-
-    // Packs
-    async function loadPacks() {
-      const q = encodeURIComponent($("packSearch").value.trim());
-      const res = await fetch(`/api/packs?q=${q}`);
-      const data = await res.json();
-      $("packsGrid").innerHTML = (data.packs || []).map((p) => {
-        let tags = [];
-        try { tags = JSON.parse(p.tags_json || "[]"); } catch {}
-        return `
-          <div class="pack-card">
-            <div class="pack-top">
-              <div class="pack-name">${escapeHtml(p.name)}</div>
-              <span class="tag">${escapeHtml(p.kind)}</span>
-            </div>
-            <div style="font-size:13px;color:var(--muted);line-height:1.6;">${escapeHtml(p.description || "")}</div>
-            <div class="pack-pills">
-              ${p.rig_standard ? `<span class="tag ok">${escapeHtml(p.rig_standard)}</span>` : ""}
-              ${tags.map((t) => `<span class="tag">${escapeHtml(t)}</span>`).join("")}
-            </div>
-            <div style="margin-top:auto;padding-top:10px;border-top:1px solid var(--line);font-size:12px;color:var(--faint);display:flex;justify-content:space-between;">
-              <span>引用 ${p.uses_count || 0} 次</span>
-              <span style="font-family:var(--font-mono);">${escapeHtml(p.id)}</span>
-            </div>
-          </div>
-        `;
-      }).join("");
-    }
-    $("packSearch").addEventListener("input", () => loadPacks());
-
-    // Local Agents & MCP
-    function renderMcpSnippet() {
-      const endpoint = `${location.origin}/api/mcp`;
-      $("mcpConfigPre").textContent = JSON.stringify({
-        mcpServers: {
-          "tianmadao-vectorfilm": {
-            url: endpoint,
-            headers: { Authorization: "Bearer <通过设备授权获取的 vf_pat_ 令牌>" },
-          },
-        },
-      }, null, 2);
-    }
-
-    $("approveCodeBtn").addEventListener("click", async () => {
-      const code = $("authCodeInput").value.trim().toUpperCase();
-      if (!code) return;
-      const res = await fetch("/api/auth/device/approve", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ user_code: code }),
-      });
-      const data = await res.json();
-      $("approveMsg").textContent = res.ok ? `已授权设备：${data.client_name}` : (data.error || "授权失败");
-      if (res.ok) loadTokens();
-    });
-
-    async function loadTokens() {
-      const res = await fetch("/api/auth/tokens");
-      const data = await res.json();
-      const list = data.tokens || [];
-      $("tokensList").innerHTML = list.length
-        ? list.map((t) => `
-          <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;background:var(--bg);border:1px solid var(--line);border-radius:8px;">
-            <div>
-              <div style="color:var(--ink);font-weight:600;">${escapeHtml(t.name)}</div>
-              <div style="font-size:12px;color:var(--faint);margin-top:2px;">权限：${escapeHtml(t.scopes)}</div>
-            </div>
-            <button class="btn" data-revoke="${t.id}">吊销</button>
-          </div>
-        `).join("")
-        : `<div style="color:var(--faint);">暂无已授权的本地设备。</div>`;
-      document.querySelectorAll("[data-revoke]").forEach((btn) => {
-        btn.addEventListener("click", async () => {
-          await fetch(`/api/auth/tokens/${btn.dataset.revoke}`, { method: "DELETE" });
-          loadTokens();
+        document.querySelectorAll("#channelTabs .tab").forEach((t) => {
+          t.addEventListener("click", () => {
+            channel = t.dataset.ch;
+            document.querySelectorAll("#channelTabs .tab").forEach((x) => x.classList.toggle("active", x === t));
+            loadFilms();
+          });
         });
-      });
-    }
-    $("refreshTokensBtn").addEventListener("click", loadTokens);
 
-    // BYOK Modal (hidden while online studio is disabled)
-    if ($("openByokBtn")) $("openByokBtn").addEventListener("click", () => {
-      const b = getByok();
-      $("byokBaseUrl").value = b.baseUrl || "";
-      $("byokApiKey").value = b.apiKey || "";
-      $("byokModel").value = b.model || "";
-      $("byokModal").classList.add("open");
-    });
-    $("byokClose").addEventListener("click", () => $("byokModal").classList.remove("open"));
-    $("byokModal").addEventListener("click", (e) => { if (e.target === $("byokModal")) $("byokModal").classList.remove("open"); });
-    $("byokSaveBtn").addEventListener("click", () => {
-      localStorage.setItem("vf_byok", JSON.stringify({
-        baseUrl: $("byokBaseUrl").value.trim(),
-        apiKey: $("byokApiKey").value.trim(),
-        model: $("byokModel").value.trim(),
-      }));
-      refreshByokBadge();
-      $("byokModal").classList.remove("open");
-    });
-    $("byokClearBtn").addEventListener("click", () => {
-      localStorage.removeItem("vf_byok");
-      $("byokBaseUrl").value = "";
-      $("byokApiKey").value = "";
-      $("byokModel").value = "";
-      refreshByokBadge();
-      $("byokModal").classList.remove("open");
-    });
+        let timer = null;
+        $("discoverSearch").addEventListener("input", () => {
+          clearTimeout(timer);
+          timer = setTimeout(loadFilms, 250);
+        });
 
-    // Init
-    refreshByokBadge();
-    renderMcpSnippet();
-    const urlParams = new URLSearchParams(location.search);
-    if (urlParams.get("code")) {
-      $("authCodeInput").value = urlParams.get("code");
-      switchView("agents");
-    } else {
-      loadFilms();
-    }
+        loadFilms();
+      }
+
+      // ==================== MATURE WATCH PAGE ====================
+      async function initWatchPage(initialFilmId) {
+        let activeFilmId = initialFilmId;
+        let watchFilm = null;
+        let watchScene = null;
+        let watchTimeSec = 0;
+        let watchDurSec = 0;
+        let lastDmTimeSec = -1;
+        let danmakuEnabled = true;
+        let isPlaying = false;
+        let isEnded = false;
+        let hudHovered = false;
+        let draggingProg = false;
+        let speedMenuOpen = false;
+        let hudTimer = null;
+        let toastTimer = null;
+        let wakeLockSentinel = null;
+        let savedVol = 1;
+
+        async function syncWakeLock(shouldKeepAwake) {
+          if (!("wakeLock" in navigator) || !navigator.wakeLock || !navigator.wakeLock.request) return;
+          try {
+            if (shouldKeepAwake && document.visibilityState === "visible") {
+              if (!wakeLockSentinel) {
+                wakeLockSentinel = await navigator.wakeLock.request("screen");
+                wakeLockSentinel.addEventListener("release", () => { wakeLockSentinel = null; });
+              }
+            } else if (wakeLockSentinel) {
+              const s = wakeLockSentinel;
+              wakeLockSentinel = null;
+              await s.release();
+            }
+          } catch (e) {}
+        }
+        document.addEventListener("visibilitychange", () => {
+          syncWakeLock(isPlaying && !isEnded);
+        });
+        window.addEventListener("pagehide", () => {
+          syncWakeLock(false);
+        });
+        let playbackRate = 1;
+        let danmakuList = [];
+        let allVersions = [];
+        let laneCursor = 0;
+        const firedIds = new Set();
+
+        try {
+          const v = Number(localStorage.getItem("tmd_vol"));
+          if (Number.isFinite(v) && v >= 0 && v <= 1) savedVol = v;
+        } catch (e) {}
+
+        const shellEl = $("playerShell");
+        const hudEl = $("playerHud");
+        const stageEl = $("watchStage");
+        const progWrap = $("progWrap");
+        const progFill = $("progFill");
+        const progThumb = $("progThumb");
+        const progTip = $("progTip");
+        const speedMenu = $("speedMenu");
+
+        function isFullscreen() {
+          return Boolean(document.fullscreenElement || document.webkitFullscreenElement || shellEl.classList.contains("pseudo-fs"));
+        }
+
+        function showToast(msg) {
+          const el = $("osdToast");
+          el.textContent = msg;
+          el.classList.add("show");
+          if (toastTimer) clearTimeout(toastTimer);
+          toastTimer = setTimeout(() => el.classList.remove("show"), 950);
+        }
+
+        function flashGesture(html) {
+          const el = $("gestureFlash");
+          el.innerHTML = html;
+          el.classList.remove("show");
+          void el.offsetWidth;
+          el.classList.add("show");
+        }
+
+        function showHud(autoHide) {
+          shellEl.classList.remove("hud-hidden");
+          if (hudTimer) clearTimeout(hudTimer);
+          if (autoHide !== false && isPlaying && !hudHovered && !draggingProg && !speedMenuOpen) {
+            hudTimer = setTimeout(() => {
+              if (isPlaying && !hudHovered && !draggingProg && !speedMenuOpen) {
+                shellEl.classList.add("hud-hidden");
+              }
+            }, 2400);
+          }
+        }
+
+        function setPlayUi(playing, ended) {
+          isPlaying = playing;
+          isEnded = Boolean(ended);
+          const icon = isEnded ? ICONS.replay : (playing ? ICONS.pause : ICONS.play);
+          $("watchPlayBtn").innerHTML = icon;
+          $("centerPlayBtn").innerHTML = icon;
+          $("centerPlayBtn").classList.toggle("hidden", playing && !isEnded);
+          $("danmakuLayer").classList.toggle("paused", !playing);
+          syncWakeLock(playing && !isEnded);
+          showHud(playing);
+        }
+
+        function setVolUi(muted, vol) {
+          const v = muted ? 0 : vol;
+          $("watchMuteBtn").innerHTML = v <= 0 ? ICONS.volOff : (v < 0.5 ? ICONS.volLow : ICONS.volOn);
+          $("watchMuteBtn").classList.toggle("dim", v <= 0);
+          $("volRange").value = String(Math.round(v * 100));
+        }
+
+        function setDmUi(enabled) {
+          $("watchDanmakuBtn").innerHTML = enabled ? ICONS.dmOn : ICONS.dmOff;
+          $("watchDanmakuBtn").classList.toggle("dim", !enabled);
+          $("danmakuLayer").classList.toggle("hidden", !enabled);
+        }
+
+        function setFsUi(inFs) {
+          $("watchFsBtn").innerHTML = inFs ? ICONS.fsExit : ICONS.fsEnter;
+        }
+
+        setPlayUi(false, false);
+        setVolUi(savedVol === 0, savedVol);
+        setDmUi(true);
+        setFsUi(false);
+
+        function findShotId(sec) {
+          if (!watchScene || !Array.isArray(watchScene.shots)) return null;
+          let t = 0;
+          for (const sh of watchScene.shots) {
+            const dur = Number(sh.duration || 0);
+            const start = typeof sh.start === "number" ? sh.start : t;
+            if (sec >= start && sec <= start + dur) return sh.id || null;
+            t = start + dur;
+          }
+          return null;
+        }
+
+        function renderShotTicks() {
+          const holder = $("progTicks");
+          if (!watchScene || !Array.isArray(watchScene.shots) || !watchDurSec) {
+            holder.innerHTML = "";
+            return;
+          }
+          let t = 0;
+          const html = [];
+          for (let i = 0; i < watchScene.shots.length; i++) {
+            const sh = watchScene.shots[i];
+            const start = typeof sh.start === "number" ? sh.start : t;
+            if (i > 0 && start > 0 && start < watchDurSec) {
+              html.push('<span class="prog-tick" style="left:' + ((start / watchDurSec) * 100).toFixed(3) + '%"></span>');
+            }
+            t = start + Number(sh.duration || 0);
+          }
+          holder.innerHTML = html.join("");
+        }
+
+        function resetDanmaku() {
+          firedIds.clear();
+          lastDmTimeSec = -1;
+          $("danmakuLayer").innerHTML = "";
+        }
+
+        function spawnDanmaku(item, isMine) {
+          if (!danmakuEnabled) return;
+          const el = document.createElement("div");
+          el.className = "dm-item" + (isMine ? " mine" : "");
+          const lane = laneCursor % 5;
+          laneCursor++;
+          el.style.top = (6 + lane * 11) + "%";
+          el.style.setProperty("--dm-dur", (7.4 + (lane % 3) * 0.9) + "s");
+          el.textContent = item.content || "";
+          el.title = typeof item.timecode_sec === "number" ? fmtDur(item.timecode_sec) + (item.shot_id ? " · " + item.shot_id : "") : "";
+          el.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            if (typeof item.timecode_sec === "number") {
+              player.seek(item.timecode_sec);
+              player.pause();
+              setPlayUi(false, false);
+            }
+          });
+          el.addEventListener("animationend", () => el.remove());
+          $("danmakuLayer").appendChild(el);
+        }
+
+        function updateProgressUi(t, dur) {
+          const d = Math.max(0.1, dur || watchDurSec || 1);
+          const pct = Math.min(100, Math.max(0, (t / d) * 100));
+          progFill.style.width = pct.toFixed(3) + "%";
+          progThumb.style.left = pct.toFixed(3) + "%";
+          progWrap.setAttribute("aria-valuenow", String(Math.round(pct)));
+          $("watchTimeLbl").innerHTML = '<span class="t-cur">' + fmtDur(t) + '</span> / ' + fmtDur(d);
+        }
+
+        function tickDanmaku(t) {
+          watchTimeSec = t;
+          const shotId = findShotId(t);
+          $("fsShot").textContent = shotId || "--";
+          $("commentInput").placeholder = fmtDur(t) + (shotId ? " · " + shotId : "") + " 发一条弹幕...";
+          if (t < lastDmTimeSec - 0.5) resetDanmaku();
+          if (danmakuEnabled && danmakuList.length) {
+            const winStart = lastDmTimeSec < 0 ? Math.max(0, t - 0.35) : lastDmTimeSec;
+            for (const item of danmakuList) {
+              if (firedIds.has(item.id)) continue;
+              const tc = typeof item.timecode_sec === "number" ? item.timecode_sec : 0.2;
+              if (tc >= winStart && tc <= t + 0.15) {
+                firedIds.add(item.id);
+                spawnDanmaku(item, false);
+              }
+            }
+          }
+          lastDmTimeSec = t;
+        }
+
+        const player = new VectorFilmPlayer($("watchCanvas"), (t, dur) => {
+          watchDurSec = dur || watchDurSec;
+          if (!draggingProg) updateProgressUi(t, watchDurSec);
+          tickDanmaku(t);
+          if (watchDurSec > 0.5 && t >= watchDurSec - 0.06 && !player.playing && isPlaying) {
+            setPlayUi(false, true);
+          }
+        });
+        if (typeof player.setLoop === "function") player.setLoop(false);
+
+        function checkAudioSuspended() {
+          const suspended = Boolean(player.audioCtx && player.audioCtx.state === "suspended" && !player.muted);
+          $("unmutePill").classList.toggle("show", suspended);
+        }
+
+        function unlockAudioNow() {
+          if (typeof player.unlockAudio === "function") {
+            player.unlockAudio().then(() => checkAudioSuspended());
+          }
+        }
+        $("unmutePill").addEventListener("click", (e) => {
+          e.stopPropagation();
+          unlockAudioNow();
+          showToast("声音已开启");
+        });
+        document.addEventListener("pointerdown", unlockAudioNow, { passive: true });
+        document.addEventListener("keydown", unlockAudioNow, { passive: true });
+
+        function syncMediaSession(film) {
+          if (!("mediaSession" in navigator) || !film) return;
+          try {
+            navigator.mediaSession.metadata = new MediaMetadata({
+              title: film.title || "天马岛",
+              artist: "天马岛 · 纯矢量放映厅",
+            });
+            navigator.mediaSession.setActionHandler("play", () => { player.play(); setPlayUi(true, false); });
+            navigator.mediaSession.setActionHandler("pause", () => { player.pause(); setPlayUi(false, false); });
+            navigator.mediaSession.setActionHandler("seekto", (d) => {
+              if (d && typeof d.seekTime === "number") { resetDanmaku(); player.seek(d.seekTime); }
+            });
+          } catch (e) {}
+        }
+
+        // Automatic HiDPI Pure-Vector Resolution Sync via ResizeObserver
+        let rafResize = 0;
+        function scheduleResize() {
+          if (rafResize) cancelAnimationFrame(rafResize);
+          rafResize = requestAnimationFrame(() => {
+            rafResize = 0;
+            if (player && typeof player.resize === "function") player.resize();
+          });
+        }
+        if (typeof ResizeObserver !== "undefined") {
+          new ResizeObserver(scheduleResize).observe(stageEl);
+        }
+        window.addEventListener("resize", scheduleResize);
+
+        function renderDrawer(list) {
+          danmakuList = [...list].sort((a, b) => (a.timecode_sec || 0) - (b.timecode_sec || 0));
+          $("dmCountLbl").textContent = String(danmakuList.length);
+          $("dmDrawer").innerHTML = danmakuList.length
+            ? danmakuList.map((c) => {
+                const tc = typeof c.timecode_sec === "number" ? fmtDur(c.timecode_sec) : "00:00";
+                return (
+                  '<div class="dm-row">' +
+                    '<button class="dm-jump" data-tc="' + (c.timecode_sec || 0) + '">' + tc + (c.shot_id ? " · " + escapeHtml(c.shot_id) : "") + '</button>' +
+                    '<span>' + escapeHtml(c.content) + '</span>' +
+                  '</div>'
+                );
+              }).join("")
+            : '<div style="color:var(--faint);font-size:12px;padding:6px 0;">暂无弹幕</div>';
+
+          $("dmDrawer").querySelectorAll(".dm-jump").forEach((btn) => {
+            btn.addEventListener("click", () => {
+              resetDanmaku();
+              player.seek(Number(btn.dataset.tc || 0));
+              player.pause();
+              setPlayUi(false, false);
+            });
+          });
+        }
+
+        function renderVersions() {
+          const sec = $("versionsSection");
+          const grid = $("versionsGrid");
+          if (!allVersions || allVersions.length <= 1) {
+            sec.classList.remove("has-items");
+            return;
+          }
+          sec.classList.add("has-items");
+          $("versionsCount").textContent = allVersions.length + " 个版本";
+          grid.innerHTML = allVersions.map((v, idx) => {
+            const isCurrent = v.id === activeFilmId;
+            const label = idx === 0 ? "最新" : "v" + (allVersions.length - idx);
+            const verTag = isCurrent ? "当前 · " + label : label;
+            const hasCover = Boolean(v.r2_scene_key && /\.vf(\.webp|\.png)?$/i.test(v.r2_scene_key));
+            return (
+              '<button type="button" class="ver-card' + (isCurrent ? " active" : "") + '" data-ver-id="' + escapeHtml(v.id) + '">' +
+                '<div class="ver-thumb">' +
+                  (hasCover ? '<img src="/api/films/' + encodeURIComponent(v.id) + '/thumb" loading="lazy" alt="' + escapeHtml(v.title) + '" onerror="this.remove()" />' : "") +
+                  '<span class="ver-tag">' + verTag + '</span>' +
+                  '<span class="ver-dur">' + fmtDur(v.duration_sec) + '</span>' +
+                '</div>' +
+                '<div class="ver-meta">' +
+                  '<div class="ver-name">' + escapeHtml(v.title) + '</div>' +
+                  '<div class="ver-sub"><span>' + fmtVerTime(v.created_at) + '</span><span>' + (v.shot_count || 1) + ' 镜</span></div>' +
+                '</div>' +
+              '</button>'
+            );
+          }).join("");
+
+          grid.querySelectorAll(".ver-card").forEach((card) => {
+            card.addEventListener("click", () => {
+              const vid = card.getAttribute("data-ver-id");
+              if (vid && vid !== activeFilmId) {
+                loadVersion(vid, true);
+                window.scrollTo({ top: 0, behavior: "smooth" });
+              }
+            });
+          });
+        }
+
+        async function refreshComments() {
+          const d = await (await fetch("/api/films/" + encodeURIComponent(activeFilmId) + "/comments")).json();
+          renderDrawer(d.comments || []);
+        }
+
+        async function loadVersion(verId, updateUrl) {
+          activeFilmId = verId;
+          if (updateUrl) history.replaceState(null, "", "/?watch=" + encodeURIComponent(verId));
+          resetDanmaku();
+          $("stageLoading").classList.add("active");
+          $("watchLikeBtn").classList.remove("liked");
+          renderVersions();
+
+          try {
+            const [detail, scene, commentsData] = await Promise.all([
+              fetch("/api/films/" + encodeURIComponent(verId)).then((r) => r.json()),
+              fetchScene(verId),
+              fetch("/api/films/" + encodeURIComponent(verId) + "/comments").then((r) => r.json()).catch(() => ({ comments: [] })),
+            ]);
+
+            watchFilm = detail.film;
+            watchScene = scene;
+            watchDurSec = Number(scene.duration || watchFilm.duration_sec || 0);
+            document.title = watchFilm.title + " · 天马岛";
+            $("watchTitle").textContent = watchFilm.title;
+            $("fsTitle").textContent = watchFilm.title;
+            $("watchLikeCount").textContent = String(watchFilm.likes_count || 0);
+            renderDrawer(commentsData.comments || detail.comments || []);
+            renderShotTicks();
+
+            player.load(scene, 0);
+            if (typeof player.setVolume === "function") player.setVolume(savedVol);
+            if (typeof player.setPlaybackRate === "function") player.setPlaybackRate(playbackRate);
+            scheduleResize();
+            updateProgressUi(0, watchDurSec);
+            player.play();
+            setPlayUi(true, false);
+            syncMediaSession(watchFilm);
+            setTimeout(checkAudioSuspended, 250);
+          } catch (err) {
+            console.error("[tianmadao] loadVersion failed:", err);
+            $("watchTitle").textContent = "加载失败: " + ((err && err.message) || err);
+          } finally {
+            $("stageLoading").classList.remove("active");
+          }
+        }
+
+        const [allFilmsRes] = await Promise.all([
+          fetch("/api/films?channel=all&sort=new&_=" + Date.now(), { cache: "no-store" }).then((r) => r.json()).catch(() => ({ films: [] })),
+          loadVersion(initialFilmId, false),
+        ]);
+
+        if (watchFilm) {
+          allVersions = (allFilmsRes.films || [])
+            .filter((f) => normTitle(f.title) === normTitle(watchFilm.title))
+            .sort((a, b) => (Number(b.created_at || 0) - Number(a.created_at || 0)) || String(b.id).localeCompare(String(a.id)));
+          renderVersions();
+        }
+
+        // Play / Pause / Replay
+        function togglePlay(withFlash) {
+          if (isEnded) {
+            resetDanmaku();
+            player.seek(0);
+            player.play();
+            setPlayUi(true, false);
+            if (withFlash) flashGesture(ICONS.play);
+            return;
+          }
+          const playing = player.toggle();
+          setPlayUi(playing, false);
+          if (withFlash) flashGesture(playing ? ICONS.play : ICONS.pause);
+        }
+
+        $("watchPlayBtn").addEventListener("click", (e) => { e.stopPropagation(); togglePlay(false); });
+        $("centerPlayBtn").addEventListener("click", (e) => { e.stopPropagation(); togglePlay(false); });
+
+        // Stage Click / Double-Click / Mobile Tap Gestures
+        let clickTimer = null;
+        let lastTapTime = 0;
+        let lastTapX = 0;
+
+        stageEl.addEventListener("click", (e) => {
+          if (e.target.closest("#centerPlayBtn") || e.target.closest("#unmutePill") || e.target.closest(".dm-item")) return;
+          const isTouch = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+          const now = Date.now();
+          if (isTouch) {
+            // Mobile: double-tap left/right = -5s/+5s, single tap = cleanly toggle HUD
+            if (now - lastTapTime < 280) {
+              clearTimeout(clickTimer);
+              clickTimer = null;
+              lastTapTime = 0;
+              const rect = stageEl.getBoundingClientRect();
+              const ratioX = (e.clientX - rect.left) / Math.max(1, rect.width);
+              if (ratioX < 0.35) {
+                resetDanmaku();
+                player.seek(Math.max(0, watchTimeSec - 5));
+                flashGesture("-5s");
+                showToast("快退 5s");
+              } else if (ratioX > 0.65) {
+                resetDanmaku();
+                player.seek(Math.min(watchDurSec || 9999, watchTimeSec + 5));
+                flashGesture("+5s");
+                showToast("快进 5s");
+              } else {
+                togglePlay(true);
+              }
+            } else {
+              lastTapTime = now;
+              lastTapX = e.clientX;
+              clickTimer = setTimeout(() => {
+                clickTimer = null;
+                if (shellEl.classList.contains("hud-hidden")) {
+                  showHud(true);
+                } else if (isPlaying) {
+                  shellEl.classList.add("hud-hidden");
+                }
+              }, 240);
+            }
+            return;
+          }
+
+          // Desktop: single click = play/pause, double click = fullscreen
+          if (clickTimer) {
+            clearTimeout(clickTimer);
+            clickTimer = null;
+            toggleFullscreen();
+          } else {
+            clickTimer = setTimeout(() => {
+              clickTimer = null;
+              togglePlay(true);
+            }, 200);
+          }
+        });
+
+        // Custom Pointer-Capture Scrub Bar (Never Pauses Playback!)
+        function ratioFromClientX(clientX) {
+          const rect = progWrap.getBoundingClientRect();
+          return Math.min(1, Math.max(0, (clientX - rect.left) / Math.max(1, rect.width)));
+        }
+        function updateTipAt(ratio) {
+          const dur = (watchScene && watchScene.duration) || watchDurSec || 1;
+          const sec = ratio * dur;
+          const sid = findShotId(sec);
+          progTip.textContent = fmtDur(sec) + (sid ? " · " + sid : "");
+          const clampedPct = Math.min(96, Math.max(4, ratio * 100));
+          progTip.style.left = clampedPct + "%";
+        }
+        function seekToRatio(ratio) {
+          const dur = (watchScene && watchScene.duration) || watchDurSec || 1;
+          const target = ratio * dur;
+          resetDanmaku();
+          updateProgressUi(target, dur);
+          updateTipAt(ratio);
+          player.seek(target);
+        }
+
+        progWrap.addEventListener("pointermove", (e) => {
+          const r = ratioFromClientX(e.clientX);
+          updateTipAt(r);
+          if (draggingProg) seekToRatio(r);
+        });
+        progWrap.addEventListener("pointerdown", (e) => {
+          e.stopPropagation();
+          draggingProg = true;
+          progWrap.classList.add("dragging");
+          if (progWrap.setPointerCapture) progWrap.setPointerCapture(e.pointerId);
+          showHud(false);
+          seekToRatio(ratioFromClientX(e.clientX));
+        });
+        function endDrag(e) {
+          if (!draggingProg) return;
+          draggingProg = false;
+          progWrap.classList.remove("dragging");
+          if (e && progWrap.releasePointerCapture) {
+            try { progWrap.releasePointerCapture(e.pointerId); } catch (err) {}
+          }
+          showHud(true);
+        }
+        progWrap.addEventListener("pointerup", endDrag);
+        progWrap.addEventListener("pointercancel", endDrag);
+
+        // Prev / Next Shot
+        $("prevShotBtn").addEventListener("click", () => {
+          if (typeof player.stepShot === "function") {
+            resetDanmaku();
+            player.stepShot(-1);
+            showToast("上一镜头");
+          }
+        });
+        $("nextShotBtn").addEventListener("click", () => {
+          if (typeof player.stepShot === "function") {
+            resetDanmaku();
+            player.stepShot(1);
+            showToast("下一镜头");
+          }
+        });
+
+        // Volume & Mute
+        $("watchMuteBtn").addEventListener("click", () => {
+          const muted = player.setMuted(!player.muted);
+          setVolUi(muted, savedVol);
+          showToast(muted ? "已静音" : "音量 " + Math.round(savedVol * 100) + "%");
+        });
+        $("volRange").addEventListener("input", (e) => {
+          const v = Number(e.target.value) / 100;
+          savedVol = v;
+          try { localStorage.setItem("tmd_vol", String(v)); } catch (err) {}
+          if (typeof player.setVolume === "function") player.setVolume(v);
+          else player.setMuted(v <= 0);
+          setVolUi(v <= 0, v);
+          showToast(v <= 0 ? "已静音" : "音量 " + Math.round(v * 100) + "%");
+        });
+
+        // Speed Popover Menu
+        function closeSpeedMenu() {
+          speedMenuOpen = false;
+          speedMenu.classList.remove("open");
+          showHud(true);
+        }
+        $("watchSpeedBtn").addEventListener("click", (e) => {
+          e.stopPropagation();
+          speedMenuOpen = !speedMenuOpen;
+          speedMenu.classList.toggle("open", speedMenuOpen);
+          showHud(!speedMenuOpen);
+        });
+        speedMenu.querySelectorAll(".speed-opt").forEach((opt) => {
+          opt.addEventListener("click", (e) => {
+            e.stopPropagation();
+            playbackRate = Number(opt.dataset.rate || 1);
+            if (typeof player.setPlaybackRate === "function") player.setPlaybackRate(playbackRate);
+            $("watchSpeedBtn").textContent = playbackRate + "x";
+            speedMenu.querySelectorAll(".speed-opt").forEach((o) => o.classList.toggle("active", o === opt));
+            closeSpeedMenu();
+            showToast("倍速 " + playbackRate + "x");
+          });
+        });
+        document.addEventListener("click", () => { if (speedMenuOpen) closeSpeedMenu(); });
+
+        // Danmaku Toggle & Drawer
+        $("watchDanmakuBtn").addEventListener("click", () => {
+          danmakuEnabled = !danmakuEnabled;
+          setDmUi(danmakuEnabled);
+          showToast(danmakuEnabled ? "弹幕已开" : "弹幕已关");
+        });
+        $("toggleDrawerBtn").addEventListener("click", () => {
+          $("dmDrawer").classList.toggle("open");
+        });
+
+        // Fullscreen (Native + Pseudo Fallback)
+        function onFsChange() {
+          const inFs = isFullscreen();
+          shellEl.classList.toggle("is-fs", inFs);
+          setFsUi(inFs);
+          document.body.style.overflow = shellEl.classList.contains("pseudo-fs") ? "hidden" : "";
+          try {
+            if (inFs && screen.orientation && screen.orientation.lock) {
+              screen.orientation.lock("landscape").catch(() => {});
+            } else if (!inFs && screen.orientation && screen.orientation.unlock) {
+              screen.orientation.unlock();
+            }
+          } catch (e) {}
+          showHud(true);
+          scheduleResize();
+          setTimeout(scheduleResize, 160);
+        }
+        function toggleFullscreen() {
+          const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+          if (fsEl) {
+            if (document.exitFullscreen) document.exitFullscreen();
+            else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+            return;
+          }
+          if (shellEl.classList.contains("pseudo-fs")) {
+            shellEl.classList.remove("pseudo-fs");
+            onFsChange();
+            return;
+          }
+          if (shellEl.requestFullscreen) {
+            shellEl.requestFullscreen().catch(() => {
+              shellEl.classList.add("pseudo-fs");
+              onFsChange();
+            });
+          } else if (shellEl.webkitRequestFullscreen) {
+            shellEl.webkitRequestFullscreen();
+          } else {
+            shellEl.classList.add("pseudo-fs");
+            onFsChange();
+          }
+        }
+        $("watchFsBtn").addEventListener("click", toggleFullscreen);
+        $("fsBackBtn").addEventListener("click", toggleFullscreen);
+        document.addEventListener("fullscreenchange", onFsChange);
+        document.addEventListener("webkitfullscreenchange", onFsChange);
+
+        // HUD Auto-Hide Activity Listeners (Mouse only — prevents touch synthetic mousemove bug!)
+        let lastMouseX = -1;
+        let lastMouseY = -1;
+        shellEl.addEventListener("pointermove", (e) => {
+          if (e.pointerType !== "mouse") return;
+          if (Math.abs(e.clientX - lastMouseX) <= 2 && Math.abs(e.clientY - lastMouseY) <= 2) return;
+          lastMouseX = e.clientX;
+          lastMouseY = e.clientY;
+          showHud(true);
+        }, { passive: true });
+        shellEl.addEventListener("pointerleave", (e) => {
+          if (e.pointerType !== "mouse") return;
+          if (isPlaying && !draggingProg && !speedMenuOpen) shellEl.classList.add("hud-hidden");
+        });
+        hudEl.addEventListener("pointerenter", (e) => {
+          if (e.pointerType !== "mouse") return;
+          hudHovered = true;
+          showHud(false);
+        });
+        hudEl.addEventListener("pointerleave", (e) => {
+          if (e.pointerType !== "mouse") return;
+          hudHovered = false;
+          showHud(true);
+        });
+
+        // Compact Top Icon Actions
+        $("watchLikeBtn").addEventListener("click", async () => {
+          $("watchLikeBtn").classList.add("liked");
+          const d = await (await fetch("/api/films/" + encodeURIComponent(activeFilmId) + "/like", { method: "POST" })).json();
+          $("watchLikeCount").textContent = String(d.likes_count || 0);
+        });
+        $("watchShareBtn").addEventListener("click", () => {
+          const btn = $("watchShareBtn");
+          copyText(location.href).then((ok) => {
+            if (!ok) return;
+            btn.innerHTML = ICONS.check;
+            btn.classList.add("active");
+            showToast("链接已复制");
+            setTimeout(() => {
+              btn.innerHTML = ICONS.link;
+              btn.classList.remove("active");
+            }, 1400);
+          });
+        });
+
+        // Export Modal (Reusing 7879 / player.exportVideo capability)
+        const expModal = $("exportModal");
+        const expFormat = $("expFormat");
+        const expVideoOpts = $("expVideoOpts");
+        const expProg = $("expProg");
+        const expProgText = $("expProgText");
+        const expProgPct = $("expProgPct");
+        const expBarFill = $("expBarFill");
+        const expHint = $("expHint");
+        const expStartBtn = $("expStartBtn");
+        let exportingNow = false;
+        let exportCtrl = null;
+
+        function downloadBlob(blob, filename) {
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = filename;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          setTimeout(() => URL.revokeObjectURL(url), 4000);
+        }
+
+        function safeFilename(title) {
+          return String(title || "vectorfilm").replace(/[\\/:*?"<>|]+/g, "_").trim() || "vectorfilm";
+        }
+
+        function syncExpFields() {
+          const fmt = expFormat.value;
+          const isVid = fmt === "mp4" || fmt === "webm";
+          expVideoOpts.style.display = isVid ? "grid" : "none";
+          if (fmt === "mp4") expHint.textContent = "WebCodecs 离线逐帧 H.264+AAC（自动兼容兜底）";
+          else if (fmt === "webm") expHint.textContent = "轻量化网页视频格式";
+          else if (fmt === "vf") expHint.textContent = "直接下载原始 .vf 单文件矢量母带";
+          else expHint.textContent = "瞬间导出当前画面高清 PNG";
+        }
+        expFormat.addEventListener("change", syncExpFields);
+
+        function setExpProgress(pct, msg) {
+          expProg.classList.add("show");
+          const v = Math.max(0, Math.min(100, Math.round(pct)));
+          expBarFill.style.width = v + "%";
+          expProgPct.textContent = v + "%";
+          expProgText.textContent = msg;
+        }
+
+        function closeExportModal() {
+          if (exportingNow && exportCtrl) {
+            exportCtrl.abort();
+            return;
+          }
+          expModal.classList.remove("open");
+        }
+
+        $("watchExportBtn").addEventListener("click", () => {
+          if (!watchScene) return;
+          expProg.classList.remove("show");
+          expStartBtn.disabled = false;
+          syncExpFields();
+          expModal.classList.add("open");
+        });
+        $("expCloseBtn").addEventListener("click", closeExportModal);
+        $("expCancelBtn").addEventListener("click", closeExportModal);
+        expModal.addEventListener("click", (e) => {
+          if (e.target === expModal && !exportingNow) closeExportModal();
+        });
+
+        expStartBtn.addEventListener("click", async () => {
+          if (exportingNow || !watchScene) return;
+          const fmt = expFormat.value;
+          const base = safeFilename(watchFilm && watchFilm.title);
+          const resParts = String($("expRes").value || "1280x720").split("x");
+          const width = Number(resParts[0]) || 1280;
+          const height = Number(resParts[1]) || 720;
+          const fps = Number($("expFps").value) || 24;
+          const bitrate = Number($("expBitrate").value) || 600000;
+          const includeAudio = $("expAudio").checked;
+
+          exportingNow = true;
+          expStartBtn.disabled = true;
+          exportCtrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+          setExpProgress(0, "准备导出...");
+
+          try {
+            const out = await player.export({
+              format: fmt,
+              width,
+              height,
+              fps,
+              bitrate,
+              includeAudio,
+              vfUrl: "/api/films/" + encodeURIComponent(activeFilmId) + "/scene",
+              signal: exportCtrl ? exportCtrl.signal : null,
+              onProgress: (p, msg) => {
+                setExpProgress(p * 100, msg || "正在导出...");
+              },
+            });
+            const fname = fmt === "png"
+              ? base + "_" + watchTimeSec.toFixed(1) + "s.png"
+              : base + "." + out.ext;
+            if (typeof VectorFilmPlayer.downloadBlob === "function") {
+              VectorFilmPlayer.downloadBlob(out.blob, fname);
+            } else {
+              downloadBlob(out.blob, fname);
+            }
+            const tag = out.engine === "webcodecs" ? "MP4 · WebCodecs" : out.ext.toUpperCase();
+            showToast("导出完成 (" + tag + ")");
+            setTimeout(() => expModal.classList.remove("open"), 400);
+          } catch (err) {
+            if (err && err.name === "AbortError") {
+              setExpProgress(0, "已取消导出");
+              setTimeout(() => expModal.classList.remove("open"), 300);
+            } else {
+              setExpProgress(0, "导出失败: " + ((err && err.message) || err));
+            }
+          } finally {
+            exportingNow = false;
+            exportCtrl = null;
+            expStartBtn.disabled = false;
+            setPlayUi(Boolean(player.playing), false);
+          }
+        });
+
+        // Keyboard Shortcuts
+        window.addEventListener("keydown", (e) => {
+          const tag = (document.activeElement && document.activeElement.tagName) || "";
+          if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+          if (e.code === "Space") {
+            e.preventDefault();
+            togglePlay(true);
+          } else if (e.code === "ArrowLeft") {
+            e.preventDefault();
+            resetDanmaku();
+            player.seek(Math.max(0, watchTimeSec - 5));
+            showToast("快退 5s");
+            showHud(true);
+          } else if (e.code === "ArrowRight") {
+            e.preventDefault();
+            resetDanmaku();
+            player.seek(Math.min(watchDurSec || 9999, watchTimeSec + 5));
+            showToast("快进 5s");
+            showHud(true);
+          } else if (e.code === "ArrowUp") {
+            e.preventDefault();
+            savedVol = Math.min(1, Number((savedVol + 0.1).toFixed(2)));
+            if (typeof player.setVolume === "function") player.setVolume(savedVol);
+            setVolUi(false, savedVol);
+            showToast("音量 " + Math.round(savedVol * 100) + "%");
+          } else if (e.code === "ArrowDown") {
+            e.preventDefault();
+            savedVol = Math.max(0, Number((savedVol - 0.1).toFixed(2)));
+            if (typeof player.setVolume === "function") player.setVolume(savedVol);
+            setVolUi(savedVol <= 0, savedVol);
+            showToast(savedVol <= 0 ? "已静音" : "音量 " + Math.round(savedVol * 100) + "%");
+          } else if (e.key === "m" || e.key === "M") {
+            const muted = player.setMuted(!player.muted);
+            setVolUi(muted, savedVol);
+            showToast(muted ? "已静音" : "已取消静音");
+          } else if (e.key === "d" || e.key === "D") {
+            danmakuEnabled = !danmakuEnabled;
+            setDmUi(danmakuEnabled);
+            showToast(danmakuEnabled ? "弹幕已开" : "弹幕已关");
+          } else if (e.key === "[") {
+            if (typeof player.stepShot === "function") { resetDanmaku(); player.stepShot(-1); showToast("上一镜头"); }
+          } else if (e.key === "]") {
+            if (typeof player.stepShot === "function") { resetDanmaku(); player.stepShot(1); showToast("下一镜头"); }
+          } else if (e.key === "f" || e.key === "F") {
+            toggleFullscreen();
+          } else if (e.key === "Escape" && shellEl.classList.contains("pseudo-fs")) {
+            shellEl.classList.remove("pseudo-fs");
+            onFsChange();
+          }
+        });
+
+        // Submit Danmaku
+        async function submitDanmaku() {
+          const content = $("commentInput").value.trim();
+          if (!content) return;
+          const curSec = Number(watchTimeSec.toFixed(2));
+          const shotId = findShotId(curSec);
+          const res = await fetch("/api/films/" + encodeURIComponent(activeFilmId) + "/comments", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ content, category: "general", timecode_sec: curSec, shot_id: shotId }),
+          });
+          const data = await res.json().catch(() => ({}));
+          $("commentInput").value = "";
+          const dm = data.comment || { id: "local_" + Date.now(), content, category: "general", timecode_sec: curSec, shot_id: shotId };
+          firedIds.add(dm.id);
+          spawnDanmaku(dm, true);
+          await refreshComments();
+        }
+        $("commentSubmitBtn").addEventListener("click", submitDanmaku);
+        $("commentInput").addEventListener("keydown", (e) => { if (e.key === "Enter") submitDanmaku(); });
+      }
+    })();
   </script>
 </body>
 </html>

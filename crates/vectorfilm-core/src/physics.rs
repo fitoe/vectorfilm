@@ -1,53 +1,38 @@
 use crate::rig::{DeformedMesh, DeformedVertex, EvaluatedBone, Skeleton};
+use glam::Vec2;
+use noise::{NoiseFn, Perlin, Value};
+use rapier2d::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
-/// Deterministic 2D hash / value noise for wind turbulence and curl noise.
+/// Deterministic 2D hash value in [0, 1] backed by `noise::Value` for weather & SPH particle seeding.
 fn hash2(ix: i32, iy: i32, seed: u32) -> f32 {
-    let mut n = (ix as u32)
-        .wrapping_mul(374761393)
-        .wrapping_add((iy as u32).wrapping_mul(668265263))
-        .wrapping_add(seed.wrapping_mul(1442695041));
-    n = (n ^ (n >> 13)).wrapping_mul(1274126177);
-    n ^= n >> 16;
-    (n as f32) / (u32::MAX as f32)
+    let val = Value::new(seed);
+    ((val.get([ix as f64 * 0.731 + 0.17, iy as f64 * 0.619 + 0.31]) as f32) * 0.5 + 0.5)
+        .clamp(0.0, 1.0)
 }
 
-fn smoothstep(t: f32) -> f32 {
-    t * t * (3.0 - 2.0 * t)
-}
-
-/// Smooth 2D value noise in [0, 1].
+/// Smooth 2D Perlin gradient noise in [0, 1] powered by the `noise` crate.
 pub fn noise2d(x: f32, y: f32, seed: u32) -> f32 {
-    let ix = x.floor() as i32;
-    let iy = y.floor() as i32;
-    let fx = smoothstep(x - ix as f32);
-    let fy = smoothstep(y - iy as f32);
-
-    let v00 = hash2(ix, iy, seed);
-    let v10 = hash2(ix + 1, iy, seed);
-    let v01 = hash2(ix, iy + 1, seed);
-    let v11 = hash2(ix + 1, iy + 1, seed);
-
-    let vx0 = v00 + (v10 - v00) * fx;
-    let vx1 = v01 + (v11 - v01) * fx;
-    vx0 + (vx1 - vx0) * fy
+    let perlin = Perlin::new(seed);
+    ((perlin.get([x as f64, y as f64]) as f32) * 0.5 + 0.5).clamp(0.0, 1.0)
 }
 
-/// Divergence-free 2D curl noise vector in approximately [-1, 1]^2.
+/// Divergence-free 2D curl noise vector in approximately [-1, 1]^2 using `noise::Perlin` & `glam::Vec2`.
 /// Ideal for swirling magic dust, smoke, fire, leaves, and snow.
 pub fn curl_noise_2d(x: f32, y: f32, time: f32, seed: u32) -> [f32; 2] {
-    let eps = 0.05;
-    let sx = x + time * 0.35;
-    let sy = y - time * 0.22;
-    let n_py = noise2d(sx, sy + eps, seed);
-    let n_my = noise2d(sx, sy - eps, seed);
-    let n_px = noise2d(sx + eps, sy, seed);
-    let n_mx = noise2d(sx - eps, sy, seed);
-    let dndy = (n_py - n_my) / (2.0 * eps);
-    let dndx = (n_px - n_mx) / (2.0 * eps);
-    // Curl of scalar potential psi: (dpsi/dy, -dpsi/dx)
-    [dndy.clamp(-1.5, 1.5), (-dndx).clamp(-1.5, 1.5)]
+    let eps = 0.05_f64;
+    let perlin = Perlin::new(seed);
+    let sx = (x + time * 0.35) as f64;
+    let sy = (y - time * 0.22) as f64;
+    let n_py = perlin.get([sx, sy + eps]) * 0.5 + 0.5;
+    let n_my = perlin.get([sx, sy - eps]) * 0.5 + 0.5;
+    let n_px = perlin.get([sx + eps, sy]) * 0.5 + 0.5;
+    let n_mx = perlin.get([sx - eps, sy]) * 0.5 + 0.5;
+    let dndy = ((n_py - n_my) / (2.0 * eps)) as f32;
+    let dndx = ((n_px - n_mx) / (2.0 * eps)) as f32;
+    let v = Vec2::new(dndy, -dndx).clamp(Vec2::splat(-1.5), Vec2::splat(1.5));
+    [v.x, v.y]
 }
 
 // ============================================================================
@@ -732,201 +717,128 @@ pub struct EvaluatedRigidBody {
     pub rotation: f32,
 }
 
-impl RigidBodyShape {
-    fn half_extents(&self) -> [f32; 2] {
-        match *self {
-            RigidBodyShape::Circle { radius } => [radius.max(1.0), radius.max(1.0)],
-            RigidBodyShape::Box { width, height } => [(width * 0.5).max(1.0), (height * 0.5).max(1.0)],
-        }
-    }
-
-    fn effective_radius(&self) -> f32 {
-        match *self {
-            RigidBodyShape::Circle { radius } => radius.max(1.0),
-            RigidBodyShape::Box { width, height } => (width * 0.5).hypot(height * 0.5).max(1.0),
-        }
-    }
-}
-
-/// Runs deterministic 60Hz impulse-based 2D rigid-body simulation up to `target_time`.
+/// Runs deterministic 60Hz 2D rigid-body simulation powered by `rapier2d` up to `target_time`.
 pub fn evaluate_physics_world(
     world: &PhysicsWorld,
     target_time: f32,
 ) -> HashMap<String, EvaluatedRigidBody> {
     let n = world.bodies.len();
-    let mut pos: Vec<[f32; 2]> = world.bodies.iter().map(|b| b.position).collect();
-    let mut vel: Vec<[f32; 2]> = world.bodies.iter().map(|b| b.velocity).collect();
-    let mut rot: Vec<f32> = world.bodies.iter().map(|b| b.rotation).collect();
-    let mut ang_vel: Vec<f32> = world.bodies.iter().map(|b| b.angular_velocity).collect();
-    let inv_mass: Vec<f32> = world
-        .bodies
-        .iter()
-        .map(|b| {
-            if b.is_static || b.mass <= 0.0 {
-                0.0
-            } else {
-                1.0 / b.mass
-            }
-        })
-        .collect();
-
     let dt = 1.0_f32 / 60.0;
     let steps = ((target_time.max(0.0) / dt).round() as usize).min(1800);
 
+    let mut rigid_body_set = RigidBodySet::new();
+    let mut collider_set = ColliderSet::new();
+    let mut handles: Vec<RigidBodyHandle> = Vec::with_capacity(n);
+
+    for spec in &world.bodies {
+        let is_fixed = spec.is_static || spec.mass <= 0.0;
+        let rb = if is_fixed {
+            RigidBodyBuilder::fixed()
+                .translation(vector![spec.position[0], spec.position[1]])
+                .rotation(spec.rotation.to_radians())
+                .build()
+        } else {
+            RigidBodyBuilder::dynamic()
+                .translation(vector![spec.position[0], spec.position[1]])
+                .rotation(spec.rotation.to_radians())
+                .linvel(vector![spec.velocity[0], spec.velocity[1]])
+                .angvel(spec.angular_velocity.to_radians())
+                .can_sleep(false)
+                .build()
+        };
+        let handle = rigid_body_set.insert(rb);
+
+        let col_builder = match spec.shape {
+            RigidBodyShape::Circle { radius } => ColliderBuilder::ball(radius.max(1.0)),
+            RigidBodyShape::Box { width, height } => {
+                ColliderBuilder::cuboid((width * 0.5).max(1.0), (height * 0.5).max(1.0))
+            }
+        };
+        let mut col = col_builder
+            .restitution(spec.restitution.clamp(0.0, 0.98))
+            .friction((1.0 - spec.friction.clamp(0.0, 1.0)).max(0.05))
+            .build();
+        if !is_fixed {
+            col.set_mass(spec.mass.max(0.01));
+        }
+        collider_set.insert_with_parent(col, handle, &mut rigid_body_set);
+        handles.push(handle);
+    }
+
+    // Add static boundary walls & floor if `world.bounds` is specified
+    if let Some([min_x, min_y, max_x, max_y]) = world.bounds {
+        let thick = 200.0_f32;
+        let w = (max_x - min_x).max(10.0);
+        let h = (max_y - min_y).max(10.0);
+        let cx = (min_x + max_x) * 0.5;
+        let cy = (min_y + max_y) * 0.5;
+        let walls = [
+            // Floor (bottom: y = max_y)
+            (cx, max_y + thick * 0.5, w * 0.5 + thick, thick * 0.5),
+            // Ceiling (top: y = min_y)
+            (cx, min_y - thick * 0.5, w * 0.5 + thick, thick * 0.5),
+            // Left wall
+            (min_x - thick * 0.5, cy, thick * 0.5, h * 0.5 + thick),
+            // Right wall
+            (max_x + thick * 0.5, cy, thick * 0.5, h * 0.5 + thick),
+        ];
+        for (wx, wy, hx, hy) in walls {
+            let wall_col = ColliderBuilder::cuboid(hx, hy)
+                .translation(vector![wx, wy])
+                .restitution(0.6)
+                .friction(0.25)
+                .build();
+            collider_set.insert(wall_col);
+        }
+    }
+
+    let gravity = vector![world.gravity[0], world.gravity[1]];
+    let mut integration_parameters = IntegrationParameters {
+        dt,
+        length_unit: 100.0,
+        ..IntegrationParameters::default()
+    };
+    integration_parameters.num_solver_iterations = std::num::NonZeroUsize::new(4).unwrap();
+    let mut physics_pipeline = PhysicsPipeline::new();
+    let mut island_manager = IslandManager::new();
+    let mut broad_phase = DefaultBroadPhase::new();
+    let mut narrow_phase = NarrowPhase::new();
+    let mut impulse_joint_set = ImpulseJointSet::new();
+    let mut multibody_joint_set = MultibodyJointSet::new();
+    let mut ccd_solver = CCDSolver::new();
+
     for _ in 0..steps {
-        // 1. Integrate forces & velocities
-        for i in 0..n {
-            if inv_mass[i] == 0.0 {
-                continue;
-            }
-            vel[i][0] += world.gravity[0] * dt;
-            vel[i][1] += world.gravity[1] * dt;
-            pos[i][0] += vel[i][0] * dt;
-            pos[i][1] += vel[i][1] * dt;
-            rot[i] += ang_vel[i] * dt;
-        }
-
-        // 2. Pairwise collision detection & impulse resolution
-        for i in 0..n {
-            for j in (i + 1)..n {
-                let im_sum = inv_mass[i] + inv_mass[j];
-                if im_sum <= 0.0 {
-                    continue;
-                }
-                let si = world.bodies[i].shape;
-                let sj = world.bodies[j].shape;
-
-                let contact = match (si, sj) {
-                    (RigidBodyShape::Circle { radius: ri }, RigidBodyShape::Circle { radius: rj }) => {
-                        let dx = pos[j][0] - pos[i][0];
-                        let dy = pos[j][1] - pos[i][1];
-                        let dist = dx.hypot(dy);
-                        let min_d = ri + rj;
-                        if dist < min_d {
-                            let (nx, ny) = if dist > 1e-4 {
-                                (dx / dist, dy / dist)
-                            } else {
-                                (0.0, -1.0)
-                            };
-                            Some(([nx, ny], min_d - dist))
-                        } else {
-                            None
-                        }
-                    }
-                    _ => {
-                        // AABB overlap test for Box-Box or Circle-Box
-                        let hi = si.half_extents();
-                        let hj = sj.half_extents();
-                        let dx = pos[j][0] - pos[i][0];
-                        let dy = pos[j][1] - pos[i][1];
-                        let ox = hi[0] + hj[0] - dx.abs();
-                        let oy = hi[1] + hj[1] - dy.abs();
-                        if ox > 0.0 && oy > 0.0 {
-                            if ox < oy {
-                                Some(([if dx < 0.0 { -1.0 } else { 1.0 }, 0.0], ox))
-                            } else {
-                                Some(([0.0, if dy < 0.0 { -1.0 } else { 1.0 }], oy))
-                            }
-                        } else {
-                            None
-                        }
-                    }
-                };
-
-                if let Some(([nx, ny], pen)) = contact {
-                    // Positional correction
-                    let corr = pen / im_sum;
-                    pos[i][0] -= nx * corr * inv_mass[i];
-                    pos[i][1] -= ny * corr * inv_mass[i];
-                    pos[j][0] += nx * corr * inv_mass[j];
-                    pos[j][1] += ny * corr * inv_mass[j];
-
-                    // Relative velocity along normal
-                    let rvx = vel[j][0] - vel[i][0];
-                    let rvy = vel[j][1] - vel[i][1];
-                    let vel_along_n = rvx * nx + rvy * ny;
-                    if vel_along_n < 0.0 {
-                        let e = world.bodies[i]
-                            .restitution
-                            .min(world.bodies[j].restitution)
-                            .clamp(0.0, 0.98);
-                        let j_imp = -(1.0 + e) * vel_along_n / im_sum;
-                        vel[i][0] -= j_imp * nx * inv_mass[i];
-                        vel[i][1] -= j_imp * ny * inv_mass[i];
-                        vel[j][0] += j_imp * nx * inv_mass[j];
-                        vel[j][1] += j_imp * ny * inv_mass[j];
-
-                        // Tangential spin coupling
-                        let tx = -ny;
-                        let ty = nx;
-                        let vt = rvx * tx + rvy * ty;
-                        let spin = vt * 0.45;
-                        if inv_mass[i] > 0.0 {
-                            ang_vel[i] += spin / si.effective_radius() * 18.0;
-                        }
-                        if inv_mass[j] > 0.0 {
-                            ang_vel[j] -= spin / sj.effective_radius() * 18.0;
-                        }
-                    }
-                }
-            }
-        }
-
-        // 3. World boundary collisions (floor & walls)
-        if let Some([min_x, min_y, max_x, max_y]) = world.bounds {
-            for i in 0..n {
-                if inv_mass[i] == 0.0 {
-                    continue;
-                }
-                let [hx, hy] = world.bodies[i].shape.half_extents();
-                let e = world.bodies[i].restitution.clamp(0.0, 0.98);
-                let fric = world.bodies[i].friction.clamp(0.5, 0.995);
-
-                if pos[i][0] - hx < min_x {
-                    pos[i][0] = min_x + hx;
-                    if vel[i][0] < 0.0 {
-                        vel[i][0] = -vel[i][0] * e;
-                    }
-                } else if pos[i][0] + hx > max_x {
-                    pos[i][0] = max_x - hx;
-                    if vel[i][0] > 0.0 {
-                        vel[i][0] = -vel[i][0] * e;
-                    }
-                }
-
-                if pos[i][1] - hy < min_y {
-                    pos[i][1] = min_y + hy;
-                    if vel[i][1] < 0.0 {
-                        vel[i][1] = -vel[i][1] * e;
-                    }
-                } else if pos[i][1] + hy > max_y {
-                    pos[i][1] = max_y - hy;
-                    if vel[i][1] > 0.0 {
-                        vel[i][1] = if vel[i][1] < 24.0 {
-                            0.0
-                        } else {
-                            -vel[i][1] * e
-                        };
-                    }
-                    vel[i][0] *= fric;
-                    // Rolling angular velocity matched to horizontal ground speed
-                    let r = world.bodies[i].shape.effective_radius();
-                    ang_vel[i] = (vel[i][0] / r).to_degrees();
-                }
-            }
-        }
+        physics_pipeline.step(
+            &gravity,
+            &integration_parameters,
+            &mut island_manager,
+            &mut broad_phase,
+            &mut narrow_phase,
+            &mut rigid_body_set,
+            &mut collider_set,
+            &mut impulse_joint_set,
+            &mut multibody_joint_set,
+            &mut ccd_solver,
+            None,
+            &(),
+            &(),
+        );
     }
 
     let mut out = HashMap::with_capacity(n);
     for (i, spec) in world.bodies.iter().enumerate() {
-        out.insert(
-            spec.id.clone(),
-            EvaluatedRigidBody {
-                position: pos[i],
-                velocity: vel[i],
-                rotation: rot[i],
-            },
-        );
+        if let Some(rb) = rigid_body_set.get(handles[i]) {
+            let t = rb.translation();
+            let v = rb.linvel();
+            out.insert(
+                spec.id.clone(),
+                EvaluatedRigidBody {
+                    position: [t.x, t.y],
+                    velocity: [v.x, v.y],
+                    rotation: rb.rotation().angle().to_degrees(),
+                },
+            );
+        }
     }
     out
 }
@@ -1431,6 +1343,9 @@ pub struct PostProcess {
     /// Light source angle in degrees (`0` = right, `90` = bottom, `180` = left, `270` = top).
     #[serde(default)]
     pub rim_angle_deg: f32,
+    /// Subtle procedural paper/film grain overlay intensity (`0.0` = off, `0.02..0.05` = storybook paper grain).
+    #[serde(default)]
+    pub grain: f32,
 }
 
 impl Default for PostProcess {
@@ -1445,6 +1360,7 @@ impl Default for PostProcess {
             rim_color: [255, 240, 200, 255],
             rim_intensity: 0.0,
             rim_angle_deg: 225.0,
+            grain: 0.0,
         }
     }
 }

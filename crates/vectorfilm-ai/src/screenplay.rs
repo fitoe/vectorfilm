@@ -271,6 +271,7 @@ pub fn compile_screenplay_to_project(screenplay: &Screenplay) -> Project {
         glyph_fonts: std::collections::HashMap::new(),
         state_machines: Vec::new(),
         data_bindings: Vec::new(),
+        tracks: Vec::new(),
         shots,
     }
 }

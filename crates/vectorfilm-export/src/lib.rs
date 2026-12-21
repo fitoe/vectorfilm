@@ -1662,6 +1662,7 @@ mod tests {
             glyph_fonts: std::collections::HashMap::new(),
             state_machines: Vec::new(),
             data_bindings: Vec::new(),
+            tracks: Vec::new(),
             shots: vec![Shot {
                 id: "s1".to_string(),
                 start: 0.0,
@@ -1815,6 +1816,7 @@ mod tests {
             glyph_fonts: Default::default(),
             state_machines: Default::default(),
             data_bindings: Default::default(),
+            tracks: Default::default(),
             shots: vec![Shot {
                 id: "s1".to_string(),
                 start: 0.0,

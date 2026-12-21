@@ -15,6 +15,7 @@ use vectorfilm_core::{BlendMode, EvaluatedScene, Project, TextStyle};
 pub mod gpu;
 pub mod svg_import;
 pub mod trace_image;
+pub mod vello_backend;
 
 #[derive(Debug, Error)]
 pub enum RenderError {
@@ -188,51 +189,56 @@ pub(crate) fn parse_text_svg(text: &TextStyle) -> Result<usvg::Tree, RenderError
     let line_h = text.font_size * text.line_height.max(1.0);
     let max_w = text.max_width.filter(|&w| w > text.font_size);
 
-    // Smart CJK + Latin line wrapping
+    // Industry-standard Unicode/CJK shaping & line-breaking via `cosmic-text` (`FontSystem` + `Buffer`)
+    let mut font_system = cosmic_text::FontSystem::new();
+    let metrics = cosmic_text::Metrics::new(text.font_size.max(8.0), line_h.max(8.0));
+    let mut buffer = cosmic_text::Buffer::new(&mut font_system, metrics);
+    buffer.set_wrap(cosmic_text::Wrap::WordOrGlyph);
+    buffer.set_size(max_w, None);
+    buffer.set_text(
+        &text.content,
+        &cosmic_text::Attrs::new(),
+        cosmic_text::Shaping::Advanced,
+        None,
+    );
+    buffer.shape_until_scroll(&mut font_system, false);
+
     let mut lines: Vec<String> = Vec::new();
-    for raw_line in text.content.lines() {
-        if let Some(limit) = max_w {
-            let mut cur = String::new();
-            let mut cur_w = 0.0_f32;
-            for ch in raw_line.chars() {
-                let cw = if ch.is_ascii() {
-                    text.font_size * 0.56
-                } else {
-                    text.font_size * 1.02
-                };
-                if cur_w + cw > limit && !cur.is_empty() {
-                    lines.push(cur);
-                    cur = String::new();
-                    cur_w = 0.0;
-                }
-                cur.push(ch);
-                cur_w += cw;
+    let mut measured_max_w = 0.0_f32;
+    for run in buffer.layout_runs() {
+        measured_max_w = measured_max_w.max(run.line_w);
+        if let Some(first_glyph) = run.glyphs.first() {
+            let start = first_glyph.start;
+            let end = run.glyphs.last().map(|g| g.end).unwrap_or(start);
+            if let Some(slice) = run.text.get(start..end) {
+                lines.push(slice.trim_end_matches(['\r', '\n']).to_string());
+                continue;
             }
-            if !cur.is_empty() {
-                lines.push(cur);
-            }
-        } else {
-            lines.push(raw_line.to_string());
         }
+        lines.push(run.text.to_string());
     }
     if lines.is_empty() {
         lines.push(String::new());
     }
 
-    let est_max_line_w = lines
-        .iter()
-        .map(|l| {
-            l.chars()
-                .map(|ch| {
-                    if ch.is_ascii() {
-                        text.font_size * 0.6
-                    } else {
-                        text.font_size * 1.05
-                    }
-                })
-                .sum::<f32>()
-        })
-        .fold(0.0_f32, f32::max);
+    let est_max_line_w = if measured_max_w > 1.0 {
+        measured_max_w
+    } else {
+        lines
+            .iter()
+            .map(|l| {
+                l.chars()
+                    .map(|ch| {
+                        if ch.is_ascii() {
+                            text.font_size * 0.6
+                        } else {
+                            text.font_size * 1.05
+                        }
+                    })
+                    .sum::<f32>()
+            })
+            .fold(0.0_f32, f32::max)
+    };
     let pad = text.stroke_width.max(0.0) * 2.0 + 12.0;
     let width = max_w
         .unwrap_or(est_max_line_w)

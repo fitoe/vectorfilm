@@ -120,31 +120,22 @@ pub fn import_swf_bytes(
     }
 
     let sig = &bytes[0..3];
-    let version = bytes[3];
-    let (compressed, body): (bool, Vec<u8>) = match sig {
-        b"FWS" => (false, bytes[8..].to_vec()),
-        b"CWS" => {
-            let mut decoder = ZlibDecoder::new(&bytes[8..]);
-            let mut out = Vec::new();
-            decoder
-                .read_to_end(&mut out)
-                .map_err(|e| SwfImportError::DecompressFailed(e.to_string()))?;
-            (true, out)
-        }
-        b"ZWS" => (true, decompress_zws_body(bytes)?),
-        _ => return Err(SwfImportError::InvalidHeader),
-    };
+    if sig != b"FWS" && sig != b"CWS" && sig != b"ZWS" {
+        return Err(SwfImportError::InvalidHeader);
+    }
+    let swf_buf = swf::decompress_swf(bytes).map_err(|e| SwfImportError::DecompressFailed(e.to_string()))?;
+    let version = swf_buf.header.version();
+    let compressed = !matches!(swf_buf.header.compression(), swf::Compression::None);
+    let stage = swf_buf.header.stage_size();
+    let fps = swf_buf.header.frame_rate().to_f32().max(1.0);
+    let frame_count = swf_buf.header.num_frames().max(1);
 
+    let width = ((stage.x_max.get() - stage.x_min.get()).max(20) as f32 / TWIPS_PER_PX).round() as u32;
+    let height = ((stage.y_max.get() - stage.y_min.get()).max(20) as f32 / TWIPS_PER_PX).round() as u32;
+    let stage_offset_x = stage.x_min.get() as f32 / TWIPS_PER_PX;
+    let stage_offset_y = stage.y_min.get() as f32 / TWIPS_PER_PX;
+    let body = swf_buf.data;
     let mut r = SwfReader::new(&body);
-    let stage_rect = r.read_rect()?;
-    let frame_rate_fixed = r.read_u16()?;
-    let fps = ((frame_rate_fixed as f32) / 256.0).max(1.0);
-    let frame_count = r.read_u16()?.max(1);
-
-    let width = ((stage_rect.x_max - stage_rect.x_min).max(20) as f32 / TWIPS_PER_PX).round() as u32;
-    let height = ((stage_rect.y_max - stage_rect.y_min).max(20) as f32 / TWIPS_PER_PX).round() as u32;
-    let stage_offset_x = stage_rect.x_min as f32 / TWIPS_PER_PX;
-    let stage_offset_y = stage_rect.y_min as f32 / TWIPS_PER_PX;
 
     let mut ctx = SwfDecodeContext {
         swf_version: version,
@@ -304,6 +295,7 @@ pub fn import_swf_bytes(
         glyph_fonts: ctx.glyph_fonts,
         state_machines: Vec::new(),
         data_bindings: Vec::new(),
+        tracks: Vec::new(),
         shots: vec![Shot {
             id: shot_id,
             start: 0.0,

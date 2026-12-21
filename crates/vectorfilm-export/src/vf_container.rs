@@ -263,6 +263,15 @@ pub fn export_vf_bytes_with_cover(
             }
         }
     }
+    if let Some(assets_arr) = bundled.get_mut("assets").and_then(|v| v.as_array_mut()) {
+        for asset in assets_arr.iter_mut() {
+            if let Some(src) = asset.get("source").and_then(|s| s.as_str()).map(|s| s.to_string()) {
+                if let Some(ptr) = pack_source(&src) {
+                    asset["source"] = serde_json::Value::String(ptr);
+                }
+            }
+        }
+    }
 
     let mut pack_layers = |layers: &mut Vec<serde_json::Value>| {
         for l in layers.iter_mut() {
@@ -899,6 +908,18 @@ fn compile_paths_in_layers(
         if let Some(vs) = l.get_mut("vector_shape") {
             compile_shape_d(vs, pool, dedup);
         }
+        if let Some(d_str) = l.get("clip_mask_d").and_then(|d| d.as_str()).map(|s| s.to_string()) {
+            if !d_str.starts_with("vfp://") && d_str.len() >= 12 {
+                if let Some(&idx) = dedup.get(&d_str) {
+                    l["clip_mask_d"] = serde_json::Value::String(format!("vfp://{idx}"));
+                } else if let Ok(bp) = vectorfilm_core::vector::BezierPath::from_svg_d(&d_str) {
+                    let idx = pool.len();
+                    pool.push(encode_bezier_bytecode(&bp));
+                    dedup.insert(d_str, idx);
+                    l["clip_mask_d"] = serde_json::Value::String(format!("vfp://{idx}"));
+                }
+            }
+        }
     }
 }
 
@@ -939,7 +960,7 @@ fn restore_vfp_refs(node: &mut serde_json::Value, restored: &[String]) {
         }
         serde_json::Value::Object(map) => {
             for (k, val) in map.iter_mut() {
-                if k == "d" {
+                if k == "d" || k == "clip_mask_d" {
                     if let Some(s) = val.as_str() {
                         if let Some(num) = s.strip_prefix("vfp://") {
                             if let Ok(idx) = num.parse::<usize>() {

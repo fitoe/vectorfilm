@@ -63,6 +63,7 @@ impl FormatPlugin for SubtitleFormatPlugin {
             glyph_fonts: HashMap::new(),
             state_machines: Vec::new(),
             data_bindings: Vec::new(),
+            tracks: Vec::new(),
             shots: vec![Shot {
                 id: "subtitle_timeline".to_string(),
                 start: 0.0,

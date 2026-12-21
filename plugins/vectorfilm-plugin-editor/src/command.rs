@@ -381,6 +381,7 @@ impl EditorEngine {
             glyph_fonts: HashMap::new(),
             state_machines: Vec::new(),
             data_bindings: Vec::new(),
+            tracks: Vec::new(),
             shots: vec![Shot {
                 id: "artboard_1".to_string(),
                 start: 0.0,

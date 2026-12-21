@@ -406,6 +406,7 @@ pub fn bind_semantic_vfx(shot: &mut Shot, context_text: &str, mood: &str) -> Bou
             rim_color: if is_cyber { [56, 189, 248, 255] } else { [254, 240, 138, 255] },
             rim_intensity: if is_cyber || is_rays { 0.22 } else { 0.08 },
             rim_angle_deg: 225.0,
+            ..Default::default()
         });
         report.tags.push("post_process".to_string());
     }

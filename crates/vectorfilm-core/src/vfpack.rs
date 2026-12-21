@@ -464,6 +464,7 @@ mod tests {
             glyph_fonts: std::collections::HashMap::new(),
             state_machines: Vec::new(),
             data_bindings: Vec::new(),
+            tracks: Vec::new(),
             shots: Vec::new(),
         };
         assert_eq!(loaded.mount_into(&mut proj), 5);

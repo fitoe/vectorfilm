@@ -6,11 +6,15 @@ license.workspace = true
 
 [dependencies]
 bytemuck = { version = "1", features = ["derive"] }
+cosmic-text = "0.19"
+kurbo = "0.11"
 lyon_tessellation = "1"
 pollster = "0.4"
 resvg = "0.45"
 thiserror = "2"
 vectorfilm-core = { path = "../vectorfilm-core" }
+vello = "0.5"
+vtracer = "0.6"
 wgpu = "24"
 
 [dev-dependencies]

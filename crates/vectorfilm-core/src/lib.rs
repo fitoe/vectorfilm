@@ -13,6 +13,7 @@ pub mod interactive;
 pub mod physics;
 pub mod plugin;
 pub mod rig;
+pub mod rig3d;
 pub mod state_machine;
 pub mod stream;
 pub mod vector;
@@ -41,7 +42,33 @@ pub struct Project {
     /// Commercial host data bindings mapping external data paths to layer properties.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub data_bindings: Vec<state_machine::DataBinding>,
+    /// Pixar OpenTimelineIO-style multi-track non-linear timeline tracks (`subtitle`, `overlay`, `hud`)
+    /// whose clips span continuously across sub-second camera cuts without per-shot flickering or resetting.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tracks: Vec<TimelineTrack>,
     pub shots: Vec<Shot>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TimelineTrack {
+    pub id: String,
+    #[serde(default = "default_track_kind")]
+    pub kind: String,
+    #[serde(default)]
+    pub clips: Vec<TimelineClip>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TimelineClip {
+    pub id: String,
+    pub start: f32,
+    pub duration: f32,
+    #[serde(default)]
+    pub layers: Vec<Layer>,
+}
+
+fn default_track_kind() -> String {
+    "overlay".to_string()
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -1069,7 +1096,7 @@ impl Project {
                 let is_full_shot = layer.visibility.to >= 1.0e30;
                 if !layer.visibility.from.is_finite()
                     || (!is_full_shot && !layer.visibility.to.is_finite())
-                    || layer.visibility.from < 0.0
+                    || (layer.particles.is_none() && layer.visibility.from < 0.0)
                     || (!is_full_shot && layer.visibility.from > layer.visibility.to)
                     || (!is_full_shot && layer.visibility.to > shot.duration + f32::EPSILON)
                 {
@@ -1140,6 +1167,38 @@ impl Project {
                         match shot_layer_map.get(cur_parent).copied().flatten() {
                             Some(next_parent) => cur_parent = next_parent,
                             None => break,
+                        }
+                    }
+                }
+            }
+        }
+
+        for track in &self.tracks {
+            if !ids.insert(track.id.clone()) {
+                errors.push(ValidationError::DuplicateId(track.id.clone()));
+            }
+            for clip in &track.clips {
+                if !ids.insert(clip.id.clone()) {
+                    errors.push(ValidationError::DuplicateId(clip.id.clone()));
+                }
+                if !clip.start.is_finite()
+                    || !clip.duration.is_finite()
+                    || clip.start < 0.0
+                    || clip.duration <= 0.0
+                    || clip.start + clip.duration > self.duration + f32::EPSILON
+                {
+                    errors.push(ValidationError::ShotOutsideProject(clip.id.clone()));
+                }
+                for layer in &clip.layers {
+                    if !ids.insert(layer.id.clone()) {
+                        errors.push(ValidationError::DuplicateId(layer.id.clone()));
+                    }
+                    if let Some(txt) = &layer.text {
+                        if txt.content.trim().is_empty()
+                            || !txt.font_size.is_finite()
+                            || txt.font_size <= 0.0
+                        {
+                            errors.push(ValidationError::InvalidText(layer.id.clone()));
                         }
                     }
                 }
@@ -1670,6 +1729,90 @@ impl Project {
             }
         }
 
+        // Evaluate OpenTimelineIO-style multi-track timeline clips (`self.tracks`) continuously across camera cuts!
+        for track in &self.tracks {
+            for clip in &track.clips {
+                let is_last_moment = (time - (clip.start + clip.duration)).abs() <= 1e-4 && time >= self.duration - 0.05;
+                if !(time >= clip.start && (time < clip.start + clip.duration || is_last_moment)) {
+                    continue;
+                }
+                let clip_local_t = (time - clip.start).clamp(0.0, clip.duration);
+                let mut local_evals: HashMap<&str, EvaluatedTransform> = HashMap::with_capacity(clip.layers.len());
+                let mut parent_map: HashMap<&str, Option<&str>> = HashMap::with_capacity(clip.layers.len());
+                for layer in &clip.layers {
+                    let mut eval = evaluate_transform(&layer.transform, clip_local_t);
+                    apply_behaviors(&mut eval, &layer.behaviors, clip_local_t);
+                    local_evals.insert(layer.id.as_str(), eval);
+                    parent_map.insert(layer.id.as_str(), layer.parent.as_deref());
+                }
+                for layer in &clip.layers {
+                    if layer.is_mask || !layer.visibility.is_visible_at(clip_local_t) {
+                        continue;
+                    }
+                    let world_transform = resolve_world_transform(layer.id.as_str(), &local_evals, &parent_map);
+                    let evaluated_vector = layer
+                        .vector_shape
+                        .as_ref()
+                        .and_then(|vs| vector::evaluate_vector_shape(vs, clip_local_t));
+                    let evaluated_clip_mask = layer
+                        .clip_mask_d
+                        .as_deref()
+                        .and_then(|d| vector::BezierPath::from_svg_d(d).ok())
+                        .map(|path| vector::EvaluatedClipMask {
+                            path,
+                            transform: world_transform,
+                        });
+                    let evaluated_filters: Vec<vector::EvaluatedLayerFilter> = layer
+                        .filters
+                        .iter()
+                        .map(|f| f.evaluate(clip_local_t))
+                        .collect();
+                    if let Some(inst) = &layer.symbol_instance {
+                        self.expand_symbol_instance(
+                            inst,
+                            &clip.id,
+                            &layer.id,
+                            time,
+                            clip_local_t,
+                            world_transform,
+                            layer.blend_mode,
+                            layer.clip_rect,
+                            evaluated_clip_mask.as_ref(),
+                            &evaluated_filters,
+                            layer.anchor,
+                            layer.screen_space,
+                            0,
+                            &mut evaluated_layers,
+                        );
+                    } else {
+                        let asset_source = self
+                            .assets
+                            .iter()
+                            .find(|a| a.id == layer.asset)
+                            .map(|a| a.source.clone())
+                            .unwrap_or_default();
+                        evaluated_layers.push(EvaluatedLayer {
+                            shot_id: clip.id.clone(),
+                            layer_id: layer.id.clone(),
+                            asset_id: layer.asset.clone(),
+                            asset_source,
+                            text: layer.text.clone(),
+                            blend_mode: layer.blend_mode,
+                            active_viseme: None,
+                            clip_rect: layer.clip_rect,
+                            clip_mask: evaluated_clip_mask,
+                            filters: evaluated_filters,
+                            anchor: layer.anchor,
+                            screen_space: layer.screen_space,
+                            deformed_mesh: None,
+                            vector_shape: evaluated_vector,
+                            transform: world_transform,
+                        });
+                    }
+                }
+            }
+        }
+
         // In 2.5D mode (any non-zero Z depth), stably sort world-space layers back-to-front (painter's order) while keeping screen_space overlays on top.
         let has_depth = evaluated_layers.iter().any(|l| !l.screen_space && l.transform.z.abs() > 1e-4);
         if has_depth {
@@ -1791,6 +1934,64 @@ impl Project {
         let Some(sym) = self.symbols.iter().find(|s| s.id == inst.symbol) else {
             return;
         };
+        if let Some(rig3d_def) = sym.rig3d_value() {
+            let lip_enabled = inst.auto_lip_sync().or_else(|| sym.auto_lip_sync()).unwrap_or(false);
+            let lip_speaker = if lip_enabled {
+                inst.lip_sync_speaker()
+                    .or_else(|| sym.lip_sync_speaker())
+                    .or(Some("any"))
+            } else {
+                inst.lip_sync_speaker()
+            };
+            let (vis_code, mo) = if let Some(spk) = lip_speaker {
+                self.sample_speaker_mouth(global_time, spk)
+            } else {
+                (None, 0.0)
+            };
+            let (rig_parts, _sockets) = rig3d::evaluate_rig3d_instance(
+                &rig3d_def,
+                inst.rig3d_track(),
+                parent_time,
+                vis_code.as_deref(),
+                mo,
+                &inst.color_overrides,
+            );
+            // Preserve optical depth-of-field blur on Rig3D parts, while NEVER duplicating outer silhouette
+            // `drop_shadow` / `glow` filters onto 40 internal face/bang/ear/brow sub-paths!
+            let rig_part_filters: Vec<vector::EvaluatedLayerFilter> = parent_filters
+                .iter()
+                .filter(|f| matches!(f, vector::EvaluatedLayerFilter::Blur { .. }))
+                .cloned()
+                .collect();
+            for rp in rig_parts {
+                let mut part_tf = parent_world;
+                part_tf.opacity = (parent_world.opacity * rp.opacity).clamp(0.0, 1.0);
+                part_tf.z = parent_world.z + rp.z.clamp(-950.0, 950.0) * 5e-4;
+                let eff_blend = if rp.blend_mode != BlendMode::Normal {
+                    rp.blend_mode
+                } else {
+                    parent_blend
+                };
+                out.push(EvaluatedLayer {
+                    shot_id: shot_id.to_string(),
+                    layer_id: format!("{prefix_id}_{}", rp.id),
+                    asset_id: String::new(),
+                    asset_source: String::new(),
+                    text: None,
+                    blend_mode: eff_blend,
+                    active_viseme: None,
+                    clip_rect: parent_clip_rect,
+                    clip_mask: parent_clip_mask.cloned(),
+                    filters: rig_part_filters.clone(),
+                    anchor: parent_anchor,
+                    screen_space: parent_screen_space,
+                    deformed_mesh: None,
+                    vector_shape: Some(rp.shape),
+                    transform: part_tf,
+                });
+            }
+            return;
+        }
         let internal_time = inst.resolve_internal_time(parent_time, sym.duration);
 
         // 1. Expand shorthand `parts` (backward-compatible static/deforming parts)
@@ -2044,6 +2245,11 @@ fn compose_transform(parent: EvaluatedTransform, child: EvaluatedTransform) -> E
     let (sin_r, cos_r) = rad.sin_cos();
     let sx = child.position[0] * parent.scale[0];
     let sy = child.position[1] * parent.scale[1];
+    let flip_sign = if parent.scale[0] * parent.scale[1] < 0.0 {
+        -1.0
+    } else {
+        1.0
+    };
     EvaluatedTransform {
         position: [
             parent.position[0] + sx * cos_r - sy * sin_r,
@@ -2053,11 +2259,11 @@ fn compose_transform(parent: EvaluatedTransform, child: EvaluatedTransform) -> E
             parent.scale[0] * child.scale[0],
             parent.scale[1] * child.scale[1],
         ],
-        rotation: parent.rotation + child.rotation,
+        rotation: parent.rotation + child.rotation * flip_sign,
         opacity: (parent.opacity * child.opacity).clamp(0.0, 1.0),
         z: parent.z + child.z,
         rotation_x: parent.rotation_x + child.rotation_x,
-        rotation_y: parent.rotation_y + child.rotation_y,
+        rotation_y: parent.rotation_y + child.rotation_y * flip_sign,
     }
 }
 
@@ -2105,20 +2311,7 @@ fn resolve_world_transform(
         rotation_y: 0.0,
     };
     for child in chain {
-        let sx = child.position[0] * acc.scale[0];
-        let sy = child.position[1] * acc.scale[1];
-        let rad = acc.rotation.to_radians();
-        let (sin_r, cos_r) = rad.sin_cos();
-        acc.position = [
-            acc.position[0] + sx * cos_r - sy * sin_r,
-            acc.position[1] + sx * sin_r + sy * cos_r,
-        ];
-        acc.scale = [acc.scale[0] * child.scale[0], acc.scale[1] * child.scale[1]];
-        acc.rotation += child.rotation;
-        acc.opacity = (acc.opacity * child.opacity).clamp(0.0, 1.0);
-        acc.z += child.z;
-        acc.rotation_x += child.rotation_x;
-        acc.rotation_y += child.rotation_y;
+        acc = compose_transform(acc, child);
     }
     acc
 }
@@ -2240,6 +2433,7 @@ mod tests {
             glyph_fonts: std::collections::HashMap::new(),
             state_machines: Vec::new(),
             data_bindings: Vec::new(),
+            tracks: Vec::new(),
             shots: vec![Shot {
                 id: "shot-001".to_string(),
                 start: 0.0,

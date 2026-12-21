@@ -11,6 +11,7 @@ plugin-swf = ["dep:vectorfilm-plugin-swf"]
 [dependencies]
 serde_json = "1"
 thiserror = "2"
+tiny_http = "0.12"
 vectorfilm-ai = { path = "../vectorfilm-ai" }
 vectorfilm-core = { path = "../vectorfilm-core" }
 vectorfilm-export = { path = "../vectorfilm-export" }

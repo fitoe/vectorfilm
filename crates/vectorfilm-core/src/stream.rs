@@ -285,6 +285,7 @@ impl StreamingProject {
             glyph_fonts: std::collections::HashMap::new(),
             state_machines: Vec::new(),
             data_bindings: Vec::new(),
+            tracks: Vec::new(),
             shots: active_shots,
         };
         Ok(temp_project.evaluate_at(time))
@@ -385,6 +386,7 @@ mod tests {
             glyph_fonts: std::collections::HashMap::new(),
             state_machines: Vec::new(),
             data_bindings: Vec::new(),
+            tracks: Vec::new(),
             shots,
         };
 

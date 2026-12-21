@@ -1,8 +1,8 @@
 use std::fs;
-use std::io::{BufRead, BufReader, Read, Write};
-use std::net::{TcpListener, TcpStream};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use thiserror::Error;
+use tiny_http::{Header, Request, Response, Server, StatusCode};
 use vectorfilm_ai::patch::{apply_patch_atomic, PatchOp, ScenePatch};
 use vectorfilm_ai::svg_gen::{generate_svg_from_prompt, save_generated_svg};
 use vectorfilm_core::{Animated, Asset, Camera, Project, Transition, TransitionKind};
@@ -1893,7 +1893,12 @@ pub fn serve_preview<R: VectorRenderer + ?Sized>(
     override_size: Option<(u32, u32)>,
 ) -> Result<(), ViewerError> {
     let addr = format!("127.0.0.1:{port}");
-    let listener = TcpListener::bind(&addr)?;
+    let server = Server::http(&addr).map_err(|e| {
+        ViewerError::Io(std::io::Error::new(
+            std::io::ErrorKind::AddrInUse,
+            format!("failed to bind tiny_http server on {addr}: {e}"),
+        ))
+    })?;
     println!("VectorFilm Studio preview listening at http://{addr}");
     println!("Press Ctrl+C to stop.");
 
@@ -1903,39 +1908,34 @@ pub fn serve_preview<R: VectorRenderer + ?Sized>(
     let mut revision: u64 = 1;
     let mut last_stamp = compute_watch_stamp(active_file.as_deref(), &live_project, base_dir);
 
-    for stream in listener.incoming() {
-        match stream {
-            Ok(stream) => {
-                let new_stamp = compute_watch_stamp(active_file.as_deref(), &live_project, base_dir);
-                if new_stamp != last_stamp {
-                    if let Some(pf) = active_file.as_deref() {
-                        if let Ok(text) = fs::read_to_string(pf) {
-                            if let Ok(parsed) = serde_json::from_str::<Project>(&text) {
-                                if parsed.validate().is_ok() {
-                                    live_project = parsed;
-                                }
-                            }
+    for request in server.incoming_requests() {
+        let new_stamp = compute_watch_stamp(active_file.as_deref(), &live_project, base_dir);
+        if new_stamp != last_stamp {
+            if let Some(pf) = active_file.as_deref() {
+                if let Ok(text) = fs::read_to_string(pf) {
+                    if let Ok(parsed) = serde_json::from_str::<Project>(&text) {
+                        if parsed.validate().is_ok() {
+                            live_project = parsed;
                         }
                     }
-                    renderer.clear_cache();
-                    revision = revision.wrapping_add(1);
-                    last_stamp = compute_watch_stamp(active_file.as_deref(), &live_project, base_dir);
-                }
-
-                if let Err(err) = handle_client(
-                    stream,
-                    &mut live_project,
-                    &mut active_file,
-                    &mut undo_stack,
-                    &mut revision,
-                    base_dir,
-                    renderer,
-                    override_size,
-                ) {
-                    eprintln!("viewer request error: {err}");
                 }
             }
-            Err(err) => eprintln!("viewer accept error: {err}"),
+            renderer.clear_cache();
+            revision = revision.wrapping_add(1);
+            last_stamp = compute_watch_stamp(active_file.as_deref(), &live_project, base_dir);
+        }
+
+        if let Err(err) = handle_client(
+            request,
+            &mut live_project,
+            &mut active_file,
+            &mut undo_stack,
+            &mut revision,
+            base_dir,
+            renderer,
+            override_size,
+        ) {
+            eprintln!("viewer request error: {err}");
         }
     }
     Ok(())
@@ -2037,7 +2037,7 @@ fn compute_watch_stamp(project_file: Option<&Path>, project: &Project, base_dir:
 }
 
 fn handle_client<R: VectorRenderer + ?Sized>(
-    mut stream: TcpStream,
+    mut request: Request,
     project: &mut Project,
     active_file: &mut Option<PathBuf>,
     undo_stack: &mut Vec<Project>,
@@ -2046,32 +2046,17 @@ fn handle_client<R: VectorRenderer + ?Sized>(
     renderer: &mut R,
     override_size: Option<(u32, u32)>,
 ) -> Result<(), ViewerError> {
-    let mut reader = BufReader::new(stream.try_clone()?);
-    let mut request_line = String::new();
-    if reader.read_line(&mut request_line)? == 0 {
-        return Ok(());
-    }
-    let parts: Vec<&str> = request_line.split_whitespace().collect();
-    let method = parts.first().copied().unwrap_or("GET");
-    let path = parts.get(1).copied().unwrap_or("/");
+    let method_owned = request.method().as_str().to_string();
+    let method = method_owned.as_str();
+    let path_owned = request.url().to_string();
+    let path = path_owned.as_str();
 
-    let mut content_len: usize = 0;
-    loop {
-        let mut header_line = String::new();
-        if reader.read_line(&mut header_line)? == 0 || header_line.trim().is_empty() {
-            break;
-        }
-        if let Some((k, v)) = header_line.split_once(':') {
-            if k.eq_ignore_ascii_case("content-length") {
-                content_len = v.trim().parse().unwrap_or(0);
-            }
-        }
-    }
-    let safe_len = content_len.min(64 * 1024 * 1024);
-    let mut body_bytes = vec![0u8; safe_len];
-    if safe_len > 0 {
-        reader.read_exact(&mut body_bytes)?;
-    }
+    let mut body_bytes = Vec::new();
+    let _ = request
+        .as_reader()
+        .take(64 * 1024 * 1024)
+        .read_to_end(&mut body_bytes)?;
+    let mut stream = Some(request);
 
     if path == "/" {
         write_response(
@@ -2982,16 +2967,25 @@ fn parse_query_param(query: &str, key: &str) -> Option<String> {
 }
 
 fn write_response(
-    stream: &mut TcpStream,
+    stream: &mut Option<Request>,
     status: &str,
     content_type: &str,
     body: &[u8],
 ) -> std::io::Result<()> {
-    let header = format!(
-        "HTTP/1.1 {status}\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n",
-        body.len()
-    );
-    stream.write_all(header.as_bytes())?;
-    stream.write_all(body)?;
-    stream.flush()
+    let Some(req) = stream.take() else {
+        return Ok(());
+    };
+    let code: u16 = status
+        .split_whitespace()
+        .next()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(200);
+    let mut resp = Response::from_data(body.to_vec()).with_status_code(StatusCode(code));
+    if let Ok(h) = Header::from_bytes(&b"Content-Type"[..], content_type.as_bytes()) {
+        resp = resp.with_header(h);
+    }
+    if let Ok(h) = Header::from_bytes(&b"Cache-Control"[..], &b"no-store"[..]) {
+        resp = resp.with_header(h);
+    }
+    req.respond(resp)
 }
