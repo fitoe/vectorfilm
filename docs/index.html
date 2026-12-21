@@ -568,9 +568,9 @@
         <div class="lab-shell">
           <div class="lab-bar">
             <div class="lab-tabs" id="labTabs" role="tablist">
-              <button class="lab-tab active" type="button" data-mode="cloth" role="tab" aria-selected="true"><span>01</span>3D 丝绸布料</button>
-              <button class="lab-tab" type="button" data-mode="water" role="tab" aria-selected="false"><span>02</span>液态流体波面</button>
-              <button class="lab-tab" type="button" data-mode="ik" role="tab" aria-selected="false"><span>03</span>双骨 IK 机械臂</button>
+              <button class="lab-tab active" type="button" data-mode="cloth" role="tab" aria-selected="true"><span>01</span>3D 丝绸布料 (3420 节点)</button>
+              <button class="lab-tab" type="button" data-mode="water" role="tab" aria-selected="false"><span>02</span>光学折射液态水</button>
+              <button class="lab-tab" type="button" data-mode="ik" role="tab" aria-selected="false"><span>03</span>赛博机械臂多骨 IK</button>
             </div>
             <div class="lab-fps" id="labFps">60 FPS · PURE VECTOR</div>
           </div>
@@ -582,11 +582,12 @@
           <div class="lab-foot">
             <div class="lab-ctrls">
               <button class="mini-btn" id="labPlayBtn" type="button">暂停</button>
-              <button class="mini-btn" id="labPulseBtn" type="button">脉冲冲击</button>
+              <button class="mini-btn" id="labPulseBtn" type="button">风暴 / 脉冲</button>
+              <button class="mini-btn" id="labCutBtn" type="button">切割: 关</button>
               <button class="mini-btn" id="labWireBtn" type="button">线框</button>
               <button class="mini-btn" id="labResetBtn" type="button">重置</button>
             </div>
-            <span class="lab-hint" id="labHint">拖拽画面实时拉扯丝绸 · 纯矢量实时计算</span>
+            <span class="lab-hint" id="labHint">拖拽拉扯 3420 节点 3D 丝绸 · 开启「切割」或 Shift+拖拽可精准裁开</span>
           </div>
         </div>
 
@@ -789,13 +790,26 @@ npx -y vectorfilm mcp</pre>
       var fpsEl = document.getElementById("labFps");
       var hintEl = document.getElementById("labHint");
       var playBtn = document.getElementById("labPlayBtn");
+      var cutBtn = document.getElementById("labCutBtn");
       var wireBtn = document.getElementById("labWireBtn");
 
       var W = 1120, H = 538, dpr = 1;
       var mode = "cloth";
       var playing = true;
       var wireframe = false;
-      var pointer = { down: false, x: W * 0.5, y: H * 0.5, px: W * 0.5, py: H * 0.5 };
+      var cutMode = false;
+      var pointer = { down: false, shift: false, x: W * 0.5, y: H * 0.5, px: W * 0.5, py: H * 0.5 };
+
+      // Pre-baked 256-entry Anisotropic Crimson Silk LUT (zero string alloc per quad!)
+      var SILK_LUT = new Array(256);
+      for (var li = 0; li < 256; li++) {
+        var u = li / 255;
+        var spec = Math.pow(u, 5.2);
+        var r = Math.min(255, Math.round(18 + u * 188 + spec * 68));
+        var g = Math.min(255, Math.round(8 + u * 28 + spec * 142));
+        var b = Math.min(255, Math.round(12 + u * 34 + spec * 124));
+        SILK_LUT[li] = "rgb(" + r + "," + g + "," + b + ")";
+      }
 
       function resizeCanvas() {
         var r = stage.getBoundingClientRect();
@@ -809,223 +823,698 @@ npx -y vectorfilm mcp</pre>
         resetScene();
       }
 
-      // ---- MODE 1: VERLET 3D SILK CLOTH ----
+      // =====================================================================
+      // MODE 1: HIGH-DENSITY 3D ANISOTROPIC TEARABLE SILK (76x45 = 3,420 PTS)
+      // =====================================================================
       var cloth = null;
       function initCloth() {
-        var cols = 34, rows = 20;
-        var spanW = Math.min(W * 0.72, 760);
-        var spanH = Math.min(H * 0.66, 340);
-        var sx = (W - spanW) * 0.5, sy = Math.max(36, (H - spanH) * 0.24);
-        var dx = spanW / (cols - 1), dy = spanH / (rows - 1);
-        var pts = [], links = [];
+        var cols = W < 640 ? 52 : 76;
+        var rows = W < 640 ? 30 : 45;
+        var count = cols * rows;
+        var spanW = Math.min(W * 0.78, 860);
+        var spanH = Math.min(H * 0.72, 380);
+        var sx = (W - spanW) * 0.5;
+        var sy = Math.max(28, (H - spanH) * 0.18);
+        var dx = spanW / (cols - 1);
+        var dy = spanH / (rows - 1);
+
+        var x = new Float32Array(count);
+        var y = new Float32Array(count);
+        var z = new Float32Array(count);
+        var ox = new Float32Array(count);
+        var oy = new Float32Array(count);
+        var oz = new Float32Array(count);
+        var pin = new Uint8Array(count);
+
         for (var j = 0; j < rows; j++) {
           for (var i = 0; i < cols; i++) {
-            var x = sx + i * dx, y = sy + j * dy;
-            pts.push({ x: x, y: y, ox: x, oy: y, pin: j === 0 && (i % 4 === 0 || i === cols - 1) });
+            var idx = j * cols + i;
+            var px = sx + i * dx;
+            var py = sy + j * dy;
+            var pz = Math.sin(i * 0.22) * 3.5;
+            x[idx] = ox[idx] = px;
+            y[idx] = oy[idx] = py;
+            z[idx] = oz[idx] = pz;
+            if (j === 0 && (i % 7 === 0 || i === cols - 1)) pin[idx] = 1;
           }
         }
+
+        // Structural links (horizontal + vertical) in flat TypedArrays
+        var maxLinks = (cols - 1) * rows + cols * (rows - 1);
+        var la = new Int32Array(maxLinks);
+        var lb = new Int32Array(maxLinks);
+        var lrest = new Float32Array(maxLinks);
+        var lalive = new Uint8Array(maxLinks);
+        var lcount = 0;
+        var hLinkOf = new Int32Array(count);
+        var vLinkOf = new Int32Array(count);
+        hLinkOf.fill(-1);
+        vLinkOf.fill(-1);
+
         for (var j2 = 0; j2 < rows; j2++) {
           for (var i2 = 0; i2 < cols; i2++) {
-            var idx = j2 * cols + i2;
-            if (i2 < cols - 1) links.push([idx, idx + 1, dx]);
-            if (j2 < rows - 1) links.push([idx, idx + cols, dy]);
+            var id = j2 * cols + i2;
+            if (i2 < cols - 1) {
+              la[lcount] = id; lb[lcount] = id + 1; lrest[lcount] = dx; lalive[lcount] = 1;
+              hLinkOf[id] = lcount;
+              lcount++;
+            }
+            if (j2 < rows - 1) {
+              la[lcount] = id; lb[lcount] = id + cols; lrest[lcount] = dy; lalive[lcount] = 1;
+              vLinkOf[id] = lcount;
+              lcount++;
+            }
           }
         }
-        cloth = { cols: cols, rows: rows, pts: pts, links: links };
+        cloth = {
+          cols: cols, rows: rows, count: count, dx: dx, dy: dy,
+          x: x, y: y, z: z, ox: ox, oy: oy, oz: oz, pin: pin,
+          la: la, lb: lb, lrest: lrest, lalive: lalive, lcount: lcount,
+          hLinkOf: hLinkOf, vLinkOf: vLinkOf
+        };
       }
 
       function stepCloth(t) {
         if (!cloth) return;
-        var pts = cloth.pts, links = cloth.links;
-        var wind = Math.sin(t * 1.4) * 0.16 + Math.cos(t * 2.7) * 0.08 + 0.06;
-        for (var i = 0; i < pts.length; i++) {
-          var p = pts[i];
-          if (p.pin) continue;
-          var vx = (p.x - p.ox) * 0.985;
-          var vy = (p.y - p.oy) * 0.985;
-          p.ox = p.x; p.oy = p.y;
-          p.x += vx + wind * (0.4 + (i % cloth.cols) / cloth.cols);
-          p.y += vy + 0.34;
-          if (pointer.down) {
-            var dx = p.x - pointer.x, dy = p.y - pointer.y;
-            var d2 = dx * dx + dy * dy;
-            if (d2 < 3600) {
-              var k = 1 - Math.sqrt(d2) / 60;
-              p.x += (pointer.x - pointer.px) * k * 0.85;
-              p.y += (pointer.y - pointer.py) * k * 0.85;
+        var c = cloth, n = c.count, cols = c.cols;
+        var x = c.x, y = c.y, z = c.z, ox = c.ox, oy = c.oy, oz = c.oz, pin = c.pin;
+        var windBase = 0.085 + Math.sin(t * 1.3) * 0.075 + Math.cos(t * 2.6) * 0.04;
+        var slicing = pointer.down && (cutMode || pointer.shift);
+        var dragging = pointer.down && !slicing;
+        var mdx = pointer.x - pointer.px, mdy = pointer.y - pointer.py;
+
+        for (var i = 0; i < n; i++) {
+          if (pin[i]) continue;
+          var vx = (x[i] - ox[i]) * 0.986;
+          var vy = (y[i] - oy[i]) * 0.986;
+          var vz = (z[i] - oz[i]) * 0.975;
+          ox[i] = x[i]; oy[i] = y[i]; oz[i] = z[i];
+
+          var col = i % cols;
+          var wave = Math.sin(col * 0.14 - t * 3.1 + (i / cols) * 0.09);
+          x[i] += vx + windBase * (0.45 + 0.55 * wave);
+          y[i] += vy + 0.26;
+          z[i] += vz + wave * 0.22 + Math.cos(t * 2.1 + col * 0.2) * 0.12 - z[i] * 0.008;
+
+          if (dragging) {
+            var ddx = x[i] - pointer.x, ddy = y[i] - pointer.y;
+            var d2 = ddx * ddx + ddy * ddy;
+            if (d2 < 4900) {
+              var fall = 1 - Math.sqrt(d2) / 70;
+              x[i] += mdx * fall * 0.72;
+              y[i] += mdy * fall * 0.72;
+              z[i] += 1.8 * fall;
             }
           }
         }
-        for (var iter = 0; iter < 5; iter++) {
-          for (var l = 0; l < links.length; l++) {
-            var a = pts[links[l][0]], b = pts[links[l][1]], rest = links[l][2];
-            var dx2 = b.x - a.x, dy2 = b.y - a.y;
-            var dist = Math.sqrt(dx2 * dx2 + dy2 * dy2) || 0.001;
-            var diff = (dist - rest) / dist;
-            if (!a.pin && !b.pin) {
-              a.x += dx2 * diff * 0.5; a.y += dy2 * diff * 0.5;
-              b.x -= dx2 * diff * 0.5; b.y -= dy2 * diff * 0.5;
-            } else if (!a.pin) {
-              a.x += dx2 * diff; a.y += dy2 * diff;
-            } else if (!b.pin) {
-              b.x -= dx2 * diff; b.y -= dy2 * diff;
+
+        // Slice links under pointer in Cut mode
+        if (slicing) {
+          var la = c.la, lb = c.lb, lalive = c.lalive;
+          for (var s = 0; s < c.lcount; s++) {
+            if (!lalive[s]) continue;
+            var mx = (x[la[s]] + x[lb[s]]) * 0.5 - pointer.x;
+            var my = (y[la[s]] + y[lb[s]]) * 0.5 - pointer.y;
+            if (mx * mx + my * my < 324) lalive[s] = 0;
+          }
+        }
+
+        // Constraint relaxation (4 fast iterations)
+        var la2 = c.la, lb2 = c.lb, lrest = c.lrest, lalive2 = c.lalive, lc = c.lcount;
+        for (var iter = 0; iter < 4; iter++) {
+          for (var l = 0; l < lc; l++) {
+            if (!lalive2[l]) continue;
+            var a = la2[l], b = lb2[l];
+            var dx2 = x[b] - x[a], dy2 = y[b] - y[a], dz2 = z[b] - z[a];
+            var dist = Math.sqrt(dx2 * dx2 + dy2 * dy2 + dz2 * dz2) || 0.001;
+            var diff = (dist - lrest[l]) / dist;
+            var pa = pin[a], pb = pin[b];
+            if (!pa && !pb) {
+              var h = diff * 0.5;
+              x[a] += dx2 * h; y[a] += dy2 * h; z[a] += dz2 * h;
+              x[b] -= dx2 * h; y[b] -= dy2 * h; z[b] -= dz2 * h;
+            } else if (!pa) {
+              x[a] += dx2 * diff; y[a] += dy2 * diff; z[a] += dz2 * diff;
+            } else if (!pb) {
+              x[b] -= dx2 * diff; y[b] -= dy2 * diff; z[b] -= dz2 * diff;
             }
           }
         }
       }
 
       function drawCloth() {
-        var c = cloth, pts = c.pts, cols = c.cols, rows = c.rows;
-        for (var j = 0; j < rows - 1; j++) {
-          for (var i = 0; i < cols - 1; i++) {
-            var p0 = pts[j * cols + i], p1 = pts[j * cols + i + 1];
-            var p2 = pts[(j + 1) * cols + i + 1], p3 = pts[(j + 1) * cols + i];
-            ctx.beginPath();
-            ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y);
-            ctx.lineTo(p2.x, p2.y); ctx.lineTo(p3.x, p3.y);
-            ctx.closePath();
-            if (wireframe) {
-              ctx.strokeStyle = "rgba(229, 53, 43, 0.55)";
-              ctx.lineWidth = 0.8;
-              ctx.stroke();
-            } else {
-              var nx = (p1.y - p0.y) - (p3.y - p0.y);
-              var shade = Math.max(0.18, Math.min(1, 0.52 + nx * 0.018));
-              var r = Math.round(28 + shade * 195);
-              var g = Math.round(14 + shade * 36);
-              var b = Math.round(18 + shade * 38);
-              ctx.fillStyle = "rgb(" + r + "," + g + "," + b + ")";
+        var c = cloth, cols = c.cols, rows = c.rows;
+        var x = c.x, y = c.y, z = c.z;
+        var hL = c.hLinkOf, vL = c.vLinkOf, alive = c.lalive;
+
+        // Subtle studio backdrop grid
+        ctx.strokeStyle = "rgba(255,255,255,0.03)";
+        ctx.lineWidth = 1;
+        for (var gx = 64; gx < W; gx += 64) { ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, H); ctx.stroke(); }
+
+        if (wireframe) {
+          ctx.beginPath();
+          for (var l = 0; l < c.lcount; l++) {
+            if (!alive[l]) continue;
+            ctx.moveTo(x[c.la[l]], y[c.la[l]]);
+            ctx.lineTo(x[c.lb[l]], y[c.lb[l]]);
+          }
+          ctx.strokeStyle = "rgba(229, 53, 43, 0.58)";
+          ctx.lineWidth = 0.7;
+          ctx.stroke();
+        } else {
+          // Light direction (key top-left-front)
+          var lx = -0.42, ly = -0.35, lz = 0.84;
+          for (var j = 0; j < rows - 1; j++) {
+            var rowOff = j * cols;
+            var nextOff = rowOff + cols;
+            for (var i = 0; i < cols - 1; i++) {
+              var i0 = rowOff + i, i1 = i0 + 1, i2 = nextOff + i + 1, i3 = nextOff + i;
+              if (!alive[hL[i0]] || !alive[vL[i0]] || !alive[hL[i3]] || !alive[vL[i1]]) continue;
+
+              // 3D normal cross product for real silk fold shading
+              var ux = x[i1] - x[i0], uy = y[i1] - y[i0], uz = z[i1] - z[i0];
+              var vx = x[i3] - x[i0], vy = y[i3] - y[i0], vz = z[i3] - z[i0];
+              var nx = uy * vz - uz * vy;
+              var ny = uz * vx - ux * vz;
+              var nz = ux * vy - uy * vx;
+              var nlen = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+              var ndl = Math.abs((nx * lx + ny * ly + nz * lz) / nlen);
+              var rim = 1 - Math.min(1, Math.abs(nz / nlen));
+              var lum = Math.max(0, Math.min(1, 0.14 + ndl * 0.78 + rim * 0.24));
+
+              ctx.fillStyle = SILK_LUT[(lum * 255) | 0];
+              ctx.beginPath();
+              ctx.moveTo(x[i0], y[i0]);
+              ctx.lineTo(x[i1], y[i1]);
+              ctx.lineTo(x[i2], y[i2]);
+              ctx.lineTo(x[i3], y[i3]);
               ctx.fill();
             }
           }
         }
-        // Pin markers
+
+        // Top anchor rail & pins
+        ctx.strokeStyle = "#2b2b38";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(x[0] - 14, y[0]);
+        ctx.lineTo(x[cols - 1] + 14, y[cols - 1]);
+        ctx.stroke();
         ctx.fillStyle = "#f5f5f7";
         for (var k = 0; k < cols; k++) {
-          if (pts[k].pin) ctx.fillRect(pts[k].x - 2.5, pts[k].y - 2.5, 5, 5);
+          if (c.pin[k]) ctx.fillRect(x[k] - 2.5, y[k] - 2.5, 5, 5);
+        }
+
+        // Cut cursor indicator
+        if (cutMode || pointer.shift) {
+          ctx.strokeStyle = "#e5352b";
+          ctx.lineWidth = 1.2;
+          ctx.strokeRect(pointer.x - 10, pointer.y - 10, 20, 20);
         }
       }
 
-      // ---- MODE 2: SHALLOW WATER FLUID ----
+      // =====================================================================
+      // MODE 2: REALISTIC 2.5D OPTICAL WATER (180-COL WAVES + CAUSTICS + SPLASH + BUOYS)
+      // =====================================================================
       var water = null;
       function initWater() {
-        var n = 84;
+        var n = 180;
         var h = new Float32Array(n), v = new Float32Array(n);
-        for (var i = 0; i < n; i++) h[i] = Math.sin(i * 0.25) * 8;
-        water = { n: n, h: h, v: v };
+        var bh = new Float32Array(n), bv = new Float32Array(n);
+        for (var i = 0; i < n; i++) {
+          h[i] = Math.sin(i * 0.14) * 6 + Math.cos(i * 0.31) * 3;
+          bh[i] = Math.cos(i * 0.11) * 5;
+        }
+        water = {
+          n: n, h: h, v: v, bh: bh, bv: bv,
+          drops: [],
+          buoys: [
+            { u: 0.30, y: 0, vy: 0, ang: 0 },
+            { u: 0.72, y: 0, vy: 0, ang: 0 }
+          ]
+        };
+      }
+
+      function spawnSplash(px, py, vyPower, count) {
+        if (!water) return;
+        for (var k = 0; k < count; k++) {
+          if (water.drops.length > 140) water.drops.shift();
+          water.drops.push({
+            x: px + (Math.random() - 0.5) * 22,
+            y: py - 2,
+            vx: (Math.random() - 0.5) * 6.5,
+            vy: -Math.abs(vyPower) * (0.45 + Math.random() * 0.85) - 1.5,
+            r: 1.5 + Math.random() * 2.4,
+            life: 1
+          });
+        }
       }
 
       function stepWater(t) {
         if (!water) return;
-        var n = water.n, h = water.h, v = water.v;
+        var n = water.n, h = water.h, v = water.v, bh = water.bh, bv = water.bv;
+        var baseY = H * 0.54;
+
         if (pointer.down) {
-          var idx = Math.max(1, Math.min(n - 2, Math.floor((pointer.x / W) * n)));
-          v[idx] += (pointer.y - pointer.py) * 0.42;
+          var idx = Math.max(2, Math.min(n - 3, Math.floor((pointer.x / W) * n)));
+          var dy = pointer.y - pointer.py;
+          var imp = Math.max(-24, Math.min(24, dy * 0.55));
+          v[idx] += imp;
+          v[idx - 1] += imp * 0.65;
+          v[idx + 1] += imp * 0.65;
+          bv[idx] += imp * 0.35;
+          if (Math.abs(dy) > 3.5 && Math.abs(pointer.y - (baseY + h[idx])) < 90) {
+            spawnSplash(pointer.x, baseY + h[idx], Math.min(9, Math.abs(dy) * 0.55), 5);
+          }
         }
+
+        // Front high-res wave + surface tension
         for (var i = 0; i < n; i++) {
-          var left = i > 0 ? h[i - 1] : h[i];
-          var right = i < n - 1 ? h[i + 1] : h[i];
-          var acc = (left + right - 2 * h[i]) * 0.24 - h[i] * 0.014;
-          v[i] = (v[i] + acc) * 0.988;
+          var l = i > 0 ? h[i - 1] : h[i];
+          var r = i < n - 1 ? h[i + 1] : h[i];
+          var acc = (l + r - 2 * h[i]) * 0.28 - h[i] * 0.012;
+          v[i] = (v[i] + acc) * 0.991;
+
+          var bl = i > 0 ? bh[i - 1] : bh[i];
+          var br = i < n - 1 ? bh[i + 1] : bh[i];
+          var bacc = (bl + br - 2 * bh[i]) * 0.22 - bh[i] * 0.01;
+          bv[i] = (bv[i] + bacc) * 0.992;
         }
-        for (var j = 0; j < n; j++) h[j] += v[j];
-        h[2] += Math.sin(t * 2.1) * 0.35;
+        for (var j = 0; j < n; j++) {
+          h[j] += v[j];
+          bh[j] += bv[j];
+        }
+        // Subtle ambient ocean swell
+        h[3] += Math.sin(t * 2.2) * 0.42;
+        h[n - 4] += Math.cos(t * 1.7) * 0.32;
+        bh[5] += Math.cos(t * 1.5) * 0.38;
+
+        // Floating rigid-body buoys
+        for (var b = 0; b < water.buoys.length; b++) {
+          var bu = water.buoys[b];
+          var bi = Math.max(2, Math.min(n - 3, Math.floor(bu.u * n)));
+          var targetY = baseY + h[bi];
+          bu.vy = (bu.vy + (targetY - bu.y) * 0.14) * 0.86;
+          bu.y += bu.vy;
+          var slope = (h[bi + 2] - h[bi - 2]) / ((4 * W) / n);
+          bu.ang += (Math.atan(slope) - bu.ang) * 0.2;
+        }
+
+        // Ballistic splash droplets with secondary impact ripples
+        for (var d = water.drops.length - 1; d >= 0; d--) {
+          var dr = water.drops[d];
+          dr.vy += 0.34;
+          dr.x += dr.vx;
+          dr.y += dr.vy;
+          dr.life -= 0.016;
+          var di = Math.max(1, Math.min(n - 2, Math.floor((dr.x / W) * n)));
+          if (dr.vy > 0 && dr.y >= baseY + h[di]) {
+            v[di] += dr.vy * 0.85;
+            water.drops.splice(d, 1);
+          } else if (dr.life <= 0 || dr.x < -10 || dr.x > W + 10) {
+            water.drops.splice(d, 1);
+          }
+        }
       }
 
-      function drawWater() {
-        var n = water.n, h = water.h, baseY = H * 0.56;
+      function drawWater(t) {
+        var n = water.n, h = water.h, bh = water.bh;
+        var baseY = H * 0.54;
         var step = W / (n - 1);
-        // Subtle reflection grid
-        ctx.strokeStyle = "rgba(255,255,255,0.04)";
-        ctx.lineWidth = 1;
-        for (var gy = 48; gy < H; gy += 48) {
-          ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(W, gy); ctx.stroke();
-        }
+
+        // Sky ambient glow + moon/light reflection source
+        var skyG = ctx.createRadialGradient(W * 0.5, H * 0.14, 10, W * 0.5, H * 0.22, W * 0.55);
+        skyG.addColorStop(0, "rgba(180, 215, 255, 0.13)");
+        skyG.addColorStop(0.5, "rgba(25, 42, 68, 0.08)");
+        skyG.addColorStop(1, "rgba(5, 5, 7, 0)");
+        ctx.fillStyle = skyG;
+        ctx.fillRect(0, 0, W, H);
+
+        // Light disc above horizon
+        ctx.fillStyle = "rgba(240, 246, 255, 0.82)";
+        ctx.beginPath();
+        ctx.arc(W * 0.5, H * 0.17, 14, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Back parallax wave layer
+        ctx.beginPath();
+        ctx.moveTo(0, H);
+        for (var bi = 0; bi < n; bi++) ctx.lineTo(bi * step, baseY - 12 + bh[bi] * 0.75);
+        ctx.lineTo(W, H);
+        ctx.closePath();
+        ctx.fillStyle = wireframe ? "rgba(56, 189, 248, 0.06)" : "rgba(12, 34, 58, 0.72)";
+        ctx.fill();
+
+        // Front translucent deep water body
         ctx.beginPath();
         ctx.moveTo(0, H);
         for (var i = 0; i < n; i++) ctx.lineTo(i * step, baseY + h[i]);
         ctx.lineTo(W, H);
         ctx.closePath();
         if (!wireframe) {
-          var grad = ctx.createLinearGradient(0, baseY - 60, 0, H);
-          grad.addColorStop(0, "rgba(229, 53, 43, 0.36)");
-          grad.addColorStop(0.45, "rgba(24, 24, 34, 0.92)");
-          grad.addColorStop(1, "#060608");
-          ctx.fillStyle = grad;
+          var wg = ctx.createLinearGradient(0, baseY - 40, 0, H);
+          wg.addColorStop(0, "rgba(56, 178, 224, 0.54)");
+          wg.addColorStop(0.22, "rgba(16, 72, 114, 0.82)");
+          wg.addColorStop(0.65, "rgba(7, 26, 46, 0.95)");
+          wg.addColorStop(1, "#040810");
+          ctx.fillStyle = wg;
           ctx.fill();
+
+          // Underwater refracted light shafts & caustics clipped inside water body
+          ctx.save();
+          ctx.clip();
+          for (var s = 4; s < n - 4; s += 7) {
+            var slope = (h[s + 2] - h[s - 2]) * 0.5;
+            var sx = s * step;
+            var sy = baseY + h[s];
+            var bend = slope * 9.5 + Math.sin(t * 1.4 + s * 0.2) * 14;
+            var alpha = Math.max(0.02, Math.min(0.16, 0.06 + Math.abs(slope) * 0.015));
+            var rayG = ctx.createLinearGradient(sx, sy, sx + bend, H);
+            rayG.addColorStop(0, "rgba(165, 232, 255, " + alpha.toFixed(3) + ")");
+            rayG.addColorStop(1, "rgba(56, 189, 248, 0)");
+            ctx.fillStyle = rayG;
+            ctx.beginPath();
+            ctx.moveTo(sx - 4, sy);
+            ctx.lineTo(sx + 6, sy);
+            ctx.lineTo(sx + bend + 26, H);
+            ctx.lineTo(sx + bend - 18, H);
+            ctx.closePath();
+            ctx.fill();
+          }
+
+          // Shimmering seabed caustic filaments
+          ctx.strokeStyle = "rgba(140, 228, 255, 0.14)";
+          ctx.lineWidth = 1.2;
+          for (var cf = 0; cf < 16; cf++) {
+            var cx = ((cf + 0.5) / 16) * W + Math.sin(t * 2.1 + cf * 1.7) * 18;
+            var cy = H - 16 - (cf % 3) * 10;
+            var cw = 26 + Math.cos(t * 2.8 + cf) * 12;
+            ctx.beginPath();
+            ctx.ellipse(cx, cy, cw, 3.5, 0, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+          ctx.restore();
         }
+
+        // Floating rigid-body geometric buoys
+        for (var b = 0; b < water.buoys.length; b++) {
+          var bu = water.buoys[b];
+          var bx = bu.u * W;
+          ctx.save();
+          ctx.translate(bx, bu.y);
+          ctx.rotate(bu.ang);
+          ctx.fillStyle = "#181822";
+          ctx.strokeStyle = "#f5f5f7";
+          ctx.lineWidth = 1.5;
+          ctx.fillRect(-14, -8, 28, 16);
+          ctx.strokeRect(-14, -8, 28, 16);
+          ctx.fillStyle = "#e5352b";
+          ctx.fillRect(-2, -16, 4, 8);
+          ctx.restore();
+        }
+
+        // Fresnel specular surface crest + foam highlights
         ctx.beginPath();
         for (var j = 0; j < n; j++) {
-          var x = j * step, y = baseY + h[j];
-          if (j === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+          var px = j * step, py = baseY + h[j];
+          if (j === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
         }
-        ctx.strokeStyle = "#f5f5f7";
-        ctx.lineWidth = 2;
+        ctx.strokeStyle = wireframe ? "#e5352b" : "rgba(215, 244, 255, 0.92)";
+        ctx.lineWidth = wireframe ? 1.5 : 2.2;
         ctx.stroke();
 
-        if (wireframe) {
-          ctx.fillStyle = "#e5352b";
-          for (var k = 0; k < n; k += 2) ctx.fillRect(k * step - 2, baseY + h[k] - 2, 4, 4);
+        // Crisp foam glints on steep wave slopes
+        if (!wireframe) {
+          ctx.fillStyle = "rgba(255, 255, 255, 0.85)";
+          for (var f = 2; f < n - 2; f++) {
+            var sp = Math.abs(h[f + 1] - h[f - 1]);
+            if (sp > 2.4) {
+              ctx.fillRect(f * step - 1.5, baseY + h[f] - 1.5, Math.min(7, sp * 1.4), 2);
+            }
+          }
+        } else {
+          ctx.fillStyle = "#7dd3fc";
+          for (var w2 = 0; w2 < n; w2 += 3) ctx.fillRect(w2 * step - 1.5, baseY + h[w2] - 1.5, 3, 3);
+        }
+
+        // Ballistic water splash droplets
+        for (var d = 0; d < water.drops.length; d++) {
+          var dr = water.drops[d];
+          ctx.fillStyle = "rgba(210, 242, 255, " + Math.max(0.15, dr.life).toFixed(2) + ")";
+          ctx.beginPath();
+          ctx.arc(dr.x, dr.y, dr.r, 0, Math.PI * 2);
+          ctx.fill();
         }
       }
 
-      // ---- MODE 3: TWO-BONE IK ROBOTIC ARM ----
-      var ik = { tx: 0, ty: 0, sx: 0, sy: 0 };
+      // =====================================================================
+      // MODE 3: CYBER-MECHA MULTI-LIMB FABRIK IK + HYDRAULICS + VERLET CABLES
+      // =====================================================================
+      var mecha = null;
       function initIk() {
-        ik.tx = W * 0.64; ik.ty = H * 0.42;
-        ik.sx = ik.tx; ik.sy = ik.ty;
+        var bx = W * 0.34, by = H * 0.78;
+        var unit = Math.min(W, H);
+        var lens = [unit * 0.28, unit * 0.25, unit * 0.16];
+        var jx = [bx, bx + lens[0] * 0.6, bx + lens[0] * 0.6 + lens[1] * 0.7, bx + lens[0] * 0.6 + lens[1] * 0.7 + lens[2] * 0.5];
+        var jy = [by, by - lens[0] * 0.8, by - lens[0] * 0.8 - lens[1] * 0.2, by - lens[0] * 0.8];
+        // Verlet energy cable slung from shoulder to wrist (14 nodes)
+        var cn = 14, cx = new Float32Array(cn), cy = new Float32Array(cn), cox = new Float32Array(cn), coy = new Float32Array(cn);
+        for (var i = 0; i < cn; i++) {
+          var f = i / (cn - 1);
+          cx[i] = cox[i] = jx[0] + (jx[2] - jx[0]) * f;
+          cy[i] = coy[i] = jy[0] + (jy[2] - jy[0]) * f + Math.sin(f * Math.PI) * 38;
+        }
+        mecha = {
+          bx: bx, by: by, lens: lens, jx: jx, jy: jy,
+          tx: W * 0.68, ty: H * 0.36, sx: W * 0.68, sy: H * 0.36,
+          cable: { n: cn, x: cx, y: cy, ox: cox, oy: coy },
+          pulses: [],
+          grip: 0
+        };
+      }
+
+      function solveFabrik(jx, jy, lens, tx, ty, bx, by) {
+        var n = jx.length;
+        for (var iter = 0; iter < 10; iter++) {
+          // Forward pass from target
+          jx[n - 1] = tx; jy[n - 1] = ty;
+          for (var i = n - 2; i >= 0; i--) {
+            var dx = jx[i] - jx[i + 1], dy = jy[i] - jy[i + 1];
+            var d = Math.sqrt(dx * dx + dy * dy) || 0.001;
+            jx[i] = jx[i + 1] + (dx / d) * lens[i];
+            jy[i] = jy[i + 1] + (dy / d) * lens[i];
+          }
+          // Backward pass from pinned base
+          jx[0] = bx; jy[0] = by;
+          for (var j = 1; j < n; j++) {
+            var dx2 = jx[j] - jx[j - 1], dy2 = jy[j] - jy[j - 1];
+            var d2 = Math.sqrt(dx2 * dx2 + dy2 * dy2) || 0.001;
+            jx[j] = jx[j - 1] + (dx2 / d2) * lens[j - 1];
+            jy[j] = jy[j - 1] + (dy2 / d2) * lens[j - 1];
+          }
+        }
       }
 
       function stepIk(t) {
+        if (!mecha) return;
+        var m = mecha;
         if (pointer.down) {
-          ik.tx = pointer.x; ik.ty = pointer.y;
+          m.tx = pointer.x; m.ty = pointer.y;
         } else {
-          ik.tx = W * 0.5 + Math.cos(t * 1.1) * Math.min(W * 0.25, 220);
-          ik.ty = H * 0.46 + Math.sin(t * 1.7) * Math.min(H * 0.24, 110);
+          m.tx = W * 0.56 + Math.cos(t * 1.15) * Math.min(W * 0.24, 230);
+          m.ty = H * 0.40 + Math.sin(t * 1.85) * Math.min(H * 0.26, 120);
         }
-        ik.sx += (ik.tx - ik.sx) * 0.16;
-        ik.sy += (ik.ty - ik.sy) * 0.16;
+        m.sx += (m.tx - m.sx) * 0.16;
+        m.sy += (m.ty - m.sy) * 0.16;
+
+        solveFabrik(m.jx, m.jy, m.lens, m.sx, m.sy, m.bx, m.by);
+
+        // Claw grip smoothly tightens when close to target
+        var gd = Math.hypot(m.tx - m.jx[3], m.ty - m.jy[3]);
+        var targetGrip = gd < 32 ? 1 : 0;
+        m.grip += (targetGrip - m.grip) * 0.15;
+
+        // Secondary Verlet energy cable attached between shoulder and elbow/wrist
+        var cb = m.cable, cn = cb.n;
+        var restSeg = Math.max(12, Math.hypot(m.jx[2] - m.jx[0], m.jy[2] - m.jy[0]) / (cn - 1) * 1.18);
+        cb.x[0] = m.jx[0]; cb.y[0] = m.jy[0] - 8;
+        cb.x[cn - 1] = m.jx[2]; cb.y[cn - 1] = m.jy[2];
+        for (var i = 1; i < cn - 1; i++) {
+          var vx = (cb.x[i] - cb.ox[i]) * 0.94;
+          var vy = (cb.y[i] - cb.oy[i]) * 0.94;
+          cb.ox[i] = cb.x[i]; cb.oy[i] = cb.y[i];
+          cb.x[i] += vx;
+          cb.y[i] += vy + 0.55;
+        }
+        for (var it = 0; it < 6; it++) {
+          cb.x[0] = m.jx[0]; cb.y[0] = m.jy[0] - 8;
+          cb.x[cn - 1] = m.jx[2]; cb.y[cn - 1] = m.jy[2];
+          for (var s = 0; s < cn - 1; s++) {
+            var dx = cb.x[s + 1] - cb.x[s], dy = cb.y[s + 1] - cb.y[s];
+            var dist = Math.sqrt(dx * dx + dy * dy) || 0.001;
+            var diff = (dist - restSeg) / dist;
+            if (s > 0) { cb.x[s] += dx * diff * 0.5; cb.y[s] += dy * diff * 0.5; }
+            if (s + 1 < cn - 1) { cb.x[s + 1] -= dx * diff * 0.5; cb.y[s + 1] -= dy * diff * 0.5; }
+          }
+        }
+
+        // Shockwave rings
+        for (var p = m.pulses.length - 1; p >= 0; p--) {
+          m.pulses[p].r += 6.5;
+          m.pulses[p].a -= 0.025;
+          if (m.pulses[p].a <= 0) m.pulses.splice(p, 1);
+        }
       }
 
-      function drawIk() {
-        var bx = W * 0.36, by = H * 0.78;
-        var l1 = Math.min(W, H) * 0.38, l2 = l1 * 0.86;
-        var dx = ik.sx - bx, dy = ik.sy - by;
-        var d = Math.max(20, Math.min(l1 + l2 - 2, Math.sqrt(dx * dx + dy * dy)));
-        var a0 = Math.atan2(dy, dx);
-        var cosA = Math.max(-1, Math.min(1, (l1 * l1 + d * d - l2 * l2) / (2 * l1 * d)));
-        var ang1 = a0 - Math.acos(cosA);
-        var jx = bx + Math.cos(ang1) * l1, jy = by + Math.sin(ang1) * l1;
-        var ex = bx + Math.cos(a0) * d, ey = by + Math.sin(a0) * d;
+      function drawArmorSegment(x0, y0, x1, y1, w0, w1, fillCol) {
+        var ang = Math.atan2(y1 - y0, x1 - x0);
+        var len = Math.hypot(x1 - x0, y1 - y0);
+        ctx.save();
+        ctx.translate(x0, y0);
+        ctx.rotate(ang);
+        ctx.beginPath();
+        ctx.moveTo(0, -w0);
+        ctx.lineTo(len, -w1);
+        ctx.lineTo(len, w1);
+        ctx.lineTo(0, w0);
+        ctx.closePath();
+        if (!wireframe) {
+          ctx.fillStyle = fillCol;
+          ctx.fill();
+        }
+        ctx.strokeStyle = wireframe ? "#e5352b" : "#525266";
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
 
-        // Ground baseline
-        ctx.strokeStyle = "#262632";
+        // Center hydraulic rail line
+        ctx.strokeStyle = "rgba(245, 245, 247, 0.35)";
         ctx.lineWidth = 1;
-        ctx.beginPath(); ctx.moveTo(0, by); ctx.lineTo(W, by); ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(10, 0);
+        ctx.lineTo(Math.max(10, len - 10), 0);
+        ctx.stroke();
+        ctx.restore();
+      }
 
-        // Reach circle
-        ctx.strokeStyle = "rgba(255,255,255,0.08)";
-        ctx.setLineDash([4, 4]);
-        ctx.beginPath(); ctx.arc(bx, by, l1 + l2, 0, Math.PI * 2); ctx.stroke();
+      function drawIk(t) {
+        var m = mecha, jx = m.jx, jy = m.jy;
+        var totalReach = m.lens[0] + m.lens[1] + m.lens[2];
+
+        // Technical CAD coordinate grid
+        ctx.strokeStyle = "rgba(255,255,255,0.035)";
+        ctx.lineWidth = 1;
+        for (var gx = 48; gx < W; gx += 48) { ctx.beginPath(); ctx.moveTo(gx, 0); ctx.lineTo(gx, H); ctx.stroke(); }
+        for (var gy = 48; gy < H; gy += 48) { ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(W, gy); ctx.stroke(); }
+
+        // Ground deck & reach arc
+        ctx.strokeStyle = "#2b2b38";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(0, m.by + 16); ctx.lineTo(W, m.by + 16); ctx.stroke();
+
+        ctx.strokeStyle = "rgba(229, 53, 43, 0.16)";
+        ctx.setLineDash([4, 6]);
+        ctx.beginPath(); ctx.arc(m.bx, m.by, totalReach, -Math.PI, 0.15); ctx.stroke();
         ctx.setLineDash([]);
 
-        // Bones
-        ctx.strokeStyle = wireframe ? "#e5352b" : "#f5f5f7";
-        ctx.lineWidth = wireframe ? 2 : 10;
-        ctx.lineCap = "square";
-        ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(jx, jy); ctx.stroke();
-
-        ctx.strokeStyle = wireframe ? "#f5f5f7" : "#9898a8";
-        ctx.lineWidth = wireframe ? 2 : 7;
-        ctx.beginPath(); ctx.moveTo(jx, jy); ctx.lineTo(ex, ey); ctx.stroke();
-
-        // Joints & Target
+        // Secondary counter-balance stabilizer arm (auto-balances opposite primary!)
+        var aPrimary = Math.atan2(jy[1] - jy[0], jx[1] - jx[0]);
+        var sAng = Math.PI - aPrimary * 0.45 - 0.55;
+        var sLen = m.lens[0] * 0.56;
+        var s1x = m.bx - 22 + Math.cos(sAng) * sLen;
+        var s1y = m.by - 8 + Math.sin(sAng) * sLen;
+        drawArmorSegment(m.bx - 22, m.by - 8, s1x, s1y, 7, 4, "#15151d");
         ctx.fillStyle = "#e5352b";
-        ctx.fillRect(bx - 7, by - 7, 14, 14);
-        ctx.fillRect(jx - 5, jy - 5, 10, 10);
-        ctx.strokeStyle = "#e5352b";
+        ctx.fillRect(s1x - 4, s1y - 4, 8, 8);
+
+        // Energy cable (Verlet physics)
+        var cb = m.cable;
+        ctx.beginPath();
+        for (var c = 0; c < cb.n; c++) {
+          if (c === 0) ctx.moveTo(cb.x[c], cb.y[c]); else ctx.lineTo(cb.x[c], cb.y[c]);
+        }
+        ctx.strokeStyle = "rgba(229, 53, 43, 0.72)";
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Hydraulic piston connecting base pedestal to mid-upper-arm
+        var pAnchX = m.bx + 24, pAnchY = m.by + 8;
+        var pMidX = jx[0] + (jx[1] - jx[0]) * 0.48;
+        var pMidY = jy[0] + (jy[1] - jy[0]) * 0.48;
+        ctx.strokeStyle = "#88889c";
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(pAnchX, pAnchY); ctx.lineTo(pMidX, pMidY); ctx.stroke();
+
+        // Primary 3-Bone Articulated Armor Segments
+        drawArmorSegment(jx[0], jy[0], jx[1], jy[1], 13, 9, "#1c1c26");
+        drawArmorSegment(jx[1], jy[1], jx[2], jy[2], 9, 6.5, "#232330");
+        drawArmorSegment(jx[2], jy[2], jx[3], jy[3], 6, 3.5, "#2d2d3d");
+
+        // Pedestal Base
+        ctx.fillStyle = "#121218";
+        ctx.strokeStyle = "#4a4a5e";
         ctx.lineWidth = 1.5;
-        ctx.strokeRect(ex - 9, ey - 9, 18, 18);
+        ctx.fillRect(m.bx - 36, m.by - 6, 72, 22);
+        ctx.strokeRect(m.bx - 36, m.by - 6, 72, 22);
+
+        // Articulated 2-jaw pincer claw at end effector
+        var endAng = Math.atan2(jy[3] - jy[2], jx[3] - jx[2]);
+        var spread = 0.46 - m.grip * 0.28;
+        for (var side = -1; side <= 1; side += 2) {
+          var ja = endAng + side * spread;
+          var j1x = jx[3] + Math.cos(ja) * 18, j1y = jy[3] + Math.sin(ja) * 18;
+          var j2x = j1x + Math.cos(endAng - side * 0.22) * 14;
+          var j2y = j1y + Math.sin(endAng - side * 0.22) * 14;
+          ctx.strokeStyle = "#f5f5f7";
+          ctx.lineWidth = 2.5;
+          ctx.beginPath(); ctx.moveTo(jx[3], jy[3]); ctx.lineTo(j1x, j1y); ctx.lineTo(j2x, j2y); ctx.stroke();
+        }
+
+        // Precision Joint Cores + Angle Protractor Arcs
+        for (var k = 0; k < 4; k++) {
+          var jr = k === 0 ? 9 : (k === 3 ? 5 : 7);
+          ctx.fillStyle = "#09090d";
+          ctx.strokeStyle = "#f5f5f7";
+          ctx.lineWidth = 1.5;
+          ctx.beginPath(); ctx.arc(jx[k], jy[k], jr, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = "#e5352b";
+          ctx.beginPath(); ctx.arc(jx[k], jy[k], jr * 0.42, 0, Math.PI * 2); ctx.fill();
+
+          if (k > 0 && k < 3) {
+            var aPrev = Math.atan2(jy[k - 1] - jy[k], jx[k - 1] - jx[k]);
+            var aNext = Math.atan2(jy[k + 1] - jy[k], jx[k + 1] - jx[k]);
+            ctx.strokeStyle = "rgba(229, 53, 43, 0.45)";
+            ctx.lineWidth = 1;
+            ctx.beginPath(); ctx.arc(jx[k], jy[k], 19, aPrev, aNext); ctx.stroke();
+          }
+        }
+
+        // Laser Lock Reticle at target
+        ctx.strokeStyle = "#e5352b";
+        ctx.lineWidth = 1.2;
+        ctx.strokeRect(m.tx - 12, m.ty - 12, 24, 24);
+        ctx.beginPath();
+        ctx.moveTo(m.tx - 18, m.ty); ctx.lineTo(m.tx - 6, m.ty);
+        ctx.moveTo(m.tx + 6, m.ty); ctx.lineTo(m.tx + 18, m.ty);
+        ctx.moveTo(m.tx, m.ty - 18); ctx.lineTo(m.tx, m.ty - 6);
+        ctx.moveTo(m.tx, m.ty + 6); ctx.lineTo(m.tx, m.ty + 18);
+        ctx.stroke();
+
+        // Shockwave pulses
+        for (var p = 0; p < m.pulses.length; p++) {
+          var pl = m.pulses[p];
+          ctx.strokeStyle = "rgba(229, 53, 43, " + Math.max(0, pl.a).toFixed(2) + ")";
+          ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.arc(pl.x, pl.y, pl.r, 0, Math.PI * 2); ctx.stroke();
+        }
+
+        // Live Engineering Telemetry HUD (top-left of stage)
+        var reachPct = Math.min(100, Math.round((Math.hypot(jx[3] - m.bx, jy[3] - m.by) / totalReach) * 100));
+        var deg1 = Math.round((Math.atan2(jy[1] - jy[0], jx[1] - jx[0]) * 180) / Math.PI);
+        var deg2 = Math.round((Math.atan2(jy[2] - jy[1], jx[2] - jx[1]) * 180) / Math.PI);
+        ctx.font = "11px ui-monospace, SFMono-Regular, Consolas, monospace";
+        ctx.fillStyle = "rgba(245, 245, 247, 0.72)";
+        ctx.fillText("FABRIK 3-BONE IK  |  REACH " + reachPct + "%  |  J1 " + deg1 + "°  J2 " + deg2 + "°  |  TARGET [" + Math.round(m.tx) + ", " + Math.round(m.ty) + "]", 14, 22);
       }
 
       function resetScene() {
@@ -1036,24 +1525,33 @@ npx -y vectorfilm mcp</pre>
 
       function triggerPulse() {
         if (mode === "cloth" && cloth) {
-          for (var i = 0; i < cloth.pts.length; i++) {
-            if (!cloth.pts[i].pin) cloth.pts[i].x += (Math.random() - 0.2) * 24;
+          for (var i = 0; i < cloth.count; i++) {
+            if (!cloth.pin[i]) {
+              cloth.x[i] += 10 + Math.random() * 14;
+              cloth.z[i] += (Math.random() - 0.5) * 26;
+            }
           }
         } else if (mode === "water" && water) {
-          var mid = Math.floor(water.n * 0.5);
-          water.v[mid] = -42;
-          water.v[mid - 1] = -28;
-          water.v[mid + 1] = -28;
-        } else if (mode === "ik") {
-          ik.tx = W * (0.28 + Math.random() * 0.5);
-          ik.ty = H * (0.22 + Math.random() * 0.45);
+          var mid = Math.floor(water.n * (0.35 + Math.random() * 0.3));
+          for (var k = -4; k <= 4; k++) {
+            var idx = Math.max(1, Math.min(water.n - 2, mid + k));
+            water.v[idx] -= (34 - Math.abs(k) * 6);
+            water.bv[idx] -= (14 - Math.abs(k) * 2.5);
+          }
+          spawnSplash((mid / water.n) * W, H * 0.54, 11, 24);
+        } else if (mode === "ik" && mecha) {
+          mecha.pulses.push({ x: mecha.jx[3], y: mecha.jy[3], r: 10, a: 0.95 });
+          for (var c = 1; c < mecha.cable.n - 1; c++) {
+            mecha.cable.y[c] -= 18;
+            mecha.cable.x[c] += (Math.random() - 0.5) * 16;
+          }
         }
       }
 
       var HINTS = {
-        cloth: "拖拽画面实时拉扯丝绸 · Verlet 布料实时计算",
-        water: "按住画布上下搅动水面 · 浅水波方程实时计算",
-        ik: "拖动任意点牵引机械臂末端 · 双骨解析 IK 求解"
+        cloth: "拖拽拉扯 3420 节点 3D 丝绸 · 开启「切割」或 Shift+拖拽可精准裁开",
+        water: "按住搅动水面激起真实飞溅与水下折射焦散 · 含双浮标刚体耦合",
+        ik: "拖动牵引 3 骨 FABRIK 机械臂 · 含液压连杆、物理能量缆与实时角度遥测"
       };
 
       document.getElementById("labTabs").addEventListener("click", function (e) {
@@ -1066,6 +1564,7 @@ npx -y vectorfilm mcp</pre>
           all[i].classList.toggle("active", act);
           all[i].setAttribute("aria-selected", act ? "true" : "false");
         }
+        if (cutBtn) cutBtn.style.display = mode === "cloth" ? "inline-block" : "none";
         if (hintEl) hintEl.textContent = HINTS[mode] || "";
         resetScene();
       });
@@ -1073,6 +1572,11 @@ npx -y vectorfilm mcp</pre>
       playBtn.addEventListener("click", function () {
         playing = !playing;
         playBtn.textContent = playing ? "暂停" : "播放";
+      });
+      cutBtn.addEventListener("click", function () {
+        cutMode = !cutMode;
+        cutBtn.textContent = cutMode ? "切割: 开" : "切割: 关";
+        cutBtn.classList.toggle("active", cutMode);
       });
       wireBtn.addEventListener("click", function () {
         wireframe = !wireframe;
@@ -1087,9 +1591,21 @@ npx -y vectorfilm mcp</pre>
         var cy = ev.touches ? ev.touches[0].clientY : ev.clientY;
         pointer.px = pointer.x; pointer.py = pointer.y;
         pointer.x = cx - r.left; pointer.y = cy - r.top;
+        pointer.shift = Boolean(ev.shiftKey);
       }
-      stage.addEventListener("pointerdown", function (e) { pointer.down = true; updatePt(e); pointer.px = pointer.x; pointer.py = pointer.y; });
-      stage.addEventListener("pointermove", function (e) { if (pointer.down) updatePt(e); });
+      stage.addEventListener("pointerdown", function (e) {
+        pointer.down = true;
+        updatePt(e);
+        pointer.px = pointer.x; pointer.py = pointer.y;
+        if (mode === "water" && water) {
+          var wi = Math.max(2, Math.min(water.n - 3, Math.floor((pointer.x / W) * water.n)));
+          water.v[wi] += 18;
+          spawnSplash(pointer.x, H * 0.54 + water.h[wi], 7.5, 10);
+        }
+      });
+      stage.addEventListener("pointermove", function (e) {
+        if (pointer.down || cutMode) updatePt(e);
+      });
       window.addEventListener("pointerup", function () { pointer.down = false; });
 
       // Copy Code Buttons (WeChat-safe)
@@ -1144,8 +1660,8 @@ npx -y vectorfilm mcp</pre>
           else stepIk(t);
         }
         if (mode === "cloth") drawCloth();
-        else if (mode === "water") drawWater();
-        else drawIk();
+        else if (mode === "water") drawWater(t);
+        else drawIk(t);
         requestAnimationFrame(tick);
       }
 
