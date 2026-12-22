@@ -2039,11 +2039,11 @@ pub fn evaluate_rig3d_instance(
     let bh_offset_y = if is_short_crop { 4.5 } else { -7.0 };
     let p_back_hair = cam.project(add3(head_center, xf_vec3(r_hair, [0.0, bh_offset_y, -6.5])));
     let (bh_sx, bh_sy) = if spec.hair_style == "bob_locks" || spec.hair_style == "long_waves" {
-        (1.36, 1.42)
+        (1.24, 1.28)
     } else if is_short_crop {
-        (1.06, 0.84)
+        (1.06, 0.86)
     } else {
-        (1.15, 1.12)
+        (1.14, 1.12)
     };
     if !is_hooded {
         emit(
@@ -2055,29 +2055,15 @@ pub fn evaluate_rig3d_instance(
                 head_uy * bh_sx,
                 head_vx * bh_sy,
                 head_vy * bh_sy,
-                -yaw_sin * 0.45,
-                if is_short_crop { 0.88 } else { 1.14 },
+                -yaw_sin * 0.35,
+                if is_short_crop { 0.88 } else { 1.08 },
             ),
             Some(c.hair),
             topo_slot_z(-480.0, p_back_hair.z),
             1.0,
-            Some((hair_outline, 2.0)),
+            Some((hair_outline, 1.8)),
             BlendMode::Normal,
         );
-        if spec.hair_style == "bob_locks" || spec.hair_style == "long_waves" {
-            for (st_tag, sgn) in [("L", -1.0_f32), ("R", 1.0_f32)] {
-                let pl = cam.project(add3(head_center, xf_vec3(r_hair, [sgn * spec.head_rx * 0.92, -spec.head_ry * 0.85, -7.5])));
-                emit(
-                    &format!("back_hair_plume_{st_tag}"),
-                    oriented_ellipse_d(pl.x, pl.y, head_ux * 0.52, head_uy * 0.52, head_vx * 0.78, head_vy * 0.78),
-                    Some(c.hair),
-                    topo_slot_z(-486.0, p_back_hair.z),
-                    1.0,
-                    Some((hair_outline, 1.6)),
-                    BlendMode::Normal,
-                );
-            }
-        }
     }
 
     let chin_taper = match spec.face_shape.as_str() {
@@ -2106,29 +2092,31 @@ pub fn evaluate_rig3d_instance(
         242,
     ];
     for (etag, esgn) in [("L", -1.0_f32), ("R", 1.0_f32)] {
-        let ear_pt = cam.project(add3(head_center, xf_vec3(r_head, [esgn * spec.head_rx * 0.98, -spec.head_ry * 0.08, -1.5])));
+        let ear_pt = cam.project(add3(head_center, xf_vec3(r_head, [esgn * spec.head_rx * 0.96, -spec.head_ry * 0.06, -2.0])));
         let ear_n = cam.transform_dir(xf_vec3(r_head, [esgn * 0.92, 0.0, 0.38]));
-        if ear_n[2] > -0.25 && face_hemi > 0.05 && spec.headgear != "hood" {
-            let ez = if ear_n[2] > 0.18 {
+        // Smooth visibility ramp (no hard threshold popping!) and stable Z behind jawline except deep >50deg profile
+        let ear_vis = ((ear_n[2] + 0.32) / 0.30).clamp(0.0, 1.0) * face_hemi;
+        if ear_vis > 0.02 && spec.headgear != "hood" {
+            let ez = if ear_n[2] > 0.68 {
                 topo_slot_z(204.0, p_head.z)
             } else {
-                topo_slot_z(186.0, p_head.z)
+                topo_slot_z(194.0, p_head.z)
             };
             emit(
                 &format!("ear_{etag}"),
-                oriented_ellipse_d(ear_pt.x, ear_pt.y, head_ux * 0.15, head_uy * 0.15, head_vx * 0.23, head_vy * 0.23),
+                oriented_ellipse_d(ear_pt.x, ear_pt.y, head_ux * 0.14, head_uy * 0.14, head_vx * 0.21, head_vy * 0.21),
                 Some(c.skin),
                 ez,
-                face_hemi,
-                Some((skin_outline, 1.3)),
+                ear_vis,
+                Some((skin_outline, 1.25)),
                 BlendMode::Normal,
             );
             emit(
                 &format!("ear_inner_{etag}"),
-                oriented_ellipse_d(ear_pt.x - head_ux * 0.02 * esgn, ear_pt.y, head_ux * 0.08, head_uy * 0.08, head_vx * 0.12, head_vy * 0.12),
+                oriented_ellipse_d(ear_pt.x - head_ux * 0.02 * esgn, ear_pt.y, head_ux * 0.07, head_uy * 0.07, head_vx * 0.11, head_vy * 0.11),
                 Some(c.skin_shade),
                 ez + 0.5,
-                0.85 * face_hemi,
+                0.82 * ear_vis,
                 None,
                 BlendMode::Normal,
             );
@@ -2208,26 +2196,26 @@ pub fn evaluate_rig3d_instance(
         (proj, facing, vis, [t_lon[0], -t_lon[1]], [t_lat[0], -t_lat[1]])
     };
 
-    // Temple side-locks drape cleanly outside the cheeks when upright, and tuck back behind the pillows when `lying_supine`!
+    // Temple side-locks hug the outer cheek contour cleanly (no detached floating spikes)
     if !is_short_crop && supine_ratio < 0.45 && spec.headgear != "hood" {
         for (tag, sgn) in [("L", -1.0_f32), ("R", 1.0_f32)] {
-            let (la, _, vis, _, _) = eval_surf(sgn * 76.0, 26.0, 1.05);
-            if vis > 0.05 {
+            let (la, _, vis, _, _) = eval_surf(sgn * 70.0, 28.0, 1.01);
+            if vis > 0.12 {
                 let p_tip = cam.project(add3(
                     head_center,
-                    xf_vec3(r_hair, [sgn * spec.head_rx * 1.14, -spec.head_ry * 0.78, -2.5]),
+                    xf_vec3(r_hair, [sgn * spec.head_rx * 1.00, -spec.head_ry * 0.58, -1.5]),
                 ));
                 let dx = p_tip.x - la.x;
                 let dy = p_tip.y - la.y;
-                let nx = -dy * 0.30 * sgn;
-                let ny = dx * 0.30 * sgn;
+                let nx = -dy * 0.20 * sgn;
+                let ny = dx * 0.20 * sgn;
                 emit(
                     &format!("side_lock_{tag}"),
                     format!(
                         "M {:.1},{:.1} C {:.1},{:.1} {:.1},{:.1} {:.1},{:.1} C {:.1},{:.1} {:.1},{:.1} {:.1},{:.1} Z",
-                        la.x - nx * 0.7, la.y - ny * 0.7,
-                        la.x + dx * 0.45 - nx * 0.95, la.y + dy * 0.45 - ny * 0.95, p_tip.x - dx * 0.2 - nx * 0.4, p_tip.y - dy * 0.2 - ny * 0.4, p_tip.x, p_tip.y,
-                        p_tip.x - dx * 0.15 + nx * 0.55, p_tip.y - dy * 0.15 + ny * 0.55, la.x + dx * 0.35 + nx * 0.85, la.y + dy * 0.35 + ny * 0.85, la.x + nx * 0.5, la.y + ny * 0.5
+                        la.x - nx * 0.6, la.y - ny * 0.6,
+                        la.x + dx * 0.45 - nx * 0.85, la.y + dy * 0.45 - ny * 0.85, p_tip.x - dx * 0.2 - nx * 0.35, p_tip.y - dy * 0.2 - ny * 0.35, p_tip.x, p_tip.y,
+                        p_tip.x - dx * 0.15 + nx * 0.45, p_tip.y - dy * 0.15 + ny * 0.45, la.x + dx * 0.35 + nx * 0.75, la.y + dy * 0.35 + ny * 0.75, la.x + nx * 0.4, la.y + ny * 0.4
                     ),
                     Some(c.hair),
                     topo_slot_z(332.0, la.z),
@@ -2239,35 +2227,32 @@ pub fn evaluate_rig3d_instance(
         }
     }
 
-    let (fh, fh_facing, fh_vis, _, _) = eval_surf(0.0, 54.0, 1.03);
+    let (fh, fh_facing, fh_vis, _, _) = eval_surf(0.0, 54.0, 1.02);
     let fh_alpha = ((fh_facing + 0.35) / 0.38).clamp(0.0, 1.0);
-    let fh_x = p_head.x + head_vx * 0.80 + head_ux * (yaw_sin * 0.05);
-    let fh_y = p_head.y + head_vy * 0.80 + head_uy * (yaw_sin * 0.05);
+    let fh_x = p_head.x + head_vx * 0.74 + head_ux * (yaw_sin * 0.04);
+    let fh_y = p_head.y + head_vy * 0.74 + head_uy * (yaw_sin * 0.04);
     if !is_hooded {
         emit(
             "front_hair",
-            oriented_ellipse_d(fh_x, fh_y, head_ux * 1.04, head_uy * 1.04, head_vx * 0.27, head_vy * 0.27),
+            oriented_ellipse_d(fh_x, fh_y, head_ux * 0.98, head_uy * 0.98, head_vx * 0.26, head_vy * 0.26),
             Some(c.hair),
             topo_slot_z(340.0, fh.z),
             fh_alpha,
-            Some((hair_outline, 1.3)),
+            None,
             BlendMode::Normal,
         );
-        // High parted side-swept storybook bangs (`v2 >= 0.36`, NEVER covering the eyes or brows!)
-        let bang_specs: [(&str, f32, f32, f32, f32); 3] = if spec.hair_style == "updo_locks" {
-            [("L", -0.44, 0.56, -0.92, 0.36), ("C", -0.14, 0.68, 0.06, 0.52), ("R", 0.44, 0.56, 0.92, 0.36)]
-        } else if is_short_crop {
-            [("L", -0.46, 0.60, -0.78, 0.42), ("C", -0.08, 0.62, 0.14, 0.46), ("R", 0.44, 0.58, 0.78, 0.42)]
-        } else {
-            [("L", -0.36, 0.58, -0.90, 0.34), ("C", -0.12, 0.66, 0.16, 0.48), ("R", 0.38, 0.58, 0.90, 0.36)]
-        };
+        // Subtle integrated hairline sweep (blended without hard detached spikes)
+        let bang_specs: [(&str, f32, f32, f32, f32); 2] = [
+            ("L", -0.22, 0.62, -0.82, 0.38),
+            ("R", 0.22, 0.62, 0.82, 0.38),
+        ];
         for (btag, u0, v0, u2, v2) in bang_specs {
-            let p0 = [p_head.x + head_ux * u0 + head_vx * (v0 + 0.24), p_head.y + head_uy * u0 + head_vy * (v0 + 0.24)];
-            let p1 = [p_head.x + head_ux * ((u0 + u2) * 0.52) + head_vx * ((v0 + v2) * 0.54 + 0.10), p_head.y + head_uy * ((u0 + u2) * 0.52) + head_vy * ((v0 + v2) * 0.54 + 0.10)];
+            let p0 = [p_head.x + head_ux * u0 + head_vx * (v0 + 0.20), p_head.y + head_uy * u0 + head_vy * (v0 + 0.20)];
+            let p1 = [p_head.x + head_ux * ((u0 + u2) * 0.52) + head_vx * ((v0 + v2) * 0.54 + 0.08), p_head.y + head_uy * ((u0 + u2) * 0.52) + head_vy * ((v0 + v2) * 0.54 + 0.08)];
             let p2 = [p_head.x + head_ux * u2 + head_vx * v2, p_head.y + head_uy * u2 + head_vy * v2];
             emit(
                 &format!("bang_clump_{btag}"),
-                tapered_ribbon_d(p0, p1, p2, 5.2 * p_head.s, 3.8 * p_head.s, 0.75 * p_head.s),
+                tapered_ribbon_d(p0, p1, p2, 4.4 * p_head.s, 3.2 * p_head.s, 0.8 * p_head.s),
                 Some(c.hair),
                 topo_slot_z(342.0, fh.z),
                 fh_alpha,

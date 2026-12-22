@@ -1076,6 +1076,8 @@ struct VectorSymbolWire {
     lip_sync_speaker: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     rig3d: Option<serde_json::Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    vrm: Option<serde_json::Value>,
 }
 
 impl<'de> Deserialize<'de> for VectorSymbol {
@@ -1093,6 +1095,11 @@ impl<'de> Deserialize<'de> for VectorSymbol {
         if let Some(r3) = w.rig3d {
             if let Ok(raw) = serde_json::to_string(&r3) {
                 w.default_slots.insert("__rig3d".to_string(), raw);
+            }
+        }
+        if let Some(vrm_val) = w.vrm {
+            if let Ok(raw) = serde_json::to_string(&vrm_val) {
+                w.default_slots.insert("__vrm".to_string(), raw);
             }
         }
         Ok(Self {
@@ -1116,6 +1123,9 @@ impl Serialize for VectorSymbol {
         let rig3d = clean_slots
             .remove("__rig3d")
             .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok());
+        let vrm = clean_slots
+            .remove("__vrm")
+            .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok());
         let wire = VectorSymbolWire {
             id: self.id.clone(),
             duration: self.duration,
@@ -1126,6 +1136,7 @@ impl Serialize for VectorSymbol {
             auto_lip_sync,
             lip_sync_speaker,
             rig3d,
+            vrm,
         };
         wire.serialize(serializer)
     }

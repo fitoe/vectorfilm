@@ -4402,25 +4402,20 @@
       const isShortCrop = spec.hairStyle === "short_tousled";
       const isHooded = spec.headgear === "hood";
       const pBH = cam.project(add3(headCenter, xf3(R_hair, [0, isShortCrop ? 4.5 : -7, -6.5])));
-      const [bhSx, bhSy] = (spec.hairStyle === "bob_locks" || spec.hairStyle === "long_waves") ? [1.36, 1.42] : isShortCrop ? [1.06, 0.84] : [1.15, 1.12];
+      const [bhSx, bhSy] = (spec.hairStyle === "bob_locks" || spec.hairStyle === "long_waves") ? [1.24, 1.28] : isShortCrop ? [1.06, 0.86] : [1.14, 1.12];
       if (!isHooded) {
-        emit("back_hair", headD(pBH.x, pBH.y, hUx * bhSx, hUy * bhSx, hVx * bhSy, hVy * bhSy, -yawSin * 0.45, isShortCrop ? 0.88 : 1.14), c.hair, topoZ(-480, pBH.z), 1, [hairOut, 2.0]);
-        if (spec.hairStyle === "bob_locks" || spec.hairStyle === "long_waves") {
-          for (const [stTag, sgn] of [["L", -1], ["R", 1]]) {
-            const pl = cam.project(add3(headCenter, xf3(R_hair, [sgn * spec.headRx * 0.92, -spec.headRy * 0.85, -7.5])));
-            emit(`back_hair_plume_${stTag}`, ellD(pl.x, pl.y, hUx * 0.52, hUy * 0.52, hVx * 0.78, hVy * 0.78), c.hair, topoZ(-486, pBH.z), 1, [hairOut, 1.6]);
-          }
-        }
+        emit("back_hair", headD(pBH.x, pBH.y, hUx * bhSx, hUy * bhSx, hVx * bhSy, hVy * bhSy, -yawSin * 0.35, isShortCrop ? 0.88 : 1.08), c.hair, topoZ(-480, pBH.z), 1, [hairOut, 1.8]);
       }
       const chinTaper = spec.faceShape === "oval_maiden" ? 0.58 : spec.faceShape === "regal_cheek" ? 0.64 : spec.faceShape === "chiseled_hero" ? 0.90 : spec.faceShape === "round_child" ? 0.98 : spec.faceShape === "kind_elder" ? 0.82 : spec.collarStyle === "royal_high" ? 0.64 : (spec.hasGown && spec.beard === "none") ? 0.58 : spec.hipY < 105 ? 0.92 : 0.86;
       const skOut = [Math.round(c.skinShade[0] * 0.74), Math.round(c.skinShade[1] * 0.66), Math.round(c.skinShade[2] * 0.68), 242];
       for (const [eTag, eSgn] of [["L", -1], ["R", 1]]) {
-        const earPt = cam.project(add3(headCenter, xf3(R_head, [eSgn * spec.headRx * 0.98, -spec.headRy * 0.08, -1.5])));
+        const earPt = cam.project(add3(headCenter, xf3(R_head, [eSgn * spec.headRx * 0.96, -spec.headRy * 0.06, -2.0])));
         const earN = cam.transformDir(xf3(R_head, [eSgn * 0.92, 0, 0.38]));
-        if (earN[2] > -0.25 && faceHemi > 0.05 && spec.headgear !== "hood") {
-          const ez = topoZ(earN[2] > 0.18 ? 204 : 186, pHead.z);
-          emit(`ear_${eTag}`, ellD(earPt.x, earPt.y, hUx * 0.15, hUy * 0.15, hVx * 0.23, hVy * 0.23), c.skin, ez, faceHemi, [skOut, 1.3]);
-          emit(`ear_inner_${eTag}`, ellD(earPt.x - hUx * 0.02 * eSgn, earPt.y, hUx * 0.08, hUy * 0.08, hVx * 0.12, hVy * 0.12), c.skinShade, ez + 0.5, 0.85 * faceHemi);
+        const earVis = clamp((earN[2] + 0.32) / 0.30, 0, 1) * faceHemi;
+        if (earVis > 0.02 && spec.headgear !== "hood") {
+          const ez = topoZ(earN[2] > 0.68 ? 204 : 194, pHead.z);
+          emit(`ear_${eTag}`, ellD(earPt.x, earPt.y, hUx * 0.14, hUy * 0.14, hVx * 0.21, hVy * 0.21), c.skin, ez, earVis, [skOut, 1.25]);
+          emit(`ear_inner_${eTag}`, ellD(earPt.x - hUx * 0.02 * eSgn, earPt.y, hUx * 0.07, hUy * 0.07, hVx * 0.11, hVy * 0.11), c.skinShade, ez + 0.5, 0.82 * earVis);
         }
       }
       const zHeadSlot = topoZ(200, pHead.z);
@@ -4444,29 +4439,25 @@
 
       if (!isShortCrop && supRatio < 0.45 && spec.headgear !== "hood") {
         for (const [tag, sgn] of [["L", -1], ["R", 1]]) {
-          const la = surf(sgn * 76, 26, 1.05);
-          if (la.vis > 0.05) {
-            const pT = cam.project(add3(headCenter, xf3(R_hair, [sgn * spec.headRx * 1.14, -spec.headRy * 0.78, -2.5])));
-            const dx = pT.x - la.x, dy = pT.y - la.y, nx = -dy * 0.30 * sgn, ny = dx * 0.30 * sgn;
-            emit(`side_lock_${tag}`, `M ${r1(la.x - nx * 0.7)},${r1(la.y - ny * 0.7)} C ${r1(la.x + dx * 0.45 - nx * 0.95)},${r1(la.y + dy * 0.45 - ny * 0.95)} ${r1(pT.x - dx * 0.2 - nx * 0.4)},${r1(pT.y - dy * 0.2 - ny * 0.4)} ${r1(pT.x)},${r1(pT.y)} C ${r1(pT.x - dx * 0.15 + nx * 0.55)},${r1(pT.y - dy * 0.15 + ny * 0.55)} ${r1(la.x + dx * 0.35 + ny * 0 + nx * 0.85)},${r1(la.y + dy * 0.35 + ny * 0.85)} ${r1(la.x + nx * 0.5)},${r1(la.y + ny * 0.5)} Z`, c.hair, topoZ(332, la.z), la.vis * clamp(1 - supRatio * 2, 0, 1));
+          const la = surf(sgn * 70, 28, 1.01);
+          if (la.vis > 0.12) {
+            const pT = cam.project(add3(headCenter, xf3(R_hair, [sgn * spec.headRx * 1.00, -spec.headRy * 0.58, -1.5])));
+            const dx = pT.x - la.x, dy = pT.y - la.y, nx = -dy * 0.20 * sgn, ny = dx * 0.20 * sgn;
+            emit(`side_lock_${tag}`, `M ${r1(la.x - nx * 0.6)},${r1(la.y - ny * 0.6)} C ${r1(la.x + dx * 0.45 - nx * 0.85)},${r1(la.y + dy * 0.45 - ny * 0.85)} ${r1(pT.x - dx * 0.2 - nx * 0.35)},${r1(pT.y - dy * 0.2 - ny * 0.35)} ${r1(pT.x)},${r1(pT.y)} C ${r1(pT.x - dx * 0.15 + nx * 0.45)},${r1(pT.y - dy * 0.15 + ny * 0.45)} ${r1(la.x + dx * 0.35 + nx * 0.75)},${r1(la.y + dy * 0.35 + ny * 0.75)} ${r1(la.x + nx * 0.4)},${r1(la.y + ny * 0.4)} Z`, c.hair, topoZ(332, la.z), la.vis * clamp(1 - supRatio * 2, 0, 1));
           }
         }
       }
 
-      const fh = surf(0, 54, 1.03), fhAlpha = clamp((fh.facing + 0.35) / 0.38, 0, 1);
-      const fhX = pHead.x + hVx * 0.80 + hUx * (yawSin * 0.05), fhY = pHead.y + hVy * 0.80 + hUy * (yawSin * 0.05);
+      const fh = surf(0, 54, 1.02), fhAlpha = clamp((fh.facing + 0.35) / 0.38, 0, 1);
+      const fhX = pHead.x + hVx * 0.74 + hUx * (yawSin * 0.04), fhY = pHead.y + hVy * 0.74 + hUy * (yawSin * 0.04);
       if (!isHooded) {
-        emit("front_hair", ellD(fhX, fhY, hUx * 1.04, hUy * 1.04, hVx * 0.27, hVy * 0.27), c.hair, topoZ(340, fh.z), fhAlpha, [hairOut, 1.3]);
-        const bangSpecs = spec.hairStyle === "updo_locks"
-          ? [["L", -0.44, 0.56, -0.92, 0.36], ["C", -0.14, 0.68, 0.06, 0.52], ["R", 0.44, 0.56, 0.92, 0.36]]
-          : isShortCrop
-            ? [["L", -0.46, 0.60, -0.78, 0.42], ["C", -0.08, 0.62, 0.14, 0.46], ["R", 0.44, 0.58, 0.78, 0.42]]
-            : [["L", -0.36, 0.58, -0.90, 0.34], ["C", -0.12, 0.66, 0.16, 0.48], ["R", 0.38, 0.58, 0.90, 0.36]];
+        emit("front_hair", ellD(fhX, fhY, hUx * 0.98, hUy * 0.98, hVx * 0.26, hVy * 0.26), c.hair, topoZ(340, fh.z), fhAlpha);
+        const bangSpecs = [["L", -0.22, 0.62, -0.82, 0.38], ["R", 0.22, 0.62, 0.82, 0.38]];
         for (const [bTag, u0, v0, u2, v2] of bangSpecs) {
-          const bp0 = [pHead.x + hUx * u0 + hVx * (v0 + 0.24), pHead.y + hUy * u0 + hVy * (v0 + 0.24)];
-          const bp1 = [pHead.x + hUx * ((u0 + u2) * 0.52) + hVx * ((v0 + v2) * 0.54 + 0.10), pHead.y + hUy * ((u0 + u2) * 0.52) + hVy * ((v0 + v2) * 0.54 + 0.10)];
+          const bp0 = [pHead.x + hUx * u0 + hVx * (v0 + 0.20), pHead.y + hUy * u0 + hVy * (v0 + 0.20)];
+          const bp1 = [pHead.x + hUx * ((u0 + u2) * 0.52) + hVx * ((v0 + v2) * 0.54 + 0.08), pHead.y + hUy * ((u0 + u2) * 0.52) + hVy * ((v0 + v2) * 0.54 + 0.08)];
           const bp2 = [pHead.x + hUx * u2 + hVx * v2, pHead.y + hUy * u2 + hVy * v2];
-          emit(`bang_clump_${bTag}`, ribbonD(bp0, bp1, bp2, 5.2 * pHead.s, 3.8 * pHead.s, 0.75 * pHead.s), c.hair, topoZ(342, fh.z), fhAlpha);
+          emit(`bang_clump_${bTag}`, ribbonD(bp0, bp1, bp2, 4.4 * pHead.s, 3.2 * pHead.s, 0.8 * pHead.s), c.hair, topoZ(342, fh.z), fhAlpha);
         }
         if (c.hairHi && fh.vis > 0.18) emit("hair_shine", crescD(fhX - hVx * 0.04, fhY - hVy * 0.04, hUx * 0.66, hUy * 0.66, hVx * 0.14, hVy * 0.14, 0, -1, true), c.hairHi, topoZ(345, fh.z), fh.vis * 0.55);
       }
