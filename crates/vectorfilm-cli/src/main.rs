@@ -231,6 +231,9 @@ enum Command {
         /// Optional full-bleed canvas cover WxH (e.g. "1280x720") with +24% camera pan/roll overscan.
         #[arg(long)]
         canvas_cover: Option<String>,
+        /// Use Hierarchical::Cutout (non-overlapping hollow rings for clean cartoon ink line-art).
+        #[arg(long)]
+        cutout: bool,
         #[arg(long)]
         out: PathBuf,
     },
@@ -1191,6 +1194,7 @@ fn run(args: Args) -> Result<(), String> {
             min_area,
             target_height,
             canvas_cover,
+            cutout,
             out,
         } => {
             let mut opts = vectorfilm_render::trace_image::TraceOptions::default();
@@ -1202,6 +1206,7 @@ fn run(args: Args) -> Result<(), String> {
             opts.simplify_epsilon = simplify.clamp(0.25, 4.0);
             opts.min_region_area = min_area.max(2);
             opts.target_height = target_height;
+            opts.cutout = cutout;
             if let Some(ref raw_cov) = canvas_cover {
                 let parts: Vec<&str> = raw_cov.split(|c| c == 'x' || c == 'X' || c == ',').collect();
                 if parts.len() == 2 {

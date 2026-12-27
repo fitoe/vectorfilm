@@ -39,6 +39,8 @@ pub struct TraceOptions {
     pub target_height: Option<f32>,
     /// Optional full-bleed background canvas size (e.g. `Some([1280.0, 720.0])`).
     pub target_canvas_cover: Option<[f32; 2]>,
+    /// Use `Hierarchical::Cutout` (non-overlapping hollow rings) instead of `Stacked` (ideal for isolated ink linework!).
+    pub cutout: bool,
 }
 
 impl Default for TraceOptions {
@@ -54,6 +56,7 @@ impl Default for TraceOptions {
             max_dimension: 280,
             target_height: None,
             target_canvas_cover: None,
+            cutout: false,
         }
     }
 }
@@ -311,7 +314,11 @@ pub fn trace_pixmap_as_symbol(
     };
     let mut config = Config::default();
     config.color_mode = ColorMode::Color;
-    config.hierarchical = Hierarchical::Stacked;
+    config.hierarchical = if options.cutout {
+        Hierarchical::Cutout
+    } else {
+        Hierarchical::Stacked
+    };
     config.filter_speckle = options.min_region_area.max(2);
     config.color_precision = color_precision;
     config.layer_difference = if options.max_colors <= 10 {
