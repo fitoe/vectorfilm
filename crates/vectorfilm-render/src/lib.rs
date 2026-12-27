@@ -14,6 +14,7 @@ use vectorfilm_core::{BlendMode, EvaluatedScene, Project, TextStyle};
 
 pub mod gpu;
 pub mod svg_import;
+pub mod svg_pipe;
 pub mod trace_image;
 pub mod vello_backend;
 

@@ -287,6 +287,17 @@ enum Command {
         #[arg(long)]
         out: PathBuf,
     },
+    /// Render a length-prefixed stream of pure-SVG frames from stdin across all CPU cores directly to raw RGBA stdout (for zero-browser NVENC MP4 piping).
+    RenderSvgPipe {
+        #[arg(long, default_value_t = 1280)]
+        width: u32,
+        #[arg(long, default_value_t = 720)]
+        height: u32,
+        #[arg(long, default_value_t = 0)]
+        threads: usize,
+        #[arg(long, default_value_t = 0)]
+        total: usize,
+    },
     /// Slice a green-screen (#00FF00) sprite sheet PNG into tight-cropped transparent part PNGs.
     SliceSheet {
         sheet: PathBuf,
@@ -1087,6 +1098,22 @@ fn run(args: Args) -> Result<(), String> {
                 sym.parts.len(),
                 out.display()
             );
+            Ok(())
+        }
+        Command::RenderSvgPipe {
+            width,
+            height,
+            threads,
+            total,
+        } => {
+            let n_threads = if threads == 0 {
+                std::thread::available_parallelism()
+                    .map(|n| n.get())
+                    .unwrap_or(8)
+            } else {
+                threads
+            };
+            vectorfilm_render::svg_pipe::run_svg_pipe_stdio(width, height, n_threads, total)?;
             Ok(())
         }
         Command::ImportSwf { input, out } => {
