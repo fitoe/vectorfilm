@@ -297,20 +297,32 @@ pub fn trace_pixmap_as_symbol(
             (px, py, inv_scale_x, inv_scale_y)
         };
 
-    // 3. Run VisionCortex `vtracer` spline vectorization
+    // 3. Run VisionCortex `vtracer` spline vectorization (v37 HD Cinema Precision!)
     let color_precision = if options.max_colors <= 6 {
         4
     } else if options.max_colors <= 16 {
         5
-    } else {
+    } else if options.max_colors <= 28 {
         6
+    } else if options.max_colors <= 44 {
+        7
+    } else {
+        8
     };
     let mut config = Config::default();
     config.color_mode = ColorMode::Color;
     config.hierarchical = Hierarchical::Stacked;
     config.filter_speckle = options.min_region_area.max(2);
     config.color_precision = color_precision;
-    config.layer_difference = if options.max_colors <= 10 { 24 } else { 16 };
+    config.layer_difference = if options.max_colors <= 10 {
+        24
+    } else if options.max_colors <= 24 {
+        16
+    } else if options.max_colors <= 40 {
+        11
+    } else {
+        8
+    };
     config.path_precision = Some(2);
 
     let img = ColorImage {

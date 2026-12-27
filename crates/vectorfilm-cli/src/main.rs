@@ -1167,11 +1167,11 @@ fn run(args: Args) -> Result<(), String> {
             out,
         } => {
             let mut opts = vectorfilm_render::trace_image::TraceOptions::default();
-            opts.max_colors = colors.clamp(2, 64);
+            opts.max_colors = colors.clamp(2, 96);
             opts.chroma_key_bg = chroma_key;
             opts.chroma_tolerance = tolerance;
             opts.pivot_bottom_center = bottom_pivot;
-            opts.max_dimension = max_dim.clamp(64, 1024);
+            opts.max_dimension = max_dim.clamp(64, 1440);
             opts.simplify_epsilon = simplify.clamp(0.25, 4.0);
             opts.min_region_area = min_area.max(2);
             opts.target_height = target_height;
